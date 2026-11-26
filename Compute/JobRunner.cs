@@ -1,15 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using SoundCalcs.Domain;
-using SoundCalcs.IO;
+using LightCalcs.Domain;
+using LightCalcs.IO;
 
-namespace SoundCalcs.Compute
+namespace LightCalcs.Compute
 {
     /// <summary>
-    /// Runs an acoustic computation job on a background thread.
+    /// Runs a calculation job on a background thread with an <see cref="ICalculationEngine"/>.
     /// Provides cancellation and progress reporting.
     /// Writes results to disk via JobSerializer.
     /// </summary>
@@ -17,6 +18,16 @@ namespace SoundCalcs.Compute
     {
         private CancellationTokenSource _cts;
         private Task _runningTask;
+        private readonly ICalculationEngine _engine;
+
+        /// <summary>A runner for <paramref name="engine"/> (null = <see cref="DefaultEngine"/>).</summary>
+        public JobRunner(ICalculationEngine engine = null)
+        {
+            _engine = engine ?? DefaultEngine();
+        }
+
+        /// <summary>The engine jobs run with.</summary>
+        public ICalculationEngine Engine => _engine;
 
         public bool IsRunning => _runningTask != null && !_runningTask.IsCompleted;
 
@@ -24,18 +35,18 @@ namespace SoundCalcs.Compute
         /// Fired on the thread pool when the job completes (success or failure).
         /// UI must marshal to dispatcher.
         /// </summary>
-        public event Action<AcousticJobOutput> JobCompleted;
+        public event Action<CalculationJobOutput> JobCompleted;
 
         /// <summary>
         /// Start the compute job on a background thread.
         /// </summary>
         /// <param name="input">Fully populated job input.</param>
         /// <param name="progress">Progress reporter (0.0 to 1.0).</param>
-        public void Start(AcousticJobInput input, IProgress<double> progress)
+        public void Start(CalculationJobInput input, IProgress<double> progress)
         {
             if (IsRunning)
             {
-                Debug.WriteLine("[SoundCalcs] Job already running. Cancel first.");
+                Debug.WriteLine("[LightCalcs] Job already running. Cancel first.");
                 return;
             }
 
@@ -45,16 +56,16 @@ namespace SoundCalcs.Compute
             _runningTask = Task.Run(() =>
             {
                 var stopwatch = Stopwatch.StartNew();
-                AcousticJobOutput output = null;
+                CalculationJobOutput output = null;
 
                 try
                 {
-                    Debug.WriteLine($"[SoundCalcs] Job {input.JobId} started. " +
+                    Debug.WriteLine($"[LightCalcs] Job {input.JobId} started. " +
                         $"Sources={input.Sources.Count}, Receivers={input.Receivers.Count}");
 
                     if (input.Rooms != null && input.Rooms.Count > 0)
                     {
-                        IO.FileLogger.Log($"[SoundCalcs] Job Input Room[0] vertices:");
+                        IO.FileLogger.Log($"[LightCalcs] Job Input Room[0] vertices:");
                         foreach (var v in input.Rooms[0].Vertices)
                             IO.FileLogger.Log($"  ({v.X:F3}, {v.Y:F3})");
                     }
@@ -63,50 +74,35 @@ namespace SoundCalcs.Compute
                     try { JobSerializer.SaveInput(input); }
                     catch (Exception ex) { IO.FileLogger.Log($"Job input not saved: {ex.Message}"); }
 
-                    output = Compute(input, token, progress);
+                    output = Compute(_engine, input, token, progress);
                     stopwatch.Stop();
                     output.ComputeTimeSeconds = stopwatch.Elapsed.TotalSeconds;
 
                     try { JobSerializer.SaveOutput(output); }
                     catch (Exception ex) { IO.FileLogger.Log($"Job output not saved: {ex.Message}"); }
 
-                    Debug.WriteLine($"[SoundCalcs] Job {input.JobId} completed in " +
-                        $"{output.ComputeTimeSeconds:F2}s. SPL range: " +
-                        $"{output.MinSplDb:F1} - {output.MaxSplDb:F1} dB, " +
-                        $"STI range: {output.MinSti:F2} - {output.MaxSti:F2}");
+                    Debug.WriteLine($"[LightCalcs] Job {input.JobId} ({output.Engine}) ended {output.Status} in " +
+                        $"{output.ComputeTimeSeconds:F2}s, {output.Results.Count} results, " +
+                        $"{output.Quantities.Count} quantities.");
                 }
                 catch (OperationCanceledException)
                 {
                     stopwatch.Stop();
-                    Debug.WriteLine($"[SoundCalcs] Job {input.JobId} canceled.");
+                    Debug.WriteLine($"[LightCalcs] Job {input.JobId} canceled.");
 
-                    output = new AcousticJobOutput
-                    {
-                        JobId = input.JobId,
-                        ProjectKey = input.ProjectKey ?? "",
-                        AreaId = input.AreaId ?? "",
-                        AreaName = input.AreaName ?? "",
-                        Timestamp = DateTime.UtcNow,
-                        ComputeTimeSeconds = stopwatch.Elapsed.TotalSeconds,
-                        WasCanceled = true
-                    };
+                    output = EmptyOutput(input, CalculationStatus.Canceled);
+                    output.Engine = _engine?.Id ?? "";
+                    output.ComputeTimeSeconds = stopwatch.Elapsed.TotalSeconds;
                 }
                 catch (Exception ex)
                 {
                     stopwatch.Stop();
                     IO.FileLogger.Log($"Job {input.JobId} failed: {ex}");
 
-                    output = new AcousticJobOutput
-                    {
-                        JobId = input.JobId,
-                        ProjectKey = input.ProjectKey ?? "",
-                        AreaId = input.AreaId ?? "",
-                        AreaName = input.AreaName ?? "",
-                        Timestamp = DateTime.UtcNow,
-                        ComputeTimeSeconds = stopwatch.Elapsed.TotalSeconds,
-                        WasCanceled = false,
-                        Error = ex.Message
-                    };
+                    output = EmptyOutput(input, CalculationStatus.Failed);
+                    output.Engine = _engine?.Id ?? "";
+                    output.ComputeTimeSeconds = stopwatch.Elapsed.TotalSeconds;
+                    output.Error = ex.Message;
                 }
 
                 JobCompleted?.Invoke(output);
@@ -114,72 +110,124 @@ namespace SoundCalcs.Compute
         }
 
         /// <summary>
-        /// Run the full acoustic computation synchronously on the calling thread:
-        /// SPL (direct + reflections), STI, C80/D50 and the min/max summary fields.
+        /// The engine new jobs run with: <see cref="UnavailableEngine"/> until a lighting engine is included. This is
+        /// the only place the plugin chooses its engine (<c>MainViewModel</c> creates <c>new JobRunner()</c>), so
+        /// including one is a change to this line; see <see cref="ICalculationEngine"/> for its contract.
+        /// </summary>
+        public static ICalculationEngine DefaultEngine() => new UnavailableEngine();
+
+        /// <summary>
+        /// Run the job synchronously on the calling thread with the default engine.
         /// Does not touch the disk, so the headless harness and tests can call it.
         /// </summary>
-        public static AcousticJobOutput Compute(
-            AcousticJobInput input, CancellationToken token, IProgress<double> progress)
+        public static CalculationJobOutput Compute(
+            CalculationJobInput input, CancellationToken token, IProgress<double> progress) =>
+            Compute(DefaultEngine(), input, token, progress);
+
+        /// <summary>
+        /// Run the job synchronously with <paramref name="engine"/>. An unavailable engine gives an output with
+        /// <see cref="CalculationStatus.EngineUnavailable"/> and no results, never numbers. What an available engine
+        /// returns is checked and normalised (<see cref="Normalise"/>), so a faulty engine cannot corrupt the display.
+        /// </summary>
+        public static CalculationJobOutput Compute(ICalculationEngine engine,
+            CalculationJobInput input, CancellationToken token, IProgress<double> progress)
         {
-            var calculator = new SPLCalculator();
-            var (results, bandData) = calculator.Calculate(input, token, progress);
-
-            // Full IEC 60268-16 MTF-based STI computation
-            STICalculator.Calculate(
-                results, bandData,
-                input.Environment.BackgroundNoiseByBand,
-                input.Environment.RT60ByBand,
-                input.Environment.SpeechWeightType);
-
-            // Clarity (C80) and Definition (D50) from early/late energy split
-            STICalculator.ComputeC80D50(results, bandData);
-
-            var output = new AcousticJobOutput
+            if (engine == null || !engine.IsAvailable)
             {
-                JobId = input.JobId,
-                ProjectKey = input.ProjectKey ?? "",
-                AreaId = input.AreaId ?? "",
-                AreaName = input.AreaName ?? "",
-                Timestamp = DateTime.UtcNow,
-                SourceCount = input.Sources.Count,
-                ReceiverCount = results.Count,
-                Results = results,
-                Rooms = input.Rooms,
-                WasCanceled = false,
-                Quality = input.Quality
-            };
+                CalculationJobOutput none = EmptyOutput(input, CalculationStatus.EngineUnavailable);
+                none.Engine = engine?.Id ?? "";
+                none.Error = engine?.UnavailableReason ?? "No calculation engine is available.";
+                return none;
+            }
+            return Normalise(engine, input, engine.Compute(input, token, progress));
+        }
 
-            if (results.Count > 0)
+        /// <summary>
+        /// Checks an engine's output against the job and the contract in <see cref="ICalculationEngine"/>:
+        /// <list type="bullet">
+        /// <item><description>null → Failed;</description></item>
+        /// <item><description>not completed (unavailable, failed, canceled) → no values, whatever the engine filled in;</description></item>
+        /// <item><description>a quantity not in the registry, or listed twice → Failed;</description></item>
+        /// <item><description>results not one per receiver in receiver order, or a result without one value per quantity → Failed;</description></item>
+        /// <item><description>infinite values become NaN (no value); the summaries are recomputed here.</description></item>
+        /// </list>
+        /// Warnings are kept (a run with warnings is still completed).
+        /// </summary>
+        public static CalculationJobOutput Normalise(ICalculationEngine engine, CalculationJobInput input, CalculationJobOutput output)
+        {
+            string id = engine?.Id ?? "";
+            if (output == null) return Failed(input, id, null, $"The calculation engine '{id}' returned no output.");
+            if (string.IsNullOrEmpty(output.Engine)) output.Engine = id;
+            if (output.Warnings == null) output.Warnings = new List<string>();
+            if (output.Rooms == null) output.Rooms = input.Rooms ?? new List<RoomPolygon>();
+
+            // An engine that says it could not run (or failed) carries no values, whatever it filled in
+            if (output.Status != CalculationStatus.Completed)
             {
-                output.MinSplDb = results.Min(r => r.SplDb);
-                output.MaxSplDb = results.Max(r => r.SplDb);
-                output.MinSti = results.Min(r => r.Sti);
-                output.MaxSti = results.Max(r => r.Sti);
-                output.MinSplDbA = results.Min(r => r.SplDbA);
-                output.MaxSplDbA = results.Max(r => r.SplDbA);
-                output.MinC80Db = results.Min(r => r.C80Db);
-                output.MaxC80Db = results.Max(r => r.C80Db);
-                output.AvgC80Db = Math.Round(results.Average(r => r.C80Db), 2);
-                output.AvgD50   = Math.Round(results.Average(r => r.D50), 3);
-
-                // Per-band min/max for per-band heatmap visualization
-                int numBands = OctaveBands.Count;
-                output.MinSplDbByBand = new double[numBands];
-                output.MaxSplDbByBand = new double[numBands];
-                for (int k = 0; k < numBands; k++)
-                {
-                    int band = k;
-                    output.MinSplDbByBand[k] = results.Min(r =>
-                        r.SplDbByBand != null && r.SplDbByBand.Length > band
-                            ? r.SplDbByBand[band] : 0);
-                    output.MaxSplDbByBand[k] = results.Max(r =>
-                        r.SplDbByBand != null && r.SplDbByBand.Length > band
-                            ? r.SplDbByBand[band] : 0);
-                }
+                output.Results = new List<ReceiverResult>();
+                output.Quantities = new List<ResultQuantity>();
+                output.Summaries = new List<FieldSummary>();
+                output.ReceiverCount = 0;
+                if (output.Status == CalculationStatus.Failed && string.IsNullOrEmpty(output.Error))
+                    output.Error = $"The calculation engine '{output.Engine}' failed without a message.";
+                return output;
             }
 
+            string problem = Problem(input, output);
+            if (problem != null) return Failed(input, output.Engine, output.Warnings, $"The calculation engine '{output.Engine}' returned unusable results: {problem}");
+
+            foreach (ReceiverResult r in output.Results)
+                for (int k = 0; k < r.Values.Length; k++)
+                    if (double.IsInfinity(r.Values[k])) r.Values[k] = double.NaN;
+            output.ReceiverCount = output.Results.Count;
+            output.ComputeSummaries();
             return output;
         }
+
+        /// <summary>What is wrong with a completed output for this job, or null.</summary>
+        static string Problem(CalculationJobInput input, CalculationJobOutput output)
+        {
+            if (output.Quantities == null) return "no quantity list.";
+            foreach (ResultQuantity q in output.Quantities)
+                if (!QuantityRegistry.IsRegistered(q)) return $"quantity {(int)q} is not a known result quantity.";
+            if (output.Quantities.Distinct().Count() != output.Quantities.Count) return "a quantity is listed twice.";
+            var receivers = input?.Receivers ?? new List<ReceiverPoint>();
+            if (output.Results == null || output.Results.Count != receivers.Count)
+                return $"{output.Results?.Count ?? 0} results for {receivers.Count} calculation points.";
+            for (int i = 0; i < receivers.Count; i++)
+            {
+                ReceiverResult r = output.Results[i];
+                if (r == null || r.ReceiverIndex != receivers[i].Index)
+                    return $"result {i} is not for calculation point {receivers[i].Index} (results must follow the points' order).";
+                if (r.Values == null || r.Values.Length != output.Quantities.Count)
+                    return $"result {i} has {r.Values?.Length ?? 0} values for {output.Quantities.Count} quantities.";
+            }
+            return null;
+        }
+
+        static CalculationJobOutput Failed(CalculationJobInput input, string engineId, List<string> warnings, string error)
+        {
+            IO.FileLogger.Log($"Job {input?.JobId} failed: {error}");
+            CalculationJobOutput f = EmptyOutput(input, CalculationStatus.Failed);
+            f.Engine = engineId ?? "";
+            f.Error = error;
+            f.Rooms = input?.Rooms ?? new List<RoomPolygon>();
+            if (warnings != null) f.Warnings = warnings;
+            return f;
+        }
+
+        /// <summary>An output without results for a job that did not complete.</summary>
+        static CalculationJobOutput EmptyOutput(CalculationJobInput input, CalculationStatus status) =>
+            new CalculationJobOutput
+            {
+                JobId = input?.JobId ?? "",
+                ProjectKey = input?.ProjectKey ?? "",
+                AreaId = input?.AreaId ?? "",
+                AreaName = input?.AreaName ?? "",
+                Status = status,
+                Timestamp = DateTime.UtcNow,
+                Quality = input?.Quality ?? CalculationQuality.Full
+            };
 
         /// <summary>
         /// Request cancellation of the running job.
@@ -189,7 +237,7 @@ namespace SoundCalcs.Compute
             if (_cts != null && !_cts.IsCancellationRequested)
             {
                 _cts.Cancel();
-                Debug.WriteLine("[SoundCalcs] Cancellation requested.");
+                Debug.WriteLine("[LightCalcs] Cancellation requested.");
             }
         }
     }

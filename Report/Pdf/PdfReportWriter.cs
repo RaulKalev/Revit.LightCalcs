@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using SkiaSharp;
 
-namespace SoundCalcs.Report.Pdf
+namespace LightCalcs.Report.Pdf
 {
     /// <summary>Writes a <see cref="ReportDocument"/> as a vector PDF (text stays text) and renders page previews.</summary>
     public static class PdfReportWriter
@@ -28,8 +28,8 @@ namespace SoundCalcs.Report.Pdf
                 Title = doc.Title ?? "",
                 Subject = doc.Subject ?? "",
                 Author = doc.Author ?? "",
-                Creator = "SoundCalcs",
-                Producer = "SoundCalcs (SkiaSharp)",
+                Creator = "LightCalcs",
+                Producer = "LightCalcs (SkiaSharp)",
                 Creation = doc.Created,
                 Modified = doc.Created,
                 RasterDpi = 216

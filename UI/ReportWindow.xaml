@@ -1,10 +1,10 @@
 <Window
-    x:Class="SoundCalcs.UI.ReportWindow"
+    x:Class="LightCalcs.UI.ReportWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
-    Title="SoundCalcs report"
+    Title="LightCalcs report"
     Width="1320"
     Height="880"
     MinWidth="1000"
@@ -22,8 +22,8 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <!--  Palette + materials are inserted at runtime by ThemeManager; styles use DynamicResource  -->
-                <ResourceDictionary Source="pack://application:,,,/SoundCalcs;component/UI/Themes/DarkTheme.xaml" />
-                <ResourceDictionary Source="pack://application:,,,/SoundCalcs;component/UI/Themes/SoundCalcsStyles.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/LightCalcs;component/UI/Themes/DarkTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/LightCalcs;component/UI/Themes/LightCalcsStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <Style x:Key="PageScroll" TargetType="{x:Type ScrollViewer}">
@@ -73,7 +73,8 @@
                     Click="Calculate_Click"
                     IsEnabled="{Binding CanCalculate}"
                     Style="{StaticResource Button.Secondary}"
-                    ToolTip="Run the areas that are not calculated or changed since (Full quality)">
+                    ToolTip="{Binding CalculateToolTip}"
+                    ToolTipService.ShowOnDisabled="True">
                     <StackPanel Orientation="Horizontal">
                         <materialDesign:PackIcon Kind="PlaylistPlay" Style="{StaticResource ButtonIconLabel}" />
                         <TextBlock Text="{Binding CalculateLabel}" />
@@ -333,7 +334,7 @@
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeInputs}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Inputs (grid, environment, bands)" TextWrapping="Wrap" />
+                                    <TextBlock Text="Inputs (grid settings)" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
@@ -343,34 +344,27 @@
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
-                                    IsChecked="{Binding Options.IncludeSpeakers}"
+                                    IsChecked="{Binding Options.IncludeLuminaires}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Speaker types" TextWrapping="Wrap" />
+                                    <TextBlock Text="Luminaire types" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
-                                    IsChecked="{Binding Options.IncludeSpeakerInstances}"
+                                    IsChecked="{Binding Options.IncludeLuminaireInstances}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Speaker positions table" TextWrapping="Wrap" />
+                                    <TextBlock Text="Luminaire positions table" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeRoomDetails}"
                                     Style="{StaticResource Input.Check}">
-                                    <TextBlock Text="Room details (statistics, STI distribution, criteria check)" TextWrapping="Wrap" />
+                                    <TextBlock Text="Room details (statistics, criteria check)" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeValueCharts}"
                                     Style="{StaticResource Input.Check}">
                                     <TextBlock Text="Value charts (numbers on the grid, per room)" TextWrapping="Wrap" />
-                                </CheckBox>
-                                <CheckBox
-                                    Margin="14,6,8,6"
-                                    IsChecked="{Binding Options.IncludeSpeakerContributions}"
-                                    Style="{StaticResource Input.Check}"
-                                    ToolTip="Each speaker's level at the room centre: one extra model run per speaker">
-                                    <TextBlock Text="Speaker contributions per room" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
@@ -406,10 +400,6 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="30" />
-                            <RowDefinition Height="30" />
-                            <RowDefinition Height="30" />
-                            <RowDefinition Height="30" />
-                            <RowDefinition Height="30" />
                         </Grid.RowDefinitions>
                         <TextBlock
                             Grid.Column="1"
@@ -433,117 +423,27 @@
                             Grid.Row="1"
                             VerticalAlignment="Center"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="Sound level SPL (dB)" />
+                            Text="Illuminance E (lx)" />
                         <CheckBox
                             Grid.Row="1"
                             Grid.Column="1"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Sound level SPL (dB) in tables"
-                            IsChecked="{Binding TableSpl}"
+                            AutomationProperties.Name="Illuminance in tables"
+                            IsChecked="{Binding TableIlluminance}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="1"
                             Grid.Column="2"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Sound level SPL (dB) plans"
-                            IsChecked="{Binding PlanSpl}"
+                            AutomationProperties.Name="Illuminance plans"
+                            IsChecked="{Binding PlanIlluminance}"
                             Style="{StaticResource Input.Check}" />
                         <CheckBox
                             Grid.Row="1"
                             Grid.Column="3"
                             HorizontalAlignment="Center"
-                            AutomationProperties.Name="Sound level SPL (dB) value charts"
-                            IsChecked="{Binding ChartSpl}"
-                            Style="{StaticResource Input.Check}" />
-                        <TextBlock
-                            Grid.Row="2"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource Type.RowLabel}"
-                            Text="A-weighted level (dBA)" />
-                        <CheckBox
-                            Grid.Row="2"
-                            Grid.Column="1"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="A-weighted level (dBA) in tables"
-                            IsChecked="{Binding TableSplA}"
-                            Style="{StaticResource Input.Check}" />
-                        <CheckBox
-                            Grid.Row="2"
-                            Grid.Column="2"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="A-weighted level (dBA) plans"
-                            IsChecked="{Binding PlanSplA}"
-                            Style="{StaticResource Input.Check}" />
-                        <CheckBox
-                            Grid.Row="2"
-                            Grid.Column="3"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="A-weighted level (dBA) value charts"
-                            IsChecked="{Binding ChartSplA}"
-                            Style="{StaticResource Input.Check}" />
-                        <TextBlock
-                            Grid.Row="3"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource Type.RowLabel}"
-                            Text="Speech intelligibility STI" />
-                        <CheckBox
-                            Grid.Row="3"
-                            Grid.Column="1"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="Speech intelligibility STI in tables"
-                            IsChecked="{Binding TableSti}"
-                            Style="{StaticResource Input.Check}" />
-                        <CheckBox
-                            Grid.Row="3"
-                            Grid.Column="2"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="Speech intelligibility STI plans"
-                            IsChecked="{Binding PlanSti}"
-                            Style="{StaticResource Input.Check}" />
-                        <CheckBox
-                            Grid.Row="3"
-                            Grid.Column="3"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="Speech intelligibility STI value charts"
-                            IsChecked="{Binding ChartSti}"
-                            Style="{StaticResource Input.Check}" />
-                        <TextBlock
-                            Grid.Row="4"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource Type.RowLabel}"
-                            Text="Clarity C80 (and D50)" />
-                        <CheckBox
-                            Grid.Row="4"
-                            Grid.Column="1"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="Clarity C80 (and D50) in tables"
-                            IsChecked="{Binding TableC80}"
-                            Style="{StaticResource Input.Check}" />
-                        <CheckBox
-                            Grid.Row="4"
-                            Grid.Column="2"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="Clarity C80 (and D50) plans"
-                            IsChecked="{Binding PlanC80}"
-                            Style="{StaticResource Input.Check}" />
-                        <CheckBox
-                            Grid.Row="4"
-                            Grid.Column="3"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="Clarity C80 (and D50) value charts"
-                            IsChecked="{Binding ChartC80}"
-                            Style="{StaticResource Input.Check}" />
-                        <TextBlock
-                            Grid.Row="5"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource Type.RowLabel}"
-                            Text="Octave bands 125 Hz – 8 kHz" />
-                        <CheckBox
-                            Grid.Row="5"
-                            Grid.Column="1"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.Name="Octave bands 125 Hz – 8 kHz in tables"
-                            IsChecked="{Binding TableBands}"
+                            AutomationProperties.Name="Illuminance value charts"
+                            IsChecked="{Binding ChartIlluminance}"
                             Style="{StaticResource Input.Check}" />
                     </Grid>
                     <TextBlock
@@ -563,19 +463,19 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="STI at every point"
-                                            IsEnabled="{Binding Criteria.CheckStiMin}"
+                                            AutomationProperties.Name="Minimum at the points"
+                                            IsEnabled="{Binding Criteria.CheckMinimum}"
                                             Style="{StaticResource Input.Number}"
-                                            Text="{Binding Criteria.StiMin, UpdateSourceTrigger=LostFocus, StringFormat=0.00}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="" />
+                                            Text="{Binding Criteria.MinimumValue, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="{Binding CriteriaUnit}" />
                                     </StackPanel>
                                     <CheckBox
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding Criteria.CheckStiMin}"
+                                        IsChecked="{Binding Criteria.CheckMinimum}"
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="STI at every point" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest STI allowed anywhere in a room" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Minimum at the points" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest value allowed at the points of a room (the project&apos;s target)" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -586,19 +486,19 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="Room average STI"
-                                            IsEnabled="{Binding Criteria.CheckStiMean}"
+                                            AutomationProperties.Name="Room average"
+                                            IsEnabled="{Binding Criteria.CheckAverage}"
                                             Style="{StaticResource Input.Number}"
-                                            Text="{Binding Criteria.StiMeanMin, UpdateSourceTrigger=LostFocus, StringFormat=0.00}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="" />
+                                            Text="{Binding Criteria.AverageMin, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="{Binding CriteriaUnit}" />
                                     </StackPanel>
                                     <CheckBox
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding Criteria.CheckStiMean}"
+                                        IsChecked="{Binding Criteria.CheckAverage}"
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Room average STI" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest room-average STI" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Room average" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest room average allowed (the project&apos;s target)" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -609,65 +509,19 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="SPL variation"
-                                            IsEnabled="{Binding Criteria.CheckSplSpread}"
+                                            AutomationProperties.Name="Max : min ratio"
+                                            IsEnabled="{Binding Criteria.CheckMaxToMin}"
                                             Style="{StaticResource Input.Number}"
-                                            Text="{Binding Criteria.SplSpreadMaxDb, UpdateSourceTrigger=LostFocus}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="dB" />
+                                            Text="{Binding Criteria.MaxToMinLimit, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text=": 1" />
                                     </StackPanel>
                                     <CheckBox
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding Criteria.CheckSplSpread}"
+                                        IsChecked="{Binding Criteria.CheckMaxToMin}"
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="SPL variation" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Largest max − min SPL within a room" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </CheckBox>
-                                </DockPanel>
-                                <Rectangle Style="{StaticResource Hairline}" />
-                                <DockPanel Style="{StaticResource SettingRow}">
-                                    <StackPanel
-                                        VerticalAlignment="Center"
-                                        DockPanel.Dock="Right"
-                                        Orientation="Horizontal">
-                                        <TextBox
-                                            AutomationProperties.Name="Sound level"
-                                            IsEnabled="{Binding Criteria.CheckSplMinA}"
-                                            Style="{StaticResource Input.Number}"
-                                            Text="{Binding Criteria.SplMinDbA, UpdateSourceTrigger=LostFocus}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="dBA" />
-                                    </StackPanel>
-                                    <CheckBox
-                                        VerticalAlignment="Center"
-                                        IsChecked="{Binding Criteria.CheckSplMinA}"
-                                        Style="{StaticResource Input.Check}">
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Sound level" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest A-weighted level anywhere" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </CheckBox>
-                                </DockPanel>
-                                <Rectangle Style="{StaticResource Hairline}" />
-                                <DockPanel Style="{StaticResource SettingRow}">
-                                    <StackPanel
-                                        VerticalAlignment="Center"
-                                        DockPanel.Dock="Right"
-                                        Orientation="Horizontal">
-                                        <TextBox
-                                            AutomationProperties.Name="Signal to noise"
-                                            IsEnabled="{Binding Criteria.CheckSignalToNoise}"
-                                            Style="{StaticResource Input.Number}"
-                                            Text="{Binding Criteria.SignalToNoiseMinDb, UpdateSourceTrigger=LostFocus}" />
-                                        <TextBlock Style="{StaticResource Type.Unit}" Text="dB" />
-                                    </StackPanel>
-                                    <CheckBox
-                                        VerticalAlignment="Center"
-                                        IsChecked="{Binding Criteria.CheckSignalToNoise}"
-                                        Style="{StaticResource Input.Check}">
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Signal to noise" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Lowest margin over the background noise" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Max : min ratio" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="Largest ratio of the highest to the lowest value within a room" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -694,10 +548,10 @@
                                 <Rectangle Style="{StaticResource Hairline}" />
                                 <CheckBox
                                     Margin="14,8,8,8"
-                                    IsChecked="{Binding Criteria.SkipRoomsWithoutSpeakers}"
+                                    IsChecked="{Binding Criteria.SkipRoomsWithoutLuminaires}"
                                     Style="{StaticResource Input.Check}"
-                                    ToolTip="Sound arriving from the next room is not a design target">
-                                    <TextBlock Text="Do not assess rooms without speakers" TextWrapping="Wrap" />
+                                    ToolTip="What reaches a room from the next one is not a design target">
+                                    <TextBlock Text="Do not assess rooms without luminaires" TextWrapping="Wrap" />
                                 </CheckBox>
                     </StackPanel>
                 </Border>

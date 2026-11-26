@@ -4,9 +4,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 
-namespace SoundCalcs.Domain.Ifc
+namespace LightCalcs.Domain.Ifc
 {
-    /// <summary>A wall as the original IFC file describes it: its axis, layer build-up and acoustic properties.</summary>
+    /// <summary>A wall as the original IFC file describes it: its axis, layer build-up and common properties.</summary>
     public class IfcFileWall
     {
         public string GlobalId { get; set; } = "";
@@ -29,8 +29,6 @@ namespace SoundCalcs.Domain.Ifc
 
         public List<string> Materials { get; set; } = new List<string>();
 
-        /// <summary>Pset_WallCommon.AcousticRating (instance, else type); null when not set.</summary>
-        public string AcousticRating { get; set; }
 
         public bool? IsExternal { get; set; }
 
@@ -373,13 +371,7 @@ namespace SoundCalcs.Domain.Ifc
                     {
                         string name = Str(p.Arg(0));
                         object value = (p.Arg(2) as StepTyped)?.Value;
-                        if (name.Equals("AcousticRating", StringComparison.OrdinalIgnoreCase) && wall.AcousticRating == null)
-                        {
-                            string v = value is string s ? s : value is double d ? d.ToString(CultureInfo.InvariantCulture)
-                                : value?.ToString();
-                            if (!string.IsNullOrWhiteSpace(v)) wall.AcousticRating = v.Trim();
-                        }
-                        else if (name.Equals("IsExternal", StringComparison.OrdinalIgnoreCase) && wall.IsExternal == null)
+                        if (name.Equals("IsExternal", StringComparison.OrdinalIgnoreCase) && wall.IsExternal == null)
                         {
                             string v = (value as StepEnum)?.Name;
                             if (v == "T") wall.IsExternal = true;

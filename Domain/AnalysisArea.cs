@@ -4,12 +4,12 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using SoundCalcs.Report;
+using LightCalcs.Report;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
-    /// One area of a project (a room, a floor, a zone): its own boundary, walls, speakers, room settings and the last
+    /// One area of a project (a room, a floor, a zone): its own boundary, walls, luminaires, room settings and the last
     /// calculation. Areas are what the report lists, like rooms in a lighting calculation.
     /// </summary>
     public class AnalysisArea
@@ -20,7 +20,7 @@ namespace SoundCalcs.Domain
 
         public LinkSelection LinkSelection { get; set; } = new LinkSelection();
 
-        /// <summary>The Room page values (grid, listener height, RT60 and noise per band, surfaces, ...).</summary>
+        /// <summary>The Grid page values (calculation grid, height, boundary offset, display threshold, ...).</summary>
         public AnalysisSettings Settings { get; set; } = new AnalysisSettings();
 
         public List<WallLineGroup> WallGroups { get; set; } = new List<WallLineGroup>();
@@ -28,14 +28,27 @@ namespace SoundCalcs.Domain
         public List<int> BoundaryLineIds { get; set; } = new List<int>();
         public bool WallsDetected { get; set; }
 
-        public List<SpeakerTypeGroup> SpeakerGroups { get; set; } = new List<SpeakerTypeGroup>();
-        public SpeakerLineFilterType SpeakerLineFilter { get; set; } = SpeakerLineFilterType.Both;
+        public List<LuminaireTypeGroup> LuminaireGroups { get; set; } = new List<LuminaireTypeGroup>();
+        public GroupFilterType GroupFilter { get; set; } = GroupFilterType.All;
 
-        // Where the layout and the speakers were read from (document path, else title)
+        /// <summary>
+        /// What the area is calculated for. No UI and no behaviour yet; kept on the area itself (not in
+        /// <see cref="Settings"/>, which the pages rebuild on every save), so it survives <c>CaptureArea</c>.
+        /// </summary>
+        public CalculationMode Mode { get; set; } = CalculationMode.Emergency;
+
+        /// <summary>
+        /// Calculation zones of the area (escape routes, open areas, task areas); empty by default. No UI and no
+        /// behaviour yet: the pages do not show them, so <c>CaptureArea</c> leaves them on the stored area, and the
+        /// job ignores them.
+        /// </summary>
+        public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
+
+        // Where the layout and the luminaires were read from (document path, else title)
         public string LayoutProjectKey { get; set; }
         public string LayoutProjectName { get; set; }
-        public string SpeakersProjectKey { get; set; }
-        public string SpeakersProjectName { get; set; }
+        public string LuminairesProjectKey { get; set; }
+        public string LuminairesProjectName { get; set; }
 
         /// <summary>The last completed calculation of this area (job files under %AppData%\...\jobs); empty = none.</summary>
         public string LastJobId { get; set; } = "";
@@ -74,13 +87,14 @@ namespace SoundCalcs.Domain
             c.WallGroups = (WallGroups ?? new List<WallLineGroup>()).Select(g => g.Clone()).ToList();
             c.BoundaryRooms = (BoundaryRooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
             c.BoundaryLineIds = new List<int>(BoundaryLineIds ?? new List<int>());
-            c.SpeakerGroups = (SpeakerGroups ?? new List<SpeakerTypeGroup>()).Select(g => g.Clone()).ToList();
+            c.LuminaireGroups = (LuminaireGroups ?? new List<LuminaireTypeGroup>()).Select(g => g.Clone()).ToList();
+            c.Zones = (Zones ?? new List<CalculationZone>()).Select(z => z.Clone()).ToList();
             return c;
         }
     }
 
-    /// <summary>A Revit project's SoundCalcs data: its areas and its report settings. Stored per user and document.</summary>
-    public class SoundCalcsProject
+    /// <summary>A Revit project's LightCalcs data: its areas and its report settings. Stored per user and document.</summary>
+    public class LightCalcsProject
     {
         public int Version { get; set; } = 1;
 
@@ -126,7 +140,11 @@ namespace SoundCalcs.Domain
                 if (a.WallGroups == null) a.WallGroups = new List<WallLineGroup>();
                 if (a.BoundaryRooms == null) a.BoundaryRooms = new List<RoomPolygon>();
                 if (a.BoundaryLineIds == null) a.BoundaryLineIds = new List<int>();
-                if (a.SpeakerGroups == null) a.SpeakerGroups = new List<SpeakerTypeGroup>();
+                if (a.LuminaireGroups == null) a.LuminaireGroups = new List<LuminaireTypeGroup>();
+                foreach (LuminaireTypeGroup g in a.LuminaireGroups)
+                    if (g.Mapping != null && g.Mapping.PhotometricFilePath == null) g.Mapping.PhotometricFilePath = "";
+                a.Zones = (a.Zones ?? new List<CalculationZone>()).Where(z => z != null).ToList();
+                foreach (CalculationZone z in a.Zones) z.Normalise();
                 foreach (WallLineGroup g in a.WallGroups)
                     g.WallType = WallTypeCatalog.FindByKey(g.WallType?.Key ?? "");
             }
@@ -134,16 +152,19 @@ namespace SoundCalcs.Domain
             if (ProjectInfo == null) ProjectInfo = new ProjectInfo();
             if (Criteria == null) Criteria = new ReportCriteria();
             if (ReportOptions == null) ReportOptions = new ReportOptions();
-            // Files written before lists were replaced on load hold each default many times over
-            ReportOptions.TableModes = (ReportOptions.TableModes ?? new ReportOptions().TableModes).Distinct().ToList();
-            ReportOptions.PlanModes = (ReportOptions.PlanModes ?? new ReportOptions().PlanModes).Distinct().ToList();
-            ReportOptions.ValueChartModes = (ReportOptions.ValueChartModes ?? new ReportOptions().ValueChartModes).Distinct().ToList();
+            // Files written before lists were replaced on load hold each default many times over; quantities are stored
+            // as integers, so values this version does not know (a newer file) are dropped
+            ReportOptions.TableModes = (ReportOptions.TableModes ?? new ReportOptions().TableModes).Distinct().Where(QuantityRegistry.IsRegistered).ToList();
+            ReportOptions.PlanModes = (ReportOptions.PlanModes ?? new ReportOptions().PlanModes).Distinct().Where(QuantityRegistry.IsRegistered).ToList();
+            ReportOptions.ValueChartModes = (ReportOptions.ValueChartModes ?? new ReportOptions().ValueChartModes).Distinct().Where(QuantityRegistry.IsRegistered).ToList();
         }
     }
 
     /// <summary>
-    /// A hash of everything in an area that changes its results (geometry, walls, speakers, room settings), so a report
-    /// can tell when an area's results no longer match its inputs. Names, notes and display settings are left out.
+    /// A hash of everything in an area that changes its results (geometry, walls, grid settings, picked luminaires and
+    /// their type settings including the photometric file, the calculation mode and the zones' kind and geometry), so
+    /// a report can tell when an area's results no longer match its inputs. Names, notes, zone names and sources, and
+    /// display settings are left out.
     /// </summary>
     public static class AreaFingerprint
     {
@@ -152,15 +173,12 @@ namespace SoundCalcs.Domain
             var sb = new StringBuilder();
             void N(double v) => sb.Append(v.ToString("R", CultureInfo.InvariantCulture)).Append(';');
             void S(string v) => sb.Append(v ?? "").Append('|');
-            void B(double[] v) { foreach (double x in v ?? new double[0]) N(x); sb.Append('/'); }
             void P(Vec2 v) { N(v.X); N(v.Y); }
             void P3(Vec3 v) { N(v.X); N(v.Y); N(v.Z); }
 
             AnalysisSettings s = a.Settings ?? new AnalysisSettings();
-            N(s.GridSpacingM); N(s.ReceiverHeightM); N(s.BoundaryOffsetM); N(s.RelativeHumidityPct); N(s.Occupants);
-            S(s.AutoRt60PerRoom.ToString()); S(s.FloorSurface.ToString()); S(s.CeilingSurface.ToString());
-            B(s.RT60ByBand); B(s.BackgroundNoiseByBand);
-            S(a.SpeakerLineFilter.ToString());
+            N(s.GridSpacingM); N(s.ReceiverHeightM); N(s.BoundaryOffsetM);
+            S(a.GroupFilter.ToString());
 
             foreach (RoomPolygon r in a.BoundaryRooms ?? new List<RoomPolygon>())
             {
@@ -173,17 +191,23 @@ namespace SoundCalcs.Domain
                 sb.Append("W:"); S(g.WallType?.Key); N(g.HeightM); S(g.IsObstacle.ToString());
                 foreach (WallSegment2D seg in g.Segments) { P(seg.Start); P(seg.End); N(seg.ThicknessM); N(seg.HeightM); N(seg.BaseElevationM); }
             }
-            foreach (SpeakerTypeGroup g in a.SpeakerGroups ?? new List<SpeakerTypeGroup>())
+            foreach (LuminaireTypeGroup g in a.LuminaireGroups ?? new List<LuminaireTypeGroup>())
             {
                 sb.Append("S:"); S(g.TypeKey);
-                SpeakerProfileMapping m = g.Mapping ?? new SpeakerProfileMapping();
-                S(m.ProfileSource.ToString()); S(m.GllFilePath); S(m.DirectivityFilePath);
-                N(m.OnAxisSplDb); N(m.ConeHalfAngleDeg); N(m.OffAxisAttenuationDb);
-                B(m.SpectrumShapeByBand); B(m.CoverageAngleByBandDeg);
-                foreach (SpeakerInstance i in g.Instances)
+                LuminaireTypeMapping m = g.Mapping ?? new LuminaireTypeMapping();
+                S(m.Mounting.ToString()); S(m.PhotometricFilePath);
+                foreach (LuminaireInstance i in g.Instances)
                 {
-                    sb.Append(i.ElementId).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.AbLine);
+                    sb.Append(i.ElementId).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.Group);
                 }
+            }
+            S(a.Mode.ToString());
+            foreach (CalculationZone z in a.Zones ?? new List<CalculationZone>())
+            {
+                if (z == null) continue;
+                sb.Append("Z:"); S(z.Kind.ToString()); N(z.WidthM);
+                sb.Append('o'); foreach (Vec2 v in z.Outline ?? new List<Vec2>()) P(v);
+                sb.Append('c'); foreach (Vec2 v in z.CentreLine ?? new List<Vec2>()) P(v);
             }
 
             using (SHA256 sha = SHA256.Create())

@@ -22,6 +22,6 @@ fi
 } >> "${CLAUDE_ENV_FILE:-/dev/null}"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
-dotnet restore SoundCalcs.Tests/SoundCalcs.Tests.csproj >/dev/null
-dotnet restore SoundCalcs.Harness/SoundCalcs.Harness.csproj >/dev/null
-dotnet restore SoundCalcs.CompileCheck/SoundCalcs.CompileCheck.csproj -p:EnableWindowsTargeting=true >/dev/null
+dotnet restore LightCalcs.Tests/LightCalcs.Tests.csproj >/dev/null
+dotnet restore LightCalcs.Harness/LightCalcs.Harness.csproj >/dev/null
+dotnet restore LightCalcs.CompileCheck/LightCalcs.CompileCheck.csproj -p:EnableWindowsTargeting=true >/dev/null

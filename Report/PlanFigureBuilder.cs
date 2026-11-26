@@ -2,11 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using SoundCalcs.Domain;
-using SoundCalcs.UI.ViewModels;
-using SoundCalcs.Visualization;
+using LightCalcs.Domain;
+using LightCalcs.Visualization;
 
-namespace SoundCalcs.Report
+namespace LightCalcs.Report
 {
     /// <summary>Builds the plan figures of a report from a job: the same grid, colours and range as the viewer.</summary>
     public static class PlanFigureBuilder
@@ -14,16 +13,19 @@ namespace SoundCalcs.Report
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         /// <summary>The colour range the viewer uses for this job and quantity (P2–P98).</summary>
-        public static (double Min, double Max) Range(AcousticJobOutput output, VisualizationMode mode)
+        public static (double Min, double Max) Range(CalculationJobOutput output, ResultQuantity mode)
         {
-            double[] vals = output.Results.Select(r => HeatmapMath.GetValue(r, mode)).ToArray();
-            return HeatmapMath.ComputeViewerRange(vals, mode);
+            return HeatmapMath.ComputeViewerRange(output.ValuesOf(mode), mode);
         }
 
-        /// <summary>The whole area: every room, wall and speaker, rooms labelled, optional contour lines.</summary>
-        public static PlanFigure ForArea(AcousticJobInput input, AcousticJobOutput output, VisualizationMode mode, bool isolines)
+        /// <summary>
+        /// The whole area: every room, wall and luminaire, rooms labelled, optional contour lines. The legend of synthetic
+        /// test data carries the notice in <paramref name="language"/>.
+        /// </summary>
+        public static PlanFigure ForArea(CalculationJobInput input, CalculationJobOutput output, ResultQuantity mode, bool isolines,
+            ReportLanguage language = ReportLanguage.English)
         {
-            PlanFigure f = Base(input, output, mode, Range(output, mode));
+            PlanFigure f = Base(input, output, mode, Range(output, mode), language);
             var extent = new Extent();
             foreach (RoomPolygon r in output.Rooms ?? new List<RoomPolygon>())
                 foreach (Vec2 v in r.Vertices) extent.Add(v);
@@ -47,14 +49,15 @@ namespace SoundCalcs.Report
         }
 
         /// <summary>
-        /// One room, cropped to it with a margin: its heatmap (clipped to the room), the walls and speakers around it,
+        /// One room, cropped to it with a margin: its heatmap (clipped to the room), the walls and luminaires around it,
         /// optional contour lines and optional grid values (a value chart, with the heatmap faint underneath).
         /// <paramref name="range"/> is the area's range, so colours mean the same in every room of the area.
         /// </summary>
-        public static PlanFigure ForRoom(AcousticJobInput input, AcousticJobOutput output, RoomStatistics room,
-            VisualizationMode mode, (double Min, double Max) range, bool values, bool isolines)
+        public static PlanFigure ForRoom(CalculationJobInput input, CalculationJobOutput output, RoomStatistics room,
+            ResultQuantity mode, (double Min, double Max) range, bool values, bool isolines,
+            ReportLanguage language = ReportLanguage.English)
         {
-            PlanFigure f = Base(input, output, mode, range);
+            PlanFigure f = Base(input, output, mode, range, language);
             RoomPolygon poly = room.RoomIndex >= 0 && room.RoomIndex < output.Rooms.Count ? output.Rooms[room.RoomIndex] : null;
             var extent = new Extent();
             if (poly != null)
@@ -74,13 +77,15 @@ namespace SoundCalcs.Report
             if (values && f.Grid != null)
             {
                 f.HeatmapOpacity = 0.35;
+                int k = output.IndexOf(mode);
                 ReceiverResult min = null, max = null;
                 foreach (int i in room.ResultIndices)
                 {
                     ReceiverResult r = output.Results[i];
-                    double v = HeatmapMath.GetValue(r, mode);
-                    if (min == null || v < HeatmapMath.GetValue(min, mode)) min = r;
-                    if (max == null || v > HeatmapMath.GetValue(max, mode)) max = r;
+                    double v = r.ValueAt(k);
+                    if (double.IsNaN(v) || double.IsInfinity(v)) continue;
+                    if (min == null || v < min.ValueAt(k)) min = r;
+                    if (max == null || v > max.ValueAt(k)) max = r;
                 }
                 foreach (int i in room.ResultIndices)
                 {
@@ -88,7 +93,7 @@ namespace SoundCalcs.Report
                     f.Values.Add(new FigureValue
                     {
                         Position = new Vec2(r.Position.X, r.Position.Y),
-                        Text = ReportText.Format(mode, HeatmapMath.GetValue(r, mode)),
+                        Text = ReportText.Format(mode, r.ValueAt(k)),
                         Col = HeatmapMath.Quantise(r.Position.X, f.Grid.XMin, f.Grid.Spacing),
                         Row = HeatmapMath.Quantise(r.Position.Y, f.Grid.YMin, f.Grid.Spacing),
                         IsMin = ReferenceEquals(r, min),
@@ -99,12 +104,15 @@ namespace SoundCalcs.Report
             return f;
         }
 
-        static PlanFigure Base(AcousticJobInput input, AcousticJobOutput output, VisualizationMode mode, (double Min, double Max) range)
+        static PlanFigure Base(CalculationJobInput input, CalculationJobOutput output, ResultQuantity mode, (double Min, double Max) range,
+            ReportLanguage language)
         {
-            var f = new PlanFigure { Mode = mode, LegendTitle = ReportText.ModeShort(mode), MinVal = range.Min, MaxVal = range.Max };
+            // Synthetic test data says so in the legend of every figure, in the report's language
+            string legend = QuantityRegistry.Get(mode).IsSyntheticTestData ? new ReportText(language).SyntheticNotice : ReportText.ModeShort(mode);
+            var f = new PlanFigure { Mode = mode, LegendTitle = legend, MinVal = range.Min, MaxVal = range.Max };
             if (output.Results.Count > 0)
             {
-                double[] vals = output.Results.Select(r => HeatmapMath.GetValue(r, mode)).ToArray();
+                double[] vals = output.ValuesOf(mode);
                 double spacing = HeatmapMath.ViewerGridSpacing(output.Results);
                 // Two spare cells around the receivers, so room layers can grow out to the walls
                 f.Grid = HeatmapMath.Pad(HeatmapMath.BuildViewerGrid(output.Results, vals, range.Min, range.Max - range.Min, spacing), 2);
@@ -114,18 +122,18 @@ namespace SoundCalcs.Report
                 f.Walls.Add(new FigureWall
                 {
                     A = w.Start, B = w.End, IsObstacle = w.IsObstacle,
-                    IsOpening = w.AbsorptionByBand != null && w.AbsorptionByBand.All(a => a >= 0.999)
+                    IsOpening = w.IsOpening
                 });
 
             for (int i = 0; i < input.Sources.Count; i++)
             {
                 ComputeSource s = input.Sources[i];
                 double hx = s.FacingDirection.X, hy = s.FacingDirection.Y, h = Math.Sqrt(hx * hx + hy * hy);
-                f.Speakers.Add(new FigureSpeaker
+                f.Luminaires.Add(new FigureLuminaire
                 {
                     Position = new Vec2(s.Position.X, s.Position.Y),
                     Aim = h > 0.5 ? new Vec2(hx / h, hy / h) : (Vec2?)null,
-                    Label = SpeakerLabel(i)
+                    Label = LuminaireLabel(i)
                 });
             }
 
@@ -139,8 +147,8 @@ namespace SoundCalcs.Report
             return f;
         }
 
-        /// <summary>Label of the speaker at index <paramref name="i"/> in the job (S1, S2, ...), used in figures and tables.</summary>
-        public static string SpeakerLabel(int i) => "S" + (i + 1).ToString(Inv);
+        /// <summary>Label of the luminaire at index <paramref name="i"/> in the job (L1, L2, ...), used in figures and tables.</summary>
+        public static string LuminaireLabel(int i) => "L" + (i + 1).ToString(Inv);
 
         /// <summary>A room name without the boundary prefix ("Boundary – Room 1" → "Room 1").</summary>
         public static string RoomDisplayName(string name)
@@ -150,7 +158,7 @@ namespace SoundCalcs.Report
             return k > 0 && k + 3 < name.Length ? name.Substring(k + 3) : name;
         }
 
-        static void AddRooms(PlanFigure f, AcousticJobOutput output, int highlight)
+        static void AddRooms(PlanFigure f, CalculationJobOutput output, int highlight)
         {
             var rooms = output.Rooms ?? new List<RoomPolygon>();
             for (int i = 0; i < rooms.Count; i++)
@@ -161,19 +169,19 @@ namespace SoundCalcs.Report
                 {
                     Rings = r.Rings().Select(ring => ring.ToList()).ToList(),
                     Label = RoomDisplayName(r.Name),
-                    LabelAt = ClearOfSpeakers(LabelPoint(r, output, i), r, f.Speakers),
+                    LabelAt = ClearOfLuminaires(LabelPoint(r, output, i), r, f.Luminaires),
                     Highlight = i == highlight
                 });
             }
         }
 
         /// <summary>
-        /// Moves a label point off speakers: when one is within 1.2 m, the first point up or down the room (at a quarter
-        /// and a third of its height) that is inside it and clear of every speaker.
+        /// Moves a label point off luminaires: when one is within 1.2 m, the first point up or down the room (at a quarter
+        /// and a third of its height) that is inside it and clear of every luminaire.
         /// </summary>
-        static Vec2 ClearOfSpeakers(Vec2 at, RoomPolygon room, List<FigureSpeaker> speakers)
+        static Vec2 ClearOfLuminaires(Vec2 at, RoomPolygon room, List<FigureLuminaire> luminaires)
         {
-            bool Clear(Vec2 p) => speakers.All(s => Vec2.Distance(s.Position, p) > 1.2);
+            bool Clear(Vec2 p) => luminaires.All(s => Vec2.Distance(s.Position, p) > 1.2);
             if (Clear(at)) return at;
             double h = room.BoundsMax.Y - room.BoundsMin.Y;
             foreach (double k in new[] { 0.25, -0.25, 0.33, -0.33, 0.15, -0.15 })
@@ -185,7 +193,7 @@ namespace SoundCalcs.Report
         }
 
         /// <summary>Where a room's name goes: its centroid if that lies inside, else the mean of its receivers.</summary>
-        public static Vec2 LabelPoint(RoomPolygon r, AcousticJobOutput output, int roomIndex)
+        public static Vec2 LabelPoint(RoomPolygon r, CalculationJobOutput output, int roomIndex)
         {
             double a = 0, cx = 0, cy = 0;
             var v = r.Vertices;
@@ -213,7 +221,7 @@ namespace SoundCalcs.Report
         }
 
         /// <summary>Room index (into the job's rooms) of each grid cell's receiver; -1 for empty cells and cells in no room.</summary>
-        public static int[] CellRooms(HeatmapGrid grid, AcousticJobOutput output)
+        public static int[] CellRooms(HeatmapGrid grid, CalculationJobOutput output)
         {
             if (grid == null) return new int[0];
             var cells = Enumerable.Repeat(-1, grid.Cols * grid.Rows).ToArray();
@@ -235,7 +243,7 @@ namespace SoundCalcs.Report
         }
 
         /// <summary>Contour lines of each room on its own (or of one room), so no line runs along a wall between rooms.</summary>
-        static void AddIsolines(PlanFigure f, VisualizationMode mode, int[] cellRoom, int? onlyRoom)
+        static void AddIsolines(PlanFigure f, ResultQuantity mode, int[] cellRoom, int? onlyRoom)
         {
             if (f.Grid == null) return;
             f.Isolines.AddRange(Isolines(f.Grid, cellRoom, mode, f.MinVal, f.MaxVal, onlyRoom));
@@ -245,10 +253,10 @@ namespace SoundCalcs.Report
         /// Contour lines of a job's grid at the round levels of the range (<see cref="HeatmapMath.ContourLevels"/>),
         /// traced per room so no line runs along a wall between rooms. Also used by the plan viewer.
         /// </summary>
-        public static List<FigureIsoline> Isolines(HeatmapGrid grid, AcousticJobOutput output, VisualizationMode mode, double min, double max) =>
+        public static List<FigureIsoline> Isolines(HeatmapGrid grid, CalculationJobOutput output, ResultQuantity mode, double min, double max) =>
             Isolines(grid, CellRooms(grid, output), mode, min, max, null);
 
-        static List<FigureIsoline> Isolines(HeatmapGrid grid, int[] cellRoom, VisualizationMode mode, double min, double max, int? onlyRoom)
+        static List<FigureIsoline> Isolines(HeatmapGrid grid, int[] cellRoom, ResultQuantity mode, double min, double max, int? onlyRoom)
         {
             var result = new List<FigureIsoline>();
             if (grid?.Values == null) return result;
@@ -262,7 +270,7 @@ namespace SoundCalcs.Report
                 result.Add(new FigureIsoline
                 {
                     Level = level,
-                    Label = mode == VisualizationMode.STI ? level.ToString("0.00", Inv) : level.ToString("0.#", Inv),
+                    Label = level.ToString(QuantityRegistry.Get(mode).ContourLabelFormat, Inv),
                     Lines = lines
                 });
             }

@@ -3,7 +3,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
 
-namespace SoundCalcs.Revit
+namespace LightCalcs.Revit
 {
     /// <summary>
     /// Keeps a copy of the project's areas (the same JSON as the project file) in the Revit model, on one DataStorage
@@ -13,8 +13,9 @@ namespace SoundCalcs.Revit
     public static class ProjectModelStorage
     {
         // Stable GUID: never change after first deployment.
-        static readonly Guid SchemaGuid = new Guid("B3E5C1A2-6F47-4D8E-9C21-5A7D0E3F8B64");
-        const string SchemaName = "SoundCalcsProjectAreas";
+        // (Deliberately regenerated for LightCalcs so it and SoundCalcs never read each other's data.)
+        static readonly Guid SchemaGuid = new Guid("7CB5A159-A0AA-4E3A-B8FD-E3A348C062ED");
+        const string SchemaName = "LightCalcsProjectAreas";
         const string JsonField = "ProjectJson";
         const string SavedField = "SavedUtc";
         const string ByField = "SavedBy";
@@ -27,7 +28,7 @@ namespace SoundCalcs.Revit
             builder.SetSchemaName(SchemaName);
             builder.SetReadAccessLevel(AccessLevel.Public);
             builder.SetWriteAccessLevel(AccessLevel.Public);
-            builder.SetDocumentation("SoundCalcs areas, report criteria and report options of this project (JSON).");
+            builder.SetDocumentation("LightCalcs areas, report criteria and report options of this project (JSON).");
             builder.AddSimpleField(JsonField, typeof(string));
             builder.AddSimpleField(SavedField, typeof(string));
             builder.AddSimpleField(ByField, typeof(string));
@@ -67,7 +68,7 @@ namespace SoundCalcs.Revit
                 error = "the stored areas are borrowed by another user";
                 return false;
             }
-            using (var tx = new Transaction(doc, "Store SoundCalcs areas"))
+            using (var tx = new Transaction(doc, "Store LightCalcs areas"))
             {
                 tx.Start();
                 if (ds == null) ds = DataStorage.Create(doc);

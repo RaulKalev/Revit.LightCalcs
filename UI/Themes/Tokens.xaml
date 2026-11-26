@@ -4,7 +4,7 @@
     xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
     <!--
-        SoundCalcs design tokens, the same as Sentinel's (theme independent). Colours live in DarkTheme / LightTheme;
+        LightCalcs design tokens, the same as Sentinel's (theme independent). Colours live in DarkTheme / LightTheme;
         ThemeManager builds the high-contrast palette from the system colours.
 
         Type scale (DIPs)      Caption 11 · Secondary 12 · Body 13 · Emphasis 14 · Section 15 · Title 20

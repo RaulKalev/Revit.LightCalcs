@@ -5,11 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using SkiaSharp;
-using SoundCalcs.Domain;
-using SoundCalcs.UI.ViewModels;
-using SoundCalcs.Visualization;
+using LightCalcs.Domain;
+using LightCalcs.Visualization;
 
-namespace SoundCalcs.Report.Pdf
+namespace LightCalcs.Report.Pdf
 {
     /// <summary>
     /// Lays a <see cref="ReportDocument"/> out on portrait pages and paints them on any <see cref="SKCanvas"/>: a PDF page
@@ -132,6 +131,15 @@ namespace SoundCalcs.Report.Pdf
                 string num = string.Format(Inv, _doc.PageNumberFormat, index + 1, _pages.Count);
                 c.DrawText(num, _pageW - Margin - p.MeasureText(num), fy, p);
             }
+            // The notice (synthetic test data) gets its own line under the rule and is never shortened: it is drawn
+            // smaller rather than cut when it is wider than the page
+            if (!string.IsNullOrEmpty(_doc.HeaderNotice))
+                using (SKPaint n = Text(_bold, 7.6f, WarnInk))
+                {
+                    float w = n.MeasureText(_doc.HeaderNotice);
+                    if (w > ContentW) n.TextSize *= ContentW / w;
+                    c.DrawText(_doc.HeaderNotice, Margin, HeaderY + 19, n);
+                }
             using (var rule = new SKPaint { Color = Rule, StrokeWidth = 0.6f, IsAntialias = true })
             {
                 c.DrawLine(Margin, HeaderY + 6, _pageW - Margin, HeaderY + 6, rule);
@@ -693,7 +701,14 @@ namespace SoundCalcs.Report.Pdf
 
         // ------------------------------------------------------------------ figures
 
-        const float LegendW = 96f, LegendGap = 10f, ScaleBarH = 20f;
+        const float LegendW = 96f, LegendGap = 10f, ScaleBarH = 20f, LegendTitleLineH = 10f;
+
+        /// <summary>Offset of the first legend swatch below the figure top: under the (wrapped) legend title.</summary>
+        float LegendTop(PlanFigure fig)
+        {
+            using (SKPaint head = Text(_bold, 8f, Ink))
+                return 16 + (Wrap(fig.LegendTitle ?? "", head, LegendW).Count - 1) * LegendTitleLineH;
+        }
 
         /// <summary>Height of a figure block and where its plan goes (scale in points per metre).</summary>
         float FigureHeight(FigureBlock f, out float planW, out float planH, out float scale, out List<string> caption)
@@ -705,7 +720,7 @@ namespace SoundCalcs.Report.Pdf
             scale = (float)Math.Min(maxW / wm, maxH / hm);
             planW = (float)(wm * scale);
             planH = (float)(hm * scale);
-            float legendH = 16 + fig.Legend.Count * 14 + 6;
+            float legendH = LegendTop(fig) + fig.Legend.Count * 14 + 6;
             string text = f.Caption;
             if (!string.IsNullOrEmpty(f.CaptionWhenThinned) && fig.Values.Count > 0)
             {
@@ -793,10 +808,10 @@ namespace SoundCalcs.Report.Pdf
                 foreach (FigureWall w in fig.Walls)
                     c.DrawLine(P(w.A), P(w.B), w.IsOpening ? dash : wall);
 
-            // Places labels must keep clear of: speakers and room names (contour labels go around them)
+            // Places labels must keep clear of: luminaires and room names (contour labels go around them)
             var occupied = new List<SKRect>();
             bool singleRoom = fig.Rooms.Any(r => r.Highlight);
-            foreach (FigureSpeaker sp in fig.Speakers)
+            foreach (FigureLuminaire sp in fig.Luminaires)
             {
                 SKPoint at = P(sp.Position);
                 occupied.Add(new SKRect(at.X - 5, at.Y - 10, at.X + 16, at.Y + 5));
@@ -900,8 +915,8 @@ namespace SoundCalcs.Report.Pdf
                 }
             }
 
-            // Speakers
-            bool labels = fig.Speakers.Count <= 60;
+            // Luminaires
+            bool labels = fig.Luminaires.Count <= 60;
             using (var fill = new SKPaint { Color = Accent, IsAntialias = true })
             using (var ring = new SKPaint { Color = SKColors.White, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f, IsAntialias = true })
             using (var aim = new SKPaint { Color = Accent, StrokeWidth = 1.1f, IsAntialias = true, StrokeCap = SKStrokeCap.Round })
@@ -910,7 +925,7 @@ namespace SoundCalcs.Report.Pdf
             {
                 lh.Style = SKPaintStyle.Stroke;
                 lh.StrokeWidth = 2f;
-                foreach (FigureSpeaker sp in fig.Speakers)
+                foreach (FigureLuminaire sp in fig.Luminaires)
                 {
                     SKPoint at = P(sp.Position);
                     if (sp.Aim.HasValue)
@@ -929,15 +944,19 @@ namespace SoundCalcs.Report.Pdf
             using (var border = new SKPaint { Color = RuleStrong, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f })
                 c.DrawRect(planRect, border);
 
-            // Legend
+            // Legend (a title wider than the legend wraps onto more lines)
             float lx = x0 + planW + LegendGap, ly = y0;
             using (SKPaint head = Text(_bold, 8f, Ink))
-                c.DrawText(fig.LegendTitle, lx, ly + 8, head);
+            {
+                List<string> title = Wrap(fig.LegendTitle ?? "", head, LegendW);
+                for (int i = 0; i < title.Count; i++)
+                    c.DrawText(title[i], lx, ly + 8 + i * LegendTitleLineH, head);
+            }
             using (SKPaint p = Text(_regular, 7.2f, Ink))
             using (var sw = new SKPaint())
             using (var swb = new SKPaint { Color = Rule, Style = SKPaintStyle.Stroke, StrokeWidth = 0.4f })
             {
-                float sy = ly + 16;
+                float sy = ly + LegendTop(fig);
                 foreach (LegendEntry e in fig.Legend)
                 {
                     sw.Color = Sk(e.Color);
@@ -969,7 +988,7 @@ namespace SoundCalcs.Report.Pdf
             // Caption
             using (SKPaint p = Text(_regular, CaptionSize, Muted))
             {
-                float cy = y0 + Math.Max(planH, 16 + fig.Legend.Count * 14 + 6) + ScaleBarH;
+                float cy = y0 + Math.Max(planH, LegendTop(fig) + fig.Legend.Count * 14 + 6) + ScaleBarH;
                 foreach (string line in caption)
                 {
                     cy += CaptionSize * 1.38f;

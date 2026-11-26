@@ -4,12 +4,12 @@ using System.Diagnostics;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
-using SoundCalcs.Domain;
+using LightCalcs.Domain;
 
-namespace SoundCalcs.Revit
+namespace LightCalcs.Revit
 {
     /// <summary>
-    /// Collects speakers, linked model info, rooms, and geometry from the Revit model.
+    /// Collects luminaires, linked model info, rooms, and geometry from the Revit model.
     /// All methods must be called on the Revit API thread (inside ExternalEvent or command context).
     /// </summary>
     public class RevitDataCollector
@@ -22,18 +22,18 @@ namespace SoundCalcs.Revit
         }
 
         // -----------------------------------------------------------------
-        // Speakers
+        // Luminaires
         // -----------------------------------------------------------------
 
         /// <summary>
-        /// Read the given speakers from the host model as they are now: position, type, level, A/B line and
+        /// Read the given luminaires from the host model as they are now: position, type, level, group and
         /// the aim correction stored by the viewer. Ids that are deleted or not point-placed family instances
-        /// are left out. When <paramref name="abLineParameterName"/> is non-empty, the value of that instance
-        /// parameter is stored in <see cref="SpeakerInstance.AbLine"/>.
+        /// are left out. When <paramref name="groupParameterName"/> is non-empty, the value of that instance
+        /// parameter is stored in <see cref="LuminaireInstance.Group"/>.
         /// </summary>
-        public List<SpeakerInstance> CollectSpeakersById(IEnumerable<int> elementIds, string abLineParameterName = "")
+        public List<LuminaireInstance> CollectLuminairesById(IEnumerable<int> elementIds, string groupParameterName = "")
         {
-            var speakers = new List<SpeakerInstance>();
+            var luminaires = new List<LuminaireInstance>();
 
             List<Level> levels;
             using (var levelCollector = new FilteredElementCollector(_doc))
@@ -44,15 +44,15 @@ namespace SoundCalcs.Revit
             {
                 FamilyInstance fi = _doc.GetElement(RevitCompat.ToElementId(id)) as FamilyInstance;
                 if (fi == null) continue;
-                SpeakerInstance speaker = ReadSpeaker(fi, levels, abLineParameterName);
-                if (speaker != null) speakers.Add(speaker);
+                LuminaireInstance luminaire = ReadLuminaire(fi, levels, groupParameterName);
+                if (luminaire != null) luminaires.Add(luminaire);
             }
 
-            Debug.WriteLine($"[SoundCalcs] Read {speakers.Count} speakers by id");
-            return speakers;
+            Debug.WriteLine($"[LightCalcs] Read {luminaires.Count} luminaires by id");
+            return luminaires;
         }
 
-        private SpeakerInstance ReadSpeaker(FamilyInstance fi, List<Level> levels, string abLineParameterName)
+        private LuminaireInstance ReadLuminaire(FamilyInstance fi, List<Level> levels, string groupParameterName)
         {
             LocationPoint locPt = fi.Location as LocationPoint;
             if (locPt == null) return null;
@@ -73,16 +73,16 @@ namespace SoundCalcs.Revit
             string familyName = fi.Symbol?.Family?.Name ?? "Unknown";
             string typeName = fi.Symbol?.Name ?? "Unknown";
 
-            // Read A/B line designation from the configured parameter, if any
-            string abLine = "";
-            if (!string.IsNullOrEmpty(abLineParameterName))
+            // Read the group (A/B) from the configured parameter, if any
+            string groupValue = "";
+            if (!string.IsNullOrEmpty(groupParameterName))
             {
-                Parameter abParam = fi.LookupParameter(abLineParameterName);
-                if (abParam != null)
-                    abLine = abParam.AsString() ?? abParam.AsValueString() ?? "";
+                Parameter groupParam = fi.LookupParameter(groupParameterName);
+                if (groupParam != null)
+                    groupValue = groupParam.AsString() ?? groupParam.AsValueString() ?? "";
             }
 
-            var speaker = new SpeakerInstance
+            var luminaire = new LuminaireInstance
             {
                 ElementId = RevitCompat.GetIdValue(fi.Id),
                 TypeKey = $"{familyName} : {typeName}",
@@ -91,17 +91,17 @@ namespace SoundCalcs.Revit
                 LevelName = levelName,
                 LevelElevationM = levelElevM,
                 ElevationFromLevelM = posM.Z - levelElevM,
-                AbLine = abLine,
-                ModelAimDeg = SpeakerAim.HorizontalAngleDeg(facing)
+                Group = groupValue,
+                ModelAimDeg = LuminaireAim.HorizontalAngleDeg(facing)
             };
 
             // Turn by any aim correction the user made in the viewer
-            if (SpeakerRotationStorage.TryReadOffset(fi, speaker.ModelAimDeg, out double offsetDeg))
+            if (LuminaireRotationStorage.TryReadOffset(fi, luminaire.ModelAimDeg, out double offsetDeg))
             {
-                speaker.AimOffsetDeg = offsetDeg;
-                SpeakerAim.ApplyOffset(speaker);
+                luminaire.AimOffsetDeg = offsetDeg;
+                LuminaireAim.ApplyOffset(luminaire);
             }
-            return speaker;
+            return luminaire;
         }
 
         /// <summary>
@@ -251,7 +251,7 @@ namespace SoundCalcs.Revit
                 }
             }
 
-            Debug.WriteLine($"[SoundCalcs] Found {links.Count} linked models");
+            Debug.WriteLine($"[LightCalcs] Found {links.Count} linked models");
             return links;
         }
 
@@ -271,14 +271,14 @@ namespace SoundCalcs.Revit
             RevitLinkInstance linkInstance = linkElem as RevitLinkInstance;
             if (linkInstance == null)
             {
-                Debug.WriteLine("[SoundCalcs] Link instance not found");
+                Debug.WriteLine("[LightCalcs] Link instance not found");
                 return surfaces;
             }
 
             Document linkDoc = linkInstance.GetLinkDocument();
             if (linkDoc == null)
             {
-                Debug.WriteLine("[SoundCalcs] Link document not loaded");
+                Debug.WriteLine("[LightCalcs] Link document not loaded");
                 return surfaces;
             }
 
@@ -308,7 +308,7 @@ namespace SoundCalcs.Revit
                 }
             }
 
-            Debug.WriteLine($"[SoundCalcs] Extracted {surfaces.Count} surfaces from link");
+            Debug.WriteLine($"[LightCalcs] Extracted {surfaces.Count} surfaces from link");
             return surfaces;
         }
 
@@ -329,7 +329,7 @@ namespace SoundCalcs.Revit
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[SoundCalcs] Geometry extraction failed for {elem.Id}: {ex.Message}");
+                Debug.WriteLine($"[LightCalcs] Geometry extraction failed for {elem.Id}: {ex.Message}");
             }
         }
 
@@ -388,7 +388,7 @@ namespace SoundCalcs.Revit
             if (Enum.TryParse(categoryName, out BuiltInCategory cat))
                 return cat;
 
-            return BuiltInCategory.OST_DataDevices;
+            return BuiltInCategory.OST_LightingFixtures;
         }
 
         /// <summary>
@@ -403,18 +403,18 @@ namespace SoundCalcs.Revit
             RevitLinkInstance linkInstance = linkElem as RevitLinkInstance;
             if (linkInstance == null)
             {
-                Debug.WriteLine("[SoundCalcs] Link instance not found for wall extraction.");
+                Debug.WriteLine("[LightCalcs] Link instance not found for wall extraction.");
                 return segments;
             }
 
             Document linkDoc = linkInstance.GetLinkDocument();
             if (linkDoc == null)
             {
-                Debug.WriteLine("[SoundCalcs] Link document not loaded.");
+                Debug.WriteLine("[LightCalcs] Link document not loaded.");
                 return segments;
             }
 
-            Debug.WriteLine($"[SoundCalcs] Extracting walls from linked doc: '{linkDoc.Title}'");
+            Debug.WriteLine($"[LightCalcs] Extracting walls from linked doc: '{linkDoc.Title}'");
             Transform linkTransform = linkInstance.GetTotalTransform();
 
             using (var collector = new FilteredElementCollector(linkDoc))
@@ -424,7 +424,7 @@ namespace SoundCalcs.Revit
                     .WhereElementIsNotElementType()
                     .ToElements();
 
-                Debug.WriteLine($"[SoundCalcs] Found {walls.Count} wall elements in link.");
+                Debug.WriteLine($"[LightCalcs] Found {walls.Count} wall elements in link.");
 
                 int skippedLocation = 0;
                 int skippedCurve = 0;
@@ -491,7 +491,7 @@ namespace SoundCalcs.Revit
                     valid++;
                 }
                 
-                Debug.WriteLine($"[SoundCalcs] Extracted {valid} segments. Skipped: {skippedLocation} (no loc), {skippedCurve} (no curve).");
+                Debug.WriteLine($"[LightCalcs] Extracted {valid} segments. Skipped: {skippedLocation} (no loc), {skippedCurve} (no curve).");
             }
 
             return segments;
@@ -506,7 +506,7 @@ namespace SoundCalcs.Revit
 
         /// <summary>
         /// Read the walls of a linked IFC: each wall's top face outlines and vertices in host coordinates
-        /// (metres), its IfcGUID, type name, AcousticRating and materials. Walls are the Walls category, plus
+        /// (metres), its IfcGUID, type name and materials. Walls are the Walls category, plus
         /// Generic Models exported as IfcWall* or whose IFC object type names a wall (IfcBuildingElementProxy).
         /// </summary>
         public List<IfcLinkWall> ReadIfcLinkWalls(int linkInstanceId)
@@ -560,9 +560,7 @@ namespace SoundCalcs.Revit
                         ElementId = RevitCompat.GetIdValue(elem.Id),
                         IfcGuid = IfcGuid(elem),
                         GroupName = kind == IfcElementKind.Wall || kind == IfcElementKind.Column ? IfcGroupName(linkDoc, elem)
-                            : IfcWallBuilder.OpeningGroupName(kind, mark.Length > 0 ? mark : elem.Name),
-                        AcousticRating = ParamStartingWith(elem, "AcousticRating")
-                            ?? ParamStartingWith(linkDoc.GetElement(elem.GetTypeId()), "AcousticRating")
+                            : IfcWallBuilder.OpeningGroupName(kind, mark.Length > 0 ? mark : elem.Name)
                     };
                     foreach (ElementId mid in elem.GetMaterialIds(false))
                         if (linkDoc.GetElement(mid) is Material m && !wall.Materials.Contains(m.Name)) wall.Materials.Add(m.Name);
@@ -580,7 +578,7 @@ namespace SoundCalcs.Revit
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"[SoundCalcs] IFC wall {elem.Id} skipped: {ex.Message}");
+                    Debug.WriteLine($"[LightCalcs] IFC wall {elem.Id} skipped: {ex.Message}");
                 }
             }
             return result;
@@ -644,20 +642,6 @@ namespace SoundCalcs.Revit
             Parameter p = elem?.LookupParameter(name);
             if (p == null || !p.HasValue) return "";
             return (p.StorageType == StorageType.String ? p.AsString() : p.AsValueString()) ?? "";
-        }
-
-        /// <summary>A parameter whose name starts with <paramref name="prefix"/> ("AcousticRating(Pset_WallCommon)").</summary>
-        private static string ParamStartingWith(Element elem, string prefix)
-        {
-            if (elem == null) return null;
-            foreach (Parameter p in elem.Parameters)
-            {
-                if (p?.Definition == null || !p.HasValue) continue;
-                if (!p.Definition.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-                string v = p.StorageType == StorageType.String ? p.AsString() : p.AsValueString();
-                if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
-            }
-            return null;
         }
 
         /// <summary>Plan geometry of one wall: vertices, and its top faces per solid / mesh.</summary>
@@ -797,14 +781,14 @@ namespace SoundCalcs.Revit
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[SoundCalcs] View range of '{plan.Name}' unreadable: {ex.Message}");
+                Debug.WriteLine($"[LightCalcs] View range of '{plan.Name}' unreadable: {ex.Message}");
             }
             return true;
         }
 
         /// <summary>
-        /// Collect the Wall elements of the host document, grouped by wall type name. Each group gets an STC
-        /// rating estimated from the wall type name and thickness. With <paramref name="cutElevM"/>, only the
+        /// Collect the Wall elements of the host document, grouped by wall type name. Each group gets a wall
+        /// type estimated from the wall type name. With <paramref name="cutElevM"/>, only the
         /// walls that elevation (metres) passes through: those a plan cut there shows.
         /// </summary>
         public List<Domain.WallLineGroup> GetHostWallGroups(double? cutElevM = null)
@@ -872,7 +856,7 @@ namespace SoundCalcs.Revit
                         grp = new Domain.WallLineGroup
                         {
                             LineStyleName = typeName,
-                            WallType = WallTypeEstimator.Estimate(typeName, thicknessM),
+                            WallType = WallTypeEstimator.Estimate(typeName),
                             UserEdited = false
                         };
                         groups[typeName] = grp;
@@ -933,7 +917,7 @@ namespace SoundCalcs.Revit
                                 grp = new Domain.WallLineGroup
                                 {
                                     LineStyleName = name,
-                                    WallType = WallTypeEstimator.Estimate(typeName + " " + string.Join(" ", materials), 0.3),
+                                    WallType = WallTypeEstimator.Estimate(typeName + " " + string.Join(" ", materials)),
                                     IsObstacle = true,
                                     UserEdited = false
                                 };
@@ -953,7 +937,7 @@ namespace SoundCalcs.Revit
                         }
                         catch (Exception ex)
                         {
-                            Debug.WriteLine($"[SoundCalcs] Column {col.Id} skipped: {ex.Message}");
+                            Debug.WriteLine($"[LightCalcs] Column {col.Id} skipped: {ex.Message}");
                         }
                     }
         }

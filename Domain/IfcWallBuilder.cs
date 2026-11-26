@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using SoundCalcs.Domain.Ifc;
+using LightCalcs.Domain.Ifc;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>What became of a column: see <see cref="IfcWallBuilder.PlaceColumn"/>.</summary>
     public enum ColumnPlacement { Placed, InsideWall, TooSmall, Unusable }
@@ -30,7 +30,6 @@ namespace SoundCalcs.Domain
         public List<Vec2> Points { get; set; } = new List<Vec2>();
         public double BaseZ { get; set; }
         public double TopZ { get; set; }
-        public string AcousticRating { get; set; }
         public List<string> Materials { get; set; } = new List<string>();
     }
 
@@ -110,7 +109,7 @@ namespace SoundCalcs.Domain
     }
 
     /// <summary>
-    /// Rebuilds wall lines for the acoustic model from a linked IFC. Each wall's shape gives its centerline and
+    /// Rebuilds wall lines from a linked IFC. Each wall's shape gives its centerline and
     /// thickness (<see cref="WallFootprint"/>); when the original file is available its walls are matched by
     /// GUID and their exact axis and layer thickness used, placed by fitting the file onto the link.
     /// </summary>
@@ -221,8 +220,6 @@ namespace SoundCalcs.Domain
             {
                 if (!groups.TryGetValue(name, out GroupAcc g))
                     groups[name] = g = new GroupAcc { Kind = w.Kind, Group = new WallLineGroup { LineStyleName = name, UserEdited = false } };
-                string rating = w.AcousticRating ?? fw?.AcousticRating;
-                if (g.Rating == null && rating != null) g.Rating = rating;
                 foreach (string m in w.Materials.Concat(fw?.Materials ?? new List<string>()))
                     if (!g.Materials.Contains(m)) g.Materials.Add(m);
 
@@ -241,7 +238,6 @@ namespace SoundCalcs.Domain
                     g.Group.Segments.Add(seg);
                     g.Group.SegmentCount++;
                     g.Group.TotalLengthM += seg.Length;
-                    g.Thickness.Add(p.ThicknessM);
                 }
             }
             foreach (var kv in piecesOf)
@@ -261,30 +257,25 @@ namespace SoundCalcs.Domain
 
             foreach (GroupAcc g in groups.Values.OrderBy(v => v.Group.LineStyleName, StringComparer.Ordinal))
             {
-                double thickness = Median(g.Thickness);
-                // A wall measured implausibly thin (a layer of it, an unreadable shape): the type name's thickness
-                if (g.Kind == IfcElementKind.Wall && thickness < 0.08 &&
-                    WallTypeEstimator.NominalThicknessM(g.Group.LineStyleName) is double nominal)
-                    thickness = nominal;
                 // Insulation layers say nothing about what the wall is ("Insulation - Fiberglass" is no glass wall)
                 string names = g.Group.LineStyleName + " " + string.Join(" ", g.Materials.Where(m => !WallTypeEstimator.IsInsulation(m)));
                 if (g.Kind == IfcElementKind.Column)
                 {
-                    // Solid (concrete, steel): rated as a thick wall of its material
-                    g.Group.WallType = WallTypeEstimator.Estimate(names, 0.3, g.Rating);
+                    // Solid (concrete, steel): typed like a wall of its material
+                    g.Group.WallType = WallTypeEstimator.Estimate(names);
                     g.Group.HeightM = 0;
                     g.Group.IsObstacle = true;
                 }
                 else if (g.Kind == IfcElementKind.Wall)
                 {
-                    g.Group.WallType = WallTypeEstimator.Estimate(names, thickness, g.Rating);
+                    g.Group.WallType = WallTypeEstimator.Estimate(names);
                     // Low walls (screens, parapets) as tall as modelled; others full height
                     double h = Median(g.Height);
                     g.Group.HeightM = h > 0.1 && h < JobInputBuilder.EnclosingHeightM ? Math.Round(h, 2) : 0;
                 }
                 else
                 {
-                    g.Group.WallType = WallTypeEstimator.EstimateOpening(names, g.Kind == IfcElementKind.Door, g.Rating);
+                    g.Group.WallType = WallTypeEstimator.EstimateOpening(names, g.Kind == IfcElementKind.Door);
                     // The wall above a door or window closes the rest: full height, encloses the room
                     g.Group.HeightM = 0;
                 }
@@ -297,15 +288,13 @@ namespace SoundCalcs.Domain
         {
             public IfcElementKind Kind;
             public WallLineGroup Group;
-            public readonly List<double> Thickness = new List<double>();
             public readonly List<double> Height = new List<double>();
-            public string Rating;
             public readonly List<string> Materials = new List<string>();
         }
 
         /// <summary>
-        /// Columns thinner than this (steel tubes, posts) are left out: sound bends round them at speech
-        /// wavelengths, and their faces would only slow the run.
+        /// Columns thinner than this (steel tubes, posts) are left out: they hardly obstruct anything, and their
+        /// faces would only slow the detection.
         /// </summary>
         public const double MinColumnSizeM = 0.15;
 

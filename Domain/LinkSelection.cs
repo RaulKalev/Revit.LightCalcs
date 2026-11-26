@@ -1,4 +1,4 @@
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// Identifies the linked Revit model used as the architectural source.

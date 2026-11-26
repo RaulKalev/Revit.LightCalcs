@@ -83,7 +83,7 @@
     <SolidColorBrush x:Key="Status.Neutral" Color="#FF98989F" />
     <SolidColorBrush x:Key="Status.Neutral.Subtle" Color="#1FFFFFFF" />
 
-    <!--  Plan viewer canvas (read by AcousticViewerControl for the Skia drawing)  -->
+    <!--  Plan viewer canvas (read by PlanViewerControl for the Skia drawing)  -->
     <Color x:Key="Viewer.Canvas">#FF1A1A1C</Color>
     <Color x:Key="Viewer.Wall">#FFAEB9C6</Color>
     <Color x:Key="Viewer.Text">#FFF2F2F5</Color>

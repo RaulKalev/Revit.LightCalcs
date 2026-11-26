@@ -7,7 +7,7 @@ using System.Windows.Media;
 using Microsoft.Win32;
 using Newtonsoft.Json;
 
-namespace SoundCalcs.UI
+namespace LightCalcs.UI
 {
     /// <summary>Per-user UI preferences (theme, window placement, last page). Project data is never stored here.</summary>
     public class UiPreferences
@@ -28,13 +28,13 @@ namespace SoundCalcs.UI
     ///  - Transparency off    → solid materials (no gradients/shadows),
     ///  - Animations off      → <see cref="ReducedMotion"/> (Motion helper uses opacity only / no motion).
     /// Only the palette dictionary is swapped; shared styles stay merged. Same behaviour as Sentinel's ThemeManager. Preferences persist to
-    /// %LocalAppData%\RK Tools\SoundCalcs\ui.json.
+    /// %LocalAppData%\RK Tools\LightCalcs\ui.json.
     /// </summary>
     public class ThemeManager
     {
         /// <summary>Preferences file. Overridable so test harnesses never touch the user's real preferences.</summary>
         public static string PrefsPath { get; set; } = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RK Tools", "SoundCalcs", "ui.json");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RK Tools", "LightCalcs", "ui.json");
 
         /// <summary>Overrides for tests (null = follow Windows).</summary>
         public static bool? ForceHighContrast { get; set; }
@@ -105,7 +105,7 @@ namespace SoundCalcs.UI
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine("SoundCalcs: reading the text size failed: " + ex.Message);
+                    System.Diagnostics.Debug.WriteLine("LightCalcs: reading the text size failed: " + ex.Message);
                 }
                 return 1.0;
             }
@@ -156,7 +156,7 @@ namespace SoundCalcs.UI
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("SoundCalcs: applying theme failed: " + ex);
+                System.Diagnostics.Debug.WriteLine("LightCalcs: applying theme failed: " + ex);
             }
         }
 
@@ -173,8 +173,8 @@ namespace SoundCalcs.UI
             var palette = new ResourceDictionary
             {
                 Source = new Uri(Preferences.IsDarkMode
-                    ? "pack://application:,,,/SoundCalcs;component/UI/Themes/DarkTheme.xaml"
-                    : "pack://application:,,,/SoundCalcs;component/UI/Themes/LightTheme.xaml", UriKind.Absolute)
+                    ? "pack://application:,,,/LightCalcs;component/UI/Themes/DarkTheme.xaml"
+                    : "pack://application:,,,/LightCalcs;component/UI/Themes/LightTheme.xaml", UriKind.Absolute)
             };
             var materials = SolidMaterials ? BuildSolidMaterials(palette) : new ResourceDictionary { ["Shadow.Opacity"] = Preferences.IsDarkMode ? 0.45 : 0.16 };
             return new[] { palette, materials };

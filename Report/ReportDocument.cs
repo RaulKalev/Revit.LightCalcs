@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using SoundCalcs.Domain;
-using SoundCalcs.UI.ViewModels;
-using SoundCalcs.Visualization;
+using LightCalcs.Domain;
+using LightCalcs.Visualization;
 
-namespace SoundCalcs.Report
+namespace LightCalcs.Report
 {
     /// <summary>
     /// A report as a list of blocks: what to show, in order. It has no fonts, sizes or page positions; a painter lays it
@@ -20,6 +19,12 @@ namespace SoundCalcs.Report
 
         /// <summary>Page header, left (project name and number).</summary>
         public string HeaderLeft { get; set; } = "";
+
+        /// <summary>
+        /// A notice printed on its own line under the header of every page, never shortened (the synthetic-test-data
+        /// notice); empty for none.
+        /// </summary>
+        public string HeaderNotice { get; set; } = "";
 
         /// <summary>Page footer, left (report title, revision and date).</summary>
         public string FooterLeft { get; set; } = "";
@@ -155,7 +160,7 @@ namespace SoundCalcs.Report
         }
     }
 
-    /// <summary>A horizontal bar split into coloured shares with a legend (the STI category distribution).</summary>
+    /// <summary>A horizontal bar split into coloured shares with a legend (e.g. a category distribution).</summary>
     public class DistributionBlock : ReportBlock
     {
         public string Caption { get; set; } = "";
@@ -185,14 +190,14 @@ namespace SoundCalcs.Report
     }
 
     /// <summary>
-    /// A plan drawing: heatmap, walls, rooms, speakers, contour lines or grid values and a legend, in world metres.
+    /// A plan drawing: heatmap, walls, rooms, luminaires, contour lines or grid values and a legend, in world metres.
     /// Everything here is decided by <see cref="PlanFigureBuilder"/>; the painter only scales and draws it.
     /// </summary>
     public class PlanFigure
     {
-        public VisualizationMode Mode { get; set; }
+        public ResultQuantity Mode { get; set; }
 
-        /// <summary>Legend header ("STI", "dBA", ...).</summary>
+        /// <summary>Legend header ("E lx", ...).</summary>
         public string LegendTitle { get; set; } = "";
 
         /// <summary>World rectangle to show (metres); the painter keeps its aspect and puts +Y up.</summary>
@@ -216,7 +221,7 @@ namespace SoundCalcs.Report
 
         public List<FigureWall> Walls { get; set; } = new List<FigureWall>();
         public List<FigureRoom> Rooms { get; set; } = new List<FigureRoom>();
-        public List<FigureSpeaker> Speakers { get; set; } = new List<FigureSpeaker>();
+        public List<FigureLuminaire> Luminaires { get; set; } = new List<FigureLuminaire>();
         public List<FigureIsoline> Isolines { get; set; } = new List<FigureIsoline>();
         public List<FigureValue> Values { get; set; } = new List<FigureValue>();
 
@@ -259,11 +264,11 @@ namespace SoundCalcs.Report
         public bool Highlight { get; set; }
     }
 
-    public class FigureSpeaker
+    public class FigureLuminaire
     {
         public Vec2 Position { get; set; }
 
-        /// <summary>Unit horizontal aim for wall-mounted speakers; null for ceiling speakers (aim down).</summary>
+        /// <summary>Unit horizontal aim for wall-mounted luminaires; null for ceiling luminaires (aim down).</summary>
         public Vec2? Aim { get; set; }
 
         public string Label { get; set; } = "";

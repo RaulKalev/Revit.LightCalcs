@@ -3,19 +3,19 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
-using SoundCalcs.Domain;
+using LightCalcs.Domain;
 
-namespace SoundCalcs.IO
+namespace LightCalcs.IO
 {
     /// <summary>
-    /// Serializes and deserializes acoustic job inputs/outputs to JSON files.
-    /// Files are stored under %AppData%\RK Tools\SoundCalcs\jobs\
+    /// Serializes and deserializes calculation job inputs/outputs to JSON files.
+    /// Files are stored under %AppData%\RK Tools\LightCalcs\jobs\
     /// </summary>
     public static class JobSerializer
     {
         private static readonly string JobsDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "RK Tools", "SoundCalcs", "jobs");
+            "RK Tools", "LightCalcs", "jobs");
 
         private static readonly JsonSerializerSettings JsonSettings = new JsonSerializerSettings
         {
@@ -35,82 +35,112 @@ namespace SoundCalcs.IO
         public static string GetOutputPath(string jobId) =>
             Path.Combine(JobsDir, $"{jobId}_output.json");
 
-        public static void SaveInput(AcousticJobInput input)
+        public static void SaveInput(CalculationJobInput input)
         {
             EnsureDirectory();
             string path = GetInputPath(input.JobId);
             string json = JsonConvert.SerializeObject(input, JsonSettings);
             File.WriteAllText(path, json);
-            Debug.WriteLine($"[SoundCalcs] Job input saved: {path}");
+            Debug.WriteLine($"[LightCalcs] Job input saved: {path}");
         }
 
-        public static void SaveOutput(AcousticJobOutput output)
+        public static void SaveOutput(CalculationJobOutput output)
         {
             EnsureDirectory();
             string path = GetOutputPath(output.JobId);
             string json = JsonConvert.SerializeObject(output, JsonSettings);
             File.WriteAllText(path, json);
-            Debug.WriteLine($"[SoundCalcs] Job output saved: {path}");
+            Debug.WriteLine($"[LightCalcs] Job output saved: {path}");
         }
 
-        public static AcousticJobInput LoadInput(string jobId)
+        public static CalculationJobInput LoadInput(string jobId)
         {
             string path = GetInputPath(jobId);
             if (!File.Exists(path))
                 throw new FileNotFoundException($"Job input not found: {path}");
 
             string json = File.ReadAllText(path);
-            return JsonConvert.DeserializeObject<AcousticJobInput>(json, JsonSettings);
+            return JsonConvert.DeserializeObject<CalculationJobInput>(json, JsonSettings);
         }
 
-        public static AcousticJobOutput LoadOutput(string jobId)
+        public static CalculationJobOutput LoadOutput(string jobId)
         {
             string path = GetOutputPath(jobId);
             if (!File.Exists(path))
                 throw new FileNotFoundException($"Job output not found: {path}");
 
             string json = File.ReadAllText(path);
-            return JsonConvert.DeserializeObject<AcousticJobOutput>(json, JsonSettings);
+            return JsonConvert.DeserializeObject<CalculationJobOutput>(json, JsonSettings);
         }
 
         /// <summary>
-        /// Load the most recent output file in the jobs directory, if any.
+        /// Why the plugin must not load <paramref name="output"/> into the viewer, the report or the Revit model, or null
+        /// when it may: it must have completed with results, and every quantity must be registered and real. Synthetic
+        /// test data (the harness's) and files with unknown quantities are refused, so they can never be drawn as a
+        /// lighting result. The harness never reads outputs through this class.
         /// </summary>
-        public static AcousticJobOutput LoadLatestOutput()
+        public static string RejectReason(CalculationJobOutput output)
+        {
+            if (output == null) return "no output";
+            if (!output.IsCompleted() || output.Results == null || output.Results.Count == 0) return "no completed results";
+            foreach (ResultQuantity q in output.Quantities ?? new System.Collections.Generic.List<ResultQuantity>())
+            {
+                if (!QuantityRegistry.IsRegistered(q)) return $"unknown result quantity {(int)q}";
+                if (QuantityRegistry.Get(q).IsSyntheticTestData) return "synthetic test data, not a lighting result";
+            }
+            return null;
+        }
+
+        /// <summary>The output when <see cref="RejectReason"/> accepts it, else null (the reason is logged).</summary>
+        static CalculationJobOutput Accept(CalculationJobOutput output, string file)
+        {
+            string reason = RejectReason(output);
+            if (reason == null) return output;
+            if (output != null && output.IsCompleted()) FileLogger.Log($"Job output {file} not loaded: {reason}.");
+            return null;
+        }
+
+        /// <summary>
+        /// The most recent output in the jobs directory that completed with results the plugin accepts
+        /// (<see cref="RejectReason"/>), or null. Outputs of jobs that failed, were canceled or had no engine carry no
+        /// values and are skipped, as are synthetic or foreign files.
+        /// </summary>
+        public static CalculationJobOutput LoadLatestOutput()
         {
             EnsureDirectory();
-            string[] files = Directory.GetFiles(JobsDir, "*_output.json");
-            if (files.Length == 0) return null;
-
-            string latest = files[0];
-            DateTime latestTime = File.GetLastWriteTimeUtc(latest);
-
-            for (int i = 1; i < files.Length; i++)
+            var files = new DirectoryInfo(JobsDir).GetFiles("*_output.json").OrderByDescending(f => f.LastWriteTimeUtc);
+            foreach (FileInfo f in files)
             {
-                DateTime t = File.GetLastWriteTimeUtc(files[i]);
-                if (t > latestTime)
+                try
                 {
-                    latest = files[i];
-                    latestTime = t;
+                    var output = JsonConvert.DeserializeObject<CalculationJobOutput>(File.ReadAllText(f.FullName), JsonSettings);
+                    if (Accept(output, f.Name) != null) return output;
+                }
+                catch (Exception ex)
+                {
+                    FileLogger.Log($"Job output {f.Name} could not be read: {ex.Message}");
                 }
             }
-
-            string json = File.ReadAllText(latest);
-            return JsonConvert.DeserializeObject<AcousticJobOutput>(json, JsonSettings);
+            return null;
         }
 
         /// <summary>Whether both files of the job are on disk.</summary>
         public static bool Exists(string jobId) =>
             !string.IsNullOrEmpty(jobId) && File.Exists(GetInputPath(jobId)) && File.Exists(GetOutputPath(jobId));
 
-        /// <summary>The job's input and output, or nulls when either file is missing or unreadable.</summary>
-        public static (AcousticJobInput Input, AcousticJobOutput Output) TryLoad(string jobId)
+        /// <summary>
+        /// The job's input and output (an area's <c>LastJobId</c>), or nulls when either file is missing or unreadable,
+        /// or the output is one the plugin does not accept (<see cref="RejectReason"/>: no completed results, synthetic or
+        /// foreign data).
+        /// </summary>
+        public static (CalculationJobInput Input, CalculationJobOutput Output) TryLoad(string jobId)
         {
             if (string.IsNullOrEmpty(jobId)) return (null, null);
             try
             {
                 if (!File.Exists(GetInputPath(jobId)) || !File.Exists(GetOutputPath(jobId))) return (null, null);
-                return (LoadInput(jobId), LoadOutput(jobId));
+                CalculationJobOutput output = Accept(LoadOutput(jobId), jobId);
+                return output == null ? (null, null) : (LoadInput(jobId), output);
             }
             catch (Exception ex)
             {
@@ -123,7 +153,7 @@ namespace SoundCalcs.IO
         /// The most recent output written for <paramref name="areaId"/>, or null. Only the start of each file is read
         /// to find its area, newest first.
         /// </summary>
-        public static AcousticJobOutput LoadLatestOutputForArea(string areaId)
+        public static CalculationJobOutput LoadLatestOutputForArea(string areaId)
         {
             if (string.IsNullOrEmpty(areaId) || !Directory.Exists(JobsDir)) return null;
             var files = new DirectoryInfo(JobsDir).GetFiles("*_output.json").OrderByDescending(f => f.LastWriteTimeUtc);
@@ -136,8 +166,8 @@ namespace SoundCalcs.IO
                     int n;
                     using (var r = new StreamReader(f.FullName)) n = r.ReadBlock(head, 0, head.Length);
                     if (new string(head, 0, n).IndexOf(needle, StringComparison.Ordinal) < 0) continue;
-                    var output = JsonConvert.DeserializeObject<AcousticJobOutput>(File.ReadAllText(f.FullName), JsonSettings);
-                    if (output != null && !output.WasCanceled && output.Error == null && output.Results.Count > 0) return output;
+                    var output = JsonConvert.DeserializeObject<CalculationJobOutput>(File.ReadAllText(f.FullName), JsonSettings);
+                    if (Accept(output, f.Name) != null) return output;
                 }
                 catch (Exception ex)
                 {

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// A closed 2D polygon representing a detected room boundary.
@@ -16,7 +16,6 @@ namespace SoundCalcs.Domain
             var c = (RoomPolygon)MemberwiseClone();
             c.Vertices = new List<Vec2>(Vertices ?? new List<Vec2>());
             c.Holes = (Holes ?? new List<List<Vec2>>()).Select(h => new List<Vec2>(h)).ToList();
-            c.RT60ByBand = (double[])RT60ByBand?.Clone();
             return c;
         }
 
@@ -116,13 +115,8 @@ namespace SoundCalcs.Domain
         /// </summary>
         public double? AreaOverrideM2 { get; set; }
 
-        /// <summary>Floor area used for volume and reverberation.</summary>
+        /// <summary>Floor area used for the volume and the room statistics.</summary>
         public double EffectiveAreaM2 => AreaOverrideM2 ?? Area;
-
-        /// <summary>
-        /// Per-band RT60 for this room (7 values). Null = use the job's global RT60.
-        /// </summary>
-        public double[] RT60ByBand { get; set; }
 
         /// <summary>Total perimeter length in meters.</summary>
         public double Perimeter
@@ -192,22 +186,25 @@ namespace SoundCalcs.Domain
         public override string ToString() => $"{Name} ({Vertices.Count} vertices, {Area:F1} m²)";
 
         /// <summary>
-        /// Whether this room contains at least one speaker.
-        /// Set by <see cref="RoomDetector.MarkRoomsWithSpeakers"/>.
+        /// Whether this room contains at least one luminaire.
+        /// Set by <see cref="RoomDetector.MarkRoomsWithLuminaires"/>.
         /// </summary>
-        public bool ContainsSpeaker { get; set; }
+        public bool ContainsLuminaire { get; set; }
 
         /// <summary>
-        /// Ceiling height in meters. Derived from the tallest speaker’s
-        /// <c>ElevationFromLevelM</c> in this room (speakers are ceiling-mounted).
-        /// Falls back to 0 (use default) if no speakers are present.
+        /// Ceiling height in meters. Derived from the tallest luminaire’s
+        /// <c>ElevationFromLevelM</c> in this room (luminaires are ceiling-mounted).
+        /// Falls back to 0 (use default) if no luminaires are present.
         /// </summary>
         public double CeilingHeightM { get; set; }
 
+        /// <summary>Ceiling height used where a room has none (<see cref="CeilingHeightM"/> at most 0.5 m).</summary>
+        public const double DefaultCeilingHeightM = 3.0;
+
         /// <summary>
-        /// Test whether a 3D speaker position (projected to XY) lies inside this room.
+        /// Test whether a 3D luminaire position (projected to XY) lies inside this room.
         /// </summary>
-        public bool ContainsSpeakerPosition(Vec3 pos)
+        public bool ContainsLuminairePosition(Vec3 pos)
         {
             return ContainsPoint(new Vec2(pos.X, pos.Y));
         }

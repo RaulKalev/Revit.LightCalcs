@@ -1,4 +1,4 @@
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// A single receiver position in the analysis grid.

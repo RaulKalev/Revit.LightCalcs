@@ -5,15 +5,15 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Autodesk.Revit.UI;
-using SoundCalcs.UI.ViewModels;
+using LightCalcs.UI.ViewModels;
 
-namespace SoundCalcs.UI
+namespace LightCalcs.UI
 {
     /// <summary>The window's pages, in sidebar order.</summary>
-    public enum SoundCalcsPage { Model, Speakers, Room, Run, Results }
+    public enum LightCalcsPage { Model, Luminaires, Grid, Run, Results }
 
     /// <summary>
-    /// Modeless SoundCalcs window. Code-behind handles chrome only: theme, pages, compact sidebar, caption buttons
+    /// Modeless LightCalcs window. Code-behind handles chrome only: theme, pages, compact sidebar, caption buttons
     /// and keyboard shortcuts. Behaviour lives in <see cref="MainViewModel"/>.
     /// </summary>
     public partial class MainWindow : Window
@@ -26,7 +26,7 @@ namespace SoundCalcs.UI
 
         private readonly MainViewModel _vm;
         private readonly ThemeManager _theme;
-        private SoundCalcsPage _page = SoundCalcsPage.Model;
+        private LightCalcsPage _page = LightCalcsPage.Model;
 
         public MainWindow(UIApplication uiApp)
         {
@@ -54,14 +54,15 @@ namespace SoundCalcs.UI
             // Revit may have another document active when the window comes back: open that project's areas
             Activated += (s, e) => _vm.CheckActiveDocument();
 
-            // Wire speaker rotation: viewer drag → ViewModel → Revit ExtensibleStorage
-            AcousticViewer.OnSpeakerRotated = (elementId, angleDeg) =>
-                _vm.SetSpeakerAimAngle(elementId, angleDeg);
+            // Wire luminaire rotation: viewer drag → ViewModel → Revit ExtensibleStorage
+            PlanViewer.OnLuminaireRotated = (elementId, angleDeg) =>
+                _vm.SetLuminaireAimAngle(elementId, angleDeg);
 
             ApplyTextScale();
 
-            SoundCalcsPage page;
-            if (Enum.TryParse(prefs.LastPage, out page)) ShowPage(page);
+            LightCalcsPage page;
+            // An unknown stored page (e.g. a renamed one, or a number) leaves the window on the Model page
+            if (Enum.TryParse(prefs.LastPage, out page) && Enum.IsDefined(typeof(LightCalcsPage), page)) ShowPage(page);
 
             SizeChanged += (s, e) => UpdateLayoutMode();
             StateChanged += (s, e) => UpdateMaximizedState();
@@ -85,58 +86,58 @@ namespace SoundCalcs.UI
 
         // ------------------------------------------------------------------ pages
 
-        private void ShowPage(SoundCalcsPage page)
+        private void ShowPage(LightCalcsPage page)
         {
             // The new page slides in from the direction of travel in the sidebar: moving down the list it rises
             // from below, moving up it comes down from above (Motion falls back to a fade with reduced motion).
             if (page != _page)
                 Motion.SetFromY(PageElement(page), page > _page ? 8.0 : -8.0);
-            if (page == SoundCalcsPage.Run) _vm?.RefreshPreflight();
+            if (page == LightCalcsPage.Run) _vm?.RefreshPreflight();
 
             _page = page;
-            ModelPage.Visibility = page == SoundCalcsPage.Model ? Visibility.Visible : Visibility.Collapsed;
-            SpeakersPage.Visibility = page == SoundCalcsPage.Speakers ? Visibility.Visible : Visibility.Collapsed;
-            RoomPage.Visibility = page == SoundCalcsPage.Room ? Visibility.Visible : Visibility.Collapsed;
-            RunPage.Visibility = page == SoundCalcsPage.Run ? Visibility.Visible : Visibility.Collapsed;
-            ResultsPage.Visibility = page == SoundCalcsPage.Results ? Visibility.Visible : Visibility.Collapsed;
+            ModelPage.Visibility = page == LightCalcsPage.Model ? Visibility.Visible : Visibility.Collapsed;
+            LuminairesPage.Visibility = page == LightCalcsPage.Luminaires ? Visibility.Visible : Visibility.Collapsed;
+            GridPage.Visibility = page == LightCalcsPage.Grid ? Visibility.Visible : Visibility.Collapsed;
+            RunPage.Visibility = page == LightCalcsPage.Run ? Visibility.Visible : Visibility.Collapsed;
+            ResultsPage.Visibility = page == LightCalcsPage.Results ? Visibility.Visible : Visibility.Collapsed;
 
             NavButton(page).IsChecked = true;
             PageTitleText.Text = page.ToString();
             PageSubtitleText.Text = PageSubtitle(page);
         }
 
-        private static string PageSubtitle(SoundCalcsPage page)
+        private static string PageSubtitle(LightCalcsPage page)
         {
             switch (page)
             {
-                case SoundCalcsPage.Model: return "Linked model, room boundary and walls";
-                case SoundCalcsPage.Speakers: return "Speakers and their acoustic data";
-                case SoundCalcsPage.Room: return "Receiver grid, room acoustics and surfaces";
-                case SoundCalcsPage.Run: return "Calculate the sound field";
+                case LightCalcsPage.Model: return "Linked model, room boundary and walls";
+                case LightCalcsPage.Luminaires: return "Picked luminaires and their type settings";
+                case LightCalcsPage.Grid: return "Calculation grid and display settings";
+                case LightCalcsPage.Run: return "Run the calculation";
                 default: return "Heatmaps, figures and the Revit view";
             }
         }
 
-        private FrameworkElement PageElement(SoundCalcsPage page)
+        private FrameworkElement PageElement(LightCalcsPage page)
         {
             switch (page)
             {
-                case SoundCalcsPage.Model: return ModelPage;
-                case SoundCalcsPage.Speakers: return SpeakersPage;
-                case SoundCalcsPage.Room: return RoomPage;
-                case SoundCalcsPage.Run: return RunPage;
+                case LightCalcsPage.Model: return ModelPage;
+                case LightCalcsPage.Luminaires: return LuminairesPage;
+                case LightCalcsPage.Grid: return GridPage;
+                case LightCalcsPage.Run: return RunPage;
                 default: return ResultsPage;
             }
         }
 
-        private RadioButton NavButton(SoundCalcsPage page)
+        private RadioButton NavButton(LightCalcsPage page)
         {
             switch (page)
             {
-                case SoundCalcsPage.Model: return NavModel;
-                case SoundCalcsPage.Speakers: return NavSpeakers;
-                case SoundCalcsPage.Room: return NavRoom;
-                case SoundCalcsPage.Run: return NavRun;
+                case LightCalcsPage.Model: return NavModel;
+                case LightCalcsPage.Luminaires: return NavLuminaires;
+                case LightCalcsPage.Grid: return NavGrid;
+                case LightCalcsPage.Run: return NavRun;
                 default: return NavResults;
             }
         }
@@ -145,20 +146,20 @@ namespace SoundCalcs.UI
         {
             // Checked fires while InitializeComponent is still creating the pages (NavModel starts checked).
             if (ResultsPage == null) return;
-            if (sender == NavModel) ShowPage(SoundCalcsPage.Model);
-            else if (sender == NavSpeakers) ShowPage(SoundCalcsPage.Speakers);
-            else if (sender == NavRoom) ShowPage(SoundCalcsPage.Room);
-            else if (sender == NavRun) ShowPage(SoundCalcsPage.Run);
-            else if (sender == NavResults) ShowPage(SoundCalcsPage.Results);
+            if (sender == NavModel) ShowPage(LightCalcsPage.Model);
+            else if (sender == NavLuminaires) ShowPage(LightCalcsPage.Luminaires);
+            else if (sender == NavGrid) ShowPage(LightCalcsPage.Grid);
+            else if (sender == NavRun) ShowPage(LightCalcsPage.Run);
+            else if (sender == NavResults) ShowPage(LightCalcsPage.Results);
         }
 
-        private void GoToRun_Click(object sender, RoutedEventArgs e) => ShowPage(SoundCalcsPage.Run);
+        private void GoToRun_Click(object sender, RoutedEventArgs e) => ShowPage(LightCalcsPage.Run);
 
         // A checklist item's "Go to …" button: its Tag names the page that fixes it.
         private void PreflightFix_Click(object sender, RoutedEventArgs e)
         {
-            SoundCalcsPage page;
-            if ((sender as FrameworkElement)?.Tag is string name && Enum.TryParse(name, out page))
+            LightCalcsPage page;
+            if ((sender as FrameworkElement)?.Tag is string name && Enum.TryParse(name, out page) && Enum.IsDefined(typeof(LightCalcsPage), page))
                 ShowPage(page);
         }
 
@@ -182,7 +183,7 @@ namespace SoundCalcs.UI
             _textScale = ThemeManager.TextScaleFactor;
             if (_textScale <= 1.01) return;
             var scale = new System.Windows.Media.ScaleTransform(_textScale, _textScale);
-            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, SpeakersPage, RoomPage, RunPage, ResultsPage, StatusLine })
+            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, LuminairesPage, GridPage, RunPage, ResultsPage, StatusLine })
                 el.LayoutTransform = scale;
             PageColumn.MinWidth *= _textScale;
             UpdateLayoutMode();
@@ -207,7 +208,7 @@ namespace SoundCalcs.UI
         private void OnAppearanceChanged()
         {
             UpdateThemeButton();
-            AcousticViewer.ApplyAppearance();
+            PlanViewer.ApplyAppearance();
         }
 
         private void UpdateThemeButton()
@@ -229,11 +230,11 @@ namespace SoundCalcs.UI
                 // Text fields keep their own Ctrl+Z (typing undo).
                 case Key.Z when _vm.CanUndo && !(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase):
                     _vm.Undo(); e.Handled = true; break;
-                case Key.D1: case Key.NumPad1: ShowPage(SoundCalcsPage.Model); e.Handled = true; break;
-                case Key.D2: case Key.NumPad2: ShowPage(SoundCalcsPage.Speakers); e.Handled = true; break;
-                case Key.D3: case Key.NumPad3: ShowPage(SoundCalcsPage.Room); e.Handled = true; break;
-                case Key.D4: case Key.NumPad4: ShowPage(SoundCalcsPage.Run); e.Handled = true; break;
-                case Key.D5: case Key.NumPad5: ShowPage(SoundCalcsPage.Results); e.Handled = true; break;
+                case Key.D1: case Key.NumPad1: ShowPage(LightCalcsPage.Model); e.Handled = true; break;
+                case Key.D2: case Key.NumPad2: ShowPage(LightCalcsPage.Luminaires); e.Handled = true; break;
+                case Key.D3: case Key.NumPad3: ShowPage(LightCalcsPage.Grid); e.Handled = true; break;
+                case Key.D4: case Key.NumPad4: ShowPage(LightCalcsPage.Run); e.Handled = true; break;
+                case Key.D5: case Key.NumPad5: ShowPage(LightCalcsPage.Results); e.Handled = true; break;
                 case Key.S: _vm.SaveSettings(); e.Handled = true; break;
             }
         }
@@ -262,7 +263,7 @@ namespace SoundCalcs.UI
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("SoundCalcs: saving window preferences failed: " + ex);
+                System.Diagnostics.Debug.WriteLine("LightCalcs: saving window preferences failed: " + ex);
             }
         }
 
@@ -321,28 +322,23 @@ namespace SoundCalcs.UI
 
         private void LoadAreasFromModel_Click(object sender, RoutedEventArgs e) => _vm.LoadAreasFromModel();
 
-        // ============ Speakers page ============
+        // ============ Luminaires page ============
 
-        private void PickSpeaker_Click(object sender, RoutedEventArgs e)
+        private void PickLuminaire_Click(object sender, RoutedEventArgs e)
         {
-            _vm.PickSpeaker(
+            _vm.PickLuminaire(
                 hideWindow: () => this.Hide(),
                 showWindow: () => { this.Show(); this.Activate(); });
         }
 
-        private void ClearPickedSpeakers_Click(object sender, RoutedEventArgs e)
+        private void ClearPickedLuminaires_Click(object sender, RoutedEventArgs e)
         {
-            _vm.ClearPickedSpeakers();
+            _vm.ClearPickedLuminaires();
         }
 
-        private void RefreshSpeakers_Click(object sender, RoutedEventArgs e)
+        private void RefreshLuminaires_Click(object sender, RoutedEventArgs e)
         {
-            _vm.RefreshSpeakersFromModel();
-        }
-
-        private void UseConeAngle_Click(object sender, RoutedEventArgs e)
-        {
-            _vm.SelectedSpeakerGroup?.ClearCoverage();
+            _vm.RefreshLuminairesFromModel();
         }
 
         // ============ Status line ============
@@ -352,23 +348,11 @@ namespace SoundCalcs.UI
             _vm.Undo();
         }
 
-        // ============ Room page ============
-
-        private void EstimateRT60_Click(object sender, RoutedEventArgs e)
-        {
-            _vm.EstimateRT60();
-        }
-
         // ============ Run page ============
-
-        private void StartDraft_Click(object sender, RoutedEventArgs e)
-        {
-            _vm.StartJob(SoundCalcs.Domain.CalculationQuality.Draft);
-        }
 
         private void StartFull_Click(object sender, RoutedEventArgs e)
         {
-            _vm.StartJob(SoundCalcs.Domain.CalculationQuality.Full);
+            _vm.StartJob(LightCalcs.Domain.CalculationQuality.Full);
         }
 
         private void CancelJob_Click(object sender, RoutedEventArgs e)
@@ -395,7 +379,7 @@ namespace SoundCalcs.UI
 
         private void RunAllAreas_Click(object sender, RoutedEventArgs e)
         {
-            _vm.RunAllAreas(SoundCalcs.Domain.CalculationQuality.Full);
+            _vm.RunAllAreas(LightCalcs.Domain.CalculationQuality.Full);
         }
 
         private void CreateReport_Click(object sender, RoutedEventArgs e)

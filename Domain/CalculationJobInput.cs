@@ -1,0 +1,134 @@
+using System.Collections.Generic;
+
+namespace LightCalcs.Domain
+{
+    /// <summary>
+    /// A picked luminaire (source) as the calculation engine sees it. Revit-free. Built by
+    /// <see cref="JobInputBuilder.BuildSource"/>. Everything a direct-illuminance engine needs about the luminaire
+    /// itself is here or behind <see cref="LuminaireTypeMapping.PhotometricFilePath"/>; the photometry is read by the
+    /// engine's caller, not stored in the job.
+    /// </summary>
+    public class ComputeSource
+    {
+        /// <summary>Position of the luminaire in project coordinates, metres.</summary>
+        public Vec3 Position { get; set; }
+
+        /// <summary>
+        /// Unit direction the luminaire faces, as resolved from its mounting: straight down for ceiling luminaires,
+        /// horizontal along its rotation for wall-mounted ones (<see cref="JobInputBuilder.ResolveFacing"/>).
+        /// </summary>
+        public Vec3 FacingDirection { get; set; }
+
+        /// <summary>
+        /// Horizontal rotation of the luminaire in plan, degrees (0 = +X, counter-clockwise): the family's facing in
+        /// Revit with the user's rotation from the plan viewer applied. It orients the C-planes of an asymmetric
+        /// distribution, also for ceiling luminaires. Null when the family faces straight up or down (no horizontal
+        /// direction) or in job files written before it was recorded.
+        /// </summary>
+        public double? RotationDeg { get; set; }
+
+        /// <summary>The per-type settings of the luminaire (mounting, photometric file reference).</summary>
+        public LuminaireTypeMapping Mapping { get; set; }
+
+        /// <summary>The Revit element the source was read from (0 = unknown, e.g. harness scenes).</summary>
+        public int ElementId { get; set; }
+
+        /// <summary>"Family: Type" of the element, for reports. Empty when unknown.</summary>
+        public string TypeName { get; set; } = "";
+
+        /// <summary>Name of the luminaire's level; empty when unknown.</summary>
+        public string LevelName { get; set; } = "";
+
+        /// <summary>Elevation of the luminaire's level, metres.</summary>
+        public double LevelElevationM { get; set; }
+
+        /// <summary>The luminaire's group (A/B) from the group parameter; empty when not set.</summary>
+        public string Group { get; set; } = "";
+    }
+
+    /// <summary>
+    /// A wall segment as a 2D line segment (plan view) with its kind, thickness and height.
+    /// </summary>
+    public class ComputeWall
+    {
+        public Vec2 Start { get; set; }
+        public Vec2 End { get; set; }
+
+        /// <summary>What the wall line is (solid wall, glazing, door, partition, opening).</summary>
+        public WallKind Kind { get; set; } = WallKind.Solid;
+
+        /// <summary>Half the physical wall thickness in meters.</summary>
+        public double HalfThicknessM { get; set; } = 0.10;
+
+        /// <summary>
+        /// Height of the wall above <see cref="BaseElevationM"/> in metres. 0 = full height
+        /// (floor to ceiling). Partial-height walls are screens and low partitions.
+        /// </summary>
+        public double HeightM { get; set; }
+
+        /// <summary>Elevation of the wall's base (its floor level) in metres.</summary>
+        public double BaseElevationM { get; set; }
+
+        /// <summary>A face of a column or other small free-standing solid.</summary>
+        public bool IsObstacle { get; set; }
+
+        /// <summary>True for an "Open (No Wall)" line.</summary>
+        public bool IsOpening => Kind == WallKind.Open;
+    }
+
+    /// <summary>
+    /// Complete input for a calculation job.
+    /// All positions in meters. No Revit types.
+    /// </summary>
+    public class CalculationJobInput
+    {
+        public string JobId { get; set; } = "";
+
+        /// <summary>The project (document path, else title) and area the job was built for; empty in older files.</summary>
+        public string ProjectKey { get; set; } = "";
+        public string ProjectName { get; set; } = "";
+        public string AreaId { get; set; } = "";
+        public string AreaName { get; set; } = "";
+
+        /// <summary>
+        /// The grid settings the job was built with (grid spacing, calculation height, boundary offset, ...), for
+        /// reports. Null in older files.
+        /// </summary>
+        public AnalysisSettings Settings { get; set; }
+
+        /// <summary>Which luminaire group (A, B or all) the run included.</summary>
+        public GroupFilterType GroupFilter { get; set; } = GroupFilterType.All;
+
+        public List<ComputeSource> Sources { get; set; } = new List<ComputeSource>();
+        public List<Polygon> Surfaces { get; set; } = new List<Polygon>();
+        public List<ReceiverPoint> Receivers { get; set; } = new List<ReceiverPoint>();
+        
+        /// <summary>
+        /// The room polygons used for this analysis. 
+        /// Passed through to output for visualization purposes (creating analysis surfaces).
+        /// </summary>
+        public List<RoomPolygon> Rooms { get; set; } = new List<RoomPolygon>();
+
+        /// <summary>
+        /// Wall segments of the area (solid walls, glazing, doors, partitions, openings).
+        /// </summary>
+        public List<ComputeWall> Walls { get; set; } = new List<ComputeWall>();
+
+        /// <summary>
+        /// What the area is calculated for (<see cref="AnalysisArea.Mode"/>), copied by
+        /// <see cref="JobInputBuilder.ApplyAreaState"/>. Nothing in the plugin acts on it yet; an engine may.
+        /// </summary>
+        public CalculationMode Mode { get; set; } = CalculationMode.Emergency;
+
+        /// <summary>
+        /// The area's calculation zones (<see cref="AnalysisArea.Zones"/>, deep copies), by
+        /// <see cref="JobInputBuilder.ApplyAreaState"/>. Empty by default; no grid is generated along them yet.
+        /// </summary>
+        public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
+
+        /// <summary>
+        /// Calculation fidelity. Always Full: no engine offers a draft mode.
+        /// </summary>
+        public CalculationQuality Quality { get; set; } = CalculationQuality.Full;
+    }
+}

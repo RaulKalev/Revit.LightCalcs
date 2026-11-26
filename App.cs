@@ -3,9 +3,9 @@ using ricaun.Revit.UI;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using SoundCalcs.Commands;
+using LightCalcs.Commands;
 
-namespace SoundCalcs
+namespace LightCalcs
 {
     [AppLoader]
     public class App : IExternalApplication
@@ -34,22 +34,23 @@ namespace SoundCalcs
 
             ribbonPanel = application.CreateOrSelectPanel(tabName, "Tools");
 
-            var button = ribbonPanel.CreatePushButton<SoundCalcsCommand>()
-                .SetLargeImage("pack://application:,,,/SoundCalcs;component/Assets/SoundCalcs.tiff")
-                .SetText("Sound\r\nCalcs")
-                .SetToolTip("Acoustic analysis for Revit models.")
-                .SetLongDescription("SoundCalcs performs SPL analysis on rooms using speaker placements and linked architectural geometry.");
+            var button = ribbonPanel.CreatePushButton<LightCalcsCommand>()
+                .SetLargeImage("pack://application:,,,/LightCalcs;component/Assets/LightCalcs.tiff")
+                .SetText("Light\r\nCalcs")
+                .SetToolTip("Lighting calculations for Revit models.")
+                .SetLongDescription("LightCalcs runs calculations on rooms using the placed devices and linked architectural geometry.");
 
             return Result.Succeeded;
         }
 
         public Result OnShutdown(UIControlledApplication application)
         {
-            ribbonPanel?.Remove();
+            // The "RK Tools" / "Tools" panel is shared with other RK Tools plugins, so it is deliberately not removed here
+            // (Remove() would delete their buttons too). Revit tears the ribbon down itself when it closes.
             return Result.Succeeded;
         }
 
-        private const string EmbeddedSkiaResource = "SoundCalcs.Native.libSkiaSharp.dll";
+        private const string EmbeddedSkiaResource = "LightCalcs.Native.libSkiaSharp.dll";
 
         private static void PreloadNativeSkia()
         {
@@ -85,7 +86,7 @@ namespace SoundCalcs
         }
 
         /// <summary>
-        /// Writes the embedded libSkiaSharp.dll to %LocalAppData%\RK Tools\SoundCalcs\native\&lt;size&gt;\
+        /// Writes the embedded libSkiaSharp.dll to %LocalAppData%\RK Tools\LightCalcs\native\&lt;size&gt;\
         /// (reused while it matches) and returns its path, or null when this build has none embedded
         /// (net48, where Costura handles it). The file keeps its name so P/Invoke resolves it.
         /// </summary>
@@ -97,7 +98,7 @@ namespace SoundCalcs
 
                 string dir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RK Tools", "SoundCalcs", "native", resource.Length.ToString());
+                    "RK Tools", "LightCalcs", "native", resource.Length.ToString());
                 string path = Path.Combine(dir, "libSkiaSharp.dll");
                 if (File.Exists(path) && new FileInfo(path).Length == resource.Length)
                     return path;

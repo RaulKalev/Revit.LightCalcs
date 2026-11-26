@@ -1,6 +1,6 @@
 using System;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// Immutable 3D vector in meters. Used throughout the compute layer

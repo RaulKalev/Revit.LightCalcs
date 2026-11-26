@@ -1,6 +1,6 @@
 using System;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// Immutable 2D vector for XY-plane polygon math.

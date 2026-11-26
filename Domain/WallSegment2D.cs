@@ -1,4 +1,4 @@
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// A 2D wall centerline segment extracted from a linked Revit model.

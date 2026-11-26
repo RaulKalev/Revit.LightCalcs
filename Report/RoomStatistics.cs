@@ -1,20 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using SoundCalcs.Compute;
-using SoundCalcs.Domain;
-using SoundCalcs.UI.ViewModels;
-using SoundCalcs.Visualization;
+using LightCalcs.Domain;
+using LightCalcs.Visualization;
 
-namespace SoundCalcs.Report
+namespace LightCalcs.Report
 {
-    /// <summary>Distribution of one result quantity (SPL, STI, ...) over a set of receivers.</summary>
+    /// <summary>Distribution of one result quantity over a set of receivers.</summary>
     public class ModeStatistics
     {
-        public VisualizationMode Mode { get; set; }
+        public ResultQuantity Mode { get; set; }
         public int Count { get; set; }
 
-        /// <summary>Arithmetic mean of the values (dB values are averaged as numbers, as coverage reports do).</summary>
+        /// <summary>Arithmetic mean of the values.</summary>
         public double Mean { get; set; }
         public double Min { get; set; }
         public double Max { get; set; }
@@ -28,9 +26,15 @@ namespace SoundCalcs.Report
 
         /// <summary>Population standard deviation.</summary>
         public double StdDev { get; set; }
+
+        /// <summary>Uniformity U0 = min / mean; NaN when the mean is not positive.</summary>
+        public double UniformityMinToMean() => Mean > 0 ? Min / Mean : double.NaN;
+
+        /// <summary>Max / min ratio; +∞ when the minimum is not positive, NaN without values.</summary>
+        public double MaxToMinRatio() => Count == 0 ? double.NaN : Min > 0 ? Max / Min : double.PositiveInfinity;
     }
 
-    /// <summary>Per-room numbers of one calculated job: geometry, acoustics and result statistics.</summary>
+    /// <summary>Per-room numbers of one calculated job: geometry and result statistics.</summary>
     public class RoomStatistics
     {
         /// <summary>Index into the job's rooms; -1 for receivers that lie in no room.</summary>
@@ -42,48 +46,29 @@ namespace SoundCalcs.Report
         public double VolumeM3 { get; set; }
         public double EnclosureRatio { get; set; } = 1.0;
 
-        /// <summary>RT60 per band the calculation used in this room (its own estimate, else the job's).</summary>
-        public double[] Rt60ByBand { get; set; }
-
-        /// <summary>True when <see cref="Rt60ByBand"/> is the room's own estimate.</summary>
-        public bool Rt60Estimated { get; set; }
-
         public int ReceiverCount { get; set; }
 
-        /// <summary>Speakers whose position lies in this room.</summary>
-        public int SpeakerCount { get; set; }
+        /// <summary>Luminaires whose position lies in this room.</summary>
+        public int LuminaireCount { get; set; }
 
-        /// <summary>A-weighted background noise of the job (dBA), for the signal-to-noise criterion.</summary>
-        public double BackgroundDbA { get; set; }
+        public Dictionary<ResultQuantity, ModeStatistics> Modes { get; set; } =
+            new Dictionary<ResultQuantity, ModeStatistics>();
 
-        public Dictionary<VisualizationMode, ModeStatistics> Modes { get; set; } =
-            new Dictionary<VisualizationMode, ModeStatistics>();
-
-        /// <summary>Receivers per IEC 60268-16 STI category: Bad, Poor, Fair, Good, Excellent.</summary>
-        public int[] StiCategoryCounts { get; set; } = new int[5];
+        /// <summary>
+        /// Receivers per category, for every quantity of the job with categories (<see cref="QuantityInfo.CategoryLimits"/>).
+        /// </summary>
+        public Dictionary<ResultQuantity, int[]> CategoryCounts { get; set; } = new Dictionary<ResultQuantity, int[]>();
 
         /// <summary>Indices into the job output's results of this room's receivers.</summary>
         public List<int> ResultIndices { get; set; } = new List<int>();
 
-        public ModeStatistics this[VisualizationMode mode] =>
+        public ModeStatistics this[ResultQuantity mode] =>
             Modes.TryGetValue(mode, out ModeStatistics s) ? s : null;
     }
 
     /// <summary>Computes <see cref="RoomStatistics"/> from a job's input and output. Revit-free.</summary>
     public static class RoomStatisticsCalculator
     {
-        /// <summary>The quantities summarised for every room.</summary>
-        public static readonly VisualizationMode[] SummaryModes =
-        {
-            VisualizationMode.SPL, VisualizationMode.SPL_A, VisualizationMode.STI, VisualizationMode.C80,
-            VisualizationMode.SPL_125, VisualizationMode.SPL_250, VisualizationMode.SPL_500, VisualizationMode.SPL_1k,
-            VisualizationMode.SPL_2k, VisualizationMode.SPL_4k, VisualizationMode.SPL_8k
-        };
-
-        /// <summary>STI category boundaries (IEC 60268-16): Bad &lt; 0.30 ≤ Poor &lt; 0.45 ≤ Fair &lt; 0.60 ≤ Good &lt; 0.75 ≤ Excellent.</summary>
-        public static int StiCategory(double sti) =>
-            sti < 0.30 ? 0 : sti < 0.45 ? 1 : sti < 0.60 ? 2 : sti < 0.75 ? 3 : 4;
-
         /// <summary>
         /// The room of a result: its recorded room index, else (results written before rooms were recorded) the
         /// first room that contains it, else -1.
@@ -98,27 +83,15 @@ namespace SoundCalcs.Report
             return -1;
         }
 
-        /// <summary>A-weighted sum of a per-band level spectrum in dBA.</summary>
-        public static double AWeightedDb(double[] bands)
-        {
-            if (bands == null || bands.Length == 0) return double.NaN;
-            double sum = 0;
-            for (int k = 0; k < Math.Min(bands.Length, OctaveBands.Count); k++)
-                sum += Math.Pow(10.0, (bands[k] + OctaveBands.AWeightingDb[k]) / 10.0);
-            return sum > 0 ? 10.0 * Math.Log10(sum) : double.NaN;
-        }
-
         /// <summary>
         /// One entry per room that has receivers, in the job's room order, then one for receivers in no room
         /// (named <paramref name="outsideName"/>) if there are any.
         /// </summary>
-        public static List<RoomStatistics> Compute(AcousticJobInput input, AcousticJobOutput output,
+        public static List<RoomStatistics> Compute(CalculationJobInput input, CalculationJobOutput output,
             string outsideName = "Outside rooms")
         {
             var rooms = output?.Rooms != null && output.Rooms.Count > 0 ? output.Rooms : input?.Rooms ?? new List<RoomPolygon>();
             var results = output?.Results ?? new List<ReceiverResult>();
-            double[] jobRt = input?.Environment?.RT60ByBand ?? OctaveBands.DefaultRT60;
-            double bgA = AWeightedDb(input?.Environment?.BackgroundNoiseByBand ?? OctaveBands.DefaultBackgroundNoise);
 
             var byRoom = new Dictionary<int, List<int>>();
             for (int i = 0; i < results.Count; i++)
@@ -133,7 +106,7 @@ namespace SoundCalcs.Report
             {
                 List<int> idx = byRoom[ri];
                 RoomPolygon room = ri >= 0 ? rooms[ri] : null;
-                double h = room != null && room.CeilingHeightM > 0.5 ? room.CeilingHeightM : SPLCalculator.DefaultCeilingHeightM;
+                double h = room != null && room.CeilingHeightM > 0.5 ? room.CeilingHeightM : RoomPolygon.DefaultCeilingHeightM;
                 var s = new RoomStatistics
                 {
                     RoomIndex = ri,
@@ -142,28 +115,38 @@ namespace SoundCalcs.Report
                     CeilingHeightM = h,
                     VolumeM3 = (room?.EffectiveAreaM2 ?? 0) * h,
                     EnclosureRatio = room?.EnclosureRatio ?? 0,
-                    Rt60ByBand = (double[])(room?.RT60ByBand ?? jobRt).Clone(),
-                    Rt60Estimated = room?.RT60ByBand != null,
                     ReceiverCount = idx.Count,
-                    BackgroundDbA = bgA,
                     ResultIndices = idx
                 };
                 if (room != null && input?.Sources != null)
-                    s.SpeakerCount = input.Sources.Count(src => room.ContainsSpeakerPosition(src.Position));
+                    s.LuminaireCount = input.Sources.Count(src => room.ContainsLuminairePosition(src.Position));
 
-                foreach (VisualizationMode mode in SummaryModes)
+                // Every quantity the job produced, in the job's order
+                var quantities = output?.Quantities ?? new List<ResultQuantity>();
+                for (int k = 0; k < quantities.Count; k++)
                 {
-                    if (HeatmapMath.GetOctaveBandIndex(mode) >= 0 && idx.Any(i => results[i].SplDbByBand == null)) continue;
-                    s.Modes[mode] = ForValues(mode, idx.Select(i => HeatmapMath.GetValue(results[i], mode)));
+                    ResultQuantity q = quantities[k];
+                    int col = k;
+                    s.Modes[q] = ForValues(q, idx.Select(i => results[i].ValueAt(col)));
+                    QuantityInfo info = QuantityRegistry.IsRegistered(q) ? QuantityRegistry.Get(q) : null;
+                    if (info != null && info.HasCategories)
+                    {
+                        var counts = new int[info.CategoryLimits.Length + 1];
+                        foreach (int i in idx)
+                        {
+                            double v = results[i].ValueAt(col);
+                            if (!double.IsNaN(v)) counts[info.CategoryOf(v)]++;
+                        }
+                        s.CategoryCounts[q] = counts;
+                    }
                 }
-                foreach (int i in idx) s.StiCategoryCounts[StiCategory(results[i].Sti)]++;
                 stats.Add(s);
             }
             return stats;
         }
 
         /// <summary>Statistics of a set of values; Count = 0 (and NaN numbers) when it is empty.</summary>
-        public static ModeStatistics ForValues(VisualizationMode mode, IEnumerable<double> values)
+        public static ModeStatistics ForValues(ResultQuantity mode, IEnumerable<double> values)
         {
             double[] v = values.Where(x => !double.IsNaN(x) && !double.IsInfinity(x)).ToArray();
             Array.Sort(v);
@@ -196,10 +179,11 @@ namespace SoundCalcs.Report
         }
 
         /// <summary>Share (0..1) of the room's receivers whose value is at least <paramref name="threshold"/>.</summary>
-        public static double ShareAtLeast(RoomStatistics room, AcousticJobOutput output, VisualizationMode mode, double threshold)
+        public static double ShareAtLeast(RoomStatistics room, CalculationJobOutput output, ResultQuantity mode, double threshold)
         {
             if (room.ResultIndices.Count == 0) return double.NaN;
-            int n = room.ResultIndices.Count(i => HeatmapMath.GetValue(output.Results[i], mode) >= threshold - 1e-9);
+            int k = output.IndexOf(mode);
+            int n = room.ResultIndices.Count(i => output.Results[i].ValueAt(k) >= threshold - 1e-9);
             return n / (double)room.ResultIndices.Count;
         }
     }

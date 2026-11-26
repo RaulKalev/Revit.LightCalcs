@@ -1,99 +1,72 @@
-# Testing SoundCalcs without Revit
+# Testing LightCalcs without Revit
 
 Everything here runs headless on Linux or Windows with only the .NET 8 SDK. No Revit, no WPF window, no clicks.
 
 ```bash
-scripts/selftest.sh              # all four layers below; output in harness-output/
+scripts/selftest.sh              # all layers below; output in harness-output/ (and the Estonian report run in harness-output-et/)
 ```
 
 | Layer | Command | What it proves |
 |---|---|---|
-| Unit tests | `dotnet test SoundCalcs.Tests` | Calculator formulas, heatmap colour mapping and grid geometry, job-input helpers |
-| XAML checks | `python3 scripts/xamlcheck.py` | The XAML is not compiled on Linux, so this checks what would otherwise fail inside Revit: resource keys (and StaticResource order), styles on the right element types, event handlers and `x:Name` fields, binding paths, both palettes plus high contrast defining every key. It writes the icon names to `SoundCalcs.CompileCheck/XamlIcons.g.cs`, which the compile check then builds against `PackIconKind` |
-| Compile check | `dotnet build SoundCalcs.CompileCheck -p:EnableWindowsTargeting=true` | All plugin C# (Revit + WPF code included) compiles for net48 **and** net8.0-windows, using NuGet reference assemblies; XAML-generated members are stubbed in `XamlStubs.cs` |
-| Scenario harness | `dotnet run -c Release --project SoundCalcs.Harness -- --out harness-output --report` | Whole scenes go through the real pipeline: job built like `MainViewModel`, computed by `JobRunner.Compute`, drawn by the same `HeatmapMath` code as the viewer and the Revit renderer. Results are checked against physics and rendering invariants, and PNGs are written. With `--report`, each scenario's PDF report is built and painted by the plugin's own report code |
+| Unit tests | `dotnet test LightCalcs.Tests` | Result model and engine seam, heatmap colour mapping and grid geometry, job-input helpers, room detection, IFC walls, projects, report, photometric data and the lighting seams |
+| XAML checks | `python3 scripts/xamlcheck.py` | The XAML is not compiled on Linux, so this checks what would otherwise fail inside Revit: resource keys (and StaticResource order), styles on the right element types, event handlers and `x:Name` fields, binding paths, both palettes plus high contrast defining every key. It writes the icon names to `LightCalcs.CompileCheck/XamlIcons.g.cs`, which the compile check then builds against `PackIconKind` |
+| Compile check | `dotnet build LightCalcs.CompileCheck -p:EnableWindowsTargeting=true` | All plugin C# (Revit + WPF code included) compiles for net48 **and** net8.0-windows, using NuGet reference assemblies; XAML-generated members are stubbed in `XamlStubs.cs` |
+| Scenario harness | `dotnet run -c Release --project LightCalcs.Harness -- --out harness-output --report`, then again with `--out harness-output-et --report-lang et` | Whole scenes go through the real pipeline: job built like `MainViewModel`, filled with a labelled synthetic field through `JobRunner.Compute`, drawn by the same `HeatmapMath` code as the viewer and the Revit renderer. Results are checked against geometry and rendering invariants, and PNGs are written. With `--report`, each scenario's PDF report is built and painted by the plugin's own report code |
 
 ## The harness
 
-`SoundCalcs.Harness` compiles the Revit-free plugin sources directly (`Domain/`, `Compute/`, `Visualization/HeatmapMath.cs`). Nothing is re-implemented, so a test result is a statement about plugin code.
+`LightCalcs.Harness` compiles the Revit-free plugin sources directly (`Domain/`, `Compute/`, `Visualization/HeatmapMath.cs`, `Report/`). Nothing is re-implemented, so a test result is a statement about plugin code.
+
+LightCalcs has no lighting engine yet: the plugin's default engine (`UnavailableEngine`) gives no values. The harness therefore builds each scene through `JobInputBuilder` exactly as the plugin does and fills it with the harness-only `SyntheticFieldEngine` (`LightCalcs.Harness/SyntheticFieldEngine.cs`, never compiled into the plugin). It writes closed-form fields of `ResultQuantity.SyntheticTest`: a gradient with bumps, a constant field (the flat-range rule) and a gradient with missing (NaN) points. These values mean nothing, and every PNG legend and every report page says **SYNTHETIC TEST DATA – NOT A LIGHTING RESULT**.
 
 For every scenario it writes, under `harness-output/`:
 
 - `report.md` has a summary table plus per-scenario checks (✅ pass, ⚠️ warn, ❌ fail) and the images inline. `summary.json` has the same data in machine-readable form.
-- `<scenario>/viewer_<MODE>.png` shows what the in-panel viewer draws. It uses the same P2–P98 colour range, one-pixel-per-cell bitmap, gradient, bilinear upscaling, wall/speaker symbols and legend.
-- `<scenario>/revit_<MODE>.png` shows what `FilledRegionRenderer` creates in the plan view: the merged rectangles per colour band, with the panel legend.
-- `<scenario>/input.json` and `output.json` hold the exact job input and results.
-- `compute.log` is the calculator's diagnostic log. Normally it goes to `Documents\SoundCalcs_Debug.log`.
-- With `--report` (or `--report-lang et` for Estonian, `--report-quantities SPL,STI` to limit the tables and CSV to those quantities; add `bands` for the octave bands): `<scenario>/report.pdf` and `<scenario>/report_pNN.png` (every page at 110 dpi, to look at), plus `report_all.pdf` and `report_all_summary.csv` with every scenario as an area of one project. `report.md` also lists every scenario's rooms (area, volume, points, speakers, SPL, dBA, STI, C80, RT60).
+- `<scenario>/viewer_SyntheticTest.png` shows what the in-panel viewer draws. It uses the same P2–P98 colour range, one-pixel-per-cell bitmap, gradient, bilinear upscaling, wall/element symbols and legend.
+- `<scenario>/revit_SyntheticTest.png` shows what `FilledRegionRenderer` creates in the plan view: the merged rectangles per colour band, with the panel legend.
+- `<scenario>/input.json` and `output.json` hold the exact job input and (synthetic) results.
+- With `--report` (or `--report-lang et` for Estonian, `--report-quantities TEST` to choose the table and CSV quantities): `<scenario>/report.pdf` and `<scenario>/report_pNN.png` (every page at 110 dpi, to look at), plus `report_all.pdf` and `report_all_summary.csv` with every scenario as an area of one project.
 
 The exit code is 0 when there are no failures. Warnings are allowed.
 
+`scripts/selftest.sh` runs the harness twice: as above into `harness-output/`, and with `--report-lang et` (Estonian report text, notice and legends) into `harness-output-et/`. Both must be all green.
+
 ### Checks
 
-Generic checks run on every scenario, and on every one of the 11 visualization modes where relevant:
+Generic checks run on every scenario with results:
 
-- One finite result per receiver, in order. STI and D50 are within [0, 1]. Broadband dB and dBA equal the energy sums of the bands.
-- **Viewer:** every receiver gets its own bitmap pixel with no collisions or out-of-bounds, and each pixel has exactly the gradient colour of its value. The largest value is drawn green and the smallest red.
-- **Revit:** filled-region strips tile every receiver cell exactly once (the total area equals N·spacing²), and each strip has the band of the receivers under it. Legend bands are contiguous, highest first, and span the rendered min/max.
+- One result per receiver, in order; one value per quantity; values finite or missing (NaN), never infinite; summaries count only the finite values; synthetic data labelled in every legend.
+- **Viewer:** every receiver with a value gets its own bitmap pixel with no collisions or out-of-bounds, and each pixel has exactly the gradient colour of its value. The largest value is drawn green and the smallest red. Points without a value stay empty.
+- **Revit:** filled-region strips tile every drawn receiver cell exactly once (the total area equals N·spacing²), and each strip has the band of the receivers under it. Legend bands are contiguous, highest first, and span the rendered min/max.
 
-Built-in physics scenarios (`--list`):
+Built-in scenarios (`--list`):
 
 | Scenario | Expectation |
 |---|---|
-| `free_field_omni` | SPL = 90 − 20·log r − air absorption at every receiver; 6 dB per doubling; loudest at the speaker; no late energy → D50 = 1 |
-| `two_sources_sum` | Incoherent energy sum; +3.01 dB on the bisector |
-| `wall_partition` | Source side untouched by walls; shadow side carries exactly one partition's per-band TL |
-| `cone_ceiling` | 0 dB on axis, −6 dB at the rated half-angle, never below the off-axis floor, narrower beam at high frequencies |
-| `wall_mounted_aim` | Aims along the drag line; ≈12 dB front/back at 1 kHz, nearly omni at 125 Hz; directivity continuous across 90° |
-| `speaker_rotation` | Rotating a wall-mounted speaker moves its coverage lobe; rotating a ceiling cone changes nothing; only ceiling speakers set the ceiling height |
-| `wall_materials` | RT60 estimated per room from the materials. The line style → wall type mapping carries the surface material: concrete reflects more than curtains, "Open (No Wall)" lines neither block, reflect nor enclose, and carpet / acoustic tiles weaken floor / ceiling reflections, and the RT60 estimate follows wall, floor and ceiling materials |
-| `reverberant_room` | Full ≥ Draft; longer RT60 raises SPL and lowers STI; noise lowers STI; C80 uses 80 ms (≥ C50); SPL never below the Barron reverberant level; STI between the pure-diffuse-field (−0.03: the lattice's diffuse part builds up after the direct sound) and burst+tail IEC bounds |
-| `room_shape` | Shoebox lattice vs the diffuse model: flat 30×24×3 m office falls steadily with distance; without perimeter walls it matches the explicit floor/ceiling reflections (≤ 1.5 dB); a proportionate 10×8×3 m room agrees in mean SPL (±1.5 dB) and STI (±0.1); a 40 m corridor falls steadily (≥ 5 dB over 30 m); an L-shaped room is left to the diffuse model unchanged |
-| `screen_diffraction` | Free-standing wall: frequency-dependent shadow via diffraction around its ends, no hard edges; a 1.5 m screen shields a talker but hardly a ceiling speaker |
-| `two_rooms` | Boundary split into walled rooms (and merged by a door gap); per-room volume, Barron level and Eyring RT60; the room behind the partition gets the source room's reverberant sound through it (L1 − R + 10·log S/A2, computed independently) and follows both rooms' RT60; 1.2 m and 0.7 m door gaps merge the rooms; rotated 30° the same rooms and levels |
-| `directivity_data` | Datasheet coverage angles (−6 dB at each half-angle, omni at 180°), polar-table CSV followed at every receiver, fallback when the file is unreadable |
-| `measurement_comparison` | The `--measured` tool: zero error for exact data, correct bias and tolerance handling for offset data, CSV parsing, off-grid (wrong unit) detection |
-| `ifc_walls` | The `two_rooms` plan as linked-IFC wall shapes (walls run to the outer face, an L-shaped element, a partition cut at the faces): rebuilt wall lines lie on the true centerlines with the right thickness, corners and junctions close, the same two rooms result; the walls written as an IFC file in a rotated, moved frame are read and fitted back exactly, AcousticRating sets the rating, a wall whose file axis misses its shape keeps the shape's line |
-| `sti_reference` | STICalculator end points (SNR ±15, 0 dB), exact agreement (±0.01) with an independent IEC 60268-16:2011 implementation (`IecReference.cs`) for noise, reverberation and both, and the reception threshold for quiet speech |
+| `default_engine` | The plugin's default engine is `UnavailableEngine`: unavailable, with a reason; running it (through `JobRunner` or directly) gives `EngineUnavailable` and zero results; the Run checklist blocks first with that reason |
+| `two_rooms` | A partition splits the boundary into 80 m² and 48 m² rooms; every grid point in its room; ceiling height from the ceiling element; 1.2 m and 0.7 m door gaps merge the rooms; rotated 30° the same rooms |
+| `aimed_elements` | Wall-mounted elements face along their aim and follow a rotation; ceiling elements always face down; only ceiling elements set the ceiling height |
+| `wall_types` | The neutral wall-type catalog; "Open (No Wall)" lines neither enclose nor bound the area; a low partition does not split a room, a full-height line of any other type does; a constant field widens the colour range |
+| `l_shape` | L-shaped walls: the boundary is their outline (the notch has no points); grid points keep the boundary offset; points without a value are left out of the colours, the range, the Revit strips and the statistics |
+| `ifc_walls` | The `two_rooms` plan as linked-IFC wall shapes (walls run to the outer face, an L-shaped element, a partition cut at the faces): rebuilt wall lines lie on the true centerlines with the right thickness, corners and junctions close, the same two rooms result; the walls written as an IFC file in a rotated, moved frame are read and fitted back exactly |
 
-**Fail** means a broken invariant or a clear bug. **Warn** is available for deviations from a reference model that need an engineering decision rather than an automatic fix; all built-in checks currently pass without warnings.
+**Fail** means a broken invariant or a clear bug. **Warn** is available for deviations that need an engineering decision rather than an automatic fix.
 
 `RoomDetectorTests.cs` covers room detection: any wall direction and project coordinates, corners that stop short or overshoot, door gaps, a free-standing closet (a hole in the room around it), shared walls drawn twice, double walls, L-shaped rooms and boundaries, the open area with the rooms cut out, the receiver offset from slanted edges.
-
-`PhysicsRegressionTests.cs` in the unit tests pins each model bug the harness found (spurious wall blocking near walls, 2D reflection distances, missing / double-counted reverberant field, C80 split, directivity step behind speakers), and those found in review: walls behind a wall-mounted speaker not blocking distant listeners, reflected paths crossing a partition they also reflect off without its TL, one broadband Q for the reverberant field of every band, the contour applied once to the sum of several walls' ratings, a speaker on a partition line radiating through it, reflections bouncing inside a junction, wall pieces overlapping at joints, and the Barron remainder tail starting at the direct sound (C80/STI too optimistic).
 
 ### Your own scenes
 
 ```bash
-# write a template, edit walls/speakers/probes, run it
-dotnet run --project SoundCalcs.Harness -- --example-spec my_room.json
-dotnet run --project SoundCalcs.Harness -- --spec my_room.json --modes SPL,STI,SPL_A
+# write a template, edit walls/elements, run it
+dotnet run --project LightCalcs.Harness -- --example-spec my_room.json
+dotnet run --project LightCalcs.Harness -- --spec my_room.json --modes TEST
 
-# replay a job the plugin actually ran in Revit (saved automatically on every run)
-dotnet run --project SoundCalcs.Harness -- --job "%AppData%\RK Tools\SoundCalcs\jobs\job_20260101_120000_input.json"
+# replay the grid of a job the plugin built in Revit, with a synthetic field
+# (the plugin saves a job's input when a run starts; with no engine Run is blocked, so none are written in this version)
+dotnet run --project LightCalcs.Harness -- --job "%AppData%\RK Tools\LightCalcs\jobs\job_20260101_120000_input.json"
 ```
 
-A spec describes what you set up in the plugin UI. Walls are detail lines with an STC value, and if you leave out `Boundary` it is the convex hull of the wall endpoints, as *Select Boundary* does. Speakers have a position, a height above the level, an aim and a profile. You also set grid spacing, receiver height, boundary offset, quality and the environment. `Probes` assert SPL/STI ranges at points.
-
-### Comparing with measurements
-
-Measure SPL, STI, C80 or octave bands at a few points in a finished room. Then replay the plugin's job for that room against your measurements:
-
-```bash
-dotnet run --project SoundCalcs.Harness -- --job "<id>_input.json" --measured measured.csv [--tol-spl 3 --tol-sti 0.05]
-```
-
-The file is a CSV with a header row:
-
-```
-name,x,y,spl,spla,sti,c80,spl125,spl250,spl500,spl1k,spl2k,spl4k,spl8k
-```
-
-Any subset of the metric columns works, and empty cells are skipped. A JSON array of `{Name, X, Y, Spl, SplA, Sti, C80, Bands[7]}` is also accepted. `x`/`y` are **metres in the model's coordinates** (the same as the job input). Points that land off the receiver grid are flagged, which usually means feet or a shifted origin.
-
-The report gives, per metric: bias, RMS error, worst point, and how many points fall outside the tolerance. Error means predicted − measured. `<scenario>/measured_vs_predicted.csv` lists every point for a spreadsheet. A consistent bias usually points to a wrong input (speaker level, RT60, noise). A scatter usually points to geometry or directivity.
-
-The `measurement_comparison` built-in scenario tests this tool itself. `docs/examples/measured_example.csv` shows the format.
+A spec describes what you set up in the plugin UI. Walls are detail lines with a wall type key (`solid`, `glazing`, `door`, `partition`, `open`) and a height, and if you leave out `Boundary` it is the walls' outline or the convex hull of their ends, as *Select Boundary* does. Luminaires have a position, a height above the level, a facing (rotation) and a mounting (ceiling or wall). You also set grid spacing, calculation height, boundary offset and the synthetic field.
 
 ### Report checks
 
@@ -101,18 +74,17 @@ With `--report`, every scenario also checks its report:
 
 - each result carries its receiver's room, and the room statistics count every receiver once (these two run without `--report` too);
 - the plan figures use the viewer's colour range (P2–P98);
-- there is a value chart per room and quantity, listing every point of the room with one min and one max;
-- each speaker's contribution at a room's centre point, rerun on its own, adds up (in energy) to the job's level there (±0.5 dB): a check of the model's additivity over speakers as much as of the report;
-- every heading is placed on a page, in order; the file is a PDF; and (when `pdftotext` is installed) its text holds every room name, so the text is real text.
+- there is a value chart per room and quantity, listing every point of the room with one min and (unless the room is flat) one max;
+- the criteria (minimum, average and max : min on the synthetic quantity, with made-up targets) judge every room with elements, and rooms without elements are not assessed;
+- the synthetic-data notice, in the report's language, is in the title, every page header (on its own line, never shortened), the cover and every plan legend, and (when `pdftotext` is installed) in the PDF text of every page; CSV files of synthetic data start with a `# …` notice line;
+- every heading is placed on a page, in order; the file is a PDF; and its text holds every room name, so the text is real text.
 
-`ReportBuilderTests.cs`, `RoomStatisticsTests.cs`, `HeatmapContourTests.cs` and `ProjectStoreTests.cs` cover the same code in unit tests: criteria with point coverage and rooms without speakers, area and room selection, sections and languages, CSV in the locale's separators, room layers and value charts, contour lines (straight, closed, stopping at grid gaps), the bilinear page bitmap, project files (round trip, file names, migration of the old single layout, unreadable files), the area fingerprint and result status. `SettingsStoreTests.cs` pins the wall-type round trip.
-
-Every scenario also runs a generic **"no isolated hot spots"** check: a receiver more than 3 dB louder than all four neighbours (away from speakers) is almost always a leak through a wall.
+`ReportBuilderTests.cs`, `RoomStatisticsTests.cs`, `HeatmapContourTests.cs` and `ProjectStoreTests.cs` cover the same code in unit tests: criteria with point coverage and rooms without elements, area and room selection, sections and languages, CSV in the locale's separators, room layers and value charts, contour lines (straight, closed, stopping at grid gaps), the bilinear page bitmap, project files (round trip, file names, unreadable files), the area fingerprint and result status. `SettingsStoreTests.cs` pins the wall-type round trip. `ResultModelTests.cs` checks that the default engine is unavailable and that no plugin code produces a real quantity, how `JobRunner` checks and normalises an engine's output (with small fake engines: null output, wrong result count or order, wrong value count, unknown quantity, infinities, summaries, warnings), the job input's mode and zones, and that the plugin's load paths refuse synthetic and foreign outputs. `LightingSeamTests.cs` covers the extension points for the lighting work: `PhotometricData` shape checks and the reader registry (no readers: every file is "not supported yet"), the luminaire type's photometric file reference, `JobInputBuilder.BuildSource`, calculation zones and mode (defaults, round trip, copies, tolerant loading, fingerprint), and a hand-written illuminance fixture (test project only) going through `HeatmapMath`, the room statistics, the criteria and the report in lx.
 
 ### Adding a built-in scenario
 
-Add a method to `SoundCalcs.Harness/Scenarios.cs` that returns a `Scenario` with a `ScenarioSpec` and a `Checks` lambda, then list it in `BuiltInScenarios.All()`. Derive expectations independently of `SPLCalculator`, for example in closed form (see `Analytic`) or with a reference implementation. Otherwise the check only repeats the code under test.
+Add a method to `LightCalcs.Harness/Scenarios.cs` that returns a `Scenario` with a `ScenarioSpec` and a `Checks` lambda, then list it in `BuiltInScenarios.All()`. Check what the plugin code makes of the scene (rooms, points, walls, drawing, report), derived independently of the code under test.
 
 ## Shared code
 
-The viewer (`UI/AcousticViewerControl.xaml.cs`), `Visualization/FilledRegionRenderer.cs` and the report's plan figures (`Report/PlanFigureBuilder.cs`) take their colour range, band assignment, grid placement, strip merging and contour lines from `Visualization/HeatmapMath.cs`. The report dialog's preview, the PDF and the harness PNGs are painted by the same `Report/Pdf/SkiaReportPainter.cs`. `MainViewModel` builds jobs through `Domain/JobInputBuilder.cs`. Keep new rendering or job-building logic in those Revit-free classes so the harness keeps covering it.
+The viewer (`UI/PlanViewerControl.xaml.cs`), `Visualization/FilledRegionRenderer.cs` and the report's plan figures (`Report/PlanFigureBuilder.cs`) take their colour range, band assignment, grid placement, strip merging and contour lines from `Visualization/HeatmapMath.cs`. The report dialog's preview, the PDF and the harness PNGs are painted by the same `Report/Pdf/SkiaReportPainter.cs`. `MainViewModel` builds jobs through `Domain/JobInputBuilder.cs`. Keep new rendering or job-building logic in those Revit-free classes so the harness keeps covering it.

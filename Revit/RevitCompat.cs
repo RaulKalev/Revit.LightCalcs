@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
 
-namespace SoundCalcs.Revit
+namespace LightCalcs.Revit
 {
     /// <summary>
     /// Compatibility helpers for API differences between Revit 2024 (net48) and 2026 (net8.0).

@@ -1,0 +1,23 @@
+namespace LightCalcs.Domain
+{
+    /// <summary>
+    /// A scalar quantity a calculation produces at every grid point. Its unit, format, colour range, legend and
+    /// contour rules live in <see cref="QuantityRegistry"/>.
+    ///
+    /// APPEND-ONLY: the values are persisted as integers (report options in project files, job outputs). Never
+    /// renumber or reuse a value; add new members with new numbers.
+    /// </summary>
+    public enum ResultQuantity
+    {
+        /// <summary>Horizontal illuminance E in lux. Registered for the lighting engine; nothing produces it yet.</summary>
+        Illuminance = 0,
+
+        /// <summary>
+        /// Made-up values for testing the pipeline (harness and unit tests only). The plugin never produces it, and
+        /// everything that shows it says it is synthetic test data.
+        /// </summary>
+        SyntheticTest = 900
+
+        // 1000–1011 were temporary acoustic quantities during the migration: never reuse those numbers.
+    }
+}

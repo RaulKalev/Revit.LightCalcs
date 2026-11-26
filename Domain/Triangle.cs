@@ -1,4 +1,4 @@
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// A triangle defined by three vertices in meters.

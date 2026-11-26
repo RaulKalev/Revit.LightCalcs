@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// Generates a uniform receiver grid within a rectangular bounding region.

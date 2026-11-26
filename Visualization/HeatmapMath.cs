@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using SoundCalcs.Domain;
-using SoundCalcs.UI.ViewModels;
+using LightCalcs.Domain;
 
-namespace SoundCalcs.Visualization
+namespace LightCalcs.Visualization
 {
     /// <summary>Plain RGBA colour, independent of SkiaSharp / Revit colour types.</summary>
     public struct Rgba
@@ -65,13 +65,16 @@ namespace SoundCalcs.Visualization
         public double MaxVal { get; set; }
         public double GridSpacingM { get; set; }
         public int NumBands { get; set; }
-        public int OctaveBandIndex { get; set; }
+
+        /// <summary>The quantity drawn; <see cref="Values"/> holds its value per entry of <see cref="Results"/>.</summary>
+        public ResultQuantity Quantity { get; set; }
+        public double[] Values { get; set; }
         public Dictionary<int, List<(double x0, double y0, double x1, double y1, double z)>> Strips { get; set; }
     }
 
     /// <summary>
     /// Pure colour-mapping and grid geometry shared by the WPF viewer
-    /// (<c>AcousticViewerControl</c>), the Revit <c>FilledRegionRenderer</c>,
+    /// (<c>PlanViewerControl</c>), the Revit <c>FilledRegionRenderer</c>,
     /// the headless harness and the unit tests. No Revit, WPF or SkiaSharp types.
     /// </summary>
     public static class HeatmapMath
@@ -83,13 +86,13 @@ namespace SoundCalcs.Visualization
         /// <summary>Stops are evenly spaced 0..1. <see cref="SampleGradient"/> lerps between them.</summary>
         public static readonly Rgba[] ViewerGradientStops =
         {
-            new Rgba(0xCC, 0x00, 0x00),  // 0.00 – red        (quietest)
+            new Rgba(0xCC, 0x00, 0x00),  // 0.00 – red        (lowest)
             new Rgba(0xFF, 0x44, 0x00),  // 0.17 – red-orange
             new Rgba(0xFF, 0xAA, 0x00),  // 0.33 – amber
             new Rgba(0xFF, 0xFF, 0x00),  // 0.50 – yellow
             new Rgba(0xAA, 0xFF, 0x00),  // 0.67 – yellow-green
             new Rgba(0x44, 0xDD, 0x00),  // 0.83 – lime
-            new Rgba(0x00, 0xAA, 0x00),  // 1.00 – green      (loudest)
+            new Rgba(0x00, 0xAA, 0x00),  // 1.00 – green      (highest)
         };
 
         /// <summary>Alpha used for heatmap pixels in the viewer.</summary>
@@ -125,84 +128,76 @@ namespace SoundCalcs.Visualization
             return colors;
         }
 
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
         /// <summary>
-        /// Label for one viewer legend swatch. Uses one decimal when a band is narrower
-        /// than 2 units, so adjacent swatches never show identical ranges.
+        /// Label for one viewer legend swatch. Uses one decimal when a band is narrower than 2 units, so adjacent
+        /// swatches never show identical ranges (or the quantity's fixed decimals). Always with a decimal point,
+        /// like the report and the rest of the plugin's numbers.
         /// </summary>
-        public static string ViewerLegendLabel(double lo, double hi, VisualizationMode mode)
+        public static string ViewerLegendLabel(double lo, double hi, ResultQuantity quantity) =>
+            ViewerLegendLabel(lo, hi, QuantityRegistry.Get(quantity));
+
+        public static string ViewerLegendLabel(double lo, double hi, QuantityInfo info)
         {
-            if (mode == VisualizationMode.STI)
-                return $"{lo:F2} \u2013 {hi:F2}";
-            string unit = mode == VisualizationMode.SPL_A ? " dBA" : " dB";
-            string fmt = hi - lo < 2.0 ? "F1" : "F0";
-            return $"{lo.ToString(fmt)} \u2013 {hi.ToString(fmt)}{unit}";
+            string fmt = info.ViewerLegendDecimals >= 0 ? "F" + info.ViewerLegendDecimals
+                : hi - lo < 2.0 ? "F1" : "F0";
+            return $"{lo.ToString(fmt, Inv)} \u2013 {hi.ToString(fmt, Inv)}{info.ViewerLegendSuffix}";
         }
 
         // -------------------------------------------------------------------
-        // Revit FilledRegion palette: 8 discrete bands quiet (red) → loud (green)
+        // Revit FilledRegion palette: 8 discrete bands low (red) → high (green)
         // -------------------------------------------------------------------
 
         public static readonly (string Name, byte R, byte G, byte B)[] RevitBandColors =
         {
-            ("SC_SPL_0", 210,   0,   0),   // red         (quiet / low)
-            ("SC_SPL_1", 255,  60,   0),   // orange-red
-            ("SC_SPL_2", 255, 150,   0),   // amber
-            ("SC_SPL_3", 255, 210,   0),   // yellow
-            ("SC_SPL_4", 200, 220,   0),   // yellow-green
-            ("SC_SPL_5", 140, 220,  30),   // lime
-            ("SC_SPL_6",  60, 200,  30),   // green
-            ("SC_SPL_7",   0, 160,   0),   // dark green  (loud / strong)
+            ("Band0", 210,   0,   0),   // red         (low)
+            ("Band1", 255,  60,   0),   // orange-red
+            ("Band2", 255, 150,   0),   // amber
+            ("Band3", 255, 210,   0),   // yellow
+            ("Band4", 200, 220,   0),   // yellow-green
+            ("Band5", 140, 220,  30),   // lime
+            ("Band6",  60, 200,  30),   // green
+            ("Band7",   0, 160,   0),   // dark green  (high)
         };
 
         /// <summary>
-        /// IEC 60268-16 intelligibility category of an STI value:
-        /// Bad &lt; 0.30 ≤ Poor &lt; 0.45 ≤ Fair &lt; 0.60 ≤ Good &lt; 0.75 ≤ Excellent.
+        /// Prefix of every filled-region type the plugin creates (and whose regions it deletes) in a Revit model. Distinctive
+        /// on purpose and compared exactly (case-sensitive), so a user's or another tool's types are never taken for ours.
         /// </summary>
-        public static string StiQuality(double sti)
+        public const string RegionTypePrefix = "LightCalcs_";
+
+        /// <summary>
+        /// Name of the Revit filled-region type of colour band <paramref name="index"/> (0 = lowest), e.g.
+        /// "LightCalcs_E_0.5-1.0 lx #2", or with a category "LightCalcs_X_0.45-0.50 (Fair) #4". The index keeps names unique
+        /// in narrow ranges.
+        /// </summary>
+        public static string RegionTypeName(QuantityInfo info, double lo, double hi, int index)
         {
-            if (sti < 0.30) return "Bad";
-            if (sti < 0.45) return "Poor";
-            if (sti < 0.60) return "Fair";
-            if (sti < 0.75) return "Good";
-            return "Excellent";
+            string fmt = "F" + Math.Max(1, info.Decimals);
+            string name = $"{RegionTypePrefix}{info.Key}_{lo.ToString(fmt, Inv)}-{hi.ToString(fmt, Inv)}";
+            if (!string.IsNullOrEmpty(info.Unit)) name += " " + info.Unit;
+            if (info.HasCategories) name += " (" + info.CategoryNameOf((lo + hi) / 2) + ")";
+            return name + " #" + (index + 1).ToString(Inv);
         }
 
+        /// <summary>Whether a filled-region type name belongs to the plugin: it starts with exactly <see cref="RegionTypePrefix"/>.</summary>
+        public static bool IsPluginRegionType(string name) =>
+            name != null && name.StartsWith(RegionTypePrefix, StringComparison.Ordinal);
+
         // -------------------------------------------------------------------
-        // Mode helpers
+        // Values
         // -------------------------------------------------------------------
 
         /// <summary>
-        /// Maps per-band VisualizationMode values to their OctaveBands index (0-6).
-        /// Returns -1 for non-band modes (SPL, SPL_A, STI, C80).
+        /// The scalar a receiver contributes to the heatmap: its value at <paramref name="index"/>
+        /// (<see cref="CalculationJobOutput.IndexOf"/>), NaN when missing.
         /// </summary>
-        public static int GetOctaveBandIndex(VisualizationMode mode)
-        {
-            switch (mode)
-            {
-                case VisualizationMode.SPL_125: return 0;
-                case VisualizationMode.SPL_250: return 1;
-                case VisualizationMode.SPL_500: return 2;
-                case VisualizationMode.SPL_1k:  return 3;
-                case VisualizationMode.SPL_2k:  return 4;
-                case VisualizationMode.SPL_4k:  return 5;
-                case VisualizationMode.SPL_8k:  return 6;
-                default: return -1;
-            }
-        }
+        public static double GetValue(ReceiverResult r, int index) => r.ValueAt(index);
 
-        /// <summary>The scalar a receiver contributes to the heatmap in the given mode.</summary>
-        public static double GetValue(ReceiverResult r, VisualizationMode mode)
-        {
-            switch (mode)
-            {
-                case VisualizationMode.STI:   return r.Sti;
-                case VisualizationMode.SPL_A: return r.SplDbA;
-                case VisualizationMode.C80:   return r.C80Db;
-                case VisualizationMode.SPL:   return r.SplDb;
-                default:
-                    return r.SplDbByBand[GetOctaveBandIndex(mode)];
-            }
-        }
+        /// <summary>The value of <paramref name="quantity"/> at <paramref name="r"/>, a result of <paramref name="output"/>.</summary>
+        public static double GetValue(CalculationJobOutput output, ReceiverResult r, ResultQuantity quantity) =>
+            r.ValueAt(output.IndexOf(quantity));
 
         // -------------------------------------------------------------------
         // Viewer (SkiaSharp panel) pipeline
@@ -210,24 +205,36 @@ namespace SoundCalcs.Visualization
 
         /// <summary>
         /// Colour range used by the viewer: 2nd–98th percentile of the values,
-        /// widened around the midpoint when the spread is too small to be meaningful.
+        /// widened around the midpoint when the spread is too small to be meaningful. A widened range never goes below
+        /// the quantity's <see cref="QuantityInfo.MinValue"/> (no negative lux): the window is shifted up instead.
         /// </summary>
-        public static (double Min, double Max) ComputeViewerRange(double[] vals, VisualizationMode mode)
-        {
-            bool isSti = mode == VisualizationMode.STI;
-            bool isC80 = mode == VisualizationMode.C80;
+        public static (double Min, double Max) ComputeViewerRange(double[] vals, ResultQuantity quantity) =>
+            ComputeViewerRange(vals, QuantityRegistry.Get(quantity));
 
-            var sorted = (double[])vals.Clone();
+        public static (double Min, double Max) ComputeViewerRange(double[] vals, QuantityInfo info)
+        {
+            double halfRange = info.HalfSpanWhenFlat;
+            // Points without a value (NaN) have no colour and take no part in the range
+            var sorted = vals.Where(IsFinite).ToArray();
+            if (sorted.Length == 0) return KeepAboveMin(-halfRange, halfRange, info);
             Array.Sort(sorted);
             double min = sorted[Math.Max(0, (int)(sorted.Length * 0.02))];
             double max = sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.98))];
-            double minRange = isSti ? 0.05 : (isC80 ? 1.0 : 3.0);
-            double halfRange = isSti ? 0.25 : (isC80 ? 5.0 : 15.0);
-            if (max - min < minRange)
+            if (max - min < info.MinSpan)
             {
                 double mid = (min + max) * 0.5;
-                min = mid - halfRange;
-                max = mid + halfRange;
+                return KeepAboveMin(mid - halfRange, mid + halfRange, info);
+            }
+            return (min, max);
+        }
+
+        /// <summary>A padded window moved up (same width) so it does not start below the quantity's lower bound.</summary>
+        static (double Min, double Max) KeepAboveMin(double min, double max, QuantityInfo info)
+        {
+            if (info.MinValue.HasValue && min < info.MinValue.Value)
+            {
+                max += info.MinValue.Value - min;
+                min = info.MinValue.Value;
             }
             return (min, max);
         }
@@ -239,6 +246,8 @@ namespace SoundCalcs.Visualization
         public static double ViewerGridSpacing(List<ReceiverResult> results) => EstimateGridSpacing(results);
 
         // ── Plan viewer: wall picking ──────────────────────────────────────
+
+        static bool IsFinite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
 
         /// <summary>Distance from (px, py) to the segment (ax, ay)–(bx, by); a zero-length segment is a point.</summary>
         public static double DistanceToSegment(double px, double py, double ax, double ay, double bx, double by)
@@ -270,23 +279,9 @@ namespace SoundCalcs.Visualization
             return best;
         }
 
-        /// <summary>Readable name of a wall surface material ("AcousticPanel" → "Acoustic panel").</summary>
-        public static string WallSurfaceLabel(WallAbsorptionPreset preset)
-        {
-            string name = preset.ToString();
-            var sb = new System.Text.StringBuilder(name.Length + 4);
-            for (int i = 0; i < name.Length; i++)
-            {
-                char ch = name[i];
-                if (i > 0 && char.IsUpper(ch)) { sb.Append(' '); sb.Append(char.ToLowerInvariant(ch)); }
-                else sb.Append(ch);
-            }
-            return sb.ToString();
-        }
-
         /// <summary>
-        /// Place each receiver on a one-pixel-per-cell grid and colour it.
-        /// Returns null when there are no results.
+        /// Place each receiver on a one-pixel-per-cell grid and colour it. A receiver without a value (NaN) leaves
+        /// its pixel empty. Returns null when there are no results.
         /// </summary>
         public static HeatmapGrid BuildViewerGrid(
             List<ReceiverResult> results, double[] vals,
@@ -329,6 +324,7 @@ namespace SoundCalcs.Visualization
                 int row = (int)Math.Round((results[i].Position.Y - yMin) / spacing);
                 if ((uint)col < (uint)cols && (uint)row < (uint)rows)
                 {
+                    if (!IsFinite(vals[i])) continue;
                     int idx = row * cols + col;
                     if (grid.Filled[idx]) grid.Collisions++;
                     grid.Filled[idx] = true;
@@ -353,23 +349,24 @@ namespace SoundCalcs.Visualization
         /// Returns null when nothing is left to draw after filtering.
         /// </summary>
         public static FilledRegionPlan PlanFilledRegions(
-            List<ReceiverResult> allResults,
-            VisualizationMode mode,
-            double? minSplThreshold)
+            CalculationJobOutput output,
+            ResultQuantity quantity,
+            double? threshold)
         {
-            var results = allResults;
-            int octaveBandIdx = GetOctaveBandIndex(mode);
-            bool isPerBand = octaveBandIdx >= 0;
+            QuantityInfo info = QuantityRegistry.Get(quantity);
+            int k = output.IndexOf(quantity);
+            IEnumerable<ReceiverResult> filtered = output.Results;
 
-            // Filter out points below the minimum SPL threshold
-            // (a level in dB SPL: in dBA mode it hides the same receivers but doesn't set the dBA range)
-            if ((mode == VisualizationMode.SPL || mode == VisualizationMode.SPL_A) && minSplThreshold.HasValue)
-                results = results.Where(r => r.SplDb >= minSplThreshold.Value).ToList();
+            // Hide points below the threshold, compared with the quantity the threshold is for
+            if (threshold.HasValue && info.ThresholdQuantity.HasValue)
+            {
+                int t = output.IndexOf(info.ThresholdQuantity.Value);
+                double thr = threshold.Value;
+                filtered = filtered.Where(r => r.ValueAt(t) >= thr);
+            }
 
-            // For per-band modes, filter out results without band data
-            if (isPerBand)
-                results = results.Where(r =>
-                    r.SplDbByBand != null && r.SplDbByBand.Length > octaveBandIdx).ToList();
+            // Points without a value for this quantity are not drawn
+            var results = filtered.Where(r => IsFinite(r.ValueAt(k))).ToList();
 
             if (results.Count == 0)
                 return null;
@@ -377,40 +374,20 @@ namespace SoundCalcs.Visualization
             double gridSpacingM = EstimateGridSpacing(results);
             double halfM = gridSpacingM * 0.5;
 
-            // Determine value range for banding
-            double minVal, maxVal;
-            if (mode == VisualizationMode.STI)
-            {
-                minVal = results.Min(r => r.Sti);
-                maxVal = results.Max(r => r.Sti);
-            }
-            else if (mode == VisualizationMode.SPL_A)
-            {
-                minVal = results.Min(r => r.SplDbA);
-                maxVal = results.Max(r => r.SplDbA);
-            }
-            else if (mode == VisualizationMode.C80)
-            {
-                minVal = results.Min(r => r.C80Db);
-                maxVal = results.Max(r => r.C80Db);
-            }
-            else if (isPerBand)
-            {
-                minVal = results.Min(r => r.SplDbByBand[octaveBandIdx]);
-                maxVal = results.Max(r => r.SplDbByBand[octaveBandIdx]);
-            }
-            else
-            {
-                minVal = minSplThreshold ?? results.Min(r => r.SplDb);
-                maxVal = results.Max(r => r.SplDb);
-            }
+            double[] values = new double[results.Count];
+            for (int i = 0; i < results.Count; i++) values[i] = results[i].ValueAt(k);
+
+            // Value range for banding: the drawn values' own min and max (never padded below them, so never below the
+            // quantity's lower bound either)
+            double minVal = values.Min();
+            double maxVal = values.Max();
             int numBands = RevitBandColors.Length;
-            if (!(maxVal > minVal)) maxVal = minVal + 1e-6;   // one value everywhere (a single receiver)
+            if (!(maxVal > minVal)) maxVal = minVal + 1e-6;   // one value everywhere (a single receiver): widened upwards
 
             // --- Assign each receiver a band index ---
             int[] bandIndex = new int[results.Count];
             for (int i = 0; i < results.Count; i++)
-                bandIndex[i] = ValueToBand(GetValue(results[i], mode), minVal, maxVal, numBands);
+                bandIndex[i] = ValueToBand(values[i], minVal, maxVal, numBands);
 
             // Stable grid origin for consistent quantisation across all bands
             double originX = results.Min(r => r.Position.X);
@@ -431,20 +408,31 @@ namespace SoundCalcs.Visualization
                 MaxVal = maxVal,
                 GridSpacingM = gridSpacingM,
                 NumBands = numBands,
-                OctaveBandIndex = octaveBandIdx,
+                Quantity = quantity,
+                Values = values,
                 Strips = strips
             };
         }
+
+        /// <summary>
+        /// Band info for the panel legend of <paramref name="quantity"/>: categories in the labels when it has them.
+        /// Returns (bandIndex, colorHex, labelText) for each band, highest band first.
+        /// </summary>
+        public static List<(int Band, string ColorHex, string Label)> GetLegendBands(
+            double minVal, double maxVal, QuantityInfo quantity) =>
+            quantity.HasCategories
+                ? GetCategoryLegendBands(minVal, maxVal, quantity)
+                : GetLegendBands(minVal, maxVal, quantity.LegendSuffix);
 
         /// <summary>
         /// Get the band info for building a UI legend.
         /// Returns (bandIndex, colorHex, labelText) for each band, highest band first.
         /// </summary>
         public static List<(int Band, string ColorHex, string Label)> GetLegendBands(
-            double minSpl, double maxSpl, string suffix = " dB")
+            double minVal, double maxVal, string suffix)
         {
             int n = RevitBandColors.Length;
-            double range = maxSpl - minSpl;
+            double range = maxVal - minVal;
             double step = n > 0 && range > 0 ? range / n : 0;
 
             var items = new List<(int, string, string)>(n);
@@ -452,10 +440,10 @@ namespace SoundCalcs.Visualization
             {
                 (string _, byte r, byte g, byte b) = RevitBandColors[i];
                 string hex = $"#{r:X2}{g:X2}{b:X2}";
-                double lo = minSpl + i * step;
-                // Last band always extends to maxSpl exactly
-                double hi = (i == n - 1) ? maxSpl : minSpl + (i + 1) * step;
-                string label = $"{lo:F1} – {hi:F1}{suffix}";
+                double lo = minVal + i * step;
+                // Last band always extends to maxVal exactly
+                double hi = (i == n - 1) ? maxVal : minVal + (i + 1) * step;
+                string label = $"{lo.ToString("F1", Inv)} – {hi.ToString("F1", Inv)}{suffix}";
                 items.Add((i, hex, label));
             }
             items.Reverse(); // highest band first
@@ -463,27 +451,28 @@ namespace SoundCalcs.Visualization
         }
 
         /// <summary>
-        /// Get the band info for building a STI legend.
+        /// Band info for a quantity with categories: "lo – hi (category of the band's midpoint)".
         /// Returns (bandIndex, colorHex, labelText) for each band, highest band first.
         /// </summary>
-        public static List<(int Band, string ColorHex, string Label)> GetStiLegendBands(
-            double minSti, double maxSti)
+        public static List<(int Band, string ColorHex, string Label)> GetCategoryLegendBands(
+            double minVal, double maxVal, QuantityInfo quantity)
         {
             int n = RevitBandColors.Length;
-            double range = maxSti - minSti;
+            double range = maxVal - minVal;
             double step = n > 0 && range > 0 ? range / n : 0;
+            string fmt = "F" + Math.Max(0, quantity.Decimals);
 
             var items = new List<(int, string, string)>(n);
             for (int i = 0; i < n; i++)
             {
                 (string _, byte r, byte g, byte b) = RevitBandColors[i];
                 string hex = $"#{r:X2}{g:X2}{b:X2}";
-                double lo = minSti + i * step;
-                // Last band always extends to maxSti exactly
-                double hi = (i == n - 1) ? maxSti : minSti + (i + 1) * step;
+                double lo = minVal + i * step;
+                // Last band always extends to maxVal exactly
+                double hi = (i == n - 1) ? maxVal : minVal + (i + 1) * step;
                 // Category of the band's midpoint value, not of its position in the colour ramp
-                string quality = StiQuality((lo + hi) / 2);
-                string label = $"{lo:F2} – {hi:F2} ({quality})";
+                string category = quantity.CategoryNameOf((lo + hi) / 2);
+                string label = $"{lo.ToString(fmt, Inv)} – {hi.ToString(fmt, Inv)} ({category})";
                 items.Add((i, hex, label));
             }
             items.Reverse(); // highest band first
@@ -778,20 +767,26 @@ namespace SoundCalcs.Visualization
         }
 
         /// <summary>
-        /// Contour levels for a value range: the IEC 60268-16 category limits (0.30, 0.45, 0.60, 0.75) inside the range
-        /// for STI, otherwise round steps (1, 2, 3, 5, 10 ... units) giving three to seven lines.
+        /// Contour levels for a value range: the quantity's fixed levels inside the range (e.g. the illuminance
+        /// levels 0.5, 1, 5, 10 lx), otherwise (no fixed levels, or none of them inside the range, e.g. 100–500 lx) round
+        /// steps (1, 2, 3, 5, 10 ... units) giving three to seven lines. Levels below the quantity's
+        /// <see cref="QuantityInfo.MinValue"/> are never drawn.
         /// </summary>
-        public static List<double> ContourLevels(double min, double max, VisualizationMode mode)
+        public static List<double> ContourLevels(double min, double max, ResultQuantity quantity) =>
+            ContourLevels(min, max, QuantityRegistry.Get(quantity));
+
+        public static List<double> ContourLevels(double min, double max, QuantityInfo info)
         {
             var levels = new List<double>();
+            if (info.MinValue.HasValue && min < info.MinValue.Value) min = info.MinValue.Value;
             if (!(max > min)) return levels;
-            if (mode == VisualizationMode.STI)
+            if (info.FixedContourLevels != null)
             {
-                foreach (double l in new[] { 0.30, 0.45, 0.60, 0.75 })
+                foreach (double l in info.FixedContourLevels)
                     if (l > min && l < max) levels.Add(l);
-                return levels;
+                if (levels.Count > 0) return levels;
             }
-            double[] steps = { 0.5, 1, 2, 3, 5, 10, 20, 50 };
+            double[] steps = { 0.5, 1, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000 };
             double step = steps[steps.Length - 1];
             foreach (double st in steps)
             {

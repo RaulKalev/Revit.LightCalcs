@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
-namespace SoundCalcs.UI
+namespace LightCalcs.UI
 {
     /// <summary>
     /// Minimal, explanatory motion for panel changes only (never for list rows):

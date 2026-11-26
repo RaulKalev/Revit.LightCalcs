@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>LightCalcs.Tests</RootNamespace>
+    <!-- Suppress platform warnings; the compiled plugin code is pure C# with no real Windows dependency -->
+    <NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+
+  <!-- xUnit test packages -->
+  <ItemGroup>
+    <PackageReference Include="xunit" Version="2.9.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <!--
+    Directly compile the pure-C# compute/domain source files from the main project.
+    This avoids referencing the main .csproj which pulls in WPF, Windows Forms, and
+    Revit API assemblies that are unavailable in a portable test environment.
+  -->
+  <ItemGroup>
+    <!-- All domain model files (no Revit/WPF imports) -->
+    <Compile Include="../Domain/*.cs" />
+
+    <!-- Photometric data model and reader registry (no readers yet; Revit- and Skia-free) -->
+    <Compile Include="../Photometry/*.cs" />
+
+    <!-- File logger used by the job runner and the IFC readers -->
+    <Compile Include="../IO/FileLogger.cs" />
+
+    <!-- Settings and per-project area files (JSON round trip) -->
+    <Compile Include="../IO/SettingsStore.cs" />
+    <Compile Include="../IO/ProjectStore.cs" />
+    <Compile Include="../IO/JobSerializer.cs" />
+
+    <!-- Job runner shell and the plugin's default engine (no calculation; pure C#, no Revit references) -->
+    <Compile Include="../Compute/*.cs" />
+
+    <!-- Heatmap colour mapping / grid geometry shared by the viewer and Revit renderer -->
+    <Compile Include="../Visualization/HeatmapMath.cs" />
+
+    <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
+    <Compile Include="../Report/*.cs" />
+  </ItemGroup>
+
+</Project>

@@ -7,13 +7,13 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.UI;
-using SoundCalcs.Compute;
-using SoundCalcs.Domain;
-using SoundCalcs.IO;
-using SoundCalcs.Revit;
-using SoundCalcs.Visualization;
+using LightCalcs.Compute;
+using LightCalcs.Domain;
+using LightCalcs.IO;
+using LightCalcs.Revit;
+using LightCalcs.Visualization;
 
-namespace SoundCalcs.UI.ViewModels
+namespace LightCalcs.UI.ViewModels
 {
     public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
     {
@@ -43,15 +43,15 @@ namespace SoundCalcs.UI.ViewModels
             _undoTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             _undoTimer.Tick += (s, e) => ClearUndo();
 
-            // User-wide settings (speaker category, A/B parameter, the speaker type library); the layout and Room
+            // User-wide settings (luminaire category, group parameter, the luminaire type library); the layout and Room
             // page values live in the project's areas.
             _userSettings = SettingsStore.Load();
-            _speakerCategoryName = _userSettings.AnalysisSettings.SpeakerCategoryName;
-            AbLineParameterName = _userSettings.AnalysisSettings.AbLineParameterName ?? "";
-            _savedMappings = _userSettings.SpeakerMappings ?? new List<SpeakerProfileMapping>();
+            _luminaireCategoryName = _userSettings.AnalysisSettings.LuminaireCategoryName;
+            GroupParameterName = _userSettings.AnalysisSettings.GroupParameterName ?? "";
+            _savedMappings = _userSettings.LuminaireMappings ?? new List<LuminaireTypeMapping>();
 
             // Every change is saved shortly after it is made; the checklist follows the inputs.
-            _speakerGroups.CollectionChanged += OnInputCollectionChanged;
+            _luminaireGroups.CollectionChanged += OnInputCollectionChanged;
             _wallLineGroups.CollectionChanged += OnInputCollectionChanged;
             _detectedRooms.CollectionChanged += OnInputCollectionChanged;
 
@@ -69,16 +69,7 @@ namespace SoundCalcs.UI.ViewModels
             InRange(nameof(GridSpacing), GridSpacing, 0.1, 10, "m");
             InRange(nameof(ReceiverHeight), ReceiverHeight, 0, 10, "m");
             InRange(nameof(BoundaryOffset), BoundaryOffset, 0, 10, "m");
-            InRange(nameof(MinSplThreshold), MinSplThreshold, 0, 150, "dB");
-            InRange(nameof(Humidity), Humidity, 0, 100, "%");
-            string[] rt = { nameof(RT60_125), nameof(RT60_250), nameof(RT60_500), nameof(RT60_1k), nameof(RT60_2k), nameof(RT60_4k), nameof(RT60_8k) };
-            string[] noise = { nameof(Noise_125), nameof(Noise_250), nameof(Noise_500), nameof(Noise_1k), nameof(Noise_2k), nameof(Noise_4k), nameof(Noise_8k) };
-            double[] rtValues = GetRT60Array(), noiseValues = GetNoiseArray();
-            for (int i = 0; i < OctaveBands.Count; i++)
-            {
-                InRange(rt[i], rtValues[i], MinRt60, MaxRt60, "s");
-                InRange(noise[i], noiseValues[i], MinNoise, MaxNoise, "dB");
-            }
+            InRange(nameof(MinValueThreshold), MinValueThreshold, 0, 100000, "lx");
         }
 
         // ========================= AUTOSAVE =========================
@@ -89,11 +80,7 @@ namespace SoundCalcs.UI.ViewModels
         private static readonly HashSet<string> PersistedProperties = new HashSet<string>
         {
             nameof(SelectedLink), nameof(IfcFileOverride), nameof(GridSpacing), nameof(ReceiverHeight), nameof(BoundaryOffset),
-            nameof(SpeakerCategoryName), nameof(UseMinSplThreshold), nameof(MinSplThreshold), nameof(AbLineParameterName),
-            nameof(BackgroundNoiseDb), nameof(Humidity), nameof(Occupants), nameof(AutoRt60PerRoom),
-            nameof(FloorSurface), nameof(CeilingSurface),
-            nameof(RT60_125), nameof(RT60_250), nameof(RT60_500), nameof(RT60_1k), nameof(RT60_2k), nameof(RT60_4k), nameof(RT60_8k),
-            nameof(Noise_125), nameof(Noise_250), nameof(Noise_500), nameof(Noise_1k), nameof(Noise_2k), nameof(Noise_4k), nameof(Noise_8k)
+            nameof(LuminaireCategoryName), nameof(UseMinValueThreshold), nameof(MinValueThreshold), nameof(GroupParameterName)
         };
 
         private void ScheduleSave()
@@ -119,21 +106,21 @@ namespace SoundCalcs.UI.ViewModels
             if (e.NewItems != null)
                 foreach (INotifyPropertyChanged item in e.NewItems.OfType<INotifyPropertyChanged>())
                     item.PropertyChanged += OnRowChanged;
-            if (sender == _speakerGroups && (SelectedSpeakerGroup == null || !_speakerGroups.Contains(SelectedSpeakerGroup)))
-                SelectedSpeakerGroup = _speakerGroups.FirstOrDefault();
+            if (sender == _luminaireGroups && (SelectedLuminaireGroup == null || !_luminaireGroups.Contains(SelectedLuminaireGroup)))
+                SelectedLuminaireGroup = _luminaireGroups.FirstOrDefault();
             RefreshPreflight();
         }
 
-        // A speaker or wall row was edited in a table.
+        // A luminaire or wall row was edited in a table.
         private void OnRowChanged(object sender, PropertyChangedEventArgs e) => ScheduleSave();
 
         // ========================= PROJECT AND AREAS =========================
 
         private PluginSettings _userSettings;
-        private SoundCalcsProject _project;
+        private LightCalcsProject _project;
 
-        /// <summary>The open project (the active Revit document's SoundCalcs data).</summary>
-        public SoundCalcsProject Project => _project;
+        /// <summary>The open project (the active Revit document's LightCalcs data).</summary>
+        public LightCalcsProject Project => _project;
 
         /// <summary>Name of the project's document, shown in the title area.</summary>
         public string ProjectName => _project?.ProjectName ?? "";
@@ -161,6 +148,25 @@ namespace SoundCalcs.UI.ViewModels
         public bool CanEditAreas => !_isRunning && _runQueue == null;
 
         public bool CanDeleteArea => CanEditAreas && Areas.Count > 1;
+
+        /// <summary>
+        /// Whether the calculation engine can run (the same engine the Run checklist asks). While it cannot, Run all
+        /// areas and the report's Calculate are disabled and the empty states do not ask for a run.
+        /// </summary>
+        public bool IsEngineAvailable => _jobRunner.Engine.IsAvailable;
+
+        /// <summary>Run all areas: nothing running and an engine that can run.</summary>
+        public bool CanRunAll => CanEditAreas && IsEngineAvailable;
+
+        /// <summary>Tooltip of Run all areas: what it does, or why it is disabled (the engine's reason).</summary>
+        public string RunAllToolTip => IsEngineAvailable
+            ? "Run every area of the project in turn; areas that cannot run are skipped"
+            : _jobRunner.Engine.UnavailableReason;
+
+        /// <summary>The Results page's empty state: what to do, or (without an engine) why there is nothing.</summary>
+        public string ResultsEmptyHint => IsEngineAvailable
+            ? "Run a calculation, or import the latest saved results."
+            : _jobRunner.Engine.UnavailableReason + " There are no results to show.";
 
         /// <summary>More than one area (Run all areas is offered).</summary>
         public bool HasSeveralAreas => Areas.Count > 1;
@@ -201,16 +207,9 @@ namespace SoundCalcs.UI.ViewModels
         {
             _projectDocument = _uiApp?.ActiveUIDocument?.Document;
             CurrentProject(out string key, out string name);
-            _project = ProjectStore.LoadOrCreate(key, name, _userSettings, out bool usedLegacy);
+            // A new project's first area starts from the user's last Grid page values
+            _project = ProjectStore.LoadOrCreate(key, name, _userSettings.AnalysisSettings);
             if (string.IsNullOrEmpty(_project.ProjectName)) _project.ProjectName = name;
-            if (usedLegacy)
-            {
-                // The old single layout now lives in this project; never copy it into another one
-                _userSettings.LegacyLayoutMigrated = true;
-                SettingsStore.Save(_userSettings);
-                ProjectStore.Save(_project);
-                FileLogger.Log($"Layout from settings.json moved into project '{name}' as '{_project.ActiveArea.Name}'.");
-            }
             ApplyArea(_project.ActiveArea);
             RefreshAreaItems();
             OnPropertyChanged(nameof(ProjectName));
@@ -304,7 +303,7 @@ namespace SoundCalcs.UI.ViewModels
             return true;
         }
 
-        /// <summary>A new empty area with the active area's link and Room page values, made active.</summary>
+        /// <summary>A new empty area with the active area's link and Grid page values, made active.</summary>
         public void AddArea()
         {
             if (_project == null || !CanEditAreas) return;
@@ -317,10 +316,10 @@ namespace SoundCalcs.UI.ViewModels
             };
             _project.Areas.Add(area);
             SwitchArea(area.Id);
-            StatusMessage = $"Area '{area.Name}' added. Select its boundary and speakers.";
+            StatusMessage = $"Area '{area.Name}' added. Select its boundary and luminaires.";
         }
 
-        /// <summary>A copy of the active area (layout, speakers and settings; not its results), made active.</summary>
+        /// <summary>A copy of the active area (layout, luminaires and settings; not its results), made active.</summary>
         public void DuplicateArea()
         {
             if (_project == null || !CanEditAreas) return;
@@ -357,24 +356,16 @@ namespace SoundCalcs.UI.ViewModels
             });
         }
 
-        /// <summary>The Room page values as stored with an area.</summary>
+        /// <summary>The Grid page values as stored with an area.</summary>
         private AnalysisSettings BuildAreaSettings() => new AnalysisSettings
         {
             GridSpacingM = GridSpacing,
             ReceiverHeightM = ReceiverHeight,
             BoundaryOffsetM = BoundaryOffset,
-            SpeakerCategoryName = SpeakerCategoryName,
-            UseMinSplThreshold = UseMinSplThreshold,
-            MinSplThresholdDb = MinSplThreshold,
-            BackgroundNoiseDb = BackgroundNoiseDb,
-            RT60ByBand = GetRT60Array(),
-            BackgroundNoiseByBand = GetNoiseArray(),
-            AbLineParameterName = AbLineParameterName,
-            RelativeHumidityPct = Humidity,
-            Occupants = Occupants,
-            AutoRt60PerRoom = AutoRt60PerRoom,
-            FloorSurface = FloorSurface.Preset,
-            CeilingSurface = CeilingSurface.Preset
+            LuminaireCategoryName = LuminaireCategoryName,
+            UseMinValueThreshold = UseMinValueThreshold,
+            MinValueThreshold = MinValueThreshold,
+            GroupParameterName = GroupParameterName
         };
 
         /// <summary>Writes what the pages show into <paramref name="area"/> (its name, notes and results stay).</summary>
@@ -387,13 +378,15 @@ namespace SoundCalcs.UI.ViewModels
             area.BoundaryRooms = DetectedRooms.ToList();
             area.BoundaryLineIds = _boundaryLineIds.ToList();
             area.WallsDetected = _wallsDetected;
-            foreach (SpeakerGroupViewModel g in SpeakerGroups) g.GetMapping();   // stamps the type key on the mapping
-            area.SpeakerGroups = SpeakerGroups.Select(vm => vm.GetGroup()).ToList();
-            area.SpeakerLineFilter = _speakerLineFilter;
+            foreach (LuminaireGroupViewModel g in LuminaireGroups) g.GetMapping();   // stamps the type key on the mapping
+            area.LuminaireGroups = LuminaireGroups.Select(vm => vm.GetGroup()).ToList();
+            area.GroupFilter = _groupFilter;
             area.LayoutProjectKey = _layoutProjectKey;
             area.LayoutProjectName = _layoutProjectName;
-            area.SpeakersProjectKey = _speakersProjectKey;
-            area.SpeakersProjectName = _speakersProjectName;
+            area.LuminairesProjectKey = _luminairesProjectKey;
+            area.LuminairesProjectName = _luminairesProjectName;
+            // area.Mode and area.Zones have no page yet: they stay as stored (a page that edits them writes them here
+            // and reads them in ApplyArea)
         }
 
         /// <summary>Shows <paramref name="area"/> on the pages (a copy: editing never touches the stored area directly).</summary>
@@ -406,34 +399,32 @@ namespace SoundCalcs.UI.ViewModels
             {
                 _layoutProjectKey = a.LayoutProjectKey;
                 _layoutProjectName = a.LayoutProjectName;
-                _speakersProjectKey = a.SpeakersProjectKey;
-                _speakersProjectName = a.SpeakersProjectName;
+                _luminairesProjectKey = a.LuminairesProjectKey;
+                _luminairesProjectName = a.LuminairesProjectName;
                 SelectedLink = a.LinkSelection ?? new LinkSelection();
 
                 AnalysisSettings st = a.Settings ?? new AnalysisSettings();
                 GridSpacing = st.GridSpacingM;
                 ReceiverHeight = st.ReceiverHeightM;
                 BoundaryOffset = st.BoundaryOffsetM;
-                UseMinSplThreshold = st.UseMinSplThreshold;
-                MinSplThreshold = st.MinSplThresholdDb;
-                BackgroundNoiseDb = st.BackgroundNoiseDb;
-                LoadOctaveBandSettings(st);
-                SpeakerLineFilter = a.SpeakerLineFilter;
+                UseMinValueThreshold = st.UseMinValueThreshold;
+                MinValueThreshold = st.MinValueThreshold;
+                GroupFilter = a.GroupFilter;
 
                 _unsavedAims.Clear();
-                SpeakerGroups.Clear();
-                _pickedSpeakerIds.Clear();
-                foreach (SpeakerTypeGroup grp in a.SpeakerGroups)
+                LuminaireGroups.Clear();
+                _pickedLuminaireIds.Clear();
+                foreach (LuminaireTypeGroup grp in a.LuminaireGroups)
                 {
                     // Settings written before groups carried their mapping: take the type's from the library
                     if (grp.Mapping == null)
-                        grp.Mapping = _savedMappings.FirstOrDefault(m => m.TypeKey == grp.TypeKey)?.Clone() ?? new SpeakerProfileMapping { TypeKey = grp.TypeKey };
-                    SpeakerGroups.Add(new SpeakerGroupViewModel(grp));
-                    foreach (SpeakerInstance inst in grp.Instances)
-                        if (!_pickedSpeakerIds.Contains(inst.ElementId)) _pickedSpeakerIds.Add(inst.ElementId);
+                        grp.Mapping = _savedMappings.FirstOrDefault(m => m.TypeKey == grp.TypeKey)?.Clone() ?? new LuminaireTypeMapping { TypeKey = grp.TypeKey };
+                    LuminaireGroups.Add(new LuminaireGroupViewModel(grp));
+                    foreach (LuminaireInstance inst in grp.Instances)
+                        if (!_pickedLuminaireIds.Contains(inst.ElementId)) _pickedLuminaireIds.Add(inst.ElementId);
                 }
-                SelectedSpeakerGroup = SpeakerGroups.FirstOrDefault();
-                OnPropertyChanged(nameof(PickedSpeakerSummary));
+                SelectedLuminaireGroup = LuminaireGroups.FirstOrDefault();
+                OnPropertyChanged(nameof(PickedLuminaireSummary));
 
                 WallLineGroups.Clear();
                 foreach (WallLineGroup grp in a.WallGroups)
@@ -465,11 +456,21 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaNotes));
         }
 
-        private static string RunSummary(AcousticJobOutput output) =>
-            $"{output.ReceiverCount} points | {output.Quality} | " +
-            $"SPL: {output.MinSplDb:F1}–{output.MaxSplDb:F1} dB | dBA: {output.MinSplDbA:F1}–{output.MaxSplDbA:F1} | " +
-            $"STI: {output.MinSti:F2}–{output.MaxSti:F2} | C80 avg: {output.AvgC80Db:F1} dB | D50 avg: {output.AvgD50:F2} | " +
+        private static string RunSummary(CalculationJobOutput output) =>
+            $"{output.ReceiverCount} points | " + QuantitySummaryText(output) +
             $"Time: {output.ComputeTimeSeconds:F1}s";
+
+        /// <summary>
+        /// "E lx: 0.5–12.0 lx | " — one part per quantity the registry summarises,
+        /// in the job's order.
+        /// </summary>
+        private static string QuantitySummaryText(CalculationJobOutput output)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (ResultSummaryRow row in ResultSummaryRow.For(output))
+                sb.Append(row.ShortLabel).Append(": ").Append(row.ShortValue).Append(" | ");
+            return sb.ToString();
+        }
 
         // ---- Run all areas ----
 
@@ -493,6 +494,7 @@ namespace SoundCalcs.UI.ViewModels
         public void RunAreas(IEnumerable<string> areaIds, CalculationQuality quality)
         {
             if (_project == null || _isRunning || _runQueue != null) return;
+            if (!IsEngineAvailable) { StatusMessage = _jobRunner.Engine.UnavailableReason; return; }
             var wanted = new HashSet<string>(areaIds);
             if (wanted.Count == 0) return;
             SaveSettingsCore();
@@ -504,6 +506,7 @@ namespace SoundCalcs.UI.ViewModels
             _runAllSkipped.Clear();
             OnPropertyChanged(nameof(IsRunningAll));
             OnPropertyChanged(nameof(CanEditAreas));
+            OnPropertyChanged(nameof(CanRunAll));
             OnPropertyChanged(nameof(CanDeleteArea));
             RunNextQueuedArea();
         }
@@ -533,6 +536,7 @@ namespace SoundCalcs.UI.ViewModels
             OnPropertyChanged(nameof(IsRunningAll));
             OnPropertyChanged(nameof(RunAllProgress));
             OnPropertyChanged(nameof(CanEditAreas));
+            OnPropertyChanged(nameof(CanRunAll));
             OnPropertyChanged(nameof(CanDeleteArea));
             if (_runAllReturnId != null) SwitchArea(_runAllReturnId, false);
             string msg = canceled ? $"Calculation canceled after {done} area(s)." : $"Areas calculated: {done} of {_runAllTotal}.";
@@ -542,7 +546,7 @@ namespace SoundCalcs.UI.ViewModels
 
         /// <summary>
         /// The project's areas as the report sees them: each area's last job (input and output read from the job files),
-        /// its walls and speakers and whether its results are current.
+        /// its walls and luminaires and whether its results are current.
         /// </summary>
         public List<Report.ReportAreaData> BuildReportAreas()
         {
@@ -557,12 +561,12 @@ namespace SoundCalcs.UI.ViewModels
                     AreaId = a.Id,
                     AreaName = a.Name,
                     Notes = a.Notes,
-                    LevelName = a.SpeakerGroups.SelectMany(g => g.Instances).Select(i => i.LevelName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "",
+                    LevelName = a.LuminaireGroups.SelectMany(g => g.Instances).Select(i => i.LevelName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "",
                     Input = input,
                     Output = output,
                     WallGroups = a.WallGroups,
-                    SpeakerGroups = a.SpeakerGroups,
-                    Status = input == null || output == null ? Report.AreaResultStatus.NotCalculated : a.ResultStatus
+                    LuminaireGroups = a.LuminaireGroups,
+                    Status = input == null || output == null ? AreaResultStatus.NotCalculated : a.ResultStatus
                 });
             }
             return list;
@@ -623,7 +627,7 @@ namespace SoundCalcs.UI.ViewModels
         {
             if (string.IsNullOrWhiteSpace(json)) { StatusMessage = "This model has no stored areas. Use Store in model first."; return; }
             if (!CanEditAreas) { StatusMessage = "Areas can be loaded when the calculation has finished."; return; }
-            SoundCalcsProject stored;
+            LightCalcsProject stored;
             try { stored = ProjectStore.Deserialize(json); }
             catch (Exception ex) { StatusMessage = $"The stored areas could not be read: {ex.Message}"; return; }
             if (stored == null) { StatusMessage = "The stored areas could not be read."; return; }
@@ -640,14 +644,14 @@ namespace SoundCalcs.UI.ViewModels
             OfferUndo($"{stored.Areas.Count} area(s) loaded from the model" +
                 (when.Length > 0 ? $" (stored {when}{(string.IsNullOrEmpty(savedBy) ? "" : " by " + savedBy)})" : "") + ".", "Undo", () =>
             {
-                SoundCalcsProject previous = ProjectStore.Deserialize(before);
+                LightCalcsProject previous = ProjectStore.Deserialize(before);
                 previous.Normalise();
                 ReplaceProject(previous);
                 StatusMessage = "The previous areas are back.";
             });
         }
 
-        private void ReplaceProject(SoundCalcsProject project)
+        private void ReplaceProject(LightCalcsProject project)
         {
             _project = project;
             ApplyArea(_project.ActiveArea);
@@ -664,7 +668,7 @@ namespace SoundCalcs.UI.ViewModels
 
         // ========================= PROJECT ORIGIN =========================
 
-        private string _layoutProjectKey, _layoutProjectName, _speakersProjectKey, _speakersProjectName;
+        private string _layoutProjectKey, _layoutProjectName, _luminairesProjectKey, _luminairesProjectName;
 
         /// <summary>The active document's identity: its path (title while unsaved) and its title.</summary>
         private void CurrentProject(out string key, out string name)
@@ -679,9 +683,9 @@ namespace SoundCalcs.UI.ViewModels
             CurrentProject(out _layoutProjectKey, out _layoutProjectName);
         }
 
-        private void MarkSpeakersFromCurrentProject()
+        private void MarkLuminairesFromCurrentProject()
         {
-            CurrentProject(out _speakersProjectKey, out _speakersProjectName);
+            CurrentProject(out _luminairesProjectKey, out _luminairesProjectName);
         }
 
         // ========================= RUN CHECKLIST =========================
@@ -703,6 +707,13 @@ namespace SoundCalcs.UI.ViewModels
             private set { _runBlockedReason = value; OnPropertyChanged(nameof(RunBlockedReason)); }
         }
 
+        /// <summary>Heading of the Run page notice shown while the calculation engine cannot run.</summary>
+        public string EngineUnavailableTitle => RunPreflight.EngineUnavailableTitle;
+
+        /// <summary>Why the calculation engine cannot run (the Run page notice); null when it can.</summary>
+        public string EngineUnavailableNotice =>
+            _jobRunner.Engine.IsAvailable ? null : _jobRunner.Engine.UnavailableReason;
+
         /// <summary>Warnings and blockers, for the sidebar badge.</summary>
         public int PreflightIssueCount => _preflightItems.Count(i => !i.IsOk);
 
@@ -710,33 +721,35 @@ namespace SoundCalcs.UI.ViewModels
         public void RefreshPreflight()
         {
             if (_loading) return;
-            var all = SpeakerGroups.SelectMany(g => g.GetGroup().Instances).ToList();
-            string lineName = _speakerLineFilter == SpeakerLineFilterType.ALine ? "A line"
-                : _speakerLineFilter == SpeakerLineFilterType.BLine ? "B line" : null;
-            var included = lineName == null ? all
-                : all.Where(s => JobInputBuilder.IsOnLine(s.AbLine, lineName.Substring(0, 1))).ToList();
+            var all = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).ToList();
+            string groupLetter = _groupFilter == GroupFilterType.GroupA ? "A"
+                : _groupFilter == GroupFilterType.GroupB ? "B" : null;
+            var included = groupLetter == null ? all
+                : all.Where(s => JobInputBuilder.IsInGroup(s.Group, groupLetter)).ToList();
 
             CurrentProject(out string key, out _);
             var items = RunPreflight.Check(new PreflightInput
             {
                 Boundary = DetectedRooms.ToList(),
                 WallLineStyleCount = WallLineGroups.Count,
-                Speakers = all,
-                IncludedSpeakers = included,
-                LineFilterName = lineName,
+                Luminaires = all,
+                IncludedLuminaires = included,
+                GroupFilterName = groupLetter == null ? null : "group " + groupLetter,
                 ProjectKey = key,
                 LayoutProjectKey = _layoutProjectKey,
                 LayoutProjectName = _layoutProjectName,
-                SpeakersProjectKey = _speakersProjectKey,
-                SpeakersProjectName = _speakersProjectName,
-                InvalidFieldCount = _errors.Count
+                LuminairesProjectKey = _luminairesProjectKey,
+                LuminairesProjectName = _luminairesProjectName,
+                InvalidFieldCount = _errors.Count,
+                EngineAvailable = _jobRunner.Engine.IsAvailable,
+                EngineUnavailableReason = _jobRunner.Engine.UnavailableReason
             });
 
             PreflightItems = items;
             RunBlockedReason = RunPreflight.BlockReason(items);
             OnPropertyChanged(nameof(CanRun));
             OnPropertyChanged(nameof(PreflightIssueCount));
-            OnPropertyChanged(nameof(CanRefreshSpeakers));
+            OnPropertyChanged(nameof(CanRefreshLuminaires));
             OnPropertyChanged(nameof(CanRefreshLayout));
         }
 
@@ -826,7 +839,7 @@ namespace SoundCalcs.UI.ViewModels
             return ok;
         }
 
-        // ========================= SPEAKER CATEGORY =========================
+        // ========================= LUMINAIRE CATEGORY =========================
 
         public class CategoryOption
         {
@@ -834,9 +847,11 @@ namespace SoundCalcs.UI.ViewModels
             public string Label { get; set; }
         }
 
-        /// <summary>Revit categories a speaker family may use, with the names Revit shows.</summary>
-        public List<CategoryOption> SpeakerCategoryOptions { get; } = new List<CategoryOption>
+        /// <summary>Revit categories a luminaire family may use, with the names Revit shows.</summary>
+        public List<CategoryOption> LuminaireCategoryOptions { get; } = new List<CategoryOption>
         {
+            new CategoryOption { Key = "OST_LightingFixtures", Label = "Lighting Fixtures" },
+            new CategoryOption { Key = "OST_LightingDevices", Label = "Lighting Devices" },
             new CategoryOption { Key = "OST_DataDevices", Label = "Data Devices" },
             new CategoryOption { Key = "OST_CommunicationDevices", Label = "Communication Devices" },
             new CategoryOption { Key = "OST_ElectricalFixtures", Label = "Electrical Fixtures" },
@@ -845,12 +860,12 @@ namespace SoundCalcs.UI.ViewModels
             new CategoryOption { Key = "OST_GenericModel", Label = "Generic Models" }
         };
 
-        private SpeakerGroupViewModel _selectedSpeakerGroup;
-        /// <summary>The speaker type whose per-band data the detail card edits.</summary>
-        public SpeakerGroupViewModel SelectedSpeakerGroup
+        private LuminaireGroupViewModel _selectedLuminaireGroup;
+        /// <summary>The luminaire type whose settings the detail card edits.</summary>
+        public LuminaireGroupViewModel SelectedLuminaireGroup
         {
-            get => _selectedSpeakerGroup;
-            set { _selectedSpeakerGroup = value; OnPropertyChanged(nameof(SelectedSpeakerGroup)); }
+            get => _selectedLuminaireGroup;
+            set { _selectedLuminaireGroup = value; OnPropertyChanged(nameof(SelectedLuminaireGroup)); }
         }
 
         // ========================= MODEL TAB =========================
@@ -1011,7 +1026,7 @@ namespace SoundCalcs.UI.ViewModels
 
         /// <summary>
         /// Sets the floor walls are detected on: the active plan view's level and view-range cut plane, else
-        /// <see cref="AnalysisLevelElevation"/> cut at listener height, else every storey.
+        /// <see cref="AnalysisLevelElevation"/> cut 1.2 m above it, else every storey.
         /// </summary>
         private void ResolveWallFloor()
         {
@@ -1051,23 +1066,23 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>
-        /// Floor level the walls are taken at: the boundary's, else the speakers' most common level, else none
+        /// Floor level the walls are taken at: the boundary's, else the luminaires' most common level, else none
         /// (every storey's walls).
         /// </summary>
         private double? AnalysisLevelElevation()
         {
             if (DetectedRooms.Count > 0) return DetectedRooms[0].FloorElevationM;
-            var levels = SpeakerGroups.SelectMany(g => g.GetGroup().Instances)
+            var levels = LuminaireGroups.SelectMany(g => g.GetGroup().Instances)
                 .Where(i => !string.IsNullOrEmpty(i.LevelName)).Select(i => i.LevelElevationM).ToList();
             if (levels.Count == 0) return null;
             return levels.GroupBy(e => e).OrderByDescending(g => g.Count()).First().Key;
         }
 
-        private string _speakerCategoryName = "OST_DataDevices";
-        public string SpeakerCategoryName
+        private string _luminaireCategoryName = AnalysisSettings.DefaultCategoryName;
+        public string LuminaireCategoryName
         {
-            get => _speakerCategoryName;
-            set { _speakerCategoryName = value; OnPropertyChanged(nameof(SpeakerCategoryName)); }
+            get => _luminaireCategoryName;
+            set { _luminaireCategoryName = value; OnPropertyChanged(nameof(LuminaireCategoryName)); }
         }
 
         private ObservableCollection<RoomPolygon> _detectedRooms = new ObservableCollection<RoomPolygon>();
@@ -1159,13 +1174,13 @@ namespace SoundCalcs.UI.ViewModels
                     WallLineGroups.Add(new WallLineGroupViewModel(grp));
             }
 
-            // Floor elevation: prefer speaker level elevation if available
+            // Floor elevation: prefer luminaire level elevation if available
             double elevM = lineZ;
-            var allSpeakers = SpeakerGroups.SelectMany(g => g.GetGroup().Instances).ToList();
-            var speakersWithLevel = allSpeakers.Where(s => !string.IsNullOrEmpty(s.LevelName)).ToList();
-            if (speakersWithLevel.Count > 0)
+            var allLuminaires = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).ToList();
+            var luminairesWithLevel = allLuminaires.Where(s => !string.IsNullOrEmpty(s.LevelName)).ToList();
+            if (luminairesWithLevel.Count > 0)
             {
-                elevM = speakersWithLevel
+                elevM = luminairesWithLevel
                     .Select(s => s.LevelElevationM)
                     .GroupBy(e => e)
                     .OrderByDescending(g => g.Count())
@@ -1191,8 +1206,8 @@ namespace SoundCalcs.UI.ViewModels
 
         /// <summary>
         /// Auto-collect Wall elements from the host document and the selected linked model,
-        /// group them by wall type, estimate STC from thickness and type name, and populate
-        /// WallLineGroups. The user can then review and override the STC assignments.
+        /// group them by wall type, estimate the wall type from the type name, and populate
+        /// WallLineGroups. The user can then review and override the wall types.
         /// </summary>
         public void AutoDetectWalls()
         {
@@ -1207,7 +1222,7 @@ namespace SoundCalcs.UI.ViewModels
                 return;
             }
 
-            // Wall types detected before keep the rating and height set for them
+            // Wall types detected before keep the type and height set for them
             ModelSync.KeepWallSettings(WallLineGroups.Select(w => w.GetGroup()), allGroups);
             WallLineGroups.Clear();
             foreach (var grp in allGroups)
@@ -1386,38 +1401,38 @@ namespace SoundCalcs.UI.ViewModels
         private static List<Vec2> ConvexHull(List<Vec2> points)
             => JobInputBuilder.ConvexHull(points);
 
-        // ========================= SPEAKERS TAB =========================
+        // ========================= LUMINAIRES TAB =========================
 
-        private ObservableCollection<SpeakerGroupViewModel> _speakerGroups = new ObservableCollection<SpeakerGroupViewModel>();
-        public ObservableCollection<SpeakerGroupViewModel> SpeakerGroups
+        private ObservableCollection<LuminaireGroupViewModel> _luminaireGroups = new ObservableCollection<LuminaireGroupViewModel>();
+        public ObservableCollection<LuminaireGroupViewModel> LuminaireGroups
         {
-            get => _speakerGroups;
-            set { _speakerGroups = value; OnPropertyChanged(nameof(SpeakerGroups)); }
+            get => _luminaireGroups;
+            set { _luminaireGroups = value; OnPropertyChanged(nameof(LuminaireGroups)); }
         }
 
-        private List<SpeakerProfileMapping> _savedMappings = new List<SpeakerProfileMapping>();
+        private List<LuminaireTypeMapping> _savedMappings = new List<LuminaireTypeMapping>();
 
         /// <summary>
-        /// ElementIds of speakers the user has picked in the Revit viewport.
-        /// When non-empty, only these speakers are used for the computation.
+        /// ElementIds of luminaires the user has picked in the Revit viewport.
+        /// When non-empty, only these luminaires are used for the computation.
         /// </summary>
-        private ObservableCollection<int> _pickedSpeakerIds = new ObservableCollection<int>();
-        public ObservableCollection<int> PickedSpeakerIds
+        private ObservableCollection<int> _pickedLuminaireIds = new ObservableCollection<int>();
+        public ObservableCollection<int> PickedLuminaireIds
         {
-            get => _pickedSpeakerIds;
-            set { _pickedSpeakerIds = value; OnPropertyChanged(nameof(PickedSpeakerIds)); OnPropertyChanged(nameof(PickedSpeakerSummary)); }
+            get => _pickedLuminaireIds;
+            set { _pickedLuminaireIds = value; OnPropertyChanged(nameof(PickedLuminaireIds)); OnPropertyChanged(nameof(PickedLuminaireSummary)); }
         }
 
-        public string PickedSpeakerSummary =>
-            _pickedSpeakerIds.Count == 0
-                ? "No speakers selected"
-                : $"{_pickedSpeakerIds.Count} speaker(s) selected";
+        public string PickedLuminaireSummary =>
+            _pickedLuminaireIds.Count == 0
+                ? "No luminaires selected"
+                : $"{_pickedLuminaireIds.Count} luminaire(s) selected";
 
         /// <summary>
-        /// Let the user pick a speaker element in the Revit viewport.
+        /// Let the user pick a luminaire element in the Revit viewport.
         /// The window must be hidden during PickObject so the user can interact with Revit.
         /// </summary>
-        public void PickSpeaker(Action hideWindow, Action showWindow)
+        public void PickLuminaire(Action hideWindow, Action showWindow)
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null) { StatusMessage = "No active document."; return; }
@@ -1426,16 +1441,16 @@ namespace SoundCalcs.UI.ViewModels
             try
             {
                 hideWindow();
-                BuiltInCategory pickCat = RevitDataCollector.ParseCategory(SpeakerCategoryName);
+                BuiltInCategory pickCat = RevitDataCollector.ParseCategory(LuminaireCategoryName);
                 pickedRefs = _uiApp.ActiveUIDocument.Selection.PickObjects(
                     Autodesk.Revit.UI.Selection.ObjectType.Element,
                     new CategorySelectionFilter(pickCat),
-                    "Select speaker elements in the model. Press Finish when done.");
+                    "Select luminaire elements in the model. Press Finish when done.");
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
                 showWindow();
-                StatusMessage = "Speaker pick cancelled.";
+                StatusMessage = "Luminaire pick cancelled.";
                 return;
             }
             catch (Exception ex)
@@ -1455,143 +1470,143 @@ namespace SoundCalcs.UI.ViewModels
 
             var pickedIds = pickedRefs.Select(r => RevitCompat.GetIdValue(r.ElementId)).Distinct().ToList();
 
-            // The speakers already in the list are read again too: they keep their settings and aims. A list
+            // The luminaires already in the list are read again too: they keep their settings and rotations. A list
             // from another project is replaced (its element ids mean other elements here); only the type
             // settings carry over.
-            bool sameProject = FromCurrentProject(_speakersProjectKey, _speakersProjectName, "speaker list", out _);
-            List<SpeakerTypeGroup> current = sameProject
-                ? SpeakerGroups.Select(g => g.GetGroup()).ToList()
-                : SpeakerGroups.Select(g => new SpeakerTypeGroup { TypeKey = g.TypeKey, Mapping = g.GetMapping() }).ToList();
-            var wanted = (sameProject ? _pickedSpeakerIds.Union(pickedIds) : pickedIds).ToList();
-            List<SpeakerInstance> fresh = new RevitDataCollector(doc).CollectSpeakersById(wanted, AbLineParameterName);
+            bool sameProject = FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _);
+            List<LuminaireTypeGroup> current = sameProject
+                ? LuminaireGroups.Select(g => g.GetGroup()).ToList()
+                : LuminaireGroups.Select(g => new LuminaireTypeGroup { TypeKey = g.TypeKey, Mapping = g.GetMapping() }).ToList();
+            var wanted = (sameProject ? _pickedLuminaireIds.Union(pickedIds) : pickedIds).ToList();
+            List<LuminaireInstance> fresh = new RevitDataCollector(doc).CollectLuminairesById(wanted, GroupParameterName);
             var freshIds = new HashSet<int>(fresh.Select(f => f.ElementId));
 
-            SpeakerSyncResult result = ModelSync.MergeSpeakers(current, fresh, wanted, _savedMappings, sameProject ? _unsavedAims : null);
+            LuminaireSyncResult result = ModelSync.MergeLuminaires(current, fresh, wanted, _savedMappings, sameProject ? _unsavedAims : null);
             if (!sameProject) _unsavedAims.Clear();
-            ApplySpeakerGroups(result.Groups);
+            ApplyLuminaireGroups(result.Groups);
 
             int skipped = pickedIds.Count(id => !freshIds.Contains(id));
             int gone = result.MissingIds.Count - skipped;
-            string msg = $"{result.Added} speaker(s) added.";
-            if (skipped > 0) msg += $" {skipped} non-speaker element(s) ignored.";
-            if (gone > 0) msg += $" {gone} deleted speaker(s) removed.";
-            msg += $" {PickedSpeakerSummary}";
-            MarkSpeakersFromCurrentProject();
+            string msg = $"{result.Added} luminaire(s) added.";
+            if (skipped > 0) msg += $" {skipped} non-luminaire element(s) ignored.";
+            if (gone > 0) msg += $" {gone} deleted luminaire(s) removed.";
+            msg += $" {PickedLuminaireSummary}";
+            MarkLuminairesFromCurrentProject();
             SaveSettingsCore();
             RefreshPreflight();
             StatusMessage = msg;
         }
 
-        /// <summary>True when there are picked speakers to read again.</summary>
-        public bool CanRefreshSpeakers => _pickedSpeakerIds.Count > 0;
+        /// <summary>True when there are picked luminaires to read again.</summary>
+        public bool CanRefreshLuminaires => _pickedLuminaireIds.Count > 0;
 
         /// <summary>
-        /// Reads the picked speakers from the model again: new positions, levels, types and A/B lines.
-        /// Type settings and the aim corrections made in the viewer are kept; deleted speakers are dropped.
+        /// Reads the picked luminaires from the model again: new positions, levels, types and groups.
+        /// Type settings and the rotations made in the viewer are kept; deleted luminaires are dropped.
         /// </summary>
-        public void RefreshSpeakersFromModel()
+        public void RefreshLuminairesFromModel()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null) { StatusMessage = "No active document."; return; }
-            if (!CanRefreshSpeakers)
+            if (!CanRefreshLuminaires)
             {
-                StatusMessage = "Nothing to refresh: pick the speakers first.";
+                StatusMessage = "Nothing to refresh: pick the luminaires first.";
                 return;
             }
-            if (!FromCurrentProject(_speakersProjectKey, _speakersProjectName, "speaker list", out string why))
+            if (!FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out string why))
             {
                 StatusMessage = why;
                 return;
             }
 
-            var groups = SpeakerGroups.ToList();
-            var ids = _pickedSpeakerIds.ToList();
+            var groups = LuminaireGroups.ToList();
+            var ids = _pickedLuminaireIds.ToList();
 
-            List<SpeakerInstance> fresh = new RevitDataCollector(doc).CollectSpeakersById(ids, AbLineParameterName);
-            SpeakerSyncResult result = ModelSync.MergeSpeakers(groups.Select(g => g.GetGroup()), fresh, ids, _savedMappings, _unsavedAims);
-            ApplySpeakerGroups(result.Groups);
+            List<LuminaireInstance> fresh = new RevitDataCollector(doc).CollectLuminairesById(ids, GroupParameterName);
+            LuminaireSyncResult result = ModelSync.MergeLuminaires(groups.Select(g => g.GetGroup()), fresh, ids, _savedMappings, _unsavedAims);
+            ApplyLuminaireGroups(result.Groups);
             SaveSettingsCore();
             RefreshPreflight();
 
-            var parts = new List<string> { $"{fresh.Count} speaker(s) read", $"{result.Moved} moved" };
+            var parts = new List<string> { $"{fresh.Count} luminaire(s) read", $"{result.Moved} moved" };
             if (result.Retyped > 0) parts.Add($"{result.Retyped} changed type");
             if (result.MissingIds.Count > 0) parts.Add($"{result.MissingIds.Count} deleted (removed)");
-            if (result.AimsKept > 0) parts.Add($"{result.AimsKept} aim correction(s) kept");
-            FileLogger.Log("RefreshSpeakersFromModel: " + string.Join(", ", parts) +
+            if (result.AimsKept > 0) parts.Add($"{result.AimsKept} rotation(s) kept");
+            FileLogger.Log("RefreshLuminairesFromModel: " + string.Join(", ", parts) +
                 (result.MissingIds.Count > 0 ? $"; missing ids {string.Join(",", result.MissingIds)}" : ""));
 
             OfferUndo("Refreshed from the model: " + string.Join(", ", parts) + ". Re-run to update the results.", "Undo", () =>
             {
-                SpeakerGroups.Clear();
-                foreach (var g in groups) SpeakerGroups.Add(g);
-                _pickedSpeakerIds.Clear();
-                foreach (int id in ids) _pickedSpeakerIds.Add(id);
-                OnPropertyChanged(nameof(PickedSpeakerSummary));
+                LuminaireGroups.Clear();
+                foreach (var g in groups) LuminaireGroups.Add(g);
+                _pickedLuminaireIds.Clear();
+                foreach (int id in ids) _pickedLuminaireIds.Add(id);
+                OnPropertyChanged(nameof(PickedLuminaireSummary));
                 SaveSettingsCore();
                 RefreshPreflight();
-                StatusMessage = "Speakers restored.";
+                StatusMessage = "Luminaires restored.";
             });
         }
 
         /// <summary>
-        /// Keeps the settings of every type in the list, so a type that leaves it (all its speakers deleted,
+        /// Keeps the settings of every type in the list, so a type that leaves it (all its luminaires deleted,
         /// retyped or cleared) gets them back when it returns.
         /// </summary>
         private void RememberMappings()
         {
-            foreach (SpeakerGroupViewModel g in SpeakerGroups)
+            foreach (LuminaireGroupViewModel g in LuminaireGroups)
             {
-                SpeakerProfileMapping m = g.GetMapping();
+                LuminaireTypeMapping m = g.GetMapping();
                 _savedMappings.RemoveAll(x => x.TypeKey == m.TypeKey);
                 _savedMappings.Add(m);
             }
         }
 
-        /// <summary>Shows <paramref name="groups"/> as the speaker list; the selected type stays selected.</summary>
-        private void ApplySpeakerGroups(List<SpeakerTypeGroup> groups)
+        /// <summary>Shows <paramref name="groups"/> as the luminaire list; the selected type stays selected.</summary>
+        private void ApplyLuminaireGroups(List<LuminaireTypeGroup> groups)
         {
             RememberMappings();
-            string selectedType = SelectedSpeakerGroup?.TypeKey;
-            SpeakerGroups.Clear();
-            _pickedSpeakerIds.Clear();
-            foreach (SpeakerTypeGroup group in groups)
+            string selectedType = SelectedLuminaireGroup?.TypeKey;
+            LuminaireGroups.Clear();
+            _pickedLuminaireIds.Clear();
+            foreach (LuminaireTypeGroup group in groups)
             {
-                SpeakerGroups.Add(new SpeakerGroupViewModel(group));
-                foreach (SpeakerInstance inst in group.Instances)
-                    _pickedSpeakerIds.Add(inst.ElementId);
+                LuminaireGroups.Add(new LuminaireGroupViewModel(group));
+                foreach (LuminaireInstance inst in group.Instances)
+                    _pickedLuminaireIds.Add(inst.ElementId);
             }
-            SelectedSpeakerGroup = SpeakerGroups.FirstOrDefault(g => g.TypeKey == selectedType) ?? SpeakerGroups.FirstOrDefault();
-            OnPropertyChanged(nameof(PickedSpeakerSummary));
+            SelectedLuminaireGroup = LuminaireGroups.FirstOrDefault(g => g.TypeKey == selectedType) ?? LuminaireGroups.FirstOrDefault();
+            OnPropertyChanged(nameof(PickedLuminaireSummary));
         }
 
         /// <summary>
-        /// Clear the picked speakers. The status line offers Undo for a while instead of asking first.
+        /// Clear the picked luminaires. The status line offers Undo for a while instead of asking first.
         /// </summary>
-        public void ClearPickedSpeakers()
+        public void ClearPickedLuminaires()
         {
-            if (SpeakerGroups.Count == 0 && _pickedSpeakerIds.Count == 0) return;
-            var groups = SpeakerGroups.ToList();
-            var ids = _pickedSpeakerIds.ToList();
-            string key = _speakersProjectKey, name = _speakersProjectName;
+            if (LuminaireGroups.Count == 0 && _pickedLuminaireIds.Count == 0) return;
+            var groups = LuminaireGroups.ToList();
+            var ids = _pickedLuminaireIds.ToList();
+            string key = _luminairesProjectKey, name = _luminairesProjectName;
 
             RememberMappings();
-            _pickedSpeakerIds.Clear();
-            SpeakerGroups.Clear();
-            _speakersProjectKey = _speakersProjectName = null;
-            OnPropertyChanged(nameof(PickedSpeakerSummary));
+            _pickedLuminaireIds.Clear();
+            LuminaireGroups.Clear();
+            _luminairesProjectKey = _luminairesProjectName = null;
+            OnPropertyChanged(nameof(PickedLuminaireSummary));
             SaveSettingsCore();
             RefreshPreflight();
 
-            OfferUndo("Speakers cleared.", "Undo", () =>
+            OfferUndo("Luminaires cleared.", "Undo", () =>
             {
-                foreach (int id in ids) _pickedSpeakerIds.Add(id);
-                foreach (var g in groups) SpeakerGroups.Add(g);
-                _speakersProjectKey = key;
-                _speakersProjectName = name;
-                OnPropertyChanged(nameof(PickedSpeakerSummary));
+                foreach (int id in ids) _pickedLuminaireIds.Add(id);
+                foreach (var g in groups) LuminaireGroups.Add(g);
+                _luminairesProjectKey = key;
+                _luminairesProjectName = name;
+                OnPropertyChanged(nameof(PickedLuminaireSummary));
                 SaveSettingsCore();
                 RefreshPreflight();
-                StatusMessage = "Speakers restored.";
+                StatusMessage = "Luminaires restored.";
             });
         }
 
@@ -1604,202 +1619,41 @@ namespace SoundCalcs.UI.ViewModels
             set { InRange(nameof(GridSpacing), value, 0.1, 10, "m"); _gridSpacing = value; OnPropertyChanged(nameof(GridSpacing)); }
         }
 
-        private double _receiverHeight = 1.2;
+        private double _receiverHeight = 0.0;
         public double ReceiverHeight
         {
             get => _receiverHeight;
             set { InRange(nameof(ReceiverHeight), value, 0, 10, "m"); _receiverHeight = value; OnPropertyChanged(nameof(ReceiverHeight)); }
         }
 
-        private double _boundaryOffset = 0.3;
+        private double _boundaryOffset = 0.5;
         public double BoundaryOffset
         {
             get => _boundaryOffset;
             set { InRange(nameof(BoundaryOffset), value, 0, 10, "m"); _boundaryOffset = value; OnPropertyChanged(nameof(BoundaryOffset)); }
         }
 
-        private bool _useMinSplThreshold;
-        public bool UseMinSplThreshold
+        private bool _useMinValueThreshold;
+        /// <summary>Hide grid points below <see cref="MinValueThreshold"/> in the Revit heatmap.</summary>
+        public bool UseMinValueThreshold
         {
-            get => _useMinSplThreshold;
-            set { _useMinSplThreshold = value; OnPropertyChanged(nameof(UseMinSplThreshold)); }
+            get => _useMinValueThreshold;
+            set { _useMinValueThreshold = value; OnPropertyChanged(nameof(UseMinValueThreshold)); }
         }
 
-        private double _minSplThreshold = 65.0;
-        public double MinSplThreshold
+        private double _minValueThreshold = new AnalysisSettings().MinValueThreshold;
+        /// <summary>Smallest value drawn in the Revit heatmap (lx for illuminance).</summary>
+        public double MinValueThreshold
         {
-            get => _minSplThreshold;
-            set { InRange(nameof(MinSplThreshold), value, 0, 150, "dB"); _minSplThreshold = value; OnPropertyChanged(nameof(MinSplThreshold)); }
+            get => _minValueThreshold;
+            set { InRange(nameof(MinValueThreshold), value, 0, 100000, "lx"); _minValueThreshold = value; OnPropertyChanged(nameof(MinValueThreshold)); }
         }
 
-        private string _abLineParameterName = "";
-        public string AbLineParameterName
+        private string _groupParameterName = "";
+        public string GroupParameterName
         {
-            get => _abLineParameterName;
-            set { _abLineParameterName = value; OnPropertyChanged(nameof(AbLineParameterName)); }
-        }
-
-        private double _backgroundNoiseDb = 35.0;
-        public double BackgroundNoiseDb
-        {
-            get => _backgroundNoiseDb;
-            set { _backgroundNoiseDb = value; OnPropertyChanged(nameof(BackgroundNoiseDb)); }
-        }
-
-        private double _humidity = 50.0;
-        public double Humidity
-        {
-            get => _humidity;
-            set { InRange(nameof(Humidity), value, 0, 100, "%"); _humidity = value; OnPropertyChanged(nameof(Humidity)); }
-        }
-
-        // --- Floor / ceiling finishes (reflections + RT60 estimate) ---
-        public List<SurfaceMaterialInfo> FloorSurfaceOptions => SurfaceMaterialCatalog.FloorOptions;
-        public List<SurfaceMaterialInfo> CeilingSurfaceOptions => SurfaceMaterialCatalog.CeilingOptions;
-
-        private SurfaceMaterialInfo _floorSurface =
-            SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.FloorOptions, SurfaceMaterialCatalog.DefaultFloor);
-        public SurfaceMaterialInfo FloorSurface
-        {
-            get => _floorSurface;
-            set { _floorSurface = value ?? FloorSurfaceOptions[0]; OnPropertyChanged(nameof(FloorSurface)); }
-        }
-
-        private bool _autoRt60PerRoom;
-        /// <summary>
-        /// When on, each room detected in the boundary gets its own RT60 estimated from its
-        /// geometry and materials at run time, instead of the RT60 values entered above.
-        /// </summary>
-        public bool AutoRt60PerRoom
-        {
-            get => _autoRt60PerRoom;
-            set { _autoRt60PerRoom = value; OnPropertyChanged(nameof(AutoRt60PerRoom)); }
-        }
-
-        private int _occupants;
-        /// <summary>People in the room: their absorption shortens the estimated RT60.</summary>
-        public int Occupants
-        {
-            get => _occupants;
-            set { _occupants = Math.Max(0, value); OnPropertyChanged(nameof(Occupants)); }
-        }
-
-        private SurfaceMaterialInfo _ceilingSurface =
-            SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.CeilingOptions, SurfaceMaterialCatalog.DefaultCeiling);
-        public SurfaceMaterialInfo CeilingSurface
-        {
-            get => _ceilingSurface;
-            set { _ceilingSurface = value ?? CeilingSurfaceOptions[0]; OnPropertyChanged(nameof(CeilingSurface)); }
-        }
-
-        // --- Per-octave-band RT60 properties ---
-        // Valid ranges of the octave-band table
-        private const double MinRt60 = 0.05, MaxRt60 = 20, MinNoise = 0, MaxNoise = 130;
-
-        private double _rt60_125 = OctaveBands.DefaultRT60[0];
-        public double RT60_125 { get => _rt60_125; set { InRange(nameof(RT60_125), value, MinRt60, MaxRt60, "s"); _rt60_125 = value; OnPropertyChanged(nameof(RT60_125)); } }
-        private double _rt60_250 = OctaveBands.DefaultRT60[1];
-        public double RT60_250 { get => _rt60_250; set { InRange(nameof(RT60_250), value, MinRt60, MaxRt60, "s"); _rt60_250 = value; OnPropertyChanged(nameof(RT60_250)); } }
-        private double _rt60_500 = OctaveBands.DefaultRT60[2];
-        public double RT60_500 { get => _rt60_500; set { InRange(nameof(RT60_500), value, MinRt60, MaxRt60, "s"); _rt60_500 = value; OnPropertyChanged(nameof(RT60_500)); } }
-        private double _rt60_1k = OctaveBands.DefaultRT60[3];
-        public double RT60_1k { get => _rt60_1k; set { InRange(nameof(RT60_1k), value, MinRt60, MaxRt60, "s"); _rt60_1k = value; OnPropertyChanged(nameof(RT60_1k)); } }
-        private double _rt60_2k = OctaveBands.DefaultRT60[4];
-        public double RT60_2k { get => _rt60_2k; set { InRange(nameof(RT60_2k), value, MinRt60, MaxRt60, "s"); _rt60_2k = value; OnPropertyChanged(nameof(RT60_2k)); } }
-        private double _rt60_4k = OctaveBands.DefaultRT60[5];
-        public double RT60_4k { get => _rt60_4k; set { InRange(nameof(RT60_4k), value, MinRt60, MaxRt60, "s"); _rt60_4k = value; OnPropertyChanged(nameof(RT60_4k)); } }
-        private double _rt60_8k = OctaveBands.DefaultRT60[6];
-        public double RT60_8k { get => _rt60_8k; set { InRange(nameof(RT60_8k), value, MinRt60, MaxRt60, "s"); _rt60_8k = value; OnPropertyChanged(nameof(RT60_8k)); } }
-
-        // --- Per-octave-band background noise properties ---
-        private double _noise_125 = OctaveBands.DefaultBackgroundNoise[0];
-        public double Noise_125 { get => _noise_125; set { InRange(nameof(Noise_125), value, MinNoise, MaxNoise, "dB"); _noise_125 = value; OnPropertyChanged(nameof(Noise_125)); } }
-        private double _noise_250 = OctaveBands.DefaultBackgroundNoise[1];
-        public double Noise_250 { get => _noise_250; set { InRange(nameof(Noise_250), value, MinNoise, MaxNoise, "dB"); _noise_250 = value; OnPropertyChanged(nameof(Noise_250)); } }
-        private double _noise_500 = OctaveBands.DefaultBackgroundNoise[2];
-        public double Noise_500 { get => _noise_500; set { InRange(nameof(Noise_500), value, MinNoise, MaxNoise, "dB"); _noise_500 = value; OnPropertyChanged(nameof(Noise_500)); } }
-        private double _noise_1k = OctaveBands.DefaultBackgroundNoise[3];
-        public double Noise_1k { get => _noise_1k; set { InRange(nameof(Noise_1k), value, MinNoise, MaxNoise, "dB"); _noise_1k = value; OnPropertyChanged(nameof(Noise_1k)); } }
-        private double _noise_2k = OctaveBands.DefaultBackgroundNoise[4];
-        public double Noise_2k { get => _noise_2k; set { InRange(nameof(Noise_2k), value, MinNoise, MaxNoise, "dB"); _noise_2k = value; OnPropertyChanged(nameof(Noise_2k)); } }
-        private double _noise_4k = OctaveBands.DefaultBackgroundNoise[5];
-        public double Noise_4k { get => _noise_4k; set { InRange(nameof(Noise_4k), value, MinNoise, MaxNoise, "dB"); _noise_4k = value; OnPropertyChanged(nameof(Noise_4k)); } }
-        private double _noise_8k = OctaveBands.DefaultBackgroundNoise[6];
-        public double Noise_8k { get => _noise_8k; set { InRange(nameof(Noise_8k), value, MinNoise, MaxNoise, "dB"); _noise_8k = value; OnPropertyChanged(nameof(Noise_8k)); } }
-
-        private double[] GetRT60Array() => new[] { _rt60_125, _rt60_250, _rt60_500, _rt60_1k, _rt60_2k, _rt60_4k, _rt60_8k };
-        private double[] GetNoiseArray() => new[] { _noise_125, _noise_250, _noise_500, _noise_1k, _noise_2k, _noise_4k, _noise_8k };
-
-        /// <summary>
-        /// Auto-estimate RT60 from detected room geometry and wall absorption preset
-        /// using the Eyring-Norris formula. Populates the 7 per-band RT60 fields.
-        /// </summary>
-        public void EstimateRT60()
-        {
-            if (DetectedRooms.Count == 0)
-            {
-                StatusMessage = "No boundary defined. Click 'Select Boundary' first.";
-                return;
-            }
-
-            // Same geometry steps as a run: ceiling height from ceiling speakers, and how much of
-            // the boundary is backed by (non-opening) wall lines.
-            var rooms = DetectedRooms.ToList();
-            JobInputBuilder.ApplyCeilingHeights(rooms,
-                SpeakerGroups
-                    .Where(g => g.GetMapping().ProfileSource != ProfileSourceType.WallMounted)
-                    .SelectMany(g => g.GetGroup().Instances));
-            var enclosingSegs = WallLineGroups
-                .Where(w => JobInputBuilder.IsEnclosing(w.GetGroup()))
-                .SelectMany(w => w.GetGroup().Segments)
-                .ToList();
-            RoomDetector.ComputeEnclosureRatios(rooms, enclosingSegs);
-
-            double floorArea = rooms.Sum(r => r.Area);
-            double perimeter = rooms.Sum(r => r.Perimeter);
-            double covered = rooms.Sum(r => r.WallCoverageM);
-            double ceilingH = rooms.Where(r => r.CeilingHeightM > 0.5).Select(r => r.CeilingHeightM).DefaultIfEmpty(3.0).Average();
-
-            // Every wall line counts with its type's surface material ("Open" absorbs fully)
-            var wallLines = WallLineGroups
-                .Select(w => w.GetGroup())
-                .Where(g => g.TotalLengthM > 0)
-                .Select(g => (g.TotalLengthM, (g.WallType ?? WallTypeCatalog.Default).AbsorptionByBand))
-                .ToList();
-
-            double[] rt60 = Compute.RoomAcoustics.EstimateRt60FromGeometry(
-                floorArea, perimeter, ceilingH, wallLines, covered,
-                FloorSurface.AbsorptionByBand, CeilingSurface.AbsorptionByBand,
-                Occupants, 20.0, Humidity);
-
-            RT60_125 = rt60[0]; RT60_250 = rt60[1]; RT60_500 = rt60[2]; RT60_1k = rt60[3];
-            RT60_2k  = rt60[4]; RT60_4k  = rt60[5]; RT60_8k  = rt60[6];
-
-            double open = Math.Max(0, perimeter - covered);
-            StatusMessage = $"RT60 estimated (Eyring): {floorArea:F0} m² × {ceilingH:F1} m = {floorArea * ceilingH:F0} m³, " +
-                $"{open:F0} m of open boundary, {Occupants} people. 500 Hz RT60 = {rt60[2]:F2} s";
-        }
-
-        private void LoadOctaveBandSettings(AnalysisSettings s)
-        {
-            double[] rt = s.RT60ByBand ?? OctaveBands.DefaultRT60;
-            if (rt.Length >= OctaveBands.Count)
-            {
-                RT60_125 = rt[0]; RT60_250 = rt[1]; RT60_500 = rt[2]; RT60_1k = rt[3];
-                RT60_2k = rt[4]; RT60_4k = rt[5]; RT60_8k = rt[6];
-            }
-            Humidity = s.RelativeHumidityPct;
-            Occupants = s.Occupants;
-            AutoRt60PerRoom = s.AutoRt60PerRoom;
-            FloorSurface = SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.FloorOptions, s.FloorSurface);
-            CeilingSurface = SurfaceMaterialCatalog.Find(SurfaceMaterialCatalog.CeilingOptions, s.CeilingSurface);
-
-            double[] n = s.BackgroundNoiseByBand ?? OctaveBands.DefaultBackgroundNoise;
-            if (n.Length >= OctaveBands.Count)
-            {
-                Noise_125 = n[0]; Noise_250 = n[1]; Noise_500 = n[2]; Noise_1k = n[3];
-                Noise_2k = n[4]; Noise_4k = n[5]; Noise_8k = n[6];
-            }
+            get => _groupParameterName;
+            set { _groupParameterName = value; OnPropertyChanged(nameof(GroupParameterName)); }
         }
 
         // ========================= RUN TAB =========================
@@ -1814,6 +1668,7 @@ namespace SoundCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(IsRunning));
                 OnPropertyChanged(nameof(CanRun));
                 OnPropertyChanged(nameof(CanEditAreas));
+                OnPropertyChanged(nameof(CanRunAll));
                 OnPropertyChanged(nameof(CanDeleteArea));
             }
         }
@@ -1821,37 +1676,37 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>Run is possible when nothing is running and the checklist has no blocker (see <see cref="RunBlockedReason"/>).</summary>
         public bool CanRun => !_isRunning && _runBlockedReason == null;
 
-        private SpeakerLineFilterType _speakerLineFilter = SpeakerLineFilterType.Both;
-        public SpeakerLineFilterType SpeakerLineFilter
+        private GroupFilterType _groupFilter = GroupFilterType.All;
+        public GroupFilterType GroupFilter
         {
-            get => _speakerLineFilter;
+            get => _groupFilter;
             set
             {
-                _speakerLineFilter = value;
-                OnPropertyChanged(nameof(SpeakerLineFilter));
-                OnPropertyChanged(nameof(FilterBoth));
-                OnPropertyChanged(nameof(FilterALine));
-                OnPropertyChanged(nameof(FilterBLine));
+                _groupFilter = value;
+                OnPropertyChanged(nameof(GroupFilter));
+                OnPropertyChanged(nameof(FilterAllGroups));
+                OnPropertyChanged(nameof(FilterGroupA));
+                OnPropertyChanged(nameof(FilterGroupB));
                 RefreshPreflight();
             }
         }
 
-        public bool FilterBoth
+        public bool FilterAllGroups
         {
-            get => _speakerLineFilter == SpeakerLineFilterType.Both;
-            set { if (value) SpeakerLineFilter = SpeakerLineFilterType.Both; }
+            get => _groupFilter == GroupFilterType.All;
+            set { if (value) GroupFilter = GroupFilterType.All; }
         }
 
-        public bool FilterALine
+        public bool FilterGroupA
         {
-            get => _speakerLineFilter == SpeakerLineFilterType.ALine;
-            set { if (value) SpeakerLineFilter = SpeakerLineFilterType.ALine; }
+            get => _groupFilter == GroupFilterType.GroupA;
+            set { if (value) GroupFilter = GroupFilterType.GroupA; }
         }
 
-        public bool FilterBLine
+        public bool FilterGroupB
         {
-            get => _speakerLineFilter == SpeakerLineFilterType.BLine;
-            set { if (value) SpeakerLineFilter = SpeakerLineFilterType.BLine; }
+            get => _groupFilter == GroupFilterType.GroupB;
+            set { if (value) GroupFilter = GroupFilterType.GroupB; }
         }
 
         private double _progress;
@@ -1885,8 +1740,8 @@ namespace SoundCalcs.UI.ViewModels
 
         // ========================= RESULTS TAB =========================
 
-        private AcousticJobOutput _lastOutput;
-        public AcousticJobOutput LastOutput
+        private CalculationJobOutput _lastOutput;
+        public CalculationJobOutput LastOutput
         {
             get => _lastOutput;
             set
@@ -1894,14 +1749,17 @@ namespace SoundCalcs.UI.ViewModels
                 _lastOutput = value;
                 OnPropertyChanged(nameof(LastOutput));
                 OnPropertyChanged(nameof(HasResults));
+                OnPropertyChanged(nameof(AvailableVisualizationModes));
+                OnPropertyChanged(nameof(ResultSummaryRows));
+                CoerceSelectedQuantity();
                 OnPropertyChanged(nameof(LegendItems));
             }
         }
 
         public bool HasResults => _lastOutput != null && _lastOutput.Results.Count > 0;
 
-        private VisualizationMode _selectedVisualizationMode = VisualizationMode.SPL;
-        public VisualizationMode SelectedVisualizationMode
+        private ResultQuantity _selectedVisualizationMode = ResultQuantity.Illuminance;
+        public ResultQuantity SelectedVisualizationMode
         {
             get => _selectedVisualizationMode;
             set
@@ -1914,76 +1772,34 @@ namespace SoundCalcs.UI.ViewModels
             }
         }
 
-        /// <summary>Short title for the currently selected visualization mode.</summary>
-        public string VisualizationModeTitle
-        {
-            get
-            {
-                switch (_selectedVisualizationMode)
-                {
-                    case VisualizationMode.SPL:     return "SPL — Sound Pressure Level";
-                    case VisualizationMode.SPL_A:   return "SPL (A-weighted) — dBA";
-                    case VisualizationMode.STI:     return "STI — Speech Transmission Index";
-                    case VisualizationMode.C80:     return "C80 — Clarity";
-                    case VisualizationMode.SPL_125: return "SPL at 125 Hz";
-                    case VisualizationMode.SPL_250: return "SPL at 250 Hz";
-                    case VisualizationMode.SPL_500: return "SPL at 500 Hz";
-                    case VisualizationMode.SPL_1k:  return "SPL at 1 kHz";
-                    case VisualizationMode.SPL_2k:  return "SPL at 2 kHz";
-                    case VisualizationMode.SPL_4k:  return "SPL at 4 kHz";
-                    case VisualizationMode.SPL_8k:  return "SPL at 8 kHz";
-                    default: return _selectedVisualizationMode.ToString();
-                }
-            }
-        }
+        private QuantityInfo SelectedQuantityInfo =>
+            QuantityRegistry.IsRegistered(_selectedVisualizationMode) ? QuantityRegistry.Get(_selectedVisualizationMode) : null;
+
+        /// <summary>Short title for the currently selected quantity.</summary>
+        public string VisualizationModeTitle => SelectedQuantityInfo?.Title ?? _selectedVisualizationMode.ToString();
 
         /// <summary>
-        /// Plain-language description of what the current visualization mode means
+        /// Plain-language description of what the current quantity means
         /// and how to interpret its values. Shown to the right of the legend.
         /// </summary>
-        public string VisualizationModeDescription
-        {
-            get
-            {
-                switch (_selectedVisualizationMode)
-                {
-                    case VisualizationMode.SPL:
-                        return "Total broadband sound level at each point (dB SPL). " +
-                               "Higher = louder. Typical PA/VA target: 70–85 dB. " +
-                               "Coverage uniformity goal: ≤ 6 dB variation across the listening area.";
-                    case VisualizationMode.SPL_A:
-                        return "A-weighted SPL in dBA (IEC 61672-1). Weights frequencies to match " +
-                               "human hearing sensitivity — mid-range counts more, very low and very high less. " +
-                               "Used for noise exposure regulations. Typical occupational limit: 85 dBA (8 hr).";
-                    case VisualizationMode.STI:
-                        return "Speech Transmission Index per IEC 60268-16. Scale: " +
-                               "Bad < 0.30 | Poor 0.30–0.45 | Fair 0.45–0.60 | Good 0.60–0.75 | Excellent > 0.75. " +
-                               "Target for PA/VA systems: ≥ 0.50. Critical venues (emergency, courtrooms): ≥ 0.65.";
-                    case VisualizationMode.C80:
-                        return "Clarity C80 (dB): ratio of sound arriving in the first 80 ms to sound arriving later. " +
-                               "Positive = more direct/early energy reaching the listener. " +
-                               "Target for speech intelligibility: C80 > 0 dB. Computed from 500 Hz + 1 kHz bands.";
-                    case VisualizationMode.SPL_125:
-                    case VisualizationMode.SPL_250:
-                        return "Low-frequency SPL. Useful for diagnosing bass build-up in corners, " +
-                               "room resonances, and boom from subwoofers. High values here can mask speech.";
-                    case VisualizationMode.SPL_500:
-                    case VisualizationMode.SPL_1k:
-                    case VisualizationMode.SPL_2k:
-                        return "Mid-frequency SPL — the most important range for speech clarity and music presence. " +
-                               "Uniformity in these bands has the greatest impact on intelligibility.";
-                    case VisualizationMode.SPL_4k:
-                    case VisualizationMode.SPL_8k:
-                        return "High-frequency SPL. Shows where air absorption, distance, or obstructions " +
-                               "reduce treble projection. Low values here result in muffled sound at the back of the room.";
-                    default:
-                        return "";
-                }
-            }
-        }
+        public string VisualizationModeDescription => SelectedQuantityInfo?.Description ?? "";
 
-        public VisualizationMode[] AvailableVisualizationModes { get; } =
-            (VisualizationMode[])Enum.GetValues(typeof(VisualizationMode));
+        /// <summary>The quantities of the shown results the heatmap can draw, in the job's order.</summary>
+        public ResultQuantity[] AvailableVisualizationModes =>
+            (_lastOutput?.Quantities ?? new List<ResultQuantity>())
+                .Where(q => QuantityRegistry.IsRegistered(q) && QuantityRegistry.Get(q).Selectable)
+                .ToArray();
+
+        /// <summary>The Results page summary rows (one per summarised quantity of the shown results).</summary>
+        public List<ResultSummaryRow> ResultSummaryRows => ResultSummaryRow.For(_lastOutput);
+
+        /// <summary>Keep the selected quantity one the shown results have (the first otherwise).</summary>
+        private void CoerceSelectedQuantity()
+        {
+            ResultQuantity[] available = AvailableVisualizationModes;
+            if (available.Length > 0 && Array.IndexOf(available, _selectedVisualizationMode) < 0)
+                SelectedVisualizationMode = available[0];
+        }
 
         /// <summary>
         /// Legend items for the color band display in the Results tab.
@@ -1996,51 +1812,21 @@ namespace SoundCalcs.UI.ViewModels
                 if (_lastOutput == null || _lastOutput.Results.Count == 0)
                     return items;
 
-                List<(int Band, string ColorHex, string Label)> bands;
-                int bandIndex = GetOctaveBandIndex(_selectedVisualizationMode);
+                QuantityInfo info = SelectedQuantityInfo;
+                if (info == null) return items;
 
                 // Use the exact range the renderer used (written back after render),
-                // but only when the rendered mode matches the current selection.
-                // This prevents stale SPL ranges from appearing in the STI legend.
+                // but only when the rendered quantity matches the current selection.
+                // This prevents stale ranges of another quantity appearing in the legend.
                 bool hasRenderedRange = _lastOutput.RenderedMaxVal > _lastOutput.RenderedMinVal
-                    && string.Equals(_lastOutput.RenderedMode,
-                        _selectedVisualizationMode.ToString(),
-                        StringComparison.Ordinal);
+                    && string.Equals(_lastOutput.RenderedMode, info.Key, StringComparison.Ordinal);
+                FieldSummary summary = _lastOutput.SummaryOf(info.Quantity);
+                if (!hasRenderedRange && summary == null) return items;
 
-                if (_selectedVisualizationMode == VisualizationMode.STI)
-                {
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : _lastOutput.MinSti;
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxSti;
-                    bands = FilledRegionRenderer.GetStiLegendBands(lo, hi);
-                }
-                else if (_selectedVisualizationMode == VisualizationMode.SPL_A)
-                {
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : _lastOutput.MinSplDbA;
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxSplDbA;
-                    bands = FilledRegionRenderer.GetLegendBands(lo, hi, " dBA");
-                }
-                else if (_selectedVisualizationMode == VisualizationMode.C80)
-                {
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : _lastOutput.MinC80Db;
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxC80Db;
-                    bands = FilledRegionRenderer.GetLegendBands(lo, hi, " dB C80");
-                }
-                else if (bandIndex >= 0
-                    && _lastOutput.MinSplDbByBand != null
-                    && _lastOutput.MaxSplDbByBand != null)
-                {
-                    string freq = OctaveBands.Labels[bandIndex];
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : _lastOutput.MinSplDbByBand[bandIndex];
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxSplDbByBand[bandIndex];
-                    bands = FilledRegionRenderer.GetLegendBands(lo, hi, $" dB @ {freq} Hz");
-                }
-                else
-                {
-                    double lo = hasRenderedRange ? _lastOutput.RenderedMinVal
-                        : (UseMinSplThreshold ? MinSplThreshold : _lastOutput.MinSplDb);
-                    double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : _lastOutput.MaxSplDb;
-                    bands = FilledRegionRenderer.GetLegendBands(lo, hi);
-                }
+                double lo = hasRenderedRange ? _lastOutput.RenderedMinVal : summary.Min;
+                double hi = hasRenderedRange ? _lastOutput.RenderedMaxVal : summary.Max;
+                List<(int Band, string ColorHex, string Label)> bands =
+                    FilledRegionRenderer.GetLegendBands(lo, hi, info.Quantity);
 
                 foreach (var (_, hex, label) in bands)
                     items.Add(new LegendItem { ColorHex = hex, Label = label });
@@ -2048,13 +1834,6 @@ namespace SoundCalcs.UI.ViewModels
                 return items;
             }
         }
-
-        /// <summary>
-        /// Maps per-band VisualizationMode values to their OctaveBands index (0-6).
-        /// Returns -1 for SPL and STI (non-band modes).
-        /// </summary>
-        internal static int GetOctaveBandIndex(VisualizationMode mode)
-            => HeatmapMath.GetOctaveBandIndex(mode);
 
         // ========================= COMMANDS =========================
 
@@ -2089,21 +1868,21 @@ namespace SoundCalcs.UI.ViewModels
 
         void SaveSettingsCore(bool updateStatus = false)
         {
-            // The active area (layout, speakers, Room page values) goes to the project file
+            // The active area (layout, luminaires, Grid page values) goes to the project file
             if (_project != null)
             {
                 CaptureArea(_project.ActiveArea);
                 ProjectStore.Save(_project);
             }
 
-            // User-wide: the speaker category, A/B parameter and every speaker type's settings (also of types not in
-            // the list now). The Room page values are kept as the starting point of new projects.
+            // User-wide: the luminaire category, group parameter and every luminaire type's settings (also of types not in
+            // the list now). The Grid page values are kept as the starting point of new projects.
             AnalysisSettings user = BuildAreaSettings();
-            user.SpeakerCategoryName = SpeakerCategoryName;
-            user.AbLineParameterName = AbLineParameterName;
+            user.LuminaireCategoryName = LuminaireCategoryName;
+            user.GroupParameterName = GroupParameterName;
             _userSettings.AnalysisSettings = user;
-            _userSettings.SpeakerMappings = SpeakerGroups.Select(g => g.GetMapping())
-                .Concat(_savedMappings.Where(m => SpeakerGroups.All(g => g.TypeKey != m.TypeKey))).ToList();
+            _userSettings.LuminaireMappings = LuminaireGroups.Select(g => g.GetMapping())
+                .Concat(_savedMappings.Where(m => LuminaireGroups.All(g => g.TypeKey != m.TypeKey))).ToList();
             SettingsStore.Save(_userSettings);
 
             RefreshAreaItems();
@@ -2111,23 +1890,23 @@ namespace SoundCalcs.UI.ViewModels
         }
 
         /// <summary>
-        /// Store the user-adjusted aim angle for a speaker in Revit ExtensibleStorage
+        /// Store the user-adjusted aim angle for a luminaire in Revit ExtensibleStorage
         /// and persist the updated FacingDirection to the JSON settings.
         /// Must be called after the viewer has already updated FacingDirection in-memory.
         /// </summary>
-        public void SetSpeakerAimAngle(int elementId, double angleDeg)
+        public void SetLuminaireAimAngle(int elementId, double angleDeg)
         {
-            // Kept as a correction to the family's facing, so it survives a refresh after the speaker moves.
+            // Kept as a correction to the family's facing, so it survives a refresh after the luminaire moves.
             // Until the model has it, a refresh keeps this one instead of the model's older value.
-            var aimed = SpeakerGroups.SelectMany(g => g.GetGroup().Instances).Where(i => i.ElementId == elementId).ToList();
-            foreach (SpeakerInstance inst in aimed)
-                inst.AimOffsetDeg = SpeakerAim.OffsetFor(angleDeg, inst.ModelAimDeg);
+            var aimed = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Where(i => i.ElementId == elementId).ToList();
+            foreach (LuminaireInstance inst in aimed)
+                inst.AimOffsetDeg = LuminaireAim.OffsetFor(angleDeg, inst.ModelAimDeg);
             _unsavedAims.Add(elementId);
 
-            // Only into the project the speakers come from (the same element id is another element elsewhere)
-            if (!FromCurrentProject(_speakersProjectKey, _speakersProjectName, "speaker list", out string why))
+            // Only into the project the luminaires come from (the same element id is another element elsewhere)
+            if (!FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out string why))
             {
-                StatusMessage = why + " The aim is kept in SoundCalcs only.";
+                StatusMessage = why + " The rotation is kept in LightCalcs only.";
                 SaveSettingsCore();
                 return;
             }
@@ -2141,38 +1920,38 @@ namespace SoundCalcs.UI.ViewModels
                 var fi = elem as FamilyInstance;
                 if (fi == null || (typeKey != null && $"{fi.Symbol?.Family?.Name} : {fi.Symbol?.Name}" != typeKey))
                 {
-                    FileLogger.Log($"SetSpeakerAimAngle: id={elementId} is not the speaker '{typeKey}' in this model; not stored");
-                    SetStatusFromRevitThread("The aim could not be stored: that speaker is not in this model. SoundCalcs keeps it.");
+                    FileLogger.Log($"SetLuminaireAimAngle: id={elementId} is not the luminaire '{typeKey}' in this model; not stored");
+                    SetStatusFromRevitThread("The rotation could not be stored: that luminaire is not in this model. LightCalcs keeps it.");
                     return;
                 }
-                if (SpeakerRotationStorage.Write(doc, elementId, angleDeg, out string error))
+                if (LuminaireRotationStorage.Write(doc, elementId, angleDeg, out string error))
                 {
                     _unsavedAims.Remove(elementId);
-                    // The family's real facing (unknown for speakers saved by older versions)
-                    double? modelAim = elem != null ? SpeakerRotationStorage.ModelAimDeg(elem) : null;
-                    foreach (SpeakerInstance inst in aimed)
+                    // The family's real facing (unknown for luminaires saved by older versions)
+                    double? modelAim = elem != null ? LuminaireRotationStorage.ModelAimDeg(elem) : null;
+                    foreach (LuminaireInstance inst in aimed)
                     {
                         inst.ModelAimDeg = modelAim;
-                        inst.AimOffsetDeg = SpeakerAim.OffsetFor(angleDeg, modelAim);
+                        inst.AimOffsetDeg = LuminaireAim.OffsetFor(angleDeg, modelAim);
                     }
                     ScheduleSave();
-                    FileLogger.Log($"SetSpeakerAimAngle: id={elementId}, angle={angleDeg:F1}°");
+                    FileLogger.Log($"SetLuminaireAimAngle: id={elementId}, angle={angleDeg:F1}°");
                 }
                 else
                 {
-                    FileLogger.Log($"SetSpeakerAimAngle: id={elementId} not stored in the model: {error}");
-                    SetStatusFromRevitThread($"The aim could not be stored in the model ({error}). SoundCalcs keeps it.");
+                    FileLogger.Log($"SetLuminaireAimAngle: id={elementId} not stored in the model: {error}");
+                    SetStatusFromRevitThread($"The rotation could not be stored in the model ({error}). LightCalcs keeps it.");
                 }
             });
             SaveSettingsCore();
-            StatusMessage = $"Speaker aim set to {angleDeg:F0}°. Re-run the analysis to update the heatmap.";
+            StatusMessage = $"Luminaire rotation set to {angleDeg:F0}°. Run the calculation again to update the results.";
         }
 
-        // Speakers aimed in the viewer whose aim is not (yet) stored in the model
+        // Luminaires aimed in the viewer whose aim is not (yet) stored in the model
         private readonly HashSet<int> _unsavedAims = new HashSet<int>();
 
         /// <summary>
-        /// Start the SPL computation job.
+        /// Start the calculation job of the active area with the runner's engine.
         /// </summary>
         public void StartJob(CalculationQuality quality = CalculationQuality.Full)
         {
@@ -2197,31 +1976,21 @@ namespace SoundCalcs.UI.ViewModels
                 // Build sources
                 var sources = new List<ComputeSource>();
 
-                foreach (SpeakerGroupViewModel gvm in SpeakerGroups)
+                foreach (LuminaireGroupViewModel gvm in LuminaireGroups)
                 {
-                    SpeakerProfileMapping mapping = gvm.GetMapping();
-                    foreach (SpeakerInstance inst in gvm.GetGroup().Instances)
+                    LuminaireTypeMapping mapping = gvm.GetMapping();
+                    foreach (LuminaireInstance inst in gvm.GetGroup().Instances)
                     {
-                        // Filter by A/B line when a filter other than Both is active
-                        if (_speakerLineFilter != SpeakerLineFilterType.Both)
+                        // Filter by group when a filter other than All is active
+                        if (_groupFilter != GroupFilterType.All)
                         {
-                            string targetLine = _speakerLineFilter == SpeakerLineFilterType.ALine ? "A" : "B";
-                            if (!JobInputBuilder.IsOnLine(inst.AbLine, targetLine))
+                            string targetLine = _groupFilter == GroupFilterType.GroupA ? "A" : "B";
+                            if (!JobInputBuilder.IsInGroup(inst.Group, targetLine))
                                 continue;
                         }
 
-                        // Wall-mounted: horizontal direction from per-instance drag line.
-                        // Omni / Conical: straight down.
-                        Vec3 facing = JobInputBuilder.ResolveFacing(mapping.ProfileSource, inst.FacingDirection);
-
-                        sources.Add(new ComputeSource
-                        {
-                            Position = inst.Position,
-                            FacingDirection = facing,
-                            Profile = mapping,
-                            ElementId = inst.ElementId,
-                            TypeName = gvm.DisplayName
-                        });
+                        // Wall-mounted: horizontal direction from per-instance drag line. Ceiling: straight down.
+                        sources.Add(JobInputBuilder.BuildSource(inst, mapping, gvm.DisplayName));
                         FileLogger.Log($"Source: Id={inst.ElementId}, Pos={inst.Position}, " +
                             $"Level='{inst.LevelName}', LevelElev={inst.LevelElevationM:F3}m, " +
                             $"HeightAboveLevel={inst.ElevationFromLevelM:F3}m");
@@ -2256,9 +2025,9 @@ namespace SoundCalcs.UI.ViewModels
                     if (JobInputBuilder.IsEnclosing(wvm.GetGroup()))
                         allWallSegs.AddRange(wvm.GetGroup().Segments);
 
-                // Split the boundary into the rooms its walls form (plus the open remainder),
-                // each with its own volume and reverberant field; receivers cover the boundary.
-                StatusMessage = $"Generating grid in boundary with {sources.Count} speakers...";
+                // Split the boundary into the rooms its walls form (plus the open remainder);
+                // the calculation points cover the boundary.
+                StatusMessage = $"Generating the calculation grid ({sources.Count} luminaires)...";
                 var built = JobInputBuilder.BuildRoomsAndReceivers(DetectedRooms.ToList(), allWallSegs, analysisSettings);
                 analysisRooms = built.Rooms;
                 receivers = built.Receivers;
@@ -2267,34 +2036,21 @@ namespace SoundCalcs.UI.ViewModels
                 // Enclosure ratio: how much of each room's perimeter is backed by walls.
                 RoomDetector.ComputeEnclosureRatios(analysisRooms, allWallSegs);
 
-                // Derive ceiling height per room from the tallest ceiling speaker in each room.
+                // Derive ceiling height per room from the tallest ceiling-mounted element in each room.
                 JobInputBuilder.ApplyCeilingHeights(analysisRooms,
-                    SpeakerGroups
-                        .Where(g => g.GetMapping().ProfileSource != ProfileSourceType.WallMounted)
+                    LuminaireGroups
+                        .Where(g => g.GetMapping().Mounting != MountingType.WallMounted)
                         .SelectMany(g => g.GetGroup().Instances));
-
-                if (AutoRt60PerRoom)
-                {
-                    JobInputBuilder.EstimateRoomRt60s(analysisRooms,
-                        WallLineGroups.Select(w => w.GetGroup()).Select(g => new JobInputBuilder.WallLines
-                        {
-                            Segments = g.Segments,
-                            Absorption = (g.WallType ?? WallTypeCatalog.Default).AbsorptionByBand,
-                            Enclosing = JobInputBuilder.IsEnclosing(g)
-                        }).ToList(),
-                        FloorSurface.AbsorptionByBand, CeilingSurface.AbsorptionByBand, Occupants, 20.0, Humidity);
-                }
 
                 foreach (RoomPolygon room in analysisRooms)
                     FileLogger.Log($"'{room.Name}': {receivers.Count(r => analysisRooms.IndexOf(room) == r.RoomIndex)} grid pts, " +
-                        $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m, enclosure={room.EnclosureRatio:F2}" +
-                        (room.RT60ByBand != null ? $", RT60(500Hz)={room.RT60ByBand[2]:F2}s" : ""));
+                        $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m, enclosure={room.EnclosureRatio:F2}");
                 FileLogger.Log($"Analysis: {analysisRooms.Count} room(s), " +
-                    $"{sources.Count} speakers, {receivers.Count} receiver points");
+                    $"{sources.Count} luminaires, {receivers.Count} calculation points");
 
                 if (receivers.Count == 0)
                 {
-                    StatusMessage = "No receiver points generated. Check grid settings.";
+                    StatusMessage = "No calculation points generated. Check the grid settings.";
                     IsRunning = false;
                     return;
                 }
@@ -2302,14 +2058,13 @@ namespace SoundCalcs.UI.ViewModels
                 // Build job input
                 string jobId = JobSerializer.NewJobId();
 
-                // Collect wall segments with STC ratings from the assigned wall types
+                // Collect wall segments with the kind of their assigned wall types
                 var computeWalls = new List<ComputeWall>();
                 foreach (var wvm in WallLineGroups)
                 {
                     WallLineGroup grp = wvm.GetGroup();
-                    int stc = grp.WallType?.StcRating ?? 0;
                     FileLogger.Log($"  WallGroup '{grp.LineStyleName}': {grp.SegmentCount} segs, " +
-                        $"type='{grp.WallType?.DisplayName}', STC={stc}, surface={grp.WallType?.Surface}");
+                        $"type='{grp.WallType?.DisplayName}', kind={grp.WallType?.Kind}");
                     // Each segment is extended 0.10 m at both ends to bridge
                     // small gaps at corners and T-junctions.
                     foreach (WallSegment2D seg in grp.Segments)
@@ -2325,7 +2080,7 @@ namespace SoundCalcs.UI.ViewModels
                 CurrentProject(out string projectKey, out string projectName);
                 AnalysisArea runArea = _project?.ActiveArea;
                 AnalysisSettings snapshot = BuildAreaSettings();
-                var input = new AcousticJobInput
+                var input = new CalculationJobInput
                 {
                     JobId = jobId,
                     ProjectKey = projectKey,
@@ -2333,23 +2088,15 @@ namespace SoundCalcs.UI.ViewModels
                     AreaId = runArea?.Id ?? "",
                     AreaName = runArea?.Name ?? "",
                     Settings = snapshot,
-                    SpeakerLineFilter = _speakerLineFilter,
+                    GroupFilter = _groupFilter,
                     Sources = sources,
                     Surfaces = surfaces,
                     Receivers = receivers,
                     Rooms = analysisRooms,
                     Walls = computeWalls,
-                    Quality = quality,
-                    Environment = new EnvironmentSettings
-                    {
-                        BackgroundNoiseDb = BackgroundNoiseDb,
-                        RT60ByBand = GetRT60Array(),
-                        BackgroundNoiseByBand = GetNoiseArray(),
-                        RelativeHumidityPct = Humidity,
-                        FloorSurface = FloorSurface.Preset,
-                        CeilingSurface = CeilingSurface.Preset
-                    }
+                    Quality = quality
                 };
+                JobInputBuilder.ApplyAreaState(input, runArea);
 
                 // Log elevation summary for debugging
                 if (sources.Count > 0 && receivers.Count > 0)
@@ -2360,7 +2107,7 @@ namespace SoundCalcs.UI.ViewModels
                     double rcvMaxZ = receivers.Max(r => r.Position.Z);
                     FileLogger.Log($"Elevation summary: " +
                         $"Source Z=[{srcMinZ:F3}..{srcMaxZ:F3}]m, " +
-                        $"Receiver Z=[{rcvMinZ:F3}..{rcvMaxZ:F3}]m");
+                        $"Grid point Z=[{rcvMinZ:F3}..{rcvMaxZ:F3}]m");
                 }
 
                 // Save settings before running (silently: the status line shows the run); the fingerprint of the
@@ -2370,7 +2117,7 @@ namespace SoundCalcs.UI.ViewModels
                 _runningAreaId = runArea?.Id;
                 _runningFingerprint = runArea != null ? AreaFingerprint.Compute(runArea) : "";
 
-                StatusMessage = $"Job started ({quality}): {sources.Count} sources, {receivers.Count} receivers...";
+                StatusMessage = $"Job started: {sources.Count} luminaires, {receivers.Count} calculation points...";
 
                 // Run on background thread — capture dispatcher so progress
                 // updates marshal correctly even when SynchronizationContext is
@@ -2414,7 +2161,7 @@ namespace SoundCalcs.UI.ViewModels
             StatusMessage = "Cancelling...";
         }
 
-        private void OnJobCompleted(AcousticJobOutput output)
+        private void OnJobCompleted(CalculationJobOutput output)
         {
             // JobCompleted fires on the thread-pool; marshal to the UI thread
             // so bound properties update reliably on both net48 and net8.
@@ -2427,17 +2174,20 @@ namespace SoundCalcs.UI.ViewModels
 
             IsRunning = false;
 
-            // A canceled or failed run keeps the results already shown (e.g. the Draft before a canceled Full run)
-            if (output.WasCanceled)
+            // A canceled or failed run (or one the engine could not do) keeps the results already shown
+            if (output.Status == CalculationStatus.Canceled)
             {
                 StatusMessage = LastOutput != null ? "Job canceled. The previous results are still shown." : "Job canceled.";
                 LastRunSummary = $"Canceled after {output.ComputeTimeSeconds:F1}s";
                 FinishRunAll(true);
                 return;
             }
-            if (output.Error != null)
+            if (output.Status != CalculationStatus.Completed || output.Error != null)
             {
-                StatusMessage = $"The calculation failed: {output.Error} (details in the log).";
+                if (output.Error == null) output.Error = output.Status.ToString();
+                StatusMessage = (output.Status == CalculationStatus.EngineUnavailable
+                    ? $"The calculation could not run: {output.Error}"
+                    : $"The calculation failed: {output.Error} (details in the log).") + WarningsText(output);
                 LastRunSummary = $"Failed after {output.ComputeTimeSeconds:F1}s";
                 if (_runQueue != null)
                 {
@@ -2464,13 +2214,25 @@ namespace SoundCalcs.UI.ViewModels
                 LastRunSummary = RunSummary(output);
             }
             RefreshAreaItems();
-            StatusMessage = $"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{area.Name}'" : "")}: {DateTime.Now:HH:mm:ss}";
+            StatusMessage = $"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{area.Name}'" : "")}: {DateTime.Now:HH:mm:ss}" +
+                            WarningsText(output);
 
             if (_runQueue != null)
             {
                 _runAllDone++;
                 _uiDispatcher?.BeginInvoke(new Action(RunNextQueuedArea));
             }
+        }
+
+        /// <summary>
+        /// The engine's warnings for the status line (" — 2 warnings: …; …"), also written to the log; empty without.
+        /// </summary>
+        private static string WarningsText(CalculationJobOutput output)
+        {
+            var warnings = (output?.Warnings ?? new List<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).ToList();
+            if (warnings.Count == 0) return "";
+            foreach (string w in warnings) FileLogger.Log($"Job {output.JobId} warning: {w}");
+            return $" — {warnings.Count} warning{(warnings.Count == 1 ? "" : "s")}: " + string.Join("; ", warnings);
         }
 
         /// <summary>
@@ -2485,8 +2247,15 @@ namespace SoundCalcs.UI.ViewModels
                 return;
             }
 
+            if (!LastOutput.Has(_selectedVisualizationMode))
+            {
+                StatusMessage = "These results have no values for the chosen quantity.";
+                return;
+            }
+
             StatusMessage = "Rendering heatmap...";
-            AcousticJobOutput output = LastOutput;
+            CalculationJobOutput output = LastOutput;
+            ResultQuantity quantity = _selectedVisualizationMode;
 
             _dispatcher.Enqueue(uiApp =>
             {
@@ -2501,14 +2270,9 @@ namespace SoundCalcs.UI.ViewModels
                     }
 
                     _renderer.Render(doc, view, output,
-                        _selectedVisualizationMode,
-                        UseMinSplThreshold ? MinSplThreshold : (double?)null);
-                    int bi = GetOctaveBandIndex(_selectedVisualizationMode);
-                    string modeLabel = _selectedVisualizationMode == VisualizationMode.STI ? "STI"
-                        : _selectedVisualizationMode == VisualizationMode.SPL_A ? "SPL (dBA)"
-                        : _selectedVisualizationMode == VisualizationMode.C80   ? "C80 (Clarity)"
-                        : bi >= 0 ? $"SPL @{OctaveBands.Labels[bi]} Hz"
-                        : "SPL";
+                        quantity,
+                        UseMinValueThreshold ? MinValueThreshold : (double?)null);
+                    string modeLabel = QuantityRegistry.Get(quantity).RenderLabel;
                     SetStatusFromRevitThread($"{modeLabel} heatmap rendered: {output.Results.Count} points on '{view.Name}'");
                     // Refresh legend so it shows the actual rendered min/max range
                     _uiDispatcher?.Invoke(
@@ -2594,7 +2358,7 @@ namespace SoundCalcs.UI.ViewModels
                 // The active area's latest results; else (results saved before areas) the latest of any run, which
                 // then becomes this area's results, marked as changed since calculated (its inputs are unknown)
                 AnalysisArea area = _project?.ActiveArea;
-                AcousticJobOutput output = area != null ? JobSerializer.LoadLatestOutputForArea(area.Id) : null;
+                CalculationJobOutput output = area != null ? JobSerializer.LoadLatestOutputForArea(area.Id) : null;
                 if (output == null)
                 {
                     output = JobSerializer.LoadLatestOutput();
@@ -2617,9 +2381,7 @@ namespace SoundCalcs.UI.ViewModels
                 }
 
                 LastOutput = output;
-                LastRunSummary = $"{output.ReceiverCount} points | " +
-                    $"SPL: {output.MinSplDb:F1} - {output.MaxSplDb:F1} dB | " +
-                    $"STI: {output.MinSti:F2} - {output.MaxSti:F2} | " +
+                LastRunSummary = $"{output.ReceiverCount} points | " + QuantitySummaryText(output) +
                     $"Imported from {output.JobId}";
                 StatusMessage = "Results imported.";
             }

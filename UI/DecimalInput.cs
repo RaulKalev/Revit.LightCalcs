@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-namespace SoundCalcs.UI
+namespace LightCalcs.UI
 {
     /// <summary>
     /// Number fields accept a decimal comma: a ',' typed or pasted becomes '.'. The bindings parse with a '.'

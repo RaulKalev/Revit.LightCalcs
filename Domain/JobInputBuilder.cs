@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
-    /// Revit-free steps used to turn picked speakers, detail-line walls and the
-    /// boundary polygon into an <see cref="AcousticJobInput"/>. Shared by
+    /// Revit-free steps used to turn picked luminaires, detail-line walls and the
+    /// boundary polygon into an <see cref="CalculationJobInput"/>. Shared by
     /// <c>MainViewModel</c> and the headless harness so both build identical jobs.
     /// </summary>
     public static class JobInputBuilder
@@ -18,13 +18,12 @@ namespace SoundCalcs.Domain
         public const double WallEndExtensionM = 0.10;
 
         /// <summary>
-        /// Facing direction sent to the compute engine. Wall-mounted speakers aim
-        /// horizontally along their per-instance drag line; omni / conical speakers
-        /// are ceiling-mounted and always aim straight down.
+        /// Facing direction sent to the calculation engine. Wall-mounted elements aim
+        /// horizontally along their per-instance drag line; ceiling elements always aim straight down.
         /// </summary>
-        public static Vec3 ResolveFacing(ProfileSourceType profileSource, Vec3 instanceFacing)
+        public static Vec3 ResolveFacing(MountingType mounting, Vec3 instanceFacing)
         {
-            if (IsAimAdjustable(profileSource))
+            if (IsAimAdjustable(mounting))
             {
                 double hx = instanceFacing.X;
                 double hy = instanceFacing.Y;
@@ -37,28 +36,61 @@ namespace SoundCalcs.Domain
         }
 
         /// <summary>
-        /// Whether the user's horizontal aim (drag in the viewer, stored in Revit) affects
-        /// the calculation. Only wall-mounted speakers aim horizontally; omni and ceiling
-        /// cone speakers always point straight down, so rotating them has no effect.
+        /// A picked luminaire as the calculation engine sees it: position, facing (see <see cref="ResolveFacing"/>),
+        /// horizontal rotation, level, group and its type's mapping (mounting, photometry reference). Shared by
+        /// <c>MainViewModel.StartJob</c> and the harness so both build the same sources.
         /// </summary>
-        public static bool IsAimAdjustable(ProfileSourceType profileSource) =>
-            profileSource == ProfileSourceType.WallMounted;
+        public static ComputeSource BuildSource(LuminaireInstance instance, LuminaireTypeMapping mapping, string typeName)
+        {
+            mapping = mapping ?? new LuminaireTypeMapping();
+            return new ComputeSource
+            {
+                Position = instance.Position,
+                FacingDirection = ResolveFacing(mapping.Mounting, instance.FacingDirection),
+                RotationDeg = LuminaireAim.HorizontalAngleDeg(instance.FacingDirection),
+                Mapping = mapping,
+                ElementId = instance.ElementId,
+                TypeName = typeName ?? "",
+                LevelName = instance.LevelName ?? "",
+                LevelElevationM = instance.LevelElevationM,
+                Group = instance.Group ?? ""
+            };
+        }
 
         /// <summary>
-        /// True for the "Open (No Wall)" type: it neither blocks, reflects nor encloses.
+        /// Copies the area state that has no page yet into the job, so an engine can see it: the calculation mode and
+        /// deep copies of the zones (the job never shares lists with the area). A null area leaves the defaults
+        /// (emergency, no zones). Called wherever a job input is built (<c>MainViewModel.StartJob</c>, the harness).
+        /// </summary>
+        public static void ApplyAreaState(CalculationJobInput input, AnalysisArea area)
+        {
+            if (input == null) return;
+            input.Mode = area?.Mode ?? CalculationMode.Emergency;
+            input.Zones = (area?.Zones ?? new List<CalculationZone>()).Where(z => z != null).Select(z => z.Clone()).ToList();
+        }
+
+        /// <summary>
+        /// Whether the user's horizontal aim (drag in the viewer, stored in Revit) affects
+        /// the calculation. Only wall-mounted elements aim horizontally; ceiling elements always
+        /// point straight down, so rotating them has no effect.
+        /// </summary>
+        public static bool IsAimAdjustable(MountingType mounting) =>
+            mounting == MountingType.WallMounted;
+
+        /// <summary>
+        /// True for the "Open (No Wall)" type: it neither blocks nor encloses.
         /// </summary>
         public static bool IsOpening(WallTypeInfo wallType) =>
-            wallType != null && wallType.Surface == WallAbsorptionPreset.Open;
+            wallType != null && wallType.IsOpening;
 
         /// <summary>
-        /// Convert a detail-line wall segment into a compute wall with the STC and surface
-        /// material of its assigned wall type (null = no type: STC 0, default surface).
+        /// Convert a detail-line wall segment into a compute wall of its assigned wall type's kind (null = no type:
+        /// a solid wall).
         /// </summary>
         public static ComputeWall ToComputeWall(WallSegment2D seg, WallTypeInfo wallType, double heightM = 0)
         {
-            ComputeWall w = ToComputeWall(seg, wallType?.StcRating ?? 0);
-            if (wallType != null)
-                w.AbsorptionByBand = (double[])wallType.AbsorptionByBand.Clone();
+            ComputeWall w = ToComputeWall(seg);
+            w.Kind = wallType?.Kind ?? WallKind.Solid;
             w.HeightM = Math.Max(0, heightM);
             return w;
         }
@@ -67,7 +99,7 @@ namespace SoundCalcs.Domain
         /// The walls with every stretch covered twice on the same line removed from the later wall: collinear pieces
         /// (a wall traced in several lines, an arc's segments) overlap at their joints because each end is extended
         /// by <see cref="WallEndExtensionM"/>, and duplicated lines overlap entirely. A ray through such a stretch
-        /// would pay the wall's loss twice. Returns new wall objects; the input is not changed.
+        /// would cross the wall twice. Returns new wall objects; the input is not changed.
         /// </summary>
         public static List<ComputeWall> RemoveCollinearOverlaps(List<ComputeWall> walls)
         {
@@ -106,8 +138,8 @@ namespace SoundCalcs.Domain
                     result.Add(new ComputeWall
                     {
                         Start = w.Start + u * fl, End = w.Start + u * fh,
-                        StcRating = w.StcRating, HalfThicknessM = w.HalfThicknessM, HeightM = w.HeightM,
-                        BaseElevationM = w.BaseElevationM, AbsorptionByBand = w.AbsorptionByBand
+                        Kind = w.Kind, HalfThicknessM = w.HalfThicknessM, HeightM = w.HeightM,
+                        BaseElevationM = w.BaseElevationM, IsObstacle = w.IsObstacle
                     });
                 }
             }
@@ -118,8 +150,8 @@ namespace SoundCalcs.Domain
         public const double EnclosingHeightM = 2.4;
 
         /// <summary>
-        /// Whether a wall line group closes off the room (for the enclosure ratio / reverberant
-        /// field): not an opening, and full height or at least <see cref="EnclosingHeightM"/>.
+        /// Whether a wall line group closes off the room (room detection and the enclosure ratio):
+        /// not an opening, and full height or at least <see cref="EnclosingHeightM"/>.
         /// </summary>
         public static bool IsEnclosing(WallTypeInfo wallType, double heightM) =>
             !IsOpening(wallType) && (heightM <= 0 || heightM >= EnclosingHeightM);
@@ -132,10 +164,10 @@ namespace SoundCalcs.Domain
         public static bool IsEnclosing(WallLineGroup group) => IsEnclosing(group.WallType, group.HeightM);
 
         /// <summary>
-        /// Convert a detail-line wall segment into a compute wall with the given STC,
+        /// Convert a detail-line wall segment into a solid compute wall,
         /// extending both ends by <see cref="WallEndExtensionM"/>.
         /// </summary>
-        public static ComputeWall ToComputeWall(WallSegment2D seg, int stc)
+        public static ComputeWall ToComputeWall(WallSegment2D seg)
         {
             Vec2 dir = (seg.End - seg.Start);
             double len = dir.Length;
@@ -147,28 +179,27 @@ namespace SoundCalcs.Domain
             {
                 Start = extStart,
                 End = extEnd,
-                StcRating = stc,
                 HalfThicknessM = Math.Max(seg.ThicknessM * 0.5, 0.05),
                 BaseElevationM = seg.BaseElevationM
             };
         }
 
         /// <summary>
-        /// Derive ceiling height per room from the tallest ceiling-mounted speaker in it.
-        /// Pass only ceiling speakers (omni / conical / GLL): a wall-mounted speaker at
-        /// 2.2 m says nothing about the ceiling. Rooms with none keep the default.
+        /// Derive ceiling height per room from the tallest ceiling-mounted element in it.
+        /// Pass only ceiling elements: a wall-mounted one at 2.2 m says nothing about the
+        /// ceiling. Rooms with none keep the default.
         /// </summary>
         public static void ApplyCeilingHeights(
-            IEnumerable<RoomPolygon> rooms, IEnumerable<SpeakerInstance> ceilingSpeakers)
+            IEnumerable<RoomPolygon> rooms, IEnumerable<LuminaireInstance> ceilingLuminaires)
         {
-            var speakerList = ceilingSpeakers.ToList();
+            var luminaireList = ceilingLuminaires.ToList();
             foreach (RoomPolygon room in rooms)
             {
                 double maxElevation = 0;
-                foreach (SpeakerInstance inst in speakerList)
+                foreach (LuminaireInstance inst in luminaireList)
                 {
-                    if (!room.ContainsSpeakerPosition(inst.Position)) continue;
-                    // Only speakers on this room's level: one on the floor above stands over it in plan too
+                    if (!room.ContainsLuminairePosition(inst.Position)) continue;
+                    // Only luminaires on this room's level: one on the floor above stands over it in plan too
                     if (!string.IsNullOrEmpty(inst.LevelName) && Math.Abs(inst.LevelElevationM - room.FloorElevationM) > 0.5)
                         continue;
                     double h = inst.Position.Z - room.FloorElevationM;
@@ -215,7 +246,7 @@ namespace SoundCalcs.Domain
                     double remainder = boundary.Area - detected.Sum(r => r.Area);
                     if (remainder > 1.0)
                     {
-                        // The boundary with the rooms cut out: its points, perimeter and ceiling speakers are the
+                        // The boundary with the rooms cut out: its points, perimeter and ceiling luminaires are the
                         // open area's own, not the rooms'
                         group.Add(new RoomPolygon
                         {
@@ -271,56 +302,17 @@ namespace SoundCalcs.Domain
             return Vec2.Distance(p, a + ab * t);
         }
 
-        /// <summary>A group of wall lines for per-room RT60: its segments and surface absorption.</summary>
-        public class WallLines
-        {
-            public List<WallSegment2D> Segments { get; set; } = new List<WallSegment2D>();
-            public double[] Absorption { get; set; }
-            public bool Enclosing { get; set; } = true;
-        }
-
         /// <summary>
-        /// Estimate each room's RT60 from its own geometry (Eyring, see
-        /// RoomAcoustics.EstimateRt60FromGeometry): its floor area and ceiling height, the wall
-        /// lines along its perimeter with their materials, the open part of its perimeter, and
-        /// its share of the occupants (by floor area). Sets <see cref="RoomPolygon.RT60ByBand"/>.
+        /// Whether a group parameter value means group <paramref name="group"/> ("A" or "B"): "A", "a", " A ",
+        /// "A-line", "A line", "Line A", "Group A" all mean A; "AB" or "Bar" mean neither.
         /// </summary>
-        public static void EstimateRoomRt60s(List<RoomPolygon> rooms, List<WallLines> wallLines,
-            double[] floorAbsorption, double[] ceilingAbsorption, int occupants,
-            double temperatureC, double relativeHumidityPct, double defaultCeilingHeightM = 3.0)
+        public static bool IsInGroup(string groupValue, string group)
         {
-            double totalArea = rooms.Sum(r => r.EffectiveAreaM2);
-            foreach (RoomPolygon room in rooms)
-            {
-                var lines = new List<(double LengthM, double[] Absorption)>();
-                double covered = 0;
-                foreach (WallLines g in wallLines.Where(g => g.Enclosing && g.Absorption != null))
-                {
-                    var probe = new RoomPolygon { Vertices = room.Vertices.ToList() };
-                    RoomDetector.ComputeEnclosureRatios(new List<RoomPolygon> { probe }, g.Segments);
-                    if (probe.WallCoverageM <= 0) continue;
-                    lines.Add((probe.WallCoverageM, g.Absorption));
-                    covered += probe.WallCoverageM;
-                }
-
-                double h = room.CeilingHeightM > 0.5 ? room.CeilingHeightM : defaultCeilingHeightM;
-                int people = totalArea > 0 ? (int)Math.Round(occupants * room.EffectiveAreaM2 / totalArea) : 0;
-                room.RT60ByBand = Compute.RoomAcoustics.EstimateRt60FromGeometry(
-                    room.EffectiveAreaM2, room.Perimeter, h, lines, Math.Min(covered, room.Perimeter),
-                    floorAbsorption, ceilingAbsorption, people, temperatureC, relativeHumidityPct);
-            }
-        }
-
-        /// <summary>
-        /// Whether an A/B line parameter value means <paramref name="line"/> ("A" or "B"): "A", "a", " A ",
-        /// "A-line", "A line", "Line A" all mean A; "AB" or "Bar" mean neither.
-        /// </summary>
-        public static bool IsOnLine(string abLine, string line)
-        {
-            if (string.IsNullOrWhiteSpace(abLine) || string.IsNullOrEmpty(line)) return false;
-            string v = abLine.Trim();
+            if (string.IsNullOrWhiteSpace(groupValue) || string.IsNullOrEmpty(group)) return false;
+            string v = groupValue.Trim();
             if (v.StartsWith("line", StringComparison.OrdinalIgnoreCase)) v = v.Substring(4).Trim(' ', '-', '_', ':');
-            if (v.Length == 0 || !string.Equals(v.Substring(0, 1), line, StringComparison.OrdinalIgnoreCase)) return false;
+            else if (v.StartsWith("group", StringComparison.OrdinalIgnoreCase)) v = v.Substring(5).Trim(' ', '-', '_', ':');
+            if (v.Length == 0 || !string.Equals(v.Substring(0, 1), group, StringComparison.OrdinalIgnoreCase)) return false;
             return v.Length == 1 || !char.IsLetterOrDigit(v[1]);
         }
 

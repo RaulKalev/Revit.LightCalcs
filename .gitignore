@@ -18,5 +18,6 @@ costura64/
 Thumbs.db
 .DS_Store
 
-# Headless harness output
+# Headless harness output (scripts/selftest.sh also writes harness-output-et/)
 harness-output/
+harness-output-*/

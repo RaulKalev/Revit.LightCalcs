@@ -5,19 +5,19 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
-using SoundCalcs.Domain;
+using LightCalcs.Domain;
 
-namespace SoundCalcs.IO
+namespace LightCalcs.IO
 {
     /// <summary>
-    /// Reads and writes one JSON file per Revit project under %AppData%\RK Tools\SoundCalcs\projects\, named after the
+    /// Reads and writes one JSON file per Revit project under %AppData%\RK Tools\LightCalcs\projects\, named after the
     /// document with a hash of its path (two models with the same name in different folders get different files).
     /// </summary>
     public static class ProjectStore
     {
         /// <summary>Folder of the project files; tests point it elsewhere.</summary>
         public static string Folder { get; set; } = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RK Tools", "SoundCalcs", "projects");
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RK Tools", "LightCalcs", "projects");
 
         /// <summary>The file of the project with this key (document path, else title).</summary>
         public static string PathFor(string projectKey)
@@ -50,13 +50,13 @@ namespace SoundCalcs.IO
         }
 
         /// <summary>The stored project, or null when there is none (or it cannot be read; it is then kept as .bad.json).</summary>
-        public static SoundCalcsProject Load(string projectKey)
+        public static LightCalcsProject Load(string projectKey)
         {
             string path = ExistingPath(projectKey);
             if (!File.Exists(path)) return null;
             try
             {
-                SoundCalcsProject p = Deserialize(File.ReadAllText(path));
+                LightCalcsProject p = Deserialize(File.ReadAllText(path));
                 if (p == null) return null;
                 p.Normalise();
                 return p;
@@ -69,7 +69,7 @@ namespace SoundCalcs.IO
             }
         }
 
-        public static void Save(SoundCalcsProject project)
+        public static void Save(LightCalcsProject project)
         {
             try
             {
@@ -86,64 +86,27 @@ namespace SoundCalcs.IO
             }
         }
 
-        public static string Serialize(SoundCalcsProject project) => JsonConvert.SerializeObject(project, SettingsStore.JsonSettings);
+        public static string Serialize(LightCalcsProject project) => JsonConvert.SerializeObject(project, SettingsStore.JsonSettings);
 
-        public static SoundCalcsProject Deserialize(string json) => JsonConvert.DeserializeObject<SoundCalcsProject>(json, SettingsStore.JsonSettings);
+        public static LightCalcsProject Deserialize(string json) => JsonConvert.DeserializeObject<LightCalcsProject>(json, SettingsStore.JsonSettings);
 
         /// <summary>
-        /// The project of this document: the stored one, else a new one. A new project takes over the layout kept in
-        /// settings.json by earlier versions (boundary, walls, speakers, Room page values) as its first area when that
-        /// layout was made in this document, or was not tagged with a document (then only the first project gets it).
-        /// Returns whether <paramref name="legacy"/> was used (so the caller can mark it and save settings).
+        /// The project of this document: the stored one, else a new one (not saved) whose first area starts from
+        /// <paramref name="startSettings"/> (the user's last Room page values; null = defaults).
         /// </summary>
-        public static SoundCalcsProject LoadOrCreate(string projectKey, string projectName, PluginSettings legacy, out bool usedLegacy)
-        {
-            usedLegacy = false;
-            SoundCalcsProject project = Load(projectKey);
-            if (project != null) return project;
-            project = Create(projectKey, projectName, legacy, out usedLegacy);
-            return project;
-        }
+        public static LightCalcsProject LoadOrCreate(string projectKey, string projectName, AnalysisSettings startSettings = null) =>
+            Load(projectKey) ?? Create(projectKey, projectName, startSettings);
 
-        /// <summary>A new project (not saved); see <see cref="LoadOrCreate"/> for when the legacy layout is used.</summary>
-        public static SoundCalcsProject Create(string projectKey, string projectName, PluginSettings legacy, out bool usedLegacy)
+        /// <summary>A new project (not saved) with one area that starts from <paramref name="startSettings"/>.</summary>
+        public static LightCalcsProject Create(string projectKey, string projectName, AnalysisSettings startSettings = null)
         {
-            var project = new SoundCalcsProject { ProjectKey = projectKey ?? "", ProjectName = projectName ?? "" };
+            var project = new LightCalcsProject { ProjectKey = projectKey ?? "", ProjectName = projectName ?? "" };
             project.ProjectInfo.ProjectName = projectName ?? "";
-            var area = new AnalysisArea { Name = "Area 1" };
-            usedLegacy = false;
-            if (legacy != null)
-            {
-                // The Room page values always carry over as the starting point
-                area.Settings = legacy.AnalysisSettings?.Clone() ?? new AnalysisSettings();
-
-                bool mine = Same(legacy.LayoutProjectKey, projectKey) || Same(legacy.SpeakersProjectKey, projectKey);
-                bool untagged = string.IsNullOrEmpty(legacy.LayoutProjectKey) && string.IsNullOrEmpty(legacy.SpeakersProjectKey);
-                if (legacy.HasLegacyLayout && !legacy.LegacyLayoutMigrated && (mine || untagged))
-                {
-                    area.WallGroups = (legacy.WallGroups ?? new List<WallLineGroup>()).Select(g => g.Clone()).ToList();
-                    area.BoundaryRooms = (legacy.BoundaryRooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
-                    area.BoundaryLineIds = new List<int>(legacy.BoundaryLineIds ?? new List<int>());
-                    area.WallsDetected = legacy.WallsDetected;
-                    area.SpeakerGroups = (legacy.SavedSpeakerGroups ?? new List<SpeakerTypeGroup>()).Select(g => g.Clone()).ToList();
-                    area.LayoutProjectKey = legacy.LayoutProjectKey;
-                    area.LayoutProjectName = legacy.LayoutProjectName;
-                    area.SpeakersProjectKey = legacy.SpeakersProjectKey;
-                    area.SpeakersProjectName = legacy.SpeakersProjectName;
-                    // The link belongs to that document too (its element id means nothing in another one)
-                    area.LinkSelection = legacy.LinkSelection != null ? (LinkSelection)legacy.LinkSelection.Clone() : new LinkSelection();
-                    if (string.IsNullOrEmpty(area.LinkSelection.IfcFileOverride) && !string.IsNullOrEmpty(legacy.IfcFileOverride))
-                        area.LinkSelection.IfcFileOverride = legacy.IfcFileOverride;
-                    usedLegacy = true;
-                }
-            }
+            var area = new AnalysisArea { Name = "Area 1", Settings = startSettings?.Clone() ?? new AnalysisSettings() };
             project.Areas.Add(area);
             project.ActiveAreaId = area.Id;
             project.Normalise();
             return project;
         }
-
-        static bool Same(string a, string b) =>
-            !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 }

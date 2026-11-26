@@ -7,12 +7,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using SoundCalcs.Domain;
-using SoundCalcs.IO;
-using SoundCalcs.Report;
-using SoundCalcs.Report.Pdf;
+using LightCalcs.Domain;
+using LightCalcs.IO;
+using LightCalcs.Report;
+using LightCalcs.Report.Pdf;
 
-namespace SoundCalcs.UI.ViewModels
+namespace LightCalcs.UI.ViewModels
 {
     /// <summary>A room in the report dialog's tree.</summary>
     public class ReportRoomNode : INotifyPropertyChanged
@@ -31,7 +31,7 @@ namespace SoundCalcs.UI.ViewModels
         public string RoomName { get; }
         public string Name { get; }
 
-        /// <summary>"48 m² · STI 0.62".</summary>
+        /// <summary>"48 m² · E lx 1.2" (the room's mean of the job's first quantity).</summary>
         public string Summary { get; private set; } = "";
 
         /// <summary>Pass / Fail / Not assessed against the project's criteria.</summary>
@@ -59,8 +59,14 @@ namespace SoundCalcs.UI.ViewModels
 
         internal void Update(RoomStatistics stats, RoomAssessment assessment, ReportText t)
         {
-            ModeStatistics sti = stats[SoundCalcs.UI.ViewModels.VisualizationMode.STI];
-            Summary = $"{stats.AreaM2:F0} m² · STI {sti?.Mean ?? double.NaN:F2}";
+            // The room's headline: the mean of the first registered quantity the job produced
+            ResultQuantity? first = stats.Modes.Keys.Where(QuantityRegistry.IsRegistered).Cast<ResultQuantity?>().FirstOrDefault();
+            if (first.HasValue)
+            {
+                QuantityInfo headline = QuantityRegistry.Get(first.Value);
+                Summary = $"{stats.AreaM2:F0} m² · {headline.ShortName} {headline.Format(stats[first.Value]?.Mean ?? double.NaN)}";
+            }
+            else Summary = $"{stats.AreaM2:F0} m²";
             Outcome = assessment == null ? "" : CriteriaEvaluator.OutcomeText(assessment.Outcome, t);
             Passed = assessment?.Outcome == RoomOutcome.Pass;
             Failed = assessment?.Outcome == RoomOutcome.Fail;
@@ -95,7 +101,7 @@ namespace SoundCalcs.UI.ViewModels
         public string StatusText =>
             !Data.HasResults ? "Not calculated"
             : Data.Status == AreaResultStatus.Outdated ? "Changed since calculated"
-            : "Calculated " + Data.Output.Timestamp.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.CurrentCulture) + ", " + Data.Output.Quality;
+            : "Calculated " + Data.Output.Timestamp.ToLocalTime().ToString("d MMM HH:mm", CultureInfo.CurrentCulture);
 
         public ObservableCollection<ReportRoomNode> Rooms { get; } = new ObservableCollection<ReportRoomNode>();
 
@@ -154,10 +160,8 @@ namespace SoundCalcs.UI.ViewModels
     public class ReportViewModel : INotifyPropertyChanged, IDisposable
     {
         private readonly MainViewModel _main;
-        private readonly SoundCalcsProject _project;
+        private readonly LightCalcsProject _project;
         private readonly System.Windows.Threading.DispatcherTimer _previewTimer;
-        private readonly Dictionary<string, Dictionary<int, RoomContributions>> _contributions =
-            new Dictionary<string, Dictionary<int, RoomContributions>>();
         private CancellationTokenSource _previewCts;
         private bool _loading = true;
 
@@ -238,7 +242,12 @@ namespace SoundCalcs.UI.ViewModels
         /// <summary>Areas that are not calculated or changed since: what "Calculate" runs.</summary>
         private List<ReportAreaNode> Stale => Areas.Where(a => a.NeedsCalculation).ToList();
 
-        public bool CanCalculate => !_main.IsRunning && !_main.IsRunningAll && Stale.Count > 0;
+        public bool CanCalculate => _main.IsEngineAvailable && !_main.IsRunning && !_main.IsRunningAll && Stale.Count > 0;
+
+        /// <summary>Tooltip of Calculate: what it does, or why it is disabled while the engine cannot run.</summary>
+        public string CalculateToolTip => _main.IsEngineAvailable
+            ? "Run the areas that are not calculated or changed since"
+            : _main.EngineUnavailableNotice;
 
         public string CalculateLabel => Stale.Count == 1 ? "Calculate 1 area" : $"Calculate {Stale.Count} areas";
 
@@ -269,39 +278,27 @@ namespace SoundCalcs.UI.ViewModels
 
         // ------------------------------------------------------------------ options as toggles
 
-        private bool Has(List<VisualizationMode> list, VisualizationMode m) => list != null && list.Contains(m);
+        private bool Has(List<ResultQuantity> list, ResultQuantity m) => list != null && list.Contains(m);
 
-        private void Set(List<VisualizationMode> list, VisualizationMode m, bool on, string property)
+        private void Set(List<ResultQuantity> list, ResultQuantity m, bool on, string property)
         {
             if (list == null) return;
             if (on && !list.Contains(m)) list.Add(m);
             if (!on) list.Remove(m);
-            // Keep the order of the quantities fixed (plans and charts appear in this order)
-            var order = new[] { VisualizationMode.SPL_A, VisualizationMode.SPL, VisualizationMode.STI, VisualizationMode.C80 };
-            list.Sort((a, b) => Array.IndexOf(order, a).CompareTo(Array.IndexOf(order, b)));
+            // Keep the order of the quantities fixed (plans and charts appear in the registry's order)
+            var order = QuantityRegistry.All.Select(q => q.Quantity).ToList();
+            list.Sort((a, b) => order.IndexOf(a).CompareTo(order.IndexOf(b)));
             OnPropertyChanged(property);
             OnOptionChanged();
         }
 
-        public bool TableSpl { get => Has(Options.TableModes, VisualizationMode.SPL); set => Set(Options.TableModes, VisualizationMode.SPL, value, nameof(TableSpl)); }
-        public bool TableSplA { get => Has(Options.TableModes, VisualizationMode.SPL_A); set => Set(Options.TableModes, VisualizationMode.SPL_A, value, nameof(TableSplA)); }
-        public bool TableSti { get => Has(Options.TableModes, VisualizationMode.STI); set => Set(Options.TableModes, VisualizationMode.STI, value, nameof(TableSti)); }
-        public bool TableC80 { get => Has(Options.TableModes, VisualizationMode.C80); set => Set(Options.TableModes, VisualizationMode.C80, value, nameof(TableC80)); }
+        public bool TableIlluminance { get => Has(Options.TableModes, ResultQuantity.Illuminance); set => Set(Options.TableModes, ResultQuantity.Illuminance, value, nameof(TableIlluminance)); }
+        public bool PlanIlluminance { get => Has(Options.PlanModes, ResultQuantity.Illuminance); set => Set(Options.PlanModes, ResultQuantity.Illuminance, value, nameof(PlanIlluminance)); }
+        public bool ChartIlluminance { get => Has(Options.ValueChartModes, ResultQuantity.Illuminance); set => Set(Options.ValueChartModes, ResultQuantity.Illuminance, value, nameof(ChartIlluminance)); }
 
-        public bool TableBands
-        {
-            get => Options.IncludeOctaveBands;
-            set { Options.IncludeOctaveBands = value; OnPropertyChanged(nameof(TableBands)); OnOptionChanged(); }
-        }
-
-        public bool PlanSplA { get => Has(Options.PlanModes, VisualizationMode.SPL_A); set => Set(Options.PlanModes, VisualizationMode.SPL_A, value, nameof(PlanSplA)); }
-        public bool PlanSpl { get => Has(Options.PlanModes, VisualizationMode.SPL); set => Set(Options.PlanModes, VisualizationMode.SPL, value, nameof(PlanSpl)); }
-        public bool PlanSti { get => Has(Options.PlanModes, VisualizationMode.STI); set => Set(Options.PlanModes, VisualizationMode.STI, value, nameof(PlanSti)); }
-        public bool PlanC80 { get => Has(Options.PlanModes, VisualizationMode.C80); set => Set(Options.PlanModes, VisualizationMode.C80, value, nameof(PlanC80)); }
-        public bool ChartSplA { get => Has(Options.ValueChartModes, VisualizationMode.SPL_A); set => Set(Options.ValueChartModes, VisualizationMode.SPL_A, value, nameof(ChartSplA)); }
-        public bool ChartSpl { get => Has(Options.ValueChartModes, VisualizationMode.SPL); set => Set(Options.ValueChartModes, VisualizationMode.SPL, value, nameof(ChartSpl)); }
-        public bool ChartSti { get => Has(Options.ValueChartModes, VisualizationMode.STI); set => Set(Options.ValueChartModes, VisualizationMode.STI, value, nameof(ChartSti)); }
-        public bool ChartC80 { get => Has(Options.ValueChartModes, VisualizationMode.C80); set => Set(Options.ValueChartModes, VisualizationMode.C80, value, nameof(ChartC80)); }
+        /// <summary>Unit of the criteria's quantity, shown next to the target fields ("lx").</summary>
+        public string CriteriaUnit =>
+            QuantityRegistry.IsRegistered(Criteria.Quantity) ? QuantityRegistry.Get(Criteria.Quantity).Unit : "";
 
         public bool LanguageEnglish
         {
@@ -382,8 +379,7 @@ namespace SoundCalcs.UI.ViewModels
             Areas = Areas.Select(a => a.Data).ToList(),
             ModelName = _project.ProjectName,
             PluginVersion = typeof(ReportViewModel).Assembly.GetName().Version?.ToString(3) ?? "",
-            Date = DateTime.Now,
-            ContributionCache = _contributions
+            Date = DateTime.Now
         };
 
         // ------------------------------------------------------------------ preview
@@ -446,7 +442,9 @@ namespace SoundCalcs.UI.ViewModels
             if (ReportBuilder.IncludedAreas(req).Count == 0)
             {
                 ReplacePainter(null);
-                PreviewError = HasAnyResults ? "Tick at least one area." : "No area has results yet: calculate an area first.";
+                PreviewError = HasAnyResults ? "Tick at least one area."
+                    : _main.IsEngineAvailable ? "No area has results yet: calculate an area first."
+                    : "No area has results. " + _main.EngineUnavailableNotice;
                 return;
             }
             IsBuilding = true;
@@ -490,7 +488,7 @@ namespace SoundCalcs.UI.ViewModels
 
         // ------------------------------------------------------------------ export
 
-        /// <summary>Default file name: "Model – Acoustic report – 2026-11-03.pdf".</summary>
+        /// <summary>Default file name: "Model – Lighting calculation report – 2026-11-03.pdf".</summary>
         public string DefaultFileName()
         {
             string stem = string.IsNullOrWhiteSpace(Info.ProjectName) ? _project.ProjectName : Info.ProjectName;

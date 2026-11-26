@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     public enum PreflightSeverity { Ok, Warning, Blocker }
 
@@ -13,7 +13,7 @@ namespace SoundCalcs.Domain
         public string Title { get; set; }
         public string Detail { get; set; }
 
-        /// <summary>Page that fixes it ("Model", "Speakers", "Room"), or null when it is fixed where it is shown.</summary>
+        /// <summary>Page that fixes it ("Model", "Luminaires", "Grid"; names of <c>LightCalcsPage</c> members), or null when it is fixed where it is shown.</summary>
         public string FixPage { get; set; }
 
         public bool IsOk => Severity == PreflightSeverity.Ok;
@@ -27,42 +27,54 @@ namespace SoundCalcs.Domain
         public List<RoomPolygon> Boundary { get; set; } = new List<RoomPolygon>();
         public int WallLineStyleCount { get; set; }
 
-        /// <summary>All picked speakers.</summary>
-        public List<SpeakerInstance> Speakers { get; set; } = new List<SpeakerInstance>();
+        /// <summary>All picked luminaires.</summary>
+        public List<LuminaireInstance> Luminaires { get; set; } = new List<LuminaireInstance>();
 
-        /// <summary>The speakers the run will use (after the A/B line filter).</summary>
-        public List<SpeakerInstance> IncludedSpeakers { get; set; } = new List<SpeakerInstance>();
+        /// <summary>The luminaires the run will use (after the group filter).</summary>
+        public List<LuminaireInstance> IncludedLuminaires { get; set; } = new List<LuminaireInstance>();
 
-        /// <summary>"A line" / "B line" when a line filter is on, else null.</summary>
-        public string LineFilterName { get; set; }
+        /// <summary>"group A" / "group B" when the group filter is on, else null.</summary>
+        public string GroupFilterName { get; set; }
 
         public string ProjectKey { get; set; }
         public string LayoutProjectKey { get; set; }
         public string LayoutProjectName { get; set; }
-        public string SpeakersProjectKey { get; set; }
-        public string SpeakersProjectName { get; set; }
+        public string LuminairesProjectKey { get; set; }
+        public string LuminairesProjectName { get; set; }
 
         /// <summary>Settings fields that currently hold a value out of range.</summary>
         public int InvalidFieldCount { get; set; }
+
+        /// <summary>Whether the calculation engine can run (<c>ICalculationEngine.IsAvailable</c>).</summary>
+        public bool EngineAvailable { get; set; } = true;
+
+        /// <summary>Why the engine cannot run (<c>ICalculationEngine.UnavailableReason</c>); shown in the blocker.</summary>
+        public string EngineUnavailableReason { get; set; }
     }
 
     /// <summary>
     /// Checks a run's inputs before it starts, so a wrong setup is reported instead of computed:
-    /// missing boundary or speakers (blockers), and speakers that do not belong to the boundary –
+    /// no calculation engine, missing boundary or luminaires (blockers), and luminaires that do not belong to the boundary –
     /// outside it, on another level, or picked in another project (warnings).
     /// </summary>
     public static class RunPreflight
     {
-        /// <summary>A speaker's level may differ from the boundary floor by this much before it is reported.</summary>
+        /// <summary>A luminaire's level may differ from the boundary floor by this much before it is reported.</summary>
         public const double LevelToleranceM = 0.5;
 
-        /// <summary>Speakers this close to the boundary outline count as inside (wall-mounted speakers sit on it).</summary>
+        /// <summary>Luminaires this close to the boundary outline count as inside (wall-mounted luminaires sit on it).</summary>
         public const double EdgeToleranceM = 0.5;
 
         public static List<PreflightItem> Check(PreflightInput input)
         {
             var items = new List<PreflightItem>();
             bool hasBoundary = input.Boundary != null && input.Boundary.Any(r => r.Vertices.Count >= 3);
+
+            // ── Engine ──
+            if (!input.EngineAvailable)
+                items.Add(Blocker(EngineUnavailableTitle,
+                    string.IsNullOrWhiteSpace(input.EngineUnavailableReason)
+                        ? "No calculation engine is available." : input.EngineUnavailableReason, null));
 
             // ── Boundary ──
             if (!hasBoundary)
@@ -84,41 +96,41 @@ namespace SoundCalcs.Domain
                         $"It was selected in {Name(input.LayoutProjectName)}. Select it again in this project.", "Model"));
             }
 
-            // ── Speakers ──
-            int total = input.Speakers?.Count ?? 0;
-            var included = input.IncludedSpeakers ?? new List<SpeakerInstance>();
+            // ── Luminaires ──
+            int total = input.Luminaires?.Count ?? 0;
+            var included = input.IncludedLuminaires ?? new List<LuminaireInstance>();
             if (total == 0)
             {
-                items.Add(Blocker("No speakers", "Pick the speakers in the model.", "Speakers"));
+                items.Add(Blocker("No luminaires", "Pick the luminaires in the model.", "Luminaires"));
             }
             else if (included.Count == 0)
             {
-                items.Add(Blocker($"No speakers on the {input.LineFilterName ?? "selected line"}",
-                    "Choose All below, or check the A/B line parameter on the Room page.", null));
+                items.Add(Blocker($"No luminaires in {input.GroupFilterName ?? "the selected group"}",
+                    "Choose All groups below, or check the group parameter on the Grid page.", null));
             }
             else
             {
-                string detail = input.LineFilterName != null
-                    ? $"{included.Count} of {total} ({input.LineFilterName})"
-                    : $"{included.Count} speaker{Plural(included.Count)}";
-                items.Add(Ok("Speakers", detail));
+                string detail = input.GroupFilterName != null
+                    ? $"{included.Count} of {total} ({input.GroupFilterName})"
+                    : $"{included.Count} luminaire{Plural(included.Count)}";
+                items.Add(Ok("Luminaires", detail));
 
-                if (Differs(input.SpeakersProjectKey, input.ProjectKey))
-                    items.Add(Warning("Speakers are from another project",
-                        $"They were picked in {Name(input.SpeakersProjectName)}. Pick them again in this project.", "Speakers"));
+                if (Differs(input.LuminairesProjectKey, input.ProjectKey))
+                    items.Add(Warning("Luminaires are from another project",
+                        $"They were picked in {Name(input.LuminairesProjectName)}. Pick them again in this project.", "Luminaires"));
             }
 
-            // ── Do the speakers belong to the boundary? ──
+            // ── Do the luminaires belong to the boundary? ──
             if (hasBoundary && included.Count > 0)
             {
                 int outside = included.Count(s => !IsInsideOrNear(input.Boundary, s.Position));
                 if (outside == included.Count)
-                    items.Add(Warning("No speaker is inside the boundary",
-                        "The boundary and the speakers do not overlap, so they may come from different areas or projects. Select the boundary again.",
+                    items.Add(Warning("No luminaire is inside the boundary",
+                        "The boundary and the luminaires do not overlap, so they may come from different areas or projects. Select the boundary again.",
                         "Model"));
                 else if (outside > 0)
-                    items.Add(Warning($"{outside} of {included.Count} speakers are outside the boundary",
-                        "They still contribute, but levels are only calculated inside the boundary.", null));
+                    items.Add(Warning($"{outside} of {included.Count} luminaires are outside the boundary",
+                        "They are still included, but values are only calculated inside the boundary.", null));
 
                 double floor = input.Boundary[0].FloorElevationM;
                 var otherLevel = included
@@ -129,25 +141,28 @@ namespace SoundCalcs.Domain
                     var top = otherLevel.GroupBy(s => s.LevelName).OrderByDescending(g => g.Count()).First();
                     double delta = top.First().LevelElevationM - floor;
                     items.Add(Warning(
-                        $"{otherLevel.Count} speaker{Plural(otherLevel.Count)} on another level",
-                        $"Level '{top.Key}' is {delta:+0.00;-0.00} m from the boundary floor. Listeners are placed above the " +
-                        "boundary floor, so distances would be wrong. Select the boundary in a plan of the speakers' level.",
+                        $"{otherLevel.Count} luminaire{Plural(otherLevel.Count)} on another level",
+                        $"Level '{top.Key}' is {delta:+0.00;-0.00} m from the boundary floor. Calculation points are placed above the " +
+                        "boundary floor, so heights would be wrong. Select the boundary in a plan of the luminaires' level.",
                         "Model"));
                 }
 
                 int below = included.Count(s => s.Position.Z < floor - 0.1);
                 if (below > 0)
-                    items.Add(Warning($"{below} speaker{Plural(below)} below the floor",
+                    items.Add(Warning($"{below} luminaire{Plural(below)} below the floor",
                         "They are lower than the boundary floor. Check the boundary's level.", "Model"));
             }
 
             if (input.InvalidFieldCount > 0)
                 items.Add(Blocker("Some values are not valid",
-                    $"{input.InvalidFieldCount} field{Plural(input.InvalidFieldCount)} on the Room page " +
-                    $"need{(input.InvalidFieldCount == 1 ? "s" : "")} a value in range.", "Room"));
+                    $"{input.InvalidFieldCount} field{Plural(input.InvalidFieldCount)} on the Grid page " +
+                    $"need{(input.InvalidFieldCount == 1 ? "s" : "")} a value in range.", "Grid"));
 
             return items;
         }
+
+        /// <summary>Title of the blocker shown when the calculation engine is not available.</summary>
+        public const string EngineUnavailableTitle = "Calculation not available";
 
         public static bool CanRun(IEnumerable<PreflightItem> items) => !items.Any(i => i.IsBlocker);
 

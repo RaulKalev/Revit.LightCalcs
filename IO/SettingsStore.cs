@@ -4,54 +4,18 @@ using System.Diagnostics;
 using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using SoundCalcs.Domain;
+using LightCalcs.Domain;
 
-namespace SoundCalcs.IO
+namespace LightCalcs.IO
 {
     /// <summary>
-    /// Root settings object persisted to JSON.
+    /// User-wide settings persisted to JSON: the defaults new areas start from (category, group parameter, grid values)
+    /// and the per-type settings library. A project's areas live in the project files (<see cref="ProjectStore"/>).
     /// </summary>
     public class PluginSettings
     {
-        public LinkSelection LinkSelection { get; set; } = new LinkSelection();
         public AnalysisSettings AnalysisSettings { get; set; } = new AnalysisSettings();
-        public List<SpeakerProfileMapping> SpeakerMappings { get; set; } = new List<SpeakerProfileMapping>();
-
-        /// <summary>Wall line groups selected by the user (detail lines or auto-detected).</summary>
-        public List<WallLineGroup> WallGroups { get; set; } = new List<WallLineGroup>();
-
-        /// <summary>Boundary polygon produced by SelectBoundary.</summary>
-        public List<RoomPolygon> BoundaryRooms { get; set; } = new List<RoomPolygon>();
-
-        /// <summary>Speaker type groups (instances + mappings) last picked by the user.</summary>
-        public List<SpeakerTypeGroup> SavedSpeakerGroups { get; set; } = new List<SpeakerTypeGroup>();
-
-        // Where the boundary/walls and the speakers were taken from (document path, else title), so a run can
-        // warn when they belong to another project. Empty in settings written before this was recorded.
-        public string LayoutProjectKey { get; set; }
-        public string LayoutProjectName { get; set; }
-        public string SpeakersProjectKey { get; set; }
-        public string SpeakersProjectName { get; set; }
-
-        /// <summary>Detail lines the boundary was traced from, read again by Refresh. Empty in older settings.</summary>
-        public List<int> BoundaryLineIds { get; set; } = new List<int>();
-
-        /// <summary>Read only (settings of the first IFC version): the file is now kept on <see cref="LinkSelection"/>.</summary>
-        public string IfcFileOverride { get; set; } = "";
-
-        /// <summary>True when the walls came from "Detect walls" (Refresh detects them again).</summary>
-        public bool WallsDetected { get; set; }
-
-        /// <summary>
-        /// True once the layout above (written before projects had areas) has become an area of a project; it is then
-        /// never copied into another project. Layouts now live in the project files (<see cref="ProjectStore"/>).
-        /// </summary>
-        public bool LegacyLayoutMigrated { get; set; }
-
-        /// <summary>Whether the layout fields hold anything (a boundary, walls or speakers).</summary>
-        [JsonIgnore]
-        public bool HasLegacyLayout =>
-            (BoundaryRooms?.Count ?? 0) > 0 || (WallGroups?.Count ?? 0) > 0 || (SavedSpeakerGroups?.Count ?? 0) > 0;
+        public List<LuminaireTypeMapping> LuminaireMappings { get; set; } = new List<LuminaireTypeMapping>();
     }
 
     /// <summary>
@@ -114,11 +78,8 @@ namespace SoundCalcs.IO
             if (reader.TokenType == JsonToken.Null) return null;
             var jo = JObject.Load(reader);
             string key = jo["Key"]?.Value<string>() ?? "";
-            WallTypeInfo known = WallTypeCatalog.All.Find(w => w.Key == key);
-            if (known != null) return known;
-            // Unknown key (a type removed from the catalog): the nearest rating
-            int stc = jo["StcRating"]?.Value<int>() ?? WallTypeCatalog.Default.StcRating;
-            return WallTypeCatalog.FindClosestByStc(stc);
+            // Unknown key (a type removed from the catalog): the default type
+            return WallTypeCatalog.FindByKey(key);
         }
 
         public override void WriteJson(JsonWriter writer, WallTypeInfo value, JsonSerializer serializer) =>
@@ -127,13 +88,13 @@ namespace SoundCalcs.IO
 
     /// <summary>
     /// Reads and writes plugin settings to a JSON file under %AppData%.
-    /// Path: %AppData%\RK Tools\SoundCalcs\settings.json
+    /// Path: %AppData%\RK Tools\LightCalcs\settings.json
     /// </summary>
     public static class SettingsStore
     {
         private static readonly string SettingsDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "RK Tools", "SoundCalcs");
+            "RK Tools", "LightCalcs");
 
         private static readonly string SettingsPath = Path.Combine(SettingsDir, "settings.json");
 
@@ -181,7 +142,7 @@ namespace SoundCalcs.IO
                 File.WriteAllText(temp, json);
                 if (File.Exists(SettingsPath)) File.Replace(temp, SettingsPath, null);
                 else File.Move(temp, SettingsPath);
-                Debug.WriteLine($"[SoundCalcs] Settings saved to {SettingsPath}");
+                Debug.WriteLine($"[LightCalcs] Settings saved to {SettingsPath}");
             }
             catch (Exception ex)
             {

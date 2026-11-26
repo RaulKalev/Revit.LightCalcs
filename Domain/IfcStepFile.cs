@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace SoundCalcs.Domain.Ifc
+namespace LightCalcs.Domain.Ifc
 {
     /// <summary>Reference to another entity: #123.</summary>
     public sealed class StepRef

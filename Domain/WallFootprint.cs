@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>A wall centerline piece with its thickness, in plan (metres).</summary>
     public class WallPiece
@@ -196,8 +196,8 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// Moves piece ends onto the lines of the pieces they meet: L corners (both pieces end near the crossing)
-        /// and T junctions (one piece ends at the face of another). Ends that stop short are extended (else sound
-        /// leaks through the corner); ends that run past the other wall's centerline, to its outer face, are trimmed
+        /// and T junctions (one piece ends at the face of another). Ends that stop short are extended (else rooms
+        /// leak through the corner); ends that run past the other wall's centerline, to its outer face, are trimmed
         /// (else they leave stubs outside the room). <paramref name="extraM"/> is added to the half thicknesses
         /// when deciding how far an end may move.
         /// </summary>

@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using LightCalcs.Domain;
+using LightCalcs.Report;
+using LightCalcs.Report.Pdf;
+using LightCalcs.Visualization;
+
+namespace LightCalcs.Harness
+{
+    /// <summary>Checks of the report inputs: room bookkeeping on the results and the per-room statistics.</summary>
+    public static class ReportChecks
+    {
+        /// <summary>Every result carries its receiver's room, and the room statistics account for every receiver once.</summary>
+        public static void RoomIndices(CalculationJobInput input, CalculationJobOutput output, CheckContext ctx)
+        {
+            if (output.Results.Count == 0) return;
+            var byIndex = input.Receivers.ToDictionary(r => r.Index, r => r.RoomIndex);
+            int wrong = output.Results.Count(r => !byIndex.TryGetValue(r.ReceiverIndex, out int ri) || ri != r.RoomIndex);
+            ctx.Assert("report: each result carries its receiver's room", wrong == 0, $"{wrong} result(s) with another room index");
+
+            List<RoomStatistics> rooms = RoomStatisticsCalculator.Compute(input, output);
+            int counted = rooms.Sum(r => r.ReceiverCount);
+            int distinct = rooms.SelectMany(r => r.ResultIndices).Distinct().Count();
+            ctx.Assert("report: room statistics cover every receiver once",
+                counted == output.Results.Count && distinct == counted,
+                $"{counted} counted, {distinct} distinct, {output.Results.Count} results");
+        }
+    
+        /// <summary>The scenario as a report area, with the wall and type groups the plugin would keep.</summary>
+        public static ReportAreaData Area(ScenarioRun run) => new ReportAreaData
+        {
+            AreaId = run.Spec.Name,
+            AreaName = run.Spec.Name,
+            LevelName = "Level 1",
+            Notes = run.Spec.Description,
+            Input = run.Input,
+            Output = run.Output,
+            WallGroups = run.Spec.WallGroups(),
+            LuminaireGroups = run.Spec.LuminaireGroups()
+        };
+
+        /// <summary>--report-quantities: quantity keys (E, TEST); null = the synthetic test quantity.</summary>
+        public static List<string> TableQuantities;
+
+        // The harness fields are SyntheticTest: tables, plans and value charts show it, and the criteria are checked
+        // on it (with made-up targets, so pass, fail and the max:min ratio all appear)
+        static ReportOptions Options(ReportLanguage lang)
+        {
+            var o = new ReportOptions
+            {
+                Language = lang,
+                TableModes = new List<ResultQuantity> { ResultQuantity.SyntheticTest },
+                PlanModes = new List<ResultQuantity> { ResultQuantity.SyntheticTest },
+                ValueChartModes = new List<ResultQuantity> { ResultQuantity.SyntheticTest }
+            };
+            if (TableQuantities != null)
+                o.TableModes = TableQuantities.Where(q => QuantityRegistry.TryGetByKey(q, out ResultQuantity _))
+                    .Select(q => { QuantityRegistry.TryGetByKey(q, out ResultQuantity m); return m; }).ToList();
+            return o;
+        }
+
+        static ReportCriteria Criteria() => new ReportCriteria
+        {
+            Quantity = ResultQuantity.SyntheticTest,
+            CheckMinimum = true, MinimumValue = 15,
+            CheckAverage = true, AverageMin = 30,
+            CheckMaxToMin = true, MaxToMinLimit = 5
+        };
+
+        public static ReportRequest Request(IEnumerable<ReportAreaData> areas, ReportLanguage lang) => new ReportRequest
+        {
+            Project = new ProjectInfo
+            {
+                ProjectName = "LightCalcs harness", ProjectNumber = "H-001", Client = "Test client", Company = "RK Tools",
+                Author = "Harness", CheckedBy = "Reviewer", Revision = "A", Description = "Headless report built from the harness scenarios."
+            },
+            Options = Options(lang),
+            Criteria = Criteria(),
+            Areas = areas.ToList(),
+            ModelName = "harness.rvt",
+            PluginVersion = "harness",
+            Date = new DateTime(2026, 1, 15, 10, 0, 0)
+        };
+
+        /// <summary>
+        /// Builds and paints the scenario's report: report.pdf and one PNG per page in <paramref name="dir"/>, with
+        /// checks of the content (rooms, figures, value charts, criteria, the synthetic-data notice) and of the PDF.
+        /// </summary>
+        public static void WriteReport(ScenarioRun run, string dir, ReportLanguage lang, CheckContext ctx, List<string> images, string outDir)
+        {
+            ReportRequest req = Request(new[] { Area(run) }, lang);
+            ReportBuildResult built = ReportBuilder.Build(req);
+            ReportDocument doc = built.Document;
+            AreaAnalysis area = built.Areas.Single();
+
+            // Plan figures use the viewer's colour range
+            foreach (FigureBlock f in doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count == 0))
+            {
+                double[] vals = run.Output.ValuesOf(f.Figure.Mode);
+                var (lo, hi) = HeatmapMath.ComputeViewerRange(vals, f.Figure.Mode);
+                ctx.Assert($"report: {f.Figure.Mode} plan uses the viewer's range", Math.Abs(lo - f.Figure.MinVal) < 1e-9 && Math.Abs(hi - f.Figure.MaxVal) < 1e-9,
+                    $"figure {f.Figure.MinVal:0.###}–{f.Figure.MaxVal:0.###}, viewer {lo:0.###}–{hi:0.###}");
+            }
+
+            // Value charts: one number per receiver of the room, one min and (unless flat) one max
+            var charts = doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count > 0).ToList();
+            int expectedCharts = area.Rooms.Count * req.Options.ValueChartModes.Distinct().Count();
+            ctx.Assert("report: a value chart per room and quantity", charts.Count == expectedCharts, $"{charts.Count} charts, expected {expectedCharts}");
+            int bad = 0;
+            for (int i = 0; i < charts.Count && i < expectedCharts; i++)
+            {
+                RoomStatistics room = area.Rooms[i / req.Options.ValueChartModes.Distinct().Count()];
+                PlanFigure fig = charts[i].Figure;
+                // Points without a value are listed ("–") but are neither min nor max; a flat room has no separate max
+                int k = run.Output.IndexOf(fig.Mode);
+                var finite = room.ResultIndices.Select(ri => run.Output.Results[ri].ValueAt(k))
+                    .Where(v => !double.IsNaN(v) && !double.IsInfinity(v)).ToList();
+                int expectMin = finite.Count > 0 ? 1 : 0, expectMax = finite.Distinct().Count() > 1 ? 1 : 0;
+                if (fig.Values.Count != room.ReceiverCount || fig.Values.Count(v => v.IsMin) != expectMin ||
+                    fig.Values.Count(v => v.IsMax) != expectMax) bad++;
+            }
+            ctx.Assert("report: value charts list every point of their room, with one min and one max (none in a flat room)", bad == 0, $"{bad} chart(s) wrong");
+
+            // Criteria: the generic mechanism judged every room with elements on the criteria's quantity
+            int judged = area.Assessments.Count(a => a.Outcome != RoomOutcome.NotAssessed);
+            int withElements = area.Rooms.Count(r => r.LuminaireCount > 0 && r.ReceiverCount > 0);
+            ctx.Assert("report: criteria judge every room with elements, three criteria each", judged == withElements &&
+                area.Assessments.Where(a => a.Outcome != RoomOutcome.NotAssessed).All(a => a.Results.Count == 3),
+                $"{judged} judged, {withElements} with elements");
+            ctx.Assert("report: rooms without elements are not assessed",
+                area.Assessments.Where(a => a.Room.LuminaireCount == 0).All(a => a.Outcome == RoomOutcome.NotAssessed), "");
+
+            // Synthetic data: labelled on the cover, in every page header and on every plan legend
+            string notice = new ReportText(lang).SyntheticNotice;
+            ctx.Assert("report: synthetic data labelled in the title, the page header and the cover",
+                doc.Title.Contains(notice) && doc.HeaderNotice == notice &&
+                doc.Blocks.OfType<CoverBlock>().All(c => c.Title == notice), doc.HeaderNotice);
+            ctx.Assert("report: every plan figure's legend says synthetic test data, in the report's language",
+                doc.Blocks.OfType<FigureBlock>().All(f => f.Figure.LegendTitle == notice),
+                string.Join(", ", doc.Blocks.OfType<FigureBlock>().Select(f => f.Figure.LegendTitle).Distinct()));
+
+            // Paint: every heading gets a page; the PDF is a PDF; pages as PNG to look at
+            string pdf = Path.Combine(dir, "report.pdf");
+            int pages = PdfReportWriter.Write(doc, pdf);
+            using (var painter = new SkiaReportPainter(doc))
+            {
+                var headings = doc.Blocks.OfType<HeadingBlock>().ToList();
+                ctx.Assert("report: every heading is placed on a page", headings.All(h => painter.AnchorPages.ContainsKey(h.Anchor)),
+                    $"{headings.Count(h => !painter.AnchorPages.ContainsKey(h.Anchor))} missing");
+                var order = headings.Select(h => painter.AnchorPages[h.Anchor]).ToList();
+                ctx.Assert("report: headings appear in order", order.Zip(order.Skip(1), (a, b) => a <= b).All(x => x), string.Join(",", order));
+                for (int i = 0; i < painter.PageCount; i++)
+                {
+                    string png = Path.Combine(dir, $"report_p{i + 1:00}.png");
+                    PdfReportWriter.SavePagePng(painter, i, 110, png);
+                    images.Add(Path.GetRelativePath(outDir, png));
+                }
+            }
+            byte[] head = File.ReadAllBytes(pdf).Take(5).ToArray();
+            ctx.Assert("report: PDF written", pages >= 3 && System.Text.Encoding.ASCII.GetString(head) == "%PDF-", $"{pages} pages");
+
+            string text = PdfText(pdf);
+            if (text != null)
+            {
+                var missing = area.Rooms.Select(r => PlanFigureBuilder.RoomDisplayName(r.Name)).Where(n => !text.Contains(n)).ToList();
+                ctx.Assert("report: PDF text holds every room name (text is selectable)", missing.Count == 0, string.Join(", ", missing));
+                // pdftotext may turn the en dash into a hyphen and break long lines: compare normalised text
+                string Norm(string x) => System.Text.RegularExpressions.Regex.Replace(x.Replace('–', '-'), @"\s+", " ");
+                int pagesWithNotice = text.Split('\f').Count(pg => Norm(pg).Contains(Norm(notice)));
+                ctx.Assert("report: PDF text says SYNTHETIC TEST DATA – NOT A LIGHTING RESULT on every page",
+                    Norm(text).Contains(Norm(notice)) && pagesWithNotice >= pages, $"{pagesWithNotice} of {pages} pages");
+            }
+        }
+
+        /// <summary>The PDF's text by pdftotext, or null when the tool is not installed.</summary>
+        static string PdfText(string pdf)
+        {
+            try
+            {
+                // UTF-8 both ways, so Estonian text (õ, ü, …) compares on Windows too
+                var psi = new ProcessStartInfo("pdftotext", $"-enc UTF-8 -layout \"{pdf}\" -")
+                {
+                    RedirectStandardOutput = true, UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8
+                };
+                using (var p = Process.Start(psi))
+                {
+                    string s = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(20000);
+                    return p.ExitCode == 0 ? s : null;
+                }
+            }
+            catch { return null; }
+        }
+    }
+}

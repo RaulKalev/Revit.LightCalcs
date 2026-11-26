@@ -1,4 +1,4 @@
-namespace SoundCalcs.Revit
+namespace LightCalcs.Revit
 {
     /// <summary>
     /// Conversion helpers between Revit internal units (feet) and compute units (meters).

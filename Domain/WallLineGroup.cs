@@ -2,31 +2,43 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
-    /// Describes an acoustic wall type: its STC (Sound Transmission Class) rating for
-    /// sound passing through, and its surface material for sound reflecting off it.
+    /// What a wall line is, as far as the geometry is concerned. Persisted as an integer: append-only.
+    /// </summary>
+    public enum WallKind
+    {
+        /// <summary>An opaque wall (masonry, concrete, studs, any construction).</summary>
+        Solid = 0,
+        /// <summary>Glazing: windows, glazed partitions, curtain walls, glazed doors.</summary>
+        Glazing = 1,
+        /// <summary>A door leaf.</summary>
+        Door = 2,
+        /// <summary>A light partition, screen or curtain.</summary>
+        Partition = 3,
+        /// <summary>Not a wall: the line marks an opening. It neither blocks nor encloses a room.</summary>
+        Open = 4
+    }
+
+    /// <summary>
+    /// A wall type the user assigns to a group of wall lines. It only says what kind of element the line is; no
+    /// optical or other material values are attached yet.
     /// </summary>
     public class WallTypeInfo
     {
         public string Key { get; }
         public string DisplayName { get; }
-        public int StcRating { get; }
+        public WallKind Kind { get; }
 
-        /// <summary>Surface material used for reflections and the RT60 estimate.</summary>
-        public WallAbsorptionPreset Surface { get; }
+        /// <summary>True for "Open (no wall)": the line neither blocks, encloses nor bounds anything.</summary>
+        public bool IsOpening => Kind == WallKind.Open;
 
-        /// <summary>Per-octave-band absorption coefficients of <see cref="Surface"/>.</summary>
-        public double[] AbsorptionByBand => OctaveBands.AbsorptionPresets[Surface];
-
-        public WallTypeInfo(string key, string displayName, int stcRating,
-            WallAbsorptionPreset surface = WallAbsorptionPreset.Drywall)
+        public WallTypeInfo(string key, string displayName, WallKind kind)
         {
             Key = key;
             DisplayName = displayName;
-            StcRating = stcRating;
-            Surface = surface;
+            Kind = kind;
         }
 
         public override string ToString() => DisplayName;
@@ -35,42 +47,22 @@ namespace SoundCalcs.Domain
     }
 
     /// <summary>
-    /// Catalogue of common wall types with STC ratings.
+    /// The wall types offered in the walls table. Keys are persisted: never change or reuse one.
     /// </summary>
     public static class WallTypeCatalog
     {
         public static readonly List<WallTypeInfo> All = new List<WallTypeInfo>
         {
-            new WallTypeInfo("concrete_200",     "200mm Concrete — STC 55",               55, WallAbsorptionPreset.Concrete),
-            new WallTypeInfo("concrete_150",     "150mm Concrete — STC 50",               50, WallAbsorptionPreset.Concrete),
-            new WallTypeInfo("cmu_200",          "200mm CMU Block — STC 50",              50, WallAbsorptionPreset.Brick),
-            new WallTypeInfo("cmu_200_plaster",  "200mm CMU + Plaster — STC 55",          55, WallAbsorptionPreset.Concrete),
-            new WallTypeInfo("brick_230",        "230mm Brick — STC 52",                  52, WallAbsorptionPreset.Brick),
-            new WallTypeInfo("brick_double",     "Double Brick + Cavity — STC 58",        58, WallAbsorptionPreset.Brick),
-            new WallTypeInfo("stud_single",      "Single Stud 1×GWB — STC 35",           35, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_single_2gwb", "Single Stud 2×GWB — STC 40",           40, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_insulated",   "Single Stud Insulated 1×GWB — STC 42", 42, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_insul_2gwb",  "Single Stud Insulated 2×GWB — STC 50", 50, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_double",      "Double Stud 2×GWB — STC 55",           55, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("stud_staggered",   "Staggered Stud Insulated — STC 52",    52, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("metal_stud",       "Metal Stud 1×GWB — STC 38",            38, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("metal_stud_2gwb",  "Metal Stud 2×GWB — STC 45",            45, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("metal_insul_2gwb", "Metal Stud Insulated 2×GWB — STC 52",  52, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("glass_single",     "Single Glazing 6mm — STC 28",          28, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("glass_double",     "Double Glazing — STC 33",               33, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("glass_laminated",  "Laminated Glass 10mm — STC 36",         36, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("glass_curtain",    "Curtain Wall / IGU — STC 38",          38, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("glass_acoustic",   "Acoustic Glass — STC 42",              42, WallAbsorptionPreset.Glass),
-            new WallTypeInfo("door_hollow",      "Hollow Core Door — STC 20",             20, WallAbsorptionPreset.Wood),
-            new WallTypeInfo("door_solid",       "Solid Core Door — STC 30",              30, WallAbsorptionPreset.Wood),
-            new WallTypeInfo("door_acoustic",    "Acoustic Door — STC 40",                40, WallAbsorptionPreset.Wood),
-            new WallTypeInfo("partition_movable","Movable Partition — STC 42",            42, WallAbsorptionPreset.Drywall),
-            new WallTypeInfo("curtain_fabric",   "Fabric Curtain / Drape — STC 10",      10, WallAbsorptionPreset.Curtain),
-            new WallTypeInfo("open",             "Open (No Wall) — STC 0",                 0, WallAbsorptionPreset.Open),
+            new WallTypeInfo("solid",     "Solid wall",          WallKind.Solid),
+            new WallTypeInfo("glazing",   "Glazing",             WallKind.Glazing),
+            new WallTypeInfo("door",      "Door",                WallKind.Door),
+            new WallTypeInfo("partition", "Partition / screen",  WallKind.Partition),
+            new WallTypeInfo("open",      "Open (No Wall)",      WallKind.Open),
         };
 
         public static WallTypeInfo Default => All[0];
 
+        /// <summary>The catalog entry with this key; <see cref="Default"/> for an unknown key.</summary>
         public static WallTypeInfo FindByKey(string key)
         {
             foreach (var w in All)
@@ -78,25 +70,18 @@ namespace SoundCalcs.Domain
             return Default;
         }
 
-        /// <summary>
-        /// Returns the catalog entry whose STC rating is closest to <paramref name="stc"/>.
-        /// </summary>
-        public static WallTypeInfo FindClosestByStc(int stc)
+        /// <summary>The first catalog entry of this kind.</summary>
+        public static WallTypeInfo FindByKind(WallKind kind)
         {
-            WallTypeInfo best = All[0];
-            int bestDiff = int.MaxValue;
             foreach (var w in All)
-            {
-                int diff = Math.Abs(w.StcRating - stc);
-                if (diff < bestDiff) { bestDiff = diff; best = w; }
-            }
-            return best;
+                if (w.Kind == kind) return w;
+            return Default;
         }
     }
 
     /// <summary>
     /// Groups detail lines by their Revit line style, allowing the user
-    /// to assign an acoustic wall type per line style.
+    /// to assign a wall type per line style.
     /// </summary>
     public class WallLineGroup
     {
@@ -120,22 +105,22 @@ namespace SoundCalcs.Domain
 
         /// <summary>
         /// Wall height in metres; 0 = full height (floor to ceiling). Use for screens and
-        /// low partitions: sound passes and diffracts over them.
+        /// low partitions: below <see cref="JobInputBuilder.EnclosingHeightM"/> they don't enclose a room.
         /// </summary>
         public double HeightM { get; set; }
 
-        /// <summary>Assigned acoustic wall type.</summary>
+        /// <summary>Assigned wall type.</summary>
         public WallTypeInfo WallType { get; set; } = WallTypeCatalog.Default;
 
         /// <summary>
-        /// Columns and other small free-standing solids: their outlines block sound and close the gaps partitions
-        /// leave at them, but they are no mirrors (no image sources) and don't shape the analysis boundary.
+        /// Columns and other small free-standing solids: their outlines close the gaps partitions leave at them,
+        /// but they don't shape the analysis boundary.
         /// </summary>
         public bool IsObstacle { get; set; }
 
         /// <summary>
         /// True once the user set the wall type or height; false while they are the detection's guess (detecting
-        /// again may replace them, e.g. with an IFC file's rating). Null in settings saved by older versions:
+        /// again may replace them). Null in settings saved by older versions:
         /// treated as the user's.
         /// </summary>
         public bool? UserEdited { get; set; }

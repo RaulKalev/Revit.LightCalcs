@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace SoundCalcs.IO
+namespace LightCalcs.IO
 {
     public static class FileLogger
     {
@@ -18,7 +18,7 @@ namespace SoundCalcs.IO
                 if (_logPath == null)
                 {
                     string docDir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                    _logPath = Path.Combine(docDir, "SoundCalcs_Debug.log");
+                    _logPath = Path.Combine(docDir, "LightCalcs_Debug.log");
                 }
                 return _logPath;
             }

@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Linq;
-using SoundCalcs.Domain;
-using SoundCalcs.Report;
+using LightCalcs.Domain;
+using LightCalcs.Report;
 
-namespace SoundCalcs.UI.ViewModels
+namespace LightCalcs.UI.ViewModels
 {
     /// <summary>One row of the Areas list: the area's name and the state of its results.</summary>
     public class AreaItem : INotifyPropertyChanged
@@ -16,10 +16,10 @@ namespace SoundCalcs.UI.ViewModels
 
         public AreaResultStatus Status { get; private set; } = AreaResultStatus.NotCalculated;
 
-        /// <summary>"Calculated 3 Nov 14:05, Full", "Changed since calculated", "Not calculated".</summary>
+        /// <summary>"Calculated 3 Nov 14:05", "Changed since calculated", "Not calculated".</summary>
         public string StatusText { get; private set; } = "";
 
-        /// <summary>"6 speakers · 120 m²".</summary>
+        /// <summary>"6 luminaires · 120 m²".</summary>
         public string Summary { get; private set; } = "";
 
         public bool IsOutdated => Status == AreaResultStatus.Outdated;
@@ -34,8 +34,7 @@ namespace SoundCalcs.UI.ViewModels
             switch (Status)
             {
                 case AreaResultStatus.Current:
-                    StatusText = "Calculated " + (a.LastRunUtc?.ToLocalTime().ToString("d MMM HH:mm") ?? "") +
-                                 (a.LastRunQuality.HasValue ? ", " + a.LastRunQuality.Value : "");
+                    StatusText = "Calculated " + (a.LastRunUtc?.ToLocalTime().ToString("d MMM HH:mm") ?? "");
                     break;
                 case AreaResultStatus.Outdated:
                     StatusText = "Changed since calculated";
@@ -44,9 +43,9 @@ namespace SoundCalcs.UI.ViewModels
                     StatusText = "Not calculated";
                     break;
             }
-            int speakers = a.SpeakerGroups.Sum(g => g.Instances.Count);
+            int luminaires = a.LuminaireGroups.Sum(g => g.Instances.Count);
             double m2 = a.BoundaryRooms.Sum(r => r.Area);
-            Summary = $"{speakers} speaker{(speakers == 1 ? "" : "s")}" + (m2 > 0 ? $" · {m2:F0} m²" : "");
+            Summary = $"{luminaires} luminaire{(luminaires == 1 ? "" : "s")}" + (m2 > 0 ? $" · {m2:F0} m²" : "");
             foreach (string p in new[] { nameof(Name), nameof(Status), nameof(StatusText), nameof(Summary), nameof(IsOutdated), nameof(IsCurrent) })
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));
         }

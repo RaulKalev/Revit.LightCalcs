@@ -9,9 +9,9 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
-using SoundCalcs.UI.ViewModels;
+using LightCalcs.UI.ViewModels;
 
-namespace SoundCalcs.UI
+namespace LightCalcs.UI
 {
     /// <summary>
     /// The report dialog. Code-behind handles the file dialogs, the preview drawing and paging; the content and options

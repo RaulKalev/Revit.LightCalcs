@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// Detects closed room polygons from a set of 2D wall segments, as the faces of the planar graph they form:
@@ -42,7 +42,7 @@ namespace SoundCalcs.Domain
         {
             if (walls == null || walls.Count < 3)
             {
-                Debug.WriteLine("[SoundCalcs] Not enough walls for room detection.");
+                Debug.WriteLine("[LightCalcs] Not enough walls for room detection.");
                 return new List<RoomPolygon>();
             }
             Faces(walls, out List<List<Vec2>> inner, out List<List<Vec2>> outer, out int nodeCount);
@@ -73,7 +73,7 @@ namespace SoundCalcs.Domain
             // Smallest first, so a point is found in the innermost room; numbered in that order
             rooms = rooms.OrderBy(r => r.Area).ToList();
             for (int i = 0; i < rooms.Count; i++) rooms[i].Name = $"Room {i + 1}";
-            Debug.WriteLine($"[SoundCalcs] Detected {rooms.Count} rooms from {walls.Count} walls ({nodeCount} nodes).");
+            Debug.WriteLine($"[LightCalcs] Detected {rooms.Count} rooms from {walls.Count} walls ({nodeCount} nodes).");
             return rooms;
         }
 
@@ -328,30 +328,30 @@ namespace SoundCalcs.Domain
             if (t > 0 && t < 1 && PointSegmentDistance(p, s.A, s.B) < MergeToleranceM) cuts.Add(t);
         }
 
-        // ========================= Speaker Matching =========================
+        // ========================= Luminaire Matching =========================
 
         /// <summary>
-        /// Mark rooms that contain at least one speaker position.
+        /// Mark rooms that contain at least one luminaire position.
         /// </summary>
-        public static void MarkRoomsWithSpeakers(
+        public static void MarkRoomsWithLuminaires(
             List<RoomPolygon> rooms,
-            List<Vec3> speakerPositions)
+            List<Vec3> luminairePositions)
         {
             foreach (RoomPolygon room in rooms)
             {
-                room.ContainsSpeaker = false;
-                foreach (Vec3 pos in speakerPositions)
+                room.ContainsLuminaire = false;
+                foreach (Vec3 pos in luminairePositions)
                 {
-                    if (room.ContainsSpeakerPosition(pos))
+                    if (room.ContainsLuminairePosition(pos))
                     {
-                        room.ContainsSpeaker = true;
+                        room.ContainsLuminaire = true;
                         break;
                     }
                 }
             }
 
-            int count = rooms.Count(r => r.ContainsSpeaker);
-            Debug.WriteLine($"[SoundCalcs] {count} of {rooms.Count} rooms contain speakers.");
+            int count = rooms.Count(r => r.ContainsLuminaire);
+            Debug.WriteLine($"[LightCalcs] {count} of {rooms.Count} rooms contain luminaires.");
         }
 
         // ========================= Enclosure Ratio =========================
@@ -448,7 +448,7 @@ namespace SoundCalcs.Domain
                 else
                     room.Name = $"{baseName} (open)";
 
-                Debug.WriteLine($"[SoundCalcs] {room.Name}: perimeter={totalPerimeter:F1}m, " +
+                Debug.WriteLine($"[LightCalcs] {room.Name}: perimeter={totalPerimeter:F1}m, " +
                     $"wallCoverage={coveredLength:F1}m, enclosureRatio={room.EnclosureRatio:P0}");
             }
         }

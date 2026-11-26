@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Revit add-in manifest template for LightCalcs.
+
+  Copy this file and LightCalcs.dll (the build for that Revit version: net48 for Revit 2024, net8.0-windows for
+  Revit 2026) into the same Revit add-ins folder, e.g. %AppData%\Autodesk\Revit\Addins\2024\. <Assembly> is resolved
+  relative to this file; use a full path if the DLL lives elsewhere.
+
+  LightCalcs.App is an IExternalApplication: Revit creates it at start-up and it adds the "Light Calcs" button
+  (LightCalcsCommand) to the RK Tools tab, so the manifest needs only this one Application entry. The [AppLoader]
+  attribute on App is only a marker for the ricaun.AppLoader development tool; it plays no part when Revit loads
+  this manifest.
+
+  The AddInId below is LightCalcs' own. It must stay different from SoundCalcs' AddInId (and every other add-in's):
+  Revit refuses to load a second add-in with an AddInId it has already seen. Do not copy SoundCalcs' manifest.
+-->
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>LightCalcs</Name>
+    <Assembly>LightCalcs.dll</Assembly>
+    <AddInId>069B4E03-0424-413C-A39D-70E327EC92EC</AddInId>
+    <FullClassName>LightCalcs.App</FullClassName>
+    <VendorId>RKTools</VendorId>
+    <VendorDescription>RK Tools</VendorDescription>
+    <Description>LightCalcs: lighting calculation set-up for Revit models (areas, luminaires, calculation grid and reports).</Description>
+  </AddIn>
+</RevitAddIns>

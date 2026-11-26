@@ -6,12 +6,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace SoundCalcs.UI
+namespace LightCalcs.UI
 {
     /// <summary>
     /// Shows a field's validation error in place of the hint under its label, so the message is visible without
     /// hovering: <c>ui:FieldHint.For="{Binding ElementName=SpacingBox}"</c> on the hint TextBlock. The source may
-    /// also be a panel (an octave-band table): then the first error of any text field in it is shown, prefixed
+    /// also be a panel (a table of fields): then the first error of any text field in it is shown, prefixed
     /// with that field's accessible name. The hint's own text and colour come back once the error is fixed; a hint
     /// with no text of its own stays collapsed until there is an error.
     /// </summary>

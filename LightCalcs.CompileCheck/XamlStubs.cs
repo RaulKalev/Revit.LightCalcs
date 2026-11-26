@@ -1,0 +1,43 @@
+// XAML-generated members (InitializeComponent + x:Name fields), stubbed so the plugin
+// C# compiles on Linux where the WPF markup compiler is unavailable. Keep in sync with
+// the x:Name attributes in UI/*.xaml that code-behind references.
+using System.Windows.Controls;
+using MaterialDesignThemes.Wpf;
+
+namespace LightCalcs.UI
+{
+    public partial class PlanViewerControl
+    {
+        internal SkiaSharp.Views.WPF.SKElement SkCanvas = null;
+        internal Button ClearPinsBtn = null, ProbeBtn = null, FitBtn = null, WallCardCloseBtn = null, ContoursBtn = null;
+        internal System.Windows.Controls.Border WallCard = null;
+        internal TextBlock WallCardTitle = null, WallCardSubtitle = null, WallCardType = null,
+            WallCardHeight = null, WallCardSegment = null, WallCardGroup = null;
+        public void InitializeComponent() { }
+    }
+    public partial class MainWindow
+    {
+        internal PlanViewerControl PlanViewer = null;
+        internal ListBox LinksListBox = null;
+        internal ComboBox CategoryCombo = null, AreaCombo = null;
+        internal TextBox AreaNameBox = null;
+        internal Grid RootGrid = null, LuminairesPage = null;
+        internal ColumnDefinition SidebarColumn = null, PageColumn = null;
+        internal TextBlock DocumentTitleText = null, ThemeText = null, PageTitleText = null, PageSubtitleText = null;
+        internal PackIcon ThemeIcon = null, MaximizeIcon = null;
+        internal Button ThemeButton = null, MaximizeButton = null;
+        internal RadioButton NavModel = null, NavLuminaires = null, NavGrid = null, NavRun = null, NavResults = null;
+        internal ScrollViewer ModelPage = null, GridPage = null, RunPage = null, ResultsPage = null;
+        internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null;
+        internal DockPanel TitleArea = null, StatusLine = null;
+        public void InitializeComponent() { }
+    }
+    public partial class ReportWindow
+    {
+        internal SkiaSharp.Views.WPF.SKElement PreviewCanvas = null;
+        internal CheckBox CsvCheck = null;
+        internal Button OpenButton = null;
+        internal TextBlock ExportStatus = null;
+        public void InitializeComponent() { }
+    }
+}

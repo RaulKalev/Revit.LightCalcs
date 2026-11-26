@@ -1,6 +1,6 @@
-# SoundCalcs UI design
+# LightCalcs UI design
 
-SoundCalcs uses the same design language as the Sentinel plugin (`RaulKalev/Revit.Sentinel`, `docs/design/README.md`):
+LightCalcs uses the same design language as the Sentinel plugin (`RaulKalev/Revit.Sentinel`, `docs/design/README.md`):
 Apple-style clarity and hierarchy, built from native WPF so it behaves like a Windows window.
 
 ## Design system
@@ -13,19 +13,18 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **ThemeManager** swaps the palette at runtime and follows Windows: high contrast (every key mapped to `SystemColors`),
   "Transparency effects" off (solid materials, no shadows), "Animation effects" off (fade only), and "Text size"
   (Accessibility): the sidebar, title, pages and status line scale with it, layout included. The dark/light
-  choice, window placement, last page and page width are remembered in `%LocalAppData%\RK Tools\SoundCalcs\ui.json`.
+  choice, window placement, last page and page width are remembered in `%LocalAppData%\RK Tools\LightCalcs\ui.json`.
 - **Motion**: press feedback is instant (fill + 0.97 scale on pointer-down); hover fades in over 100 ms and out over
   150 ms on its own layer, so the palette's hover colour is reached exactly. Pages slide 8 DIP in the direction of
   travel in the sidebar (down the list: up from below; up the list: down from above), fading only with reduced motion.
-- **Styles** (`SoundCalcsStyles.xaml`): Sentinel's buttons (primary / secondary / plain / destructive / icon),
-  inputs, segmented control, sidebar items, lists, grid, menus, tooltips and scrollbars, plus SoundCalcs additions:
-  numeric fields with units, the octave-band table, editable grid cells, a thin progress bar, settings rows and
-  the floating viewer tools.
+- **Styles** (`LightCalcsStyles.xaml`): Sentinel's buttons (primary / secondary / plain / destructive / icon),
+  inputs, segmented control, sidebar items, lists, grid, menus, tooltips and scrollbars, plus LightCalcs additions:
+  numeric fields with units, editable grid cells, a thin progress bar, settings rows and the floating viewer tools.
 
 ## Layout
 
-- **Sidebar** in workflow order: *Set up* (Model, Speakers, Room) then *Analysis* (Run, Results). Ctrl+1…5 switch
-  pages. The Speakers item counts the speaker types; Run shows the progress while an analysis runs. Below 1240 px
+- **Sidebar** in workflow order: *Set up* (Model, Luminaires, Grid) then *Analysis* (Run, Results). Ctrl+1…5 switch
+  pages. The Luminaires item counts the luminaire types; Run shows the progress while an analysis runs. Below 1240 px
   the sidebar is icon-only. The appearance toggle sits at the bottom.
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
   The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work.
@@ -41,38 +40,40 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 
 ## Pages
 
-- Each page has one primary (filled) button for its next step: *Select boundary*, *Pick speakers*,
-  *Continue to Run*, *Run analysis*, *Draw in Revit view*. Other actions are secondary; destructive ones (*Clear*,
+- Each page has one primary (filled) button for its next step: *Select boundary*, *Pick luminaires*,
+  *Continue to Run*, *Run calculation*, *Draw in Revit view*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
 - Settings are grouped cards with the label (and a short hint) on the left and the value on the right. Numbers are
-  right aligned with the unit after the field. RT60 and background noise share one octave-band table.
+  right aligned with the unit after the field.
 - **Validation is inline**: a value out of range or not a number turns the field red and replaces the hint under
-  its label with what to enter (`FieldHint`); an octave-band table shows the first bad band on a line under it.
-  The typed value stays as typed, and the Run checklist blocks until it is fixed.
-- The Speakers table shows each type's response preset and coverage model; the card under it edits the selected
-  type's response (dB) and datasheet coverage (°) per band, one field per band. The category list uses Revit's
-  names (*Data Devices*, …).
-- The Run page opens with **Before you run**: the boundary and speakers the run will use, and warnings when they
-  do not belong together (speakers outside the boundary, on another level, or picked in another project; boundary
-  from another project) with a *Go to …* button. Blockers (no boundary, no speakers, invalid fields) disable Run,
+  its label with what to enter (`FieldHint`). The typed value stays as typed, and the Run checklist blocks until it is fixed.
+- The Luminaires table shows one row per family type with its count, level and mounting (*Ceiling* / *Wall*). The
+  category list uses Revit's names (*Lighting Fixtures*, …).
+- The Run page opens with **Before you run**. While the calculation engine is unavailable (the case in this version) it
+  starts with a notice, *Calculation not available*, with the reason, and Run stays disabled. It then shows: the boundary and luminaires the run will use, and warnings when they
+  do not belong together (luminaires outside the boundary, on another level, or picked in another project; boundary
+  from another project) with a *Go to …* button. Blockers (no engine, no boundary, no luminaires, invalid fields) disable Run,
   and the reason is shown under the buttons. The sidebar's Run item counts the open items. The checks are
   `Domain/RunPreflight.cs` (unit tested).
-- The speaker line filter (All / A line / B line) is a segmented control.
-- Empty states say what to do: *No walls yet*, *No speakers yet*, *No results yet* (with *Go to Run* and
+- The luminaire group filter (All groups / Group A / Group B) is a segmented control; the group comes from the instance parameter set on the Grid page.
+- Empty states say what to do: *No walls yet*, *No luminaires yet*, *No results yet* (with *Go to Run* and
   *Import latest*).
-- The results summary shows ranges (min – max) for SPL, dBA and STI.
+- The results summary shows each quantity's min – max or average, as its registry entry says (`QuantityRegistry`); with
+  no results the page says *No results yet*. Synthetic test data (harness only) is always labelled *SYNTHETIC TEST DATA –
+  NOT A LIGHTING RESULT* in the legend.
 - The Model page ends with **Areas in the Revit model**: *Store in model* (secondary) writes a copy of every area and
   the report settings to a DataStorage element in one transaction; *Load from model* (plain) replaces the areas with
   that copy, with Undo. Results are not stored (they stay in each computer's job files).
 - The Run page offers *Run all areas* (secondary) when the project has more than one area; the line under the
-  buttons shows *Area 2 of 5* while it runs.
+  buttons shows *Area 2 of 5* while it runs. While the calculation engine is unavailable it is disabled (as is the
+  report dialog's *Calculate*), with the engine's reason as its tooltip.
 - **Report dialog** (Results → *Create report…*, a window of its own with the same palette and styles): areas and
   their rooms on the left as a checklist (an area's glyph and caption say whether its results are current; areas
-  without results cannot be ticked; each room shows its area, mean STI and pass/fail in the status colours), with
+  without results cannot be ticked; each room shows its area, mean value and pass/fail in the status colours), with
   *Calculate N areas* for the ones that are not current. The middle column holds grouped cards: project details
-  (cover and header fields, logo, description), contents (one checkbox per section), quantities (a small grid: SPL, dBA, STI, C80 and
-  octave bands against *Tables, CSV* / *Plans* / *Value charts*), criteria (each with its checkbox and value; share of points; rooms without speakers) and page (language,
+  (cover and header fields, logo, description), contents (one checkbox per section), quantities (a small grid: each registered quantity
+  against *Tables, CSV* / *Plans* / *Value charts*), criteria (minimum, room average and max : min, each with its checkbox and value; share of points; rooms without luminaires; no values are filled in by default) and page (language,
   paper as segmented controls). The right column is the preview: the pages exactly as the PDF prints them, on the
   viewer canvas colour with a soft page shadow, *Updating…* while it rebuilds (half a second after the last edit),
   page arrows, Page Up/Down and the wheel to page. The footer has *Also save CSV tables*, the result of the last save
@@ -80,8 +81,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Report pages** (the PDF): white A4/A3 portrait pages, Segoe UI, a 10 pt accent band on the cover, section
   headings with a short accent rule, the project and section in the header, title, revision, date and page numbers
   in the footer, contents with links, tables with a light header band and hairlines, pass/fail cells in the status
-  colours, plans with the viewer's colour range, room outlines, walls, speakers (blue, labelled S1…), contour lines
-  with labels that keep clear of room names and speakers, a legend and a scale bar.
+  colours, plans with the viewer's colour range, room outlines, walls, luminaires (blue, labelled L1…), contour lines
+  with labels that keep clear of room names and luminaires, a legend and a scale bar.
 - The plan viewer follows the appearance (canvas, walls, legend and text colours come from the `Viewer.*` keys).
   Its tools (Fit, Probe, Contour lines, Clear pins) are icon buttons on one floating bar, top left, clear of the
   legend; Probe and Contour lines show the accent fill while they are on. Contour lines are the report's (traced per
@@ -90,10 +91,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   Skia surface's pixels) and a flick glides on and slows down; the wheel zoom settles smoothly around the cursor
   in steps proportional to the wheel delta (precision touchpads zoom finely); *Fit* and new content animate to
   the fitted view (0.32 s ease-out, zoom in log space). Any new input stops a motion where it is. With reduced
-  motion the view jumps and does not glide. Hovering an aimable speaker shows a halo and *Drag to aim*; while
+  motion the view jumps and does not glide. Hovering an aimable luminaire shows a halo and *Drag to rotate*; while
   dragging, the live angle.
-- **Wall info**: clicking a wall line (within 6 DIP, a click rather than a drag; speakers win) opens a floating card
-  beside the point with the group's name, wall type, STC, surface, height, the clicked segment's length and
+- **Wall info**: clicking a wall line (within 6 DIP, a click rather than a drag; luminaires win) opens a floating card
+  beside the point with the group's name, wall type, height, the clicked segment's length and
   thickness, and the group's segment count and total length. The group is drawn in the accent colour, the clicked
   segment stronger. The card follows the plan while it pans or zooms; Esc, its close button or a click on empty
   plan closes it.
@@ -101,7 +102,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 ## Verification
 
 `scripts/selftest.sh` runs `scripts/xamlcheck.py` (XAML keys, styles, handlers, bindings, icon names) and the compile
-check for net48 and net8.0-windows. On Windows the window can also be rendered offscreen without Revit (every page,
-dark and light, error and undo states) by a small WPF host that loads the Release DLL with stand-in `RevitAPI` /
-`RevitAPIUI` assemblies; that was used to check the checklist, inline errors, band editor and undo. The plan viewer's
-pointer motion (glide, smooth zoom, animated fit) has not been exercised inside Revit.
+check for net48 and net8.0-windows. In SoundCalcs the window was also rendered offscreen without Revit (every page,
+dark and light) by a small WPF host with stand-in `RevitAPI` / `RevitAPIUI` assemblies; that host is not in this
+repository, and the renamed, luminaire-based window has not been rendered or run inside Revit. The plan viewer's
+pointer motion (glide, smooth zoom, animated fit) has not been exercised inside Revit either.

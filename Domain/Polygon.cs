@@ -1,20 +1,14 @@
 using System.Collections.Generic;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// A coplanar polygon defined by an ordered list of vertices in meters.
-    /// Represents a wall, floor, or ceiling surface for future reflection calculations.
+    /// Represents a wall, floor, or ceiling surface (not used by any calculation yet).
     /// </summary>
     public class Polygon
     {
         public List<Vec3> Vertices { get; set; } = new List<Vec3>();
-
-        /// <summary>
-        /// Absorption coefficient (0.0 = fully reflective, 1.0 = fully absorbing).
-        /// Default is a reasonable mid-range value for generic surfaces.
-        /// </summary>
-        public double AbsorptionCoefficient { get; set; } = 0.3;
 
         /// <summary>
         /// Material name for display and future material mapping.

@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
-    /// Horizontal aim of a speaker: the family's facing in Revit plus the user's correction from the viewer.
+    /// Horizontal aim of a luminaire: the family's facing in Revit plus the user's correction from the viewer.
     /// </summary>
-    public static class SpeakerAim
+    public static class LuminaireAim
     {
         /// <summary>Horizontal angle of <paramref name="direction"/> in degrees (0 = East, CCW), or null when it is vertical.</summary>
         public static double? HorizontalAngleDeg(Vec3 direction)
@@ -37,76 +37,76 @@ namespace SoundCalcs.Domain
             return new Vec3(Math.Cos(rad) * hLen, Math.Sin(rad) * hLen, fz);
         }
 
-        /// <summary>The correction that aims a speaker whose family faces <paramref name="modelAimDeg"/> at <paramref name="aimDeg"/>.</summary>
+        /// <summary>The correction that aims a luminaire whose family faces <paramref name="modelAimDeg"/> at <paramref name="aimDeg"/>.</summary>
         public static double OffsetFor(double aimDeg, double? modelAimDeg)
             => Normalize(aimDeg - (modelAimDeg ?? 0.0));
 
-        /// <summary>Turns the speaker by its stored correction, if it has one.</summary>
-        public static void ApplyOffset(SpeakerInstance speaker)
+        /// <summary>Turns the luminaire by its stored correction, if it has one.</summary>
+        public static void ApplyOffset(LuminaireInstance luminaire)
         {
-            if (speaker.AimOffsetDeg is double offset)
-                speaker.FacingDirection = WithHorizontalAim(speaker.FacingDirection,
-                    Normalize((speaker.ModelAimDeg ?? 0.0) + offset));
+            if (luminaire.AimOffsetDeg is double offset)
+                luminaire.FacingDirection = WithHorizontalAim(luminaire.FacingDirection,
+                    Normalize((luminaire.ModelAimDeg ?? 0.0) + offset));
         }
     }
 
-    /// <summary>What a speaker refresh changed.</summary>
-    public class SpeakerSyncResult
+    /// <summary>What a luminaire refresh changed.</summary>
+    public class LuminaireSyncResult
     {
         /// <summary>The new groups, one per type, ordered by type.</summary>
-        public List<SpeakerTypeGroup> Groups { get; set; } = new List<SpeakerTypeGroup>();
+        public List<LuminaireTypeGroup> Groups { get; set; } = new List<LuminaireTypeGroup>();
 
-        /// <summary>Speakers already in the list whose position, height or level changed.</summary>
+        /// <summary>Luminaires already in the list whose position, height or level changed.</summary>
         public int Moved { get; set; }
 
-        /// <summary>Speakers already in the list whose family or type changed.</summary>
+        /// <summary>Luminaires already in the list whose family or type changed.</summary>
         public int Retyped { get; set; }
 
-        /// <summary>Speakers added that were not in the list before.</summary>
+        /// <summary>Luminaires added that were not in the list before.</summary>
         public int Added { get; set; }
 
-        /// <summary>Speakers in the list that are no longer in the model.</summary>
+        /// <summary>Luminaires in the list that are no longer in the model.</summary>
         public List<int> MissingIds { get; set; } = new List<int>();
 
-        /// <summary>Speakers that keep an aim correction made in the viewer.</summary>
+        /// <summary>Luminaires that keep an aim correction made in the viewer.</summary>
         public int AimsKept { get; set; }
     }
 
     /// <summary>
-    /// Brings the picked speakers and the traced walls up to date with the model without losing what the
-    /// user set in SoundCalcs: speaker type settings, aim corrections, wall types and heights.
+    /// Brings the picked luminaires and the traced walls up to date with the model without losing what the
+    /// user set in LightCalcs: luminaire type settings, aim corrections, wall types and heights.
     /// </summary>
     public static class ModelSync
     {
-        /// <summary>Distance below which a speaker counts as not moved (metres).</summary>
+        /// <summary>Distance below which a luminaire counts as not moved (metres).</summary>
         public const double MoveToleranceM = 0.001;
 
         /// <summary>
-        /// Rebuilds the speaker groups from <paramref name="fresh"/> (the speakers as read from the model now).
+        /// Rebuilds the luminaire groups from <paramref name="fresh"/> (the luminaires as read from the model now).
         /// Each type keeps the settings of its current group, else of <paramref name="savedMappings"/>, else
-        /// defaults. A speaker the model has no aim correction for keeps the one it had in the list, and so do the
-        /// speakers in <paramref name="listAimWins"/> (aimed since the model was last written).
-        /// <paramref name="wantedIds"/> are the speakers that should be there; those not in
+        /// defaults. A luminaire the model has no aim correction for keeps the one it had in the list, and so do the
+        /// luminaires in <paramref name="listAimWins"/> (aimed since the model was last written).
+        /// <paramref name="wantedIds"/> are the luminaires that should be there; those not in
         /// <paramref name="fresh"/> are reported missing.
         /// </summary>
-        public static SpeakerSyncResult MergeSpeakers(IEnumerable<SpeakerTypeGroup> current, IEnumerable<SpeakerInstance> fresh,
-            IEnumerable<int> wantedIds, IEnumerable<SpeakerProfileMapping> savedMappings, ICollection<int> listAimWins = null)
+        public static LuminaireSyncResult MergeLuminaires(IEnumerable<LuminaireTypeGroup> current, IEnumerable<LuminaireInstance> fresh,
+            IEnumerable<int> wantedIds, IEnumerable<LuminaireTypeMapping> savedMappings, ICollection<int> listAimWins = null)
         {
-            var currentGroups = (current ?? Enumerable.Empty<SpeakerTypeGroup>()).ToList();
-            var oldById = new Dictionary<int, SpeakerInstance>();
+            var currentGroups = (current ?? Enumerable.Empty<LuminaireTypeGroup>()).ToList();
+            var oldById = new Dictionary<int, LuminaireInstance>();
             foreach (var g in currentGroups)
                 foreach (var inst in g.Instances)
                     oldById[inst.ElementId] = inst;
 
-            var result = new SpeakerSyncResult();
+            var result = new LuminaireSyncResult();
             var seen = new HashSet<int>();
-            var instances = new List<SpeakerInstance>();
-            foreach (SpeakerInstance inst in fresh ?? Enumerable.Empty<SpeakerInstance>())
+            var instances = new List<LuminaireInstance>();
+            foreach (LuminaireInstance inst in fresh ?? Enumerable.Empty<LuminaireInstance>())
             {
                 if (inst == null || !seen.Add(inst.ElementId)) continue;
                 instances.Add(inst);
 
-                if (!oldById.TryGetValue(inst.ElementId, out SpeakerInstance old))
+                if (!oldById.TryGetValue(inst.ElementId, out LuminaireInstance old))
                 {
                     result.Added++;
                     if (inst.AimOffsetDeg != null) result.AimsKept++;
@@ -119,12 +119,12 @@ namespace SoundCalcs.Domain
                     result.Retyped++;
 
                 // The model's stored correction wins, unless the list's is newer than the model's (an aim that
-                // could not be stored yet: <paramref name="listAimWins"/>); a speaker without one keeps the list's.
+                // could not be stored yet: <paramref name="listAimWins"/>); a luminaire without one keeps the list's.
                 bool listWins = listAimWins != null && listAimWins.Contains(inst.ElementId);
                 if (old.AimOffsetDeg != null && (inst.AimOffsetDeg == null || listWins))
                 {
                     inst.AimOffsetDeg = old.AimOffsetDeg;
-                    SpeakerAim.ApplyOffset(inst);
+                    LuminaireAim.ApplyOffset(inst);
                 }
                 if (inst.AimOffsetDeg != null) result.AimsKept++;
             }
@@ -133,31 +133,31 @@ namespace SoundCalcs.Domain
                 if (!seen.Contains(id) && !result.MissingIds.Contains(id))
                     result.MissingIds.Add(id);
 
-            var mappings = (savedMappings ?? Enumerable.Empty<SpeakerProfileMapping>()).ToList();
+            var mappings = (savedMappings ?? Enumerable.Empty<LuminaireTypeMapping>()).ToList();
             result.Groups = GroupByType(instances, typeKey =>
                 currentGroups.FirstOrDefault(g => g.TypeKey == typeKey)?.Mapping
                 ?? mappings.FirstOrDefault(m => m.TypeKey == typeKey)
-                ?? new SpeakerProfileMapping { TypeKey = typeKey });
+                ?? new LuminaireTypeMapping { TypeKey = typeKey });
             return result;
         }
 
-        /// <summary>Groups speakers by "Family : Type", ordered by type key.</summary>
-        public static List<SpeakerTypeGroup> GroupByType(IEnumerable<SpeakerInstance> speakers,
-            Func<string, SpeakerProfileMapping> mappingFor)
+        /// <summary>Groups luminaires by "Family : Type", ordered by type key.</summary>
+        public static List<LuminaireTypeGroup> GroupByType(IEnumerable<LuminaireInstance> luminaires,
+            Func<string, LuminaireTypeMapping> mappingFor)
         {
-            return speakers
+            return luminaires
                 .GroupBy(s => s.TypeKey ?? "")
                 .OrderBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g =>
                 {
                     string[] parts = g.Key.Split(new[] { " : " }, StringSplitOptions.None);
-                    return new SpeakerTypeGroup
+                    return new LuminaireTypeGroup
                     {
                         TypeKey = g.Key,
                         FamilyName = parts.Length > 0 ? parts[0] : g.Key,
                         TypeName = parts.Length > 1 ? parts[1] : "",
                         Instances = g.ToList(),
-                        Mapping = mappingFor(g.Key) ?? new SpeakerProfileMapping { TypeKey = g.Key }
+                        Mapping = mappingFor(g.Key) ?? new LuminaireTypeMapping { TypeKey = g.Key }
                     };
                 })
                 .ToList();

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Autodesk.Revit.UI;
-using SoundCalcs.IO;
+using LightCalcs.IO;
 
-namespace SoundCalcs.Revit
+namespace LightCalcs.Revit
 {
     /// <summary>
     /// ExternalEvent-based dispatcher for marshaling actions back to the Revit API thread.
@@ -32,7 +32,7 @@ namespace SoundCalcs.Revit
 
         private class DelegateHandler : IExternalEventHandler
         {
-            // Every queued action runs: two speakers aimed before Revit gets to the event both get stored
+            // Every queued action runs: two luminaires aimed before Revit gets to the event both get stored
             private readonly Queue<Action<UIApplication>> _pending = new Queue<Action<UIApplication>>();
             private readonly object _lock = new object();
 
@@ -66,7 +66,7 @@ namespace SoundCalcs.Revit
                 }
             }
 
-            public string GetName() => "SoundCalcs.RevitApiDispatcher";
+            public string GetName() => "LightCalcs.RevitApiDispatcher";
         }
     }
 }

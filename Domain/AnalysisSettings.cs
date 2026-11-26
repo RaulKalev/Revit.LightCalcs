@@ -1,4 +1,4 @@
-namespace SoundCalcs.Domain
+namespace LightCalcs.Domain
 {
     /// <summary>
     /// How the analysis scope is defined.
@@ -15,33 +15,23 @@ namespace SoundCalcs.Domain
     /// </summary>
     public class AnalysisSettings
     {
-        /// <summary>A copy with its own band arrays.</summary>
-        public AnalysisSettings Clone()
-        {
-            var c = (AnalysisSettings)MemberwiseClone();
-            c.RT60ByBand = (double[])RT60ByBand?.Clone();
-            c.BackgroundNoiseByBand = (double[])BackgroundNoiseByBand?.Clone();
-            c.CustomAbsorptionByBand = (double[])CustomAbsorptionByBand?.Clone();
-            return c;
-        }
-
+        /// <summary>A copy of the settings.</summary>
+        public AnalysisSettings Clone() => (AnalysisSettings)MemberwiseClone();
 
         /// <summary>
-        /// Distance between receiver grid points in meters.
+        /// Distance between calculation grid points in meters.
         /// </summary>
         public double GridSpacingM { get; set; } = 1.0;
 
         /// <summary>
-        /// Elevation of receiver grid above floor level in meters.
-        /// Typical ear height for seated (1.2m) or standing (1.5m).
+        /// Height of the calculation grid above the floor in meters. 0 = on the floor (escape routes).
         /// </summary>
-        public double ReceiverHeightM { get; set; } = 1.2;
+        public double ReceiverHeightM { get; set; } = 0.0;
 
         /// <summary>
-        /// Inset distance from room boundaries in meters.
-        /// Avoids placing receivers directly on walls.
+        /// Inset distance from the area boundary in meters: no grid points closer to it than this.
         /// </summary>
-        public double BoundaryOffsetM { get; set; } = 0.3;
+        public double BoundaryOffsetM { get; set; } = 0.5;
 
         /// <summary>
         /// Scope for analysis.
@@ -49,92 +39,41 @@ namespace SoundCalcs.Domain
         public AnalysisScopeType Scope { get; set; } = AnalysisScopeType.SelectedRooms;
 
         /// <summary>
-        /// Revit category (BuiltInCategory name) to collect speakers from.
+        /// Revit category (BuiltInCategory name) the picked elements are collected from.
         /// </summary>
-        public string SpeakerCategoryName { get; set; } = "OST_DataDevices";
+        public string LuminaireCategoryName { get; set; } = DefaultCategoryName;
+
+        /// <summary>The category picked elements come from unless the user chooses another.</summary>
+        public const string DefaultCategoryName = "OST_LightingFixtures";
 
         /// <summary>
-        /// When true, receiver points with SPL below MinSplThresholdDb are not rendered.
+        /// When true, grid points whose value is below <see cref="MinValueThreshold"/> are not drawn in the Revit
+        /// heatmap.
         /// </summary>
-        public bool UseMinSplThreshold { get; set; }
+        public bool UseMinValueThreshold { get; set; }
 
         /// <summary>
-        /// Minimum SPL (dB) to display. Points below this value are transparent.
+        /// Smallest value drawn in the Revit heatmap when <see cref="UseMinValueThreshold"/> is on, in the unit
+        /// of the quantity shown (lx for illuminance).
         /// </summary>
-        public double MinSplThresholdDb { get; set; } = 65.0;
+        public double MinValueThreshold { get; set; } = 1.0;
 
         /// <summary>
-        /// Broadband background noise in dB SPL (kept for backward compatibility).
-        /// </summary>
-        public double BackgroundNoiseDb { get; set; } = 35.0;
-
-        /// <summary>
-        /// Per-octave-band RT60 reverberation time in seconds (7 elements, 125 Hz – 8 kHz).
-        /// </summary>
-        public double[] RT60ByBand { get; set; } = (double[])OctaveBands.DefaultRT60.Clone();
-
-        /// <summary>
-        /// Per-octave-band background noise level in dB SPL (7 elements, 125 Hz – 8 kHz).
-        /// </summary>
-        public double[] BackgroundNoiseByBand { get; set; } = (double[])OctaveBands.DefaultBackgroundNoise.Clone();
-
-        /// <summary>
-        /// Global wall surface absorption preset. Applied to all walls (detail lines have no material).
-        /// Default = Drywall to match previous 0.10 single-value behavior.
-        /// </summary>
-        public WallAbsorptionPreset WallAbsorptionPreset { get; set; } = WallAbsorptionPreset.Drywall;
-
-        /// <summary>
-        /// Custom per-band absorption coefficients (only used when preset = Custom).
-        /// </summary>
-        public double[] CustomAbsorptionByBand { get; set; } = new double[] { 0.10, 0.10, 0.10, 0.10, 0.10, 0.10, 0.10 };
-
-        /// <summary>
-        /// Speech weighting type for STI calculation.
-        /// </summary>
-        public SpeechWeightType SpeechWeightType { get; set; } = SpeechWeightType.Male;
-
-        /// <summary>
-        /// Default wall height in meters (assigned to detail-line walls for 3D blocking).
-        /// Set to 0 to keep current 2D-only blocking behavior.
-        /// When > 0, walls are treated as surfaces from floor to floor + WallHeightM.
+        /// Default wall height in meters (assigned to detail-line walls).
+        /// 0 = full height. When > 0, walls are treated as surfaces from floor to floor + WallHeightM.
         /// </summary>
         public double WallHeightM { get; set; } = 0.0;
 
-        /// <summary>Relative air humidity in % (ISO 9613-1 air absorption).</summary>
-        public double RelativeHumidityPct { get; set; } = 50.0;
-
-        /// <summary>Estimate RT60 per detected room from its geometry at run time.</summary>
-        public bool AutoRt60PerRoom { get; set; }
-
-        /// <summary>Number of people in the room, for the RT60 estimate.</summary>
-        public int Occupants { get; set; }
-
-        /// <summary>Floor finish (reflections and RT60 estimate).</summary>
-        public WallAbsorptionPreset FloorSurface { get; set; } = SurfaceMaterialCatalog.DefaultFloor;
-
-        /// <summary>Ceiling finish (reflections and RT60 estimate).</summary>
-        public WallAbsorptionPreset CeilingSurface { get; set; } = SurfaceMaterialCatalog.DefaultCeiling;
-
         /// <summary>
-        /// Name of the Revit instance parameter that holds the A/B line designation (e.g. "A" or "B").
-        /// Leave empty to disable A/B line labelling.
+        /// Name of the Revit instance parameter that holds each luminaire's group, A or B (e.g. an emergency
+        /// circuit). Leave empty to disable the group filter.
         /// </summary>
-        public string AbLineParameterName { get; set; } = "";
+        public string GroupParameterName { get; set; } = "";
     }
 
     /// <summary>
-    /// Speech weighting for STI (male vs. female voice spectrum).
-    /// </summary>
-    public enum SpeechWeightType
-    {
-        Male,
-        Female
-    }
-
-    /// <summary>
-    /// Calculation fidelity level. Draft is faster (skips second-order and
-    /// ceiling/floor reflections); Full runs the complete acoustic model.
+    /// Calculation fidelity level. Persisted as an integer. No engine offers a draft mode at present, so jobs are
+    /// always <see cref="Full"/>.
     /// </summary>
     public enum CalculationQuality
     {
@@ -143,12 +82,14 @@ namespace SoundCalcs.Domain
     }
 
     /// <summary>
-    /// Which speaker line (A, B, or both) to include in the calculation.
+    /// Which group (A, B, or all) of picked luminaires to include in the calculation. The group comes from the
+    /// instance parameter named in <see cref="AnalysisSettings.GroupParameterName"/>. Persisted as an integer:
+    /// append-only.
     /// </summary>
-    public enum SpeakerLineFilterType
+    public enum GroupFilterType
     {
-        Both,
-        ALine,
-        BLine
+        All = 0,
+        GroupA = 1,
+        GroupB = 2
     }
 }

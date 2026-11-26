@@ -1,98 +1,106 @@
-# SoundCalcs
+# LightCalcs
 
-A Revit plugin for room acoustics analysis. Calculates per-receiver SPL and Speech Transmission Index (STI) from speaker layouts and renders interactive heatmaps directly in the active plan view.
+A Revit plugin for lighting calculations, in the RK Tools ribbon tab. The first target is emergency lighting to EN 1838 (escape routes and open areas, from IES/LDT photometry); normal lighting (reflectances, interreflection, uniformity, glare) comes later.
 
-## Features
+LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same author. Everything that is not acoustics was kept: the Revit integration, areas, room and wall detection, the calculation grid, the plan viewer, the Revit heatmap, the PDF/CSV report and the headless test setup. The acoustic physics was removed. The two plugins are independent and can be installed side by side; see [docs/migration.md](docs/migration.md).
 
-- **SPL heatmap** — broadband Sound Pressure Level, red (quiet) → dark green (loud)
-- **Per-octave-band heatmaps** — individual SPL maps at 125 / 250 / 500 / 1k / 2k / 4k / 8k Hz
-- **STI heatmap** — IEC 60268-16:2011 Speech Transmission Index (indirect method: MTF of the computed impulse response incl. arrival times, male/female α/β weighting, auditory masking and reception threshold) with IEC intelligibility categories (Bad < 0.30 … Excellent ≥ 0.75)
-- **Wall types** — detail lines in the plan view act as wall boundaries; each line style is assigned a wall type with an STC rating (sound through the wall, per band via the ASTM E413 / ISO 717-1 reference contour, each wall in a path adding its own loss) and a surface material (concrete, brick, drywall, glass, wood, curtain, open) used for reflections and the RT60 estimate 
-- **Floor & ceiling finishes** — chosen on the Room page (hard floor, wood, carpet; plasterboard, concrete, wood, acoustic tiles, acoustic panels), used for floor/ceiling reflections and the RT60 estimate
-- **Reflections** — image-source method: first-order wall reflections (plus second-order and floor/ceiling in Full quality), 3D path lengths, transmission loss on every leg
-- **Reverberant field** — Barron's revised theory per octave band (RT60 configurable): the Sabine diffuse level decaying with distance, minus the energy the explicit reflections already carry; included in SPL and as the reverberant tail for STI, C80 and D50. The power feeding it follows each band's directivity (a cone is nearly omni at 125 Hz and beams at 4 kHz)
-- **Sound between rooms** — besides the direct path through a partition, a room's reverberant sound passes through the walls it shares with neighbouring rooms and fills them (EN ISO 12354-1: L2 = L1 − R + 10·log S/A2)
-- **Room-shape-aware reverberation** — in Full quality, rooms that are (near-)rectangular (≥ 90 % of their fitted box) use a shoebox image-source lattice instead of the diffuse model: the specular reflections of all six surfaces up to 150 ms, with each wall side's own material (uncovered parts count as open), calibrated so the room still decays at its RT60, plus 20 % scattering per reflection into a diffuse field that starts with the direct sound. In flat rooms and corridors the level therefore follows the room's shape (reflective walls, channelling along a corridor) instead of a single diffuse level; L-shaped and irregular rooms, the open remainder and Draft quality keep Barron's model
-- **Clarity** — C80 (80 ms split) and D50 (50 ms split) over the 500 Hz / 1 kHz bands
-- **Speaker frequency response** — per-type preset (flat, typical ceiling / column / horn) or custom per-band values; normalised so the SPL column stays the broadband level
-- **STI test signal** — IEC 60268-16 standard male/female speech spectrum played through each speaker's response
-- **RT60 estimate** — Eyring from the actual boundary perimeter, wall lines (internal partitions count both faces, open boundary absorbs fully), floor/ceiling/wall materials, occupancy and air absorption
-- **Air absorption** — frequency-dependent attenuation per IEC
-- **Speaker directivity** — cone angle, datasheet coverage angles per octave band, or a measured polar table CSV (see `docs/examples/polar_table_example.csv`); omnidirectional; GLL stub
-- **Wall height & diffraction** — per line style height (screens, low partitions); thin-screen diffraction (Kurze–Anderson / Maekawa) around free wall ends and over partial walls, with no hard shadow edges
-- **Rooms** — the boundary (the walls' own outline when they close, so L-shaped buildings stay L-shaped) is split into the rooms its walls form, in any direction, with free-standing rooms as holes, plus the open remainder; each has its own volume and reverberant field, optionally its own RT60 estimated from its geometry ("Per room")
-- **Linked IFC support** — wall boundaries can be drawn as detail lines over any linked model. *Experimental:* with a linked IFC selected, **Detect walls** rebuilds the walls from the IFC's shapes (Revit links IFC walls as plain geometry, without wall lines or widths) and, when the original `.ifc` is next to the link or chosen in the Model page, uses its exact wall axes, layer thicknesses and `Pset_WallCommon.AcousticRating`
-- **Configurable environment** — temperature, per-band RT60, per-band background noise
-- **Live legend** — always reflects the exact rendered min/max range
-- **Areas** — a project holds several areas (rooms, floors, zones), each with its own boundary, walls, speakers, Room settings and results, like the rooms of a lighting calculation. Areas are saved per Revit document, can be duplicated, run one by one or all together, and show whether their results still match their inputs
-- **PDF reports** — tick the areas and rooms to include and get a vector PDF (A4 or A3, English or Estonian): cover with project number, revision and checked by, contents, a summary of every room with pass/fail, per-area plans (dBA, STI, …) with contour lines, inputs, walls, speakers and their positions, per-room statistics (mean, min, max, spread, P10/P90), the STI distribution, a criteria check, value charts (the number at every grid point, min and max marked), each speaker's contribution at the room centre, the criteria and the calculation method. Criteria (STI min/mean, SPL variation, dBA min, signal to noise, share of points) are set per project. You choose which quantities (SPL, dBA, STI, C80, octave bands) go in the tables and CSV, which get plans and which get value charts. The room summary and every grid value can be saved as CSV too
-- **Areas in the model** — a project's areas can be stored in the Revit model, so a colleague opening it can load them
+## Status
 
-## Revit Compatibility
+**This is a foundation, not a lighting calculator.** There is no lighting calculation engine, no IES/LDT reader and no EN 1838 evaluation. Run is blocked with the notice "Calculation not available", and the plugin never shows a lighting value it did not calculate. What works is the set-up around the calculation: areas, walls and rooms, luminaire picking, the calculation grid, the Run checklist, and the viewer, Revit heatmap and report code that will show results once an engine exists. That code has only been exercised with clearly labelled synthetic test data in the headless harness. Nothing has been tested inside Revit yet (loading the add-in, the window, picking elements, saving areas in the model, drawing in a view). The next steps are in [docs/roadmap.md](docs/roadmap.md).
+
+## What is in it
+
+- **Areas**: a project holds several areas (rooms, floors, zones), each with its own boundary, walls, luminaires, grid settings and results. Areas are saved per Revit document on the user's computer, can be duplicated, renamed, deleted (with Undo), run one by one or all together, and show whether their results still match their inputs.
+- **Walls and rooms**: detail lines in a plan view act as walls; each line style gets a neutral wall type (solid, glazing, door, partition, open). The boundary is split into the rooms its walls form. Walls can also be read from a linked model; rebuilding them from a linked IFC is experimental.
+- **Luminaires**: pick family instances (category *Lighting Fixtures* by default); one row per family type with its mounting (ceiling or wall). Wall-mounted luminaires can be rotated by dragging in the plan viewer; the rotation is stored in the Revit model.
+- **Luminaire groups**: an instance parameter (for example an emergency circuit) splits the luminaires into group A and B; a run can use all or one group.
+- **Calculation grid**: spacing, height above the floor (default 0 m, the floor) and a border kept free of points (default 0.5 m).
+- **Viewer, heatmap, report**: the plan viewer, the filled-region heatmap in a Revit plan view and the PDF/CSV report (English or Estonian; plans, room statistics, criteria, value charts) are driven by a quantity registry (illuminance in lx is registered). With no engine they show nothing.
+- **Areas in the model**: a project's areas can be stored in the Revit model so a colleague can load them.
+- **Seams for the lighting work**, all stored or declared but not used for calculation: a photometric data model and reader registry (`Photometry/`, no readers), a photometric file path per luminaire type, calculation zones and a calculation mode per area, and the documented engine interface `Compute/ICalculationEngine.cs`.
+
+## Revit compatibility
 
 | Target | Framework | Revit version |
 |--------|-----------|---------------|
-| net48  | .NET 4.8  | Revit 2024    |
+| net48 | .NET Framework 4.8 | Revit 2024 |
 | net8.0-windows | .NET 8 | Revit 2026 |
 
-The output DLL is signed with a code-signing certificate.
+## How it is used (today)
 
-## How It Works
-
-1. **Draw detail lines** in your plan view to represent wall boundaries. Assign each line style to a wall type (e.g. *200 mm Concrete — STC 55*) in the plugin panel.
-2. **Place speaker families** in the model. The plugin picks up their positions and facing directions.
-3. **Define a receiver grid** (spacing, coverage area).
-4. **Run the analysis** — the plugin computes SPL and STI at every grid point on a background thread with a live progress bar.
-5. **Switch visualization modes** — choose broadband SPL, any octave band, or STI. The heatmap updates in-place without re-running the analysis.
-6. **Read the legend** — each colour band shows the exact dB (or STI) range it covers.
-7. **Add areas** — the Area bar above the pages adds, duplicates, renames and deletes areas; every page edits the area chosen there. *Run all areas* calculates them in turn.
-8. **Create the report** — Results → *Create report…*: tick areas and rooms, choose contents, criteria and project details, check the pages in the preview and save the PDF.
-
-## Project Structure
-
-```
-Commands/          Revit IExternalCommand entry point
-Compute/           Pure-C# acoustic math (SPLCalculator, STICalculator, JobRunner)
-Domain/            Data models (AcousticJobInput/Output, ComputeWall, ReceiverPoint, AnalysisArea, …)
-IO/                JSON job serialisation, file logger, settings store, project files (areas)
-Report/            Report content (room statistics, criteria, plan figures, EN/ET text) — Revit- and Skia-free
-Report/Pdf/        SkiaSharp painter: pages for the PDF, the dialog preview and the harness PNGs
-Revit/             Revit API helpers (data collector, dispatcher, compat shims)
-UI/                WPF panel (MainWindow, MainViewModel, converters, themes)
-Visualization/     FilledRegionRenderer — row-strip heatmap drawing
-Assets/            Ribbon icon
-Properties/        AssemblyInfo, application settings
-```
+1. **Model**: choose the linked model, select the detail lines that outline the area, set the wall types.
+2. **Luminaires**: pick the luminaires and set each type's mounting.
+3. **Grid**: set spacing, calculation height and border, and the group parameter if any.
+4. **Run**: the checklist shows what is missing or does not fit together. Today it always ends with "Calculation not available".
+5. **Results**: heatmaps, the Revit view and the report, once an engine has produced results.
 
 ## Building
 
-Requirements:
-- Visual Studio 2022 or `dotnet` SDK 8+
-- Revit 2024 installed at `E:\Autodesk\Revit 2024\` (for net48 references)
-- Revit 2026 installed at `E:\Revit 2026\` (for net8.0-windows references)
+Requirements: Visual Studio 2022 or the .NET SDK 8 or newer, on Windows. The Revit API comes from NuGet packages (`Nice3point.Revit.Api.*`, 2024.3.30 for net48 and 2026.4.0 for net8.0-windows), so Revit does not have to be installed to build.
 
 ```powershell
-dotnet build SoundCalcs.csproj -c Release
+dotnet build LightCalcs.csproj -c Release
 ```
 
-Output lands in `C:\Users\<you>\OneDrive\Desktop\DevDlls\SoundCalcs\`.  
-Copy `SoundCalcs.dll` (net48 build) to your Revit add-ins folder and register it with a `.addin` manifest.
+Output: `bin\Release\net48\LightCalcs.dll` (Revit 2024) and `bin\Release\net8.0-windows\LightCalcs.dll` (Revit 2026), in the project folder. The Release DLL is self-contained (dependencies and the native SkiaSharp library are embedded). The project has no custom output path and no post-build copy; an earlier README mentioned a OneDrive `DevDlls` folder, which does not exist in the code.
 
-## Testing
+## Installing in Revit
 
-The calculations and both heatmap renderers can be tested headless, without Revit:
+1. Build, then take the DLL that matches the Revit version.
+2. Copy `LightCalcs.dll` and `deploy/LightCalcs.addin` into the same add-ins folder, for example `%AppData%\Autodesk\Revit\Addins\2024\` or `...\2026\`. `<Assembly>` in the manifest is relative to the manifest.
+3. Start Revit. A "Light Calcs" button appears in the **RK Tools** tab, panel **Tools**.
+
+`deploy/LightCalcs.addin` has its own AddInId. Never copy SoundCalcs' manifest or reuse its AddInId; Revit refuses to load a second add-in with an AddInId it has already seen. No code signing is configured in the project (the SoundCalcs README said its DLL was signed with a certificate; that step is not in this repository).
+
+## Verifying changes
+
+The job building, both heatmap renderers and the report can be tested without Revit:
 
 ```bash
-scripts/selftest.sh   # unit tests + plugin compile check + scenario harness with PNG heatmaps
+scripts/selftest.sh   # unit tests, XAML checks, plugin compile check, scenario harness with PNGs (English and Estonian report)
 ```
 
-See [TESTING.md](TESTING.md) for the scenario harness, custom scene specs and replaying saved jobs.
+See [TESTING.md](TESTING.md).
+
+## Project structure
+
+```
+Commands/          Revit IExternalCommand entry point (LightCalcsCommand)
+Compute/           Engine seam: ICalculationEngine, JobRunner, UnavailableEngine (no lighting engine yet)
+Domain/            Data models (CalculationJobInput/Output, ResultQuantity, QuantityRegistry, LuminaireInstance, AnalysisArea, CalculationZone, ...)
+Photometry/        Photometric data model and reader registry (no readers yet), Revit- and Skia-free
+IO/                JSON job serialisation, file logger, settings store, project files (areas)
+Report/            Report content (room statistics, criteria, plan figures, EN/ET text), Revit- and Skia-free
+Report/Pdf/        SkiaSharp painter: PDF pages, the dialog preview and the harness PNGs
+Revit/             Revit API helpers (data collector, dispatcher, model storage, compat shims)
+UI/                WPF window (MainWindow, MainViewModel, plan viewer, report dialog, themes)
+Visualization/     HeatmapMath (shared colour, grid and contour math) and FilledRegionRenderer (Revit)
+Assets/            Ribbon icon
+deploy/            Revit add-in manifest
+docs/              architecture, migration, roadmap, design
+scripts/           selftest.sh, xamlcheck.py
+LightCalcs.Tests/ LightCalcs.Harness/ LightCalcs.CompileCheck/   side projects (not part of the plugin DLL)
+```
+
+More in [docs/architecture.md](docs/architecture.md).
+
+## Documentation
+
+| File | Content |
+|------|---------|
+| [docs/architecture.md](docs/architecture.md) | Folder boundaries, data flow, persistence, where each future capability goes |
+| [docs/migration.md](docs/migration.md) | What was copied, renamed, removed and kept; identifiers changed; decisions; verification report; acceptance criteria |
+| [docs/roadmap.md](docs/roadmap.md) | Ordered next tasks and known gaps |
+| [docs/design.md](docs/design.md) | UI design language |
+| [TESTING.md](TESTING.md) | Headless tests, the harness, scenarios |
 
 ## Dependencies
 
 | Package | Purpose |
 |---------|---------|
-| Costura.Fody | Merges all NuGet DLLs into the single output assembly |
+| Costura.Fody | Merges NuGet DLLs into the single output assembly |
 | MaterialDesignThemes | WPF UI styling |
-| Newtonsoft.Json | Job serialisation |
+| Newtonsoft.Json | JSON for jobs, areas and settings |
 | ricaun.Revit.UI | Ribbon registration helper |
+| SkiaSharp (+ Views.WPF) | Plan viewer drawing, report pages and PDF |
+| Nice3point.Revit.Api.* | Revit API reference assemblies |
