@@ -32,6 +32,17 @@ namespace LightCalcs.Domain
         /// <summary>Floor elevation in meters.</summary>
         public double FloorElevationM { get; set; }
 
+        /// <summary>
+        /// Elevation in meters of the level a Revit room belongs to, which its floor may be above or below; null when the
+        /// floor is the level.
+        /// </summary>
+        public double? LevelElevationM { get; set; }
+
+        /// <summary>Whether a luminaire of the level at this elevation is in this room's storey: it is the room's level, or its floor is there.</summary>
+        public bool IsOfLevel(double levelM) =>
+            Math.Abs(levelM - FloorElevationM) <= RunPreflight.LevelToleranceM ||
+            (LevelElevationM is double own && Math.Abs(levelM - own) <= RunPreflight.LevelToleranceM);
+
         /// <summary>Auto-generated name (e.g. "Room 1").</summary>
         public string Name { get; set; } = "Virtual Room";
 

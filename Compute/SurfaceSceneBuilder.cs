@@ -125,10 +125,10 @@ namespace LightCalcs.Compute
                 Parallel.For(0, count, new ParallelOptions { CancellationToken = token }, i =>
                 {
                     var (at, facing, room) = where[first + i];
-                    double floor = rooms[room].FloorElevationM, e = 0;
+                    double e = 0;
                     for (int k = 0; k < emitters.Count; k++)
                     {
-                        if (emitters[k].IsOnOtherLevel(floor)) continue;
+                        if (emitters[k].IsOnOtherLevel(rooms[room])) continue;
                         double one = DirectIlluminanceEngine.Illuminance(emitters[k], at, facing, walls, RoomLightingEngine.CoarsePart);
                         if (one > 0) lit[i] ^= unchecked((k + 1) * 0x1E3779B97F4A7C15L);
                         e += one;
@@ -165,7 +165,7 @@ namespace LightCalcs.Compute
             {
                 double[] e = reflected ? radiosity.Gather(room, at, facing) : new double[facing.Length];
                 foreach (DirectIlluminanceEngine.Emitter m in emitters)
-                    if (!m.IsOnOtherLevel(rooms[room].FloorElevationM))
+                    if (!m.IsOnOtherLevel(rooms[room]))
                         for (int i = 0; i < facing.Length; i++) e[i] += DirectIlluminanceEngine.Illuminance(m, at, facing[i], walls, RoomLightingEngine.CoarsePart);
                 for (int i = 0; i < e.Length; i++) e[i] *= factor;
                 return e;
@@ -262,7 +262,7 @@ namespace LightCalcs.Compute
         {
             int room = -1;
             for (int i = 0; i < rooms.Count && room < 0; i++)
-                if (!m.IsOnOtherLevel(rooms[i].FloorElevationM) && (rooms[i].ContainsLuminairePosition(m.Centre) ||
+                if (!m.IsOnOtherLevel(rooms[i]) && (rooms[i].ContainsLuminairePosition(m.Centre) ||
                     rooms[i].ContainsLuminairePosition(m.Centre + m.Axis * 0.15))) room = i;
             bool round = m.Round || m.AlongC0 <= 0;
             double a = m.AlongC0 > 0 ? m.AlongC0 : 0.1, b = m.AlongC90 > 0 ? m.AlongC90 : 0.1, h = Math.Max(BodyM, m.HeightM);

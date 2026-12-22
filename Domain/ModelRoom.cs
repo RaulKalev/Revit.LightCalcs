@@ -36,6 +36,9 @@ namespace LightCalcs.Domain
 
         public double FloorElevationM { get; set; }
 
+        /// <summary>Elevation of the room's level; the floor differs from it by the room's base offset. Null when not known.</summary>
+        public double? LevelElevationM { get; set; }
+
         /// <summary>Area Revit reports (m²).</summary>
         public double AreaM2 { get; set; }
 
@@ -57,6 +60,7 @@ namespace LightCalcs.Domain
                 Vertices = rings[0],
                 Holes = rings.Skip(1).Where(r => Math.Abs(ModelRooms.SignedArea(r)) > 1e-4).ToList(),
                 FloorElevationM = FloorElevationM,
+                LevelElevationM = LevelElevationM,
                 Name = Title,
                 ModelRoomKey = Key
             };

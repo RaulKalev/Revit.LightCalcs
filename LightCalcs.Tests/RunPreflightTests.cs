@@ -16,7 +16,7 @@ namespace LightCalcs.Tests
             };
 
         static LuminaireInstance Luminaire(double x, double y, double z, string level = "Level 1", double levelElev = 0, string line = "")
-            => new LuminaireInstance { Position = new Vec3(x, y, z), LevelName = level, LevelElevationM = levelElev, Group = line };
+            => new LuminaireInstance { Position = new Vec3(x, y, z), LevelName = level, LevelElevationM = levelElev, Group = line, BodyBelowM = 0 };
 
         static PreflightInput Valid()
         {

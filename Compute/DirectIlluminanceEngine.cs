@@ -91,11 +91,11 @@ namespace LightCalcs.Compute
             int done = 0, step = Math.Max(1, points.Count / 100);
             Parallel.For(0, points.Count, new ParallelOptions { CancellationToken = token }, i =>
             {
-                double floor = FloorOf(input, points[i], i >= grid);
+                RoomPolygon room = RoomOf(input, points[i]) ?? new RoomPolygon { FloorElevationM = FloorOf(input, points[i], i >= grid) };
                 double e = 0, strongest = 0, others = 0;
                 for (int k = 0; k < emitters.Count; k++)
                 {
-                    if (emitters[k].IsOnOtherLevel(floor)) { Volatile.Write(ref leftOut[k], 1); continue; }
+                    if (emitters[k].IsOnOtherLevel(room)) { Volatile.Write(ref leftOut[k], 1); continue; }
                     Volatile.Write(ref used[k], 1);
                     double one = Illuminance(emitters[k], at[i], normals[i] ?? Vec3.UnitZ, walls);
                     e += one;
@@ -114,7 +114,7 @@ namespace LightCalcs.Compute
             if (elsewhere > 0 && used.Sum() == 0)
             {
                 output.Status = CalculationStatus.Failed;
-                output.Error = "every luminaire is on another level than the calculation points. Select the boundary in a plan of the luminaires' level.";
+                output.Error = "every luminaire is on another level than the calculation points. Refresh the boundary, or select it in a plan of the luminaires' level.";
                 return output;
             }
             if (elsewhere > 0)
@@ -159,9 +159,10 @@ namespace LightCalcs.Compute
         }
 
         static double FloorOf(CalculationJobInput input, ReceiverPoint p, bool onFloor) =>
-            input.Rooms != null && p.RoomIndex >= 0 && p.RoomIndex < input.Rooms.Count
-                ? input.Rooms[p.RoomIndex].FloorElevationM
-                : p.Position.Z - (onFloor ? 0 : input.Settings?.ReceiverHeightM ?? 0);
+            RoomOf(input, p)?.FloorElevationM ?? p.Position.Z - (onFloor ? 0 : input.Settings?.ReceiverHeightM ?? 0);
+
+        static RoomPolygon RoomOf(CalculationJobInput input, ReceiverPoint p) =>
+            input.Rooms != null && p.RoomIndex >= 0 && p.RoomIndex < input.Rooms.Count ? input.Rooms[p.RoomIndex] : null;
 
         // ------------------------------------------------------------------ luminaires
 
@@ -182,8 +183,7 @@ namespace LightCalcs.Compute
             public Vec3 ShadowOffset;
             public double? LevelElevationM;
 
-            public bool IsOnOtherLevel(double floor) =>
-                LevelElevationM is double z && Math.Abs(z - floor) > RunPreflight.LevelToleranceM;
+            public bool IsOnOtherLevel(RoomPolygon room) => LevelElevationM is double z && !room.IsOfLevel(z);
 
             public string Name => TypeName(Source);
 

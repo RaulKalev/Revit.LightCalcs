@@ -20,9 +20,15 @@ namespace LightCalcs.Domain
         public string TypeKey { get; set; }
 
         /// <summary>
-        /// Position in meters.
+        /// The family's insertion point, in meters. The light of a pendant is lower: <see cref="JobInputBuilder.LightPosition"/>.
         /// </summary>
         public Vec3 Position { get; set; }
+
+        /// <summary>
+        /// How far the luminaire's body reaches below <see cref="Position"/>, in meters (0 = not below it). Null for
+        /// luminaires read before this was recorded.
+        /// </summary>
+        public double? BodyBelowM { get; set; }
 
         /// <summary>
         /// Forward-facing direction (normalized). Defaults to -Z (downward).
