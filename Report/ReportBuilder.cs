@@ -631,7 +631,7 @@ namespace LightCalcs.Report
                 pos.AddRow(PlanFigureBuilder.LuminaireLabel(i), s.ElementId > 0 ? s.ElementId.ToString(Inv) : "–",
                     FirstNonEmpty(s.TypeName, s.Mapping?.TypeKey, "–"),
                     s.Position.X.ToString("0.00", Inv), s.Position.Y.ToString("0.00", Inv),
-                    (inst != null ? inst.ElevationFromLevelM : s.Position.Z).ToString("0.00", Inv),
+                    (inst != null ? s.Position.Z - inst.LevelElevationM : s.Position.Z).ToString("0.00", Inv),
                     inst?.LevelName ?? "", aim, inst?.Group ?? "");
             }
             b.Add(pos);

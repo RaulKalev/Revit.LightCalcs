@@ -157,6 +157,7 @@ namespace LightCalcs.Revit
             LevelName = room.Level.Name,
             SourceName = source.Name,
             FloorElevationM = ElevationM(source, room.Level.ProjectElevation + room.BaseOffset),
+            LevelElevationM = ElevationM(source, room.Level.ProjectElevation),
             AreaM2 = UnitConversion.FtToM(UnitConversion.FtToM(room.Area))
         };
 

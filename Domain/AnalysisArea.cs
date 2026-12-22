@@ -318,6 +318,7 @@ namespace LightCalcs.Domain
             foreach (RoomPolygon r in a.BoundaryRooms ?? new List<RoomPolygon>())
             {
                 sb.Append("R:"); N(r.FloorElevationM);
+                if (r.LevelElevationM is double level && Math.Abs(level - r.FloorElevationM) > 1e-6) { sb.Append('l'); N(level); }
                 foreach (Vec2 v in r.Vertices) P(v);
                 foreach (List<Vec2> h in r.Holes ?? new List<List<Vec2>>()) { sb.Append('h'); foreach (Vec2 v in h) P(v); }
             }
@@ -338,6 +339,8 @@ namespace LightCalcs.Domain
                 {
                     sb.Append(i.ElementId).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.Group);
                     if (i.ModelHandDeg is double hand) { sb.Append('h'); N(hand); }
+                    double drop = JobInputBuilder.PendantDropM(i, m.Mounting);
+                    if (drop > 0) { sb.Append('d'); N(drop); }
                 }
             }
             S(a.Mode.ToString());

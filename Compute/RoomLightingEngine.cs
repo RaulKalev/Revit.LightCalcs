@@ -113,9 +113,9 @@ namespace LightCalcs.Compute
             Parallel.For(0, patches.Length, new ParallelOptions { CancellationToken = token }, i =>
             {
                 RoomRadiosity.Patch p = patches[i];
-                double floor = rooms[p.Room].FloorElevationM, e = 0;
+                double e = 0;
                 foreach (DirectIlluminanceEngine.Emitter m in emitters)
-                    if (!m.IsOnOtherLevel(floor)) e += OnPatch(m, p, walls);
+                    if (!m.IsOnOtherLevel(rooms[p.Room])) e += OnPatch(m, p, walls);
                 p.Direct = e;
             });
             step?.Invoke(0.2);
@@ -154,7 +154,7 @@ namespace LightCalcs.Compute
             if (normal.CeilingHeightM == null && rooms.All(r => !(r.CeilingHeightM > 0.5)))
                 warnings.Add(FormattableString.Invariant($"the ceiling height is not known; {RoomPolygon.DefaultCeilingHeightM:0.0} m is used"));
             int above = emitters.Count(m => Enumerable.Range(0, rooms.Count).Any(i =>
-                rooms[i].ContainsLuminairePosition(m.Centre) && !m.IsOnOtherLevel(rooms[i].FloorElevationM) && m.Centre.Z > rooms[i].FloorElevationM + heights[i] + 0.02));
+                rooms[i].ContainsLuminairePosition(m.Centre) && !m.IsOnOtherLevel(rooms[i]) && m.Centre.Z > rooms[i].FloorElevationM + heights[i] + 0.02));
             if (above > 0)
                 warnings.Add($"{above} luminaire{(above == 1 ? " is" : "s are")} above the ceiling height, which hides nothing; check the height");
         }
@@ -192,7 +192,7 @@ namespace LightCalcs.Compute
             var sum = new double[views.Length];
             foreach (DirectIlluminanceEngine.Emitter m in emitters)
             {
-                if (m.IsOnOtherLevel(room.FloorElevationM)) continue;
+                if (m.IsOnOtherLevel(room)) continue;
                 foreach (Vec3 part in m.Parts(Vec3.Distance(m.Centre, eye), CoarsePart, out double share))
                 {
                     Vec3 ray = eye - part;
