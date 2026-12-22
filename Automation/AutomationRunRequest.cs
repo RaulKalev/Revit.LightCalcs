@@ -25,6 +25,9 @@ namespace LightCalcs.Automation
             "maintenanceFactor", "leaveOutTypes", "withoutVerdict"
         }.Concat(NormalOnly).ToArray();
 
+        /// <summary>Every field a run request can have.</summary>
+        public static IReadOnlyList<string> FieldNames => Fields;
+
         public List<string> Rooms { get; private set; }
         public string Level { get; private set; }
         public string AreaName { get; private set; }
@@ -98,7 +101,7 @@ namespace LightCalcs.Automation
 
         private static bool IsGiven(JObject json, string name) => json[name] != null && json[name].Type != JTokenType.Null;
 
-        private static double? Number(JObject json, string name, double min, double max)
+        internal static double? Number(JObject json, string name, double min, double max)
         {
             if (!IsGiven(json, name)) return null;
             JToken t = json[name];
@@ -173,8 +176,8 @@ namespace LightCalcs.Automation
             }
         }
 
-        /// <summary>Refuses a run that waits for the user: all that is missing at once, so they are asked once.</summary>
-        public static void RefuseIncomplete(IReadOnlyCollection<MissingSetting> missing, AnalysisArea area)
+        /// <summary>Refuses a run that waits for the user: all that is missing at once, so they are asked once. <paramref name="more"/>: further fields for the answer.</summary>
+        public static void RefuseIncomplete(IReadOnlyCollection<MissingSetting> missing, AnalysisArea area, JObject more = null)
         {
             var noFile = area.LuminaireGroups.Where(g => JobInputBuilder.IsUsed(g) && !IsReady(g)).ToList();
             if (missing.Count == 0 && noFile.Count == 0) return;
@@ -183,12 +186,14 @@ namespace LightCalcs.Automation
             if (noFile.Count > 0)
                 parts.Add($"{noFile.Count} luminaire type(s) have no usable light file: {string.Join("; ", noFile.Select(g => g.TypeKey))}. " +
                           "Ask the user for the IES or LDT file ('setLightFile' takes it), or which types to leave out.");
-            throw new AutomationRefusedException("Nothing was calculated. " + string.Join(" ", parts), new JObject
+            var details = new JObject
             {
                 ["missing"] = new JArray(missing.Select(m => new JObject { ["field"] = m.Field, ["why"] = m.Why })),
                 ["types"] = new JArray(area.LuminaireGroups.Select(g => TypeRow(g, false))),
                 ["typesWithoutUsableLightFile"] = new JArray(noFile.Select(g => g.TypeKey))
-            });
+            };
+            if (more != null) details.Merge(more);
+            throw new AutomationRefusedException("Nothing was calculated. " + string.Join(" ", parts), details);
         }
 
         /// <summary>The settings the area's shown lighting is calculated with, and the names of those the request did not give.</summary>

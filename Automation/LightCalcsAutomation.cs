@@ -21,7 +21,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 3;
+        public static readonly int ApiVersion = 4;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -45,6 +45,7 @@ namespace LightCalcs.Automation
                     case OpJob: return JobState(doc, request);
                     case OpGetResults: return GetResults(doc, request);
                     case OpSetLightFile: return SetLightFile(doc, request);
+                    case OpTryLayout: return TryLayout(app.ActiveUIDocument, request);
                     default: return Status(doc);
                 }
             }
@@ -67,7 +68,8 @@ namespace LightCalcs.Automation
                 ["windowOpen"] = LightCalcsCommand.IsWindowOpen,
                 ["areas"] = new JArray((project?.Areas ?? new List<AnalysisArea>()).Select(AreaRow))
             };
-            if (AutomationJob.Last != null) data["lastJob"] = AutomationJob.Last.Row();
+            if (TrialIsLast) data["lastJob"] = AutomationTrial.Last.Row(true);
+            else if (AutomationJob.Last != null) data["lastJob"] = AutomationJob.Last.Row();
             return Done(ApiVersion, project == null ? "LightCalcs has no areas for this project yet." : $"{project.Areas.Count} area(s).", data);
         }
 
@@ -220,10 +222,109 @@ namespace LightCalcs.Automation
         {
             if (LightCalcsCommand.IsWindowOpen)
                 throw new AutomationRefusedException("The LightCalcs window is open and would write over the changes. Ask the user to close it.");
-            AutomationJob last = AutomationJob.Last;
-            if (last?.IsRunning == true)
-                throw new AutomationRefusedException($"Job {last.Input.JobId} is still running. Wait for it or cancel it.", new JObject { ["lastJob"] = last.Row() });
-            last?.TrySave();
+            RequireNothingRunning();
+            AutomationJob.Last?.TrySave();
+        }
+
+        private static void RequireNothingRunning()
+        {
+            JObject running = AutomationTrial.Last?.IsRunning == true ? AutomationTrial.Last.Row(true) : AutomationJob.Last?.IsRunning == true ? AutomationJob.Last.Row() : null;
+            if (running != null)
+                throw new AutomationRefusedException($"Job {running["jobId"]} is still running. Wait for it or cancel it.", new JObject { ["lastJob"] = running });
+        }
+
+        /// <summary>Whether the last thing started was a trial of layouts.</summary>
+        private static bool TrialIsLast => AutomationTrial.Last != null && !(AutomationJob.Last?.StartedUtc > AutomationTrial.Last.StartedUtc);
+
+        /// <summary>
+        /// Starts calculating layouts of a luminaire type in a room without placing them. It writes nothing: no area, no
+        /// element. The caller places the layout the user chose, and a run of the room then gives the results to keep.
+        /// </summary>
+        private static string TryLayout(UIDocument ui, JObject request)
+        {
+            Document doc = ui.Document;
+            AutomationTrialRequest wanted = AutomationTrialRequest.Parse(request);
+            RequireNothingRunning();
+
+            string key = KeyOf(doc), category = Category(doc, request);
+            PluginSettings settings = SettingsStore.Load();
+            LightCalcsProject project = StoredProject(doc);
+            List<LuminaireTypeMapping> known = project?.KnownMappings(settings.LuminaireMappings) ?? settings.LuminaireMappings ?? new List<LuminaireTypeMapping>();
+            var reader = new AreaModelReader(doc);
+            var collector = new RevitDataCollector(doc);
+            string levelText = wanted.Run.Level.Length == 0 ? AllLevels : wanted.Run.Level;
+            ModelRoom picked = PickRooms(RoomsOf(ui, levelText, out _).Rooms, wanted.Run.Rooms).Single();
+            ModelRoom room = Read(reader, new List<string> { picked.Key }, k => picked.Title).Single();
+
+            var area = new AnalysisArea { Name = room.Title };
+            area.Settings.LuminaireCategoryName = category;
+            AutomationAreas.TakeRooms(area, new List<ModelRoom> { room });
+            area.LayoutProjectKey = area.LuminairesProjectKey = key;
+            area.LayoutProjectName = area.LuminairesProjectName = doc.Title;
+            area.LuminaireGroups = reader.ReadLuminaires(area, reader.LuminairesOfRooms(area, new List<RoomPolygon>(), true), true, known).Groups;
+            var inRoom = area.LuminaireGroups.ToList();
+            List<MissingSetting> missing = wanted.ApplyTo(area);
+            var notes = new List<string>();
+            if (LightCalcsCommand.IsWindowOpen) notes.Add("The LightCalcs window is open: its latest light file choices may not be in this trial.");
+            var gone = wanted.KeepTypes == null ? new List<LuminaireTypeGroup>() : inRoom.Except(area.LuminaireGroups).ToList();
+            if (gone.Count > 0)
+                notes.Add($"Calculated without what is in the room now: {string.Join("; ", gone.Select(g => $"{g.Count} x {g.TypeKey}"))}. The run after placing gives the same only when these are removed or in 'leaveOutTypes'.");
+
+            List<LoadedLuminaireType> loaded = collector.LoadedTypes(category);
+            LoadedLuminaireType chosen = null;
+            LuminaireTypeGroup type = null;
+            if (wanted.Type.Length > 0)
+            {
+                chosen = loaded.FirstOrDefault(t => t.TypeKey == wanted.Type) ?? loaded.FirstOrDefault(t => string.Equals(t.TypeKey, wanted.Type, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new AutomationRefusedException($"The model has no luminaire type '{wanted.Type}'. See 'types'.", new JObject { ["types"] = new JArray(loaded.Select(t => t.TypeKey)) });
+                type = chosen.ToGroup(known);
+                type.Mapping.IsLeftOut = false;
+                if (type.Mapping.Mounting == MountingType.WallMounted)
+                    throw new AutomationRefusedException($"'{chosen.TypeKey}' is set as wall-mounted; trial layouts are for luminaires that shine down.");
+                if (area.LuminaireGroups.All(g => g.TypeKey != type.TypeKey)) area.LuminaireGroups.Add(type.Clone());
+            }
+            AutomationRunRequest.RefuseIncomplete(missing, area, chosen == null ? new JObject { ["loadedTypes"] = new JArray(loaded.Select(t => t.TypeKey)) } : null);
+
+            List<double> below = collector.BodiesBelowM(chosen.TypeId);
+            double? drop = below.Count > 0 ? below[0] : (double?)null;
+            if (drop == null) notes.Add("No luminaire of this type is in the model, so the light is taken at the mounting height. For a pendant, place one first.");
+            else if (below.Max() - below.Min() > 0.05) notes.Add($"Luminaires of this type hang {Round(below.Min())} to {Round(below.Max())} m below their insertion points; {Round(below[0])} m was used.");
+
+            RoomPolygon outline = area.BoundaryRooms.Single();
+            TrialPlacing placing = collector.PlacingOn(outline.LevelElevationM ?? outline.FloorElevationM);
+            placing.TypeId = chosen.TypeId;
+            placing.PlacementType = chosen.PlacementType;
+            ICalculationEngine engine = JobRunner.DefaultEngine();
+            string jobId = JobSerializer.NewJobId();
+            var cases = new List<TrialCase>();
+            foreach (TrialLayout layout in wanted.Layouts)
+            {
+                TrialPlaces places = layout.In(outline);
+                AnalysisArea trial = wanted.Place(area, type, drop, room.LevelName, places);
+                PreflightInput check = RunPreflight.InputFor(trial, key);
+                check.EngineAvailable = engine.IsAvailable;
+                check.EngineUnavailableReason = engine.UnavailableReason;
+                List<PreflightItem> items = RunPreflight.Check(check);
+                string blocked = RunPreflight.BlockReason(items);
+                if (blocked != null) throw new AutomationRefusedException($"Nothing was calculated. Layout {cases.Count + 1}: {blocked}");
+                notes.AddRange(items.Where(i => i.IsWarning).Select(i => i.Title + ". " + i.Detail).Where(n => !notes.Contains(n)));
+                CalculationJobInput input = JobInputBuilder.FromArea(trial, jobId, key, doc.Title, CalculationQuality.Full);
+                if (input.Receivers.Count == 0)
+                    throw new AutomationRefusedException("No calculation points fit in the room. Use a smaller gridSpacingM or borderM.");
+                cases.Add(new TrialCase
+                {
+                    Layout = layout, Places = places, Area = trial, Input = input,
+                    Place = placing.Row(places, outline.FloorElevationM + wanted.MountingHeightM.Value, wanted.RotationDeg)
+                });
+            }
+
+            JObject data = AutomationTrial.Start(jobId, key, room.Title, cases, engine).Row();
+            data["settings"] = wanted.Run.SettingsRow(area);
+            data["mountingHeightM"] = wanted.MountingHeightM;
+            data["type"] = TypeRow(type, false);
+            data["keptLuminaires"] = area.LuminaireGroups.Sum(g => g.Count);
+            data["notes"] = new JArray(notes);
+            return Done(ApiVersion, $"Started a trial of {cases.Count} layout(s) in '{room.Title}'. Nothing is placed in the model.", data);
         }
 
         /// <summary>Gives a luminaire type of the model the light file the user named, as choosing it in the window does.</summary>
@@ -238,6 +339,9 @@ namespace LightCalcs.Automation
             List<int> all = new RevitDataCollector(doc).LuminairePositions(category).Keys.ToList();
             List<LuminaireTypeGroup> types = new AreaModelReader(doc).ReadLuminaires(new AnalysisArea(), all, true,
                 project?.KnownMappings(settings.LuminaireMappings) ?? settings.LuminaireMappings).Groups;
+            // A type can get its file before the first one is placed, so that a layout of it can be tried
+            types.AddRange(new RevitDataCollector(doc).LoadedTypes(category).Where(t => types.All(g => g.TypeKey != t.TypeKey))
+                .Select(t => t.ToGroup(project?.KnownMappings(settings.LuminaireMappings) ?? settings.LuminaireMappings)).ToList());
 
             JObject data = chosen.ApplyTo(project, settings.LuminaireMappings, types);
             data["luminaireCategory"] = category;
@@ -266,6 +370,14 @@ namespace LightCalcs.Automation
             string id = JobId(request);
             AutomationJob job = AutomationJob.Last;
             bool cancel = Flag(request, "cancel");
+            AutomationTrial trial = AutomationTrial.Last;
+            if (trial != null && (id == trial.JobId || id.Length == 0 && TrialIsLast))
+            {
+                RequireProject(doc, trial.ProjectKey);
+                if (cancel && trial.IsRunning) trial.Cancel();
+                JObject state = trial.Row();
+                return Done(ApiVersion, $"Trial {trial.JobId} is {state["state"]}.", state);
+            }
             if (job != null && (id.Length == 0 || id == job.Input.JobId))
             {
                 RequireProject(doc, job.Input.ProjectKey);
@@ -297,6 +409,8 @@ namespace LightCalcs.Automation
                 id = named.In(calculated[0]).LastJobId;
             }
 
+            if (AutomationTrial.Last?.JobId == id)
+                throw new AutomationRefusedException($"Job {id} is a trial of layouts: the 'job' operation gives its values. They are not saved as results.");
             bool own = last != null && last.Input.JobId == id;
             if (own && !last.HasResults) throw new AutomationRefusedException($"Job {id} has no results: it is {last.State}.", new JObject { ["lastJob"] = last.Row() });
             (CalculationJobInput input, CalculationJobOutput output) = own ? (last.Input, last.Output) : JobSerializer.TryLoad(id);

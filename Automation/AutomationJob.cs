@@ -19,12 +19,13 @@ namespace LightCalcs.Automation
         private readonly JobRunner _runner;
         private readonly Func<bool> _windowOpen;
         private readonly string _fingerprint;
-        private readonly DateTime _startedUtc = DateTime.UtcNow;
         private double _progress;
         private bool _canceled;
 
         /// <summary>The job started last, or null.</summary>
         public static AutomationJob Last { get; private set; }
+
+        public DateTime StartedUtc { get; } = DateTime.UtcNow;
 
         public CalculationJobInput Input { get; }
 
@@ -112,12 +113,12 @@ namespace LightCalcs.Automation
                 {
                     ["jobId"] = Input.JobId, ["state"] = State, ["areaId"] = Input.AreaId, ["areaName"] = Input.AreaName, ["mode"] = Input.Mode.ToString(),
                     ["luminaires"] = Input.Sources.Count, ["points"] = Input.Receivers.Count,
-                    ["startedUtc"] = _startedUtc.ToString("yyyy-MM-dd HH:mm:ss'Z'", CultureInfo.InvariantCulture)
+                    ["startedUtc"] = StartedUtc.ToString("yyyy-MM-dd HH:mm:ss'Z'", CultureInfo.InvariantCulture)
                 };
                 if (Output == null)
                 {
                     row["progressPercent"] = Round(_progress * 100, 0);
-                    row["elapsedSeconds"] = Round((DateTime.UtcNow - _startedUtc).TotalSeconds, 0);
+                    row["elapsedSeconds"] = Round((DateTime.UtcNow - StartedUtc).TotalSeconds, 0);
                     return row;
                 }
                 AddEnd(row, Output);
