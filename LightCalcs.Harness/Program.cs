@@ -37,6 +37,7 @@ Options:
                           combined report of all scenarios as areas (report_all.pdf)
   --report-lang <en|et>   Report language (implies --report)
   --report-quantities <l> Quantities in the report tables and CSV, e.g. TEST (implies --report)
+  --cardtest <program>    Only run the window's graphics card test with cycles.exe and print its log
   --cycles <program>      Also make a picture with Cycles (cycles.exe) and check its light
   --list                  List built-in scenarios and exit
   --example-spec <file>   Write an example ScenarioSpec JSON and exit
@@ -80,6 +81,11 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                                 .Select(m => QuantityRegistry.TryGetByKey(m, out ResultQuantity q) ? q
                                     : throw new ArgumentException($"Unknown quantity '{m}'")).ToArray();
                             break;
+                        case "--cardtest":
+                            var test = new LightCalcs.Rendering.CardTest { Host = "test harness" };
+                            test.Run(Path.GetFullPath(args[++i]), System.Threading.CancellationToken.None, s => { }).GetAwaiter().GetResult();
+                            Console.WriteLine(test.Text(DateTime.Now));
+                            return test.IsCardUsed ? 0 : 1;
                         case "--cycles": CyclesChecks.Program = Path.GetFullPath(args[++i]); break;
                         case "--no-images": images = false; break;
                         case "--report": report = true; break;

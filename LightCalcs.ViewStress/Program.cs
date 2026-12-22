@@ -1,4 +1,5 @@
 // Opens and closes a small window with LightCalcs' 3D view many times, without Revit. Usage: ViewStress dispose|leak <times>
+// or: ViewStress cardtest <picture.png>, which runs the graphics card test in its window and saves how the window looks
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Linq; using System.Reflection; using System.Runtime.InteropServices;
 using System.Windows; using System.Windows.Interop; using System.Windows.Threading;
 using LightCalcs.Domain; using LightCalcs.UI; using LightCalcs.Visualization;
@@ -28,6 +29,7 @@ static class Program
     }
     [STAThread] static int Main(string[] a)
     {
+        if (a[0] == "cardtest") return CardTest(a[1]);
         bool dispose = a[0] == "dispose"; int times = int.Parse(a[1]); string failed = null; int frames = 0; double slowest = 0;
         RenderOptions();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -49,6 +51,29 @@ static class Program
         var p = Process.GetCurrentProcess(); TimeSpan c0 = p.TotalProcessorTime; Pump(5000); p.Refresh();
         Console.WriteLine($"mode {a[0]}, frames {frames}, slowest close {slowest:0} ms, processor in 5 s of rest {(p.TotalProcessorTime - c0).TotalMilliseconds:0} ms, failed: {failed ?? "no"}");
         return failed == null && frames > 0 ? 0 : 1;
+    }
+    static int CardTest(string png)
+    {
+        RenderOptions();
+        new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var w = new CardTestWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = 20, Top = 20, ShowActivated = false };
+        w.Show();
+        var again = (System.Windows.Controls.Button)w.FindName("AgainButton");
+        for (int i = 0; i < 1200 && (i < 4 || !again.IsEnabled); i++) Pump(500);
+        var root = (FrameworkElement)w.Content;
+        var picture = new System.Windows.Media.Imaging.RenderTargetBitmap((int)w.ActualWidth * 2, (int)w.ActualHeight * 2, 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+        var all = new System.Windows.Media.DrawingVisual();
+        using (var d = all.RenderOpen())
+        {
+            d.DrawRectangle(w.Background, null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
+            d.DrawRectangle(new System.Windows.Media.VisualBrush(root) { Stretch = System.Windows.Media.Stretch.None }, null, new Rect(root.Margin.Left, root.Margin.Top, root.ActualWidth, root.ActualHeight));
+        }
+        picture.Render(all);
+        var file = new System.Windows.Media.Imaging.PngBitmapEncoder(); file.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+        using (var s = System.IO.File.Create(png)) file.Save(s);
+        Console.WriteLine(((System.Windows.Controls.TextBlock)w.FindName("VerdictText")).Text);
+        Console.WriteLine(((System.Windows.Controls.TextBox)w.FindName("LogBox")).Text);
+        bool done = again.IsEnabled; w.Close(); return done ? 0 : 1;
     }
     static void RenderOptions() => System.Windows.Media.RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 }

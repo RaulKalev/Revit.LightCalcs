@@ -45,6 +45,14 @@ namespace LightCalcs.UI
         internal DockPanel TitleArea = null, StatusLine = null;
         public void InitializeComponent() { }
     }
+    public partial class CardTestWindow
+    {
+        internal TextBlock VerdictText = null, PlaceText = null;
+        internal TextBox LogBox = null;
+        internal ProgressBar Progress = null;
+        internal Button AgainButton = null, CopyButton = null, FolderButton = null;
+        public void InitializeComponent() { }
+    }
     public partial class ReportWindow
     {
         internal SkiaSharp.Views.WPF.SKElement PreviewCanvas = null;

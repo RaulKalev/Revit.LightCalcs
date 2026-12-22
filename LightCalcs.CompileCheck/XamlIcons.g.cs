@@ -28,6 +28,7 @@ namespace LightCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.CursorDefaultClickOutline,
             MaterialDesignThemes.Wpf.PackIconKind.DatabaseExportOutline,
             MaterialDesignThemes.Wpf.PackIconKind.ExitRun,
+            MaterialDesignThemes.Wpf.PackIconKind.ExpansionCardVariant,
             MaterialDesignThemes.Wpf.PackIconKind.FilePdfBox,
             MaterialDesignThemes.Wpf.PackIconKind.FitToScreenOutline,
             MaterialDesignThemes.Wpf.PackIconKind.FloorPlan,

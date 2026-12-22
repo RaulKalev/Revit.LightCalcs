@@ -130,6 +130,35 @@ namespace LightCalcs.UI
 
         // ------------------------------------------------------------------ the graphics card
 
+        /// <summary>The computer's graphics cards as Windows lists them, a line each, for the graphics card test.</summary>
+        public static List<string> Cards()
+        {
+            var lines = new List<string>();
+            using (var factory = new Factory1())
+                foreach (Adapter1 a in factory.Adapters1)
+                    using (a)
+                    {
+                        AdapterDescription1 d = a.Description1;
+                        if ((d.Flags & AdapterFlags.Software) != 0) continue;
+                        string driver = a.IsInterfaceSupported(typeof(SharpDX.DXGI.Device), out long v) ? $", driver {v >> 48 & 0xffff}.{v >> 32 & 0xffff}.{v >> 16 & 0xffff}.{v & 0xffff}" : "";
+                        lines.Add($"{d.Description.TrimEnd('\0', ' ')}, {(long)d.DedicatedVideoMemory / (1024 * 1024)} MB of its own{driver}");
+                    }
+            return lines;
+        }
+
+        /// <summary>Which card the 3D view gets, found the way <see cref="Start"/> does it.</summary>
+        public static string CardInUse()
+        {
+            try
+            {
+                using (var device = new D3D.Device(DriverType.Hardware, DeviceCreationFlags.BgraSupport, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0))
+                using (var dxgi = device.QueryInterface<SharpDX.DXGI.Device1>())
+                using (Adapter adapter = dxgi.Adapter)
+                    return $"Drawn by {adapter.Description.Description.TrimEnd('\0', ' ')} (Direct3D {device.FeatureLevel.ToString().Replace("Level_", "").Replace('_', '.')})";
+            }
+            catch (SharpDXException e) { return $"NOT drawn by a graphics card but by the processor ({e.Message.Trim()})"; }
+        }
+
         static readonly string Shaders = FormattableString.Invariant(
             $"static const float LEAST = {SceneGeometry.LeastValue}, MOST = {SceneGeometry.MostValue}, SHADES = {SceneGeometry.Shades};") + @"
 cbuffer View : register(b0) { float4 Across, Up, Away, Near; };

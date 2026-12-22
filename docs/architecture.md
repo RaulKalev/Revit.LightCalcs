@@ -12,7 +12,7 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `App.cs` | ribbon button, native Skia preload | no | yes |
 | `Domain/` | job input/output, `ResultQuantity`/`QuantityRegistry`, areas, rooms, walls, grid, luminaires, `ModelRoom` (Revit Rooms as plain data), `RoomLuminaires` (which luminaires are in them), `JobInputBuilder`, `RunPreflight`, `CalculationZone`, `NormalLighting`, IFC wall reading | yes | yes |
 | `Compute/` | `ICalculationEngine`, `JobRunner`, `LightingEngine` (picks by mode), `DirectIlluminanceEngine`, `RoomLightingEngine` with `RoomRadiosity` and `GlareRating`, `SurfaceSceneBuilder` (light on the surfaces for the 3D view), `UnavailableEngine` | yes | yes |
-| `Rendering/` | photorealistic picture with the Cycles program: `PhotoModel`, `PhotoMaterials`, `CyclesScene`, `CyclesRunner`, `PhotoPicture`, `PhotoRenderer` | yes | yes |
+| `Rendering/` | photorealistic picture with the Cycles program: `PhotoModel`, `PhotoMaterials`, `CyclesScene`, `CyclesRunner`, `CardTest` (graphics card test), `PhotoPicture`, `PhotoRenderer` | yes | yes |
 | `Photometry/` | `PhotometricData`, `PhotometricFileReaders` with `IesReader` and `EulumdatReader`, `LightDistribution` (candela at any angle), `PhotometryLibrary` (cached files), `PhotometricFileStamp` | yes | yes |
 | `Visualization/HeatmapMath.cs` | colour range, gradient, grid placement, strip merging, contour lines, legend bands | yes | yes |
 | `Visualization/FalseColourScale.cs`, `PlanPicture.cs`, `StrokeFont.cs` | a result as DIALux evo shows it, for the plan viewer, the report and the 3D view: the fixed false colours, the values isolines are drawn at, and each room's surface with its bands, isolines and values | yes | yes |
