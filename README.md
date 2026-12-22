@@ -11,9 +11,9 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 ## What is in it
 
 - **Areas**: a project holds several areas (rooms, floors, zones), each with its own boundary, walls, luminaires, grid settings and results. Areas are saved per Revit document on the user's computer, can be duplicated, renamed, deleted (with Undo), run one by one or all together, and show whether their results still match their inputs.
-- **Rooms from Revit**: *Read rooms* lists the Revit Rooms on the floor of the open plan, from the model and its loaded links. Ticking one makes it part of the area with its name, outline, floor height and walls (columns and shafts are cut out; a room separation line lets light through). *Refresh* reads them again after a change.
+- **Rooms from Revit**: *Read rooms* lists the Revit Rooms on the floor of the open plan, from the model and its loaded links. Ticking one makes it part of the area with its name, outline, floor height and walls (columns and shafts are cut out; a room separation line lets light through). The luminaires in the ticked rooms come with them. *Refresh* reads both again after a change, and an open area made from a room follows it.
 - **Walls and rooms**: without Rooms, detail lines in a plan view act as walls; each line style gets a neutral wall type (solid, glazing, door, partition, open). The boundary is split into the rooms its walls form. Walls can also be read from a linked model; rebuilding them from a linked IFC is experimental.
-- **Luminaires**: pick family instances (category *Lighting Fixtures* by default); one row per family type with its mounting (ceiling or wall), its photometric file (IES LM-63 or EULUMDAT/LDT) and, for families drawn another way round, a turn of the light distribution. Wall-mounted luminaires can be rotated by dragging in the plan viewer; the rotation is stored in the Revit model.
+- **Luminaires**: the ones in the ticked rooms are found by themselves (category *Lighting Fixtures* by default), others can be picked in the view; one row per family type with its mounting (ceiling or wall), its photometric file (IES LM-63 or EULUMDAT/LDT) and, for families drawn another way round, a turn of the light distribution. The file is chosen once per type and applies in every area of the project. A type that does not belong to the lighting (such as the normal luminaires) can be unticked per area. Wall-mounted luminaires can be rotated by dragging in the plan viewer; the rotation is stored in the Revit model.
 - **Luminaire groups**: an instance parameter (for example an emergency circuit) splits the luminaires into group A and B; a run can use all or one group.
 - **Calculation grid**: spacing, height above the floor (default 0 m, the floor) and a border kept free of points (default 0.5 m).
 - **Viewer, heatmap, report**: the plan viewer, the filled-region heatmap in a Revit plan view and the PDF/CSV report (English or Estonian; plans, room statistics, criteria, value charts) are driven by a quantity registry (illuminance in lx is registered). Zones and their verdicts can be drawn in the Revit view too, with or without the heatmap.
@@ -29,8 +29,8 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 
 ## How it is used
 
-1. **Model**: choose the linked model, select the detail lines that outline the area, set the wall types.
-2. **Luminaires**: pick the luminaires and set each type's mounting and choose its IES or LDT file.
+1. **Model**: read the rooms and tick the ones to calculate (or select the detail lines that outline the area), check the wall types.
+2. **Luminaires**: untick the types that do not belong to this lighting, choose each type's IES or LDT file and set its mounting.
 3. **Grid**: set spacing, calculation height and border, and the group parameter if any.
 4. **Run**: the checklist shows what is missing or does not fit together.
 5. **Results**: heatmaps, the Revit view and the report.

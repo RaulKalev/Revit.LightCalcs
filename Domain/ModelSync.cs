@@ -83,8 +83,8 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Rebuilds the luminaire groups from <paramref name="fresh"/> (the luminaires as read from the model now).
-        /// Each type keeps the settings of its current group, else of <paramref name="savedMappings"/>, else
-        /// defaults. A luminaire the model has no aim correction for keeps the one it had in the list, and so do the
+        /// Each type keeps the settings of its current group, else of <paramref name="savedMappings"/> (which also give
+        /// a group without a light file its file), else defaults. A luminaire the model has no aim correction for keeps the one it had in the list, and so do the
         /// luminaires in <paramref name="listAimWins"/> (aimed since the model was last written).
         /// <paramref name="wantedIds"/> are the luminaires that should be there; those not in
         /// <paramref name="fresh"/> are reported missing.
@@ -135,9 +135,11 @@ namespace LightCalcs.Domain
 
             var mappings = (savedMappings ?? Enumerable.Empty<LuminaireTypeMapping>()).ToList();
             result.Groups = GroupByType(instances, typeKey =>
-                currentGroups.FirstOrDefault(g => g.TypeKey == typeKey)?.Mapping
-                ?? mappings.FirstOrDefault(m => m.TypeKey == typeKey)
-                ?? new LuminaireTypeMapping { TypeKey = typeKey });
+            {
+                LuminaireTypeMapping own = currentGroups.FirstOrDefault(g => g.TypeKey == typeKey)?.Mapping;
+                LuminaireTypeMapping saved = mappings.FirstOrDefault(m => m.TypeKey == typeKey);
+                return own?.WithFileOf(saved) ?? saved?.Clone() ?? new LuminaireTypeMapping { TypeKey = typeKey };
+            });
             return result;
         }
 

@@ -30,7 +30,10 @@ namespace LightCalcs.Domain
         /// <summary>All picked luminaires.</summary>
         public List<LuminaireInstance> Luminaires { get; set; } = new List<LuminaireInstance>();
 
-        /// <summary>The luminaires the run will use (after the group filter).</summary>
+        /// <summary>How many of <see cref="Luminaires"/> are of a type that is not ticked.</summary>
+        public int LeftOutCount { get; set; }
+
+        /// <summary>The luminaires the run will use (ticked types, after the group filter).</summary>
         public List<LuminaireInstance> IncludedLuminaires { get; set; } = new List<LuminaireInstance>();
 
         /// <summary>"group A" / "group B" when the group filter is on, else null.</summary>
@@ -118,7 +121,11 @@ namespace LightCalcs.Domain
             var included = input.IncludedLuminaires ?? new List<LuminaireInstance>();
             if (total == 0)
             {
-                items.Add(Blocker("No luminaires", "Pick the luminaires in the model.", "Luminaires"));
+                items.Add(Blocker("No luminaires", "Tick the rooms on the Model page to get their luminaires, or pick luminaires in the model.", "Luminaires"));
+            }
+            else if (input.LeftOutCount == total)
+            {
+                items.Add(Blocker("No luminaire type is ticked", "Tick the types to calculate in the luminaire table.", "Luminaires"));
             }
             else if (included.Count == 0)
             {
@@ -130,6 +137,7 @@ namespace LightCalcs.Domain
                 string detail = input.GroupFilterName != null
                     ? $"{included.Count} of {total} ({input.GroupFilterName})"
                     : $"{included.Count} luminaire{Plural(included.Count)}";
+                if (input.LeftOutCount > 0) detail += $", {input.LeftOutCount} left out (type not ticked)";
                 items.Add(Ok("Luminaires", detail));
 
                 if (Differs(input.LuminairesProjectKey, input.ProjectKey))
@@ -142,7 +150,7 @@ namespace LightCalcs.Domain
             if (photometry.Count > 0)
                 items.Add(Blocker(
                     photometry.Count == 1 ? "A luminaire type has no light distribution" : $"{photometry.Count} luminaire types have no light distribution",
-                    "Choose an IES or LDT file for each type. " + string.Join(" ", photometry.Take(3)) +
+                    "Choose an IES or LDT file for each type, or untick the types that do not belong to this lighting. " + string.Join(" ", photometry.Take(3)) +
                     (photometry.Count > 3 ? $" And {photometry.Count - 3} more." : ""), "Luminaires"));
 
             // ── Do the luminaires belong to the boundary? ──

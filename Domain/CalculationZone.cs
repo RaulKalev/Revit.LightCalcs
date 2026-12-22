@@ -71,6 +71,11 @@ namespace LightCalcs.Domain
         /// <summary>Where the geometry came from, for information only (e.g. "Traced", or a DWG link's name).</summary>
         public string Source { get; set; } = "";
 
+        /// <summary>
+        /// The Revit room the zone covers (<see cref="ModelRooms.Key"/>): its outline follows the room. Empty for the others.
+        /// </summary>
+        public string RoomKey { get; set; } = "";
+
         /// <summary>A copy that shares no lists with this zone.</summary>
         public CalculationZone Clone()
         {
@@ -86,6 +91,7 @@ namespace LightCalcs.Domain
             if (string.IsNullOrEmpty(Id)) Id = Guid.NewGuid().ToString("N");
             if (Name == null) Name = "";
             if (Source == null) Source = "";
+            if (RoomKey == null) RoomKey = "";
             if (Outline == null) Outline = new List<Vec2>();
             if (CentreLine == null) CentreLine = new List<Vec2>();
             if (double.IsNaN(WidthM) || double.IsInfinity(WidthM) || WidthM < 0) WidthM = 0;

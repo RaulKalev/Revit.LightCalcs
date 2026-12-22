@@ -125,12 +125,14 @@ namespace LightCalcs.Tests
         [Fact]
         public void NewType_UsesSavedMapping_ElseDefaults()
         {
-            var saved = new[] { new LuminaireTypeMapping { TypeKey = Ceiling, Mounting = MountingType.Ceiling } };
+            var saved = new[] { new LuminaireTypeMapping { TypeKey = Ceiling, Mounting = MountingType.WallMounted } };
             var fresh = new[] { Read(1, 0, 0, Ceiling), Read(2, 0, 0, "Other : X") };
 
             var r = ModelSync.MergeLuminaires(null, fresh, new[] { 1, 2 }, saved);
 
-            Assert.Same(saved[0], r.Groups.Single(g => g.TypeKey == Ceiling).Mapping);
+            LuminaireTypeMapping taken = r.Groups.Single(g => g.TypeKey == Ceiling).Mapping;
+            Assert.Equal(MountingType.WallMounted, taken.Mounting);
+            Assert.NotSame(saved[0], taken);      // editing the list must not edit the library
             var other = r.Groups.Single(g => g.TypeKey == "Other : X");
             Assert.Equal("Other", other.FamilyName);
             Assert.Equal("X", other.TypeName);

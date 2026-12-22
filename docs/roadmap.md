@@ -51,7 +51,9 @@ Acceptance: a Revit session with real families: every picked type shows its phot
 - A door or wall opening counts as closed: the room's edge follows the wall across it. Only room separation lines let light through.
 - Walls that are not room bounding, and furniture, are not read; *Detect walls* adds the walls.
 - MEP Spaces and the spaces of a linked IFC are not read.
-- Still to do: pick the luminaires in the ticked rooms automatically; one area per room.
+- Luminaires are read from the open model only, not from links. `Domain/RoomLuminaires.cs` decides which are in a room: over its floor area or within 0.05 m of its edge, not below the floor, and with no other room's floor in between. Above a room without rooms in the next storey, that storey's luminaires are taken too; the Run checklist warns about the other level.
+- A luminaire of the rooms cannot be left out one by one, only by type (the *Use* tick) or with the group filter.
+- Still to do: one area per room.
 
 ## 6. Emergency-lighting routes and calculation areas (done for routes and open areas)
 

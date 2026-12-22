@@ -68,7 +68,7 @@ namespace LightCalcs.UI.ViewModels
             text = viewName => ZoneDrawing.Summary(zones, outdated, viewName);
             if (zones.Count == 0) return null;
             var words = new ReportText(_project?.ReportOptions?.Language ?? ReportLanguage.English);
-            List<Vec2> luminaires = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Select(l => new Vec2(l.Position.X, l.Position.Y)).ToList();
+            List<Vec2> luminaires = LuminaireGroups.Where(g => g.IsUsed).SelectMany(g => g.GetGroup().Instances).Select(l => new Vec2(l.Position.X, l.Position.Y)).ToList();
             return view => ZoneDrawing.Plan(zones, view.Scale, words, luminaires, new Vec2(view.RightDirection.X, view.RightDirection.Y), onHeatmap);
         }
 
@@ -171,9 +171,9 @@ namespace LightCalcs.UI.ViewModels
             if (BoundaryFromRooms)
             {
                 var added = DetectedRooms.Where(r => r.Vertices.Count >= 3 && !Zones.Any(z =>
-                    z.GetZone().Kind == ZoneKind.OpenArea && z.GetZone().Outline.SequenceEqual(r.Vertices))).ToList();
+                    z.GetZone().Kind == ZoneKind.OpenArea && (z.GetZone().RoomKey == r.ModelRoomKey || z.GetZone().Outline.SequenceEqual(r.Vertices)))).ToList();
                 foreach (RoomPolygon r in added)
-                    AddZone(new CalculationZone { Name = r.Name, Kind = ZoneKind.OpenArea, Outline = new List<Vec2>(r.Vertices), Source = "Room" }, "Open area", "The whole room.");
+                    AddZone(new CalculationZone { Name = r.Name, Kind = ZoneKind.OpenArea, Outline = new List<Vec2>(r.Vertices), Source = "Room", RoomKey = r.ModelRoomKey }, "Open area", "The whole room.");
                 if (added.Count == 0) StatusMessage = "Every room is an open area already.";
                 else if (added.Count > 1) StatusMessage = $"{added.Count} rooms added as open areas.";
                 return;

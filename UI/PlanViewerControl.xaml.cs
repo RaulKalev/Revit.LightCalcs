@@ -321,12 +321,13 @@ namespace LightCalcs.UI
             if (LuminaireGroupsSource != null)
                 foreach (LuminaireGroupViewModel svm in LuminaireGroupsSource.OfType<LuminaireGroupViewModel>())
                 {
+                    svm.PropertyChanged += OnLuminaireGroupPropertyChanged;
+                    _luminaireGroupSubscriptions.Add(svm);
+                    if (!svm.IsUsed) continue;
                     _luminaires.AddRange(svm.GetGroup().Instances);
                     if (JobInputBuilder.IsAimAdjustable(svm.Mounting))
                         foreach (var inst in svm.GetGroup().Instances)
                             _aimableLuminaires.Add(inst);
-                    svm.PropertyChanged += OnLuminaireGroupPropertyChanged;
-                    _luminaireGroupSubscriptions.Add(svm);
                 }
 
             // The wall shown in the card may have gone (walls detected again, group removed)
@@ -341,10 +342,10 @@ namespace LightCalcs.UI
             }
         }
 
-        // Mounting changes (ceiling → wall-mounted) change which elements can be aimed
+        // Mounting changes (ceiling → wall-mounted) change which elements can be aimed; types that are not used are not drawn
         void OnLuminaireGroupPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName != nameof(LuminaireGroupViewModel.Mounting)) return;
+            if (e.PropertyName != nameof(LuminaireGroupViewModel.Mounting) && e.PropertyName != nameof(LuminaireGroupViewModel.IsUsed)) return;
             RebuildGeometry();
             Refresh();
         }

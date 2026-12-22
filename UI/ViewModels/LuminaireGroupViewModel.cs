@@ -37,6 +37,18 @@ namespace LightCalcs.UI.ViewModels
 
         // --- Type settings ---
 
+        /// <summary>Whether luminaires of this type take part in the calculation.</summary>
+        public bool IsUsed
+        {
+            get => !_group.Mapping.IsLeftOut;
+            set
+            {
+                if (IsUsed == value) return;
+                _group.Mapping.IsLeftOut = !value;
+                OnPropertyChanged(nameof(IsUsed));
+            }
+        }
+
         /// <summary>The mounting choices offered in the table.</summary>
         public static IEnumerable<MountingType> AvailableMountings { get; } =
             new[] { MountingType.Ceiling, MountingType.WallMounted };
@@ -136,6 +148,7 @@ namespace LightCalcs.UI.ViewModels
         {
             if (mapping == null) return;
             _group.Mapping = mapping;
+            OnPropertyChanged(nameof(IsUsed));
             OnPropertyChanged(nameof(Mounting));
             OnPropertyChanged(nameof(IsWallMounted));
             OnPropertyChanged(nameof(PhotometryTurnDeg));

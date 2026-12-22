@@ -99,6 +99,25 @@ namespace LightCalcs.Revit
             return result;
         }
 
+        /// <summary>
+        /// Tells whether another room's floor lies between a floor height and a point (metres), so that the point is in the
+        /// storey above. Looks at the rooms of the open model and its loaded links.
+        /// </summary>
+        public Func<Vec3, double, bool> FloorBetween()
+        {
+            var rooms = new List<(Source Source, Room Room, double FloorM)>();
+            foreach (Source source in Sources(null))
+                using (var collector = new FilteredElementCollector(source.Doc))
+                    rooms.AddRange(collector.OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().OfType<Room>()
+                        .Where(r => r.Area > 0 && r.Level != null && r.DesignOption?.IsPrimary != false)
+                        .Select(r => (source, r, ElevationM(source, r.Level.ProjectElevation + r.BaseOffset))));
+
+            return (p, floorM) => rooms.Any(r => r.FloorM > floorM + ModelRooms.FloorToleranceM && r.FloorM <= p.Z + 0.05 &&
+                // Also just beside the point: a luminaire on a wall sits on the room's edge
+                new[] { (0.0, 0.0), (0.1, 0.0), (-0.1, 0.0), (0.0, 0.1), (0.0, -0.1) }.Any(d => r.Room.IsPointInRoom(r.Source.ToHost.Inverse.OfPoint(
+                    new XYZ(UnitConversion.MToFt(p.X + d.Item1), UnitConversion.MToFt(p.Y + d.Item2), UnitConversion.MToFt(r.FloorM + 0.3))))));
+        }
+
         /// <summary>Phase shown in a view; null when it has none.</summary>
         public static string PhaseOf(View view)
         {

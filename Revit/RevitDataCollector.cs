@@ -52,6 +52,20 @@ namespace LightCalcs.Revit
             return luminaires;
         }
 
+        /// <summary>
+        /// Where the model's luminaires of a category are, by element id. Left out: demolished ones, those of a secondary design
+        /// option, and parts of a luminaire (nested in a family of the same category).
+        /// </summary>
+        public Dictionary<int, Vec3> LuminairePositions(string categoryName)
+        {
+            BuiltInCategory category = ParseCategory(categoryName);
+            using (var collector = new FilteredElementCollector(_doc))
+                return collector.OfClass(typeof(FamilyInstance)).OfCategory(category).Cast<FamilyInstance>()
+                    .Where(f => f.Location is LocationPoint && f.DesignOption?.IsPrimary != false && f.DemolishedPhaseId == ElementId.InvalidElementId
+                        && !(f.SuperComponent?.Category is Category c && RevitCompat.GetIdValue(c.Id) == (int)category))
+                    .ToDictionary(f => RevitCompat.GetIdValue(f.Id), f => UnitConversion.XyzToVec3(((LocationPoint)f.Location).Point));
+        }
+
         private LuminaireInstance ReadLuminaire(FamilyInstance fi, List<Level> levels, string groupParameterName)
         {
             LocationPoint locPt = fi.Location as LocationPoint;

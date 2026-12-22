@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using LightCalcs.Domain;
@@ -59,6 +60,13 @@ namespace LightCalcs.UI.ViewModels
         public string SizeText => ZoneResult.IsPoint(_zone.Kind) ? "–" : IsRoute
             ? ZoneGeometry.Length(_zone.CentreLine).ToString("0.0", CultureInfo.InvariantCulture) + " m"
             : new RoomPolygon { Vertices = _zone.Outline }.Area.ToString("0.0", CultureInfo.InvariantCulture) + " m²";
+
+        /// <summary>Gives an open area a new outline (it follows its Revit room).</summary>
+        internal void SetOutline(List<Vec2> outline)
+        {
+            _zone.Outline = outline;
+            Changed(nameof(SizeText));
+        }
 
         /// <summary>
         /// Whether a change of this property is an edit to save. A verdict is not: it is refreshed after every save, so saving

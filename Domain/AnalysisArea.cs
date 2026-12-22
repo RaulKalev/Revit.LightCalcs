@@ -119,6 +119,37 @@ namespace LightCalcs.Domain
         public AnalysisArea ActiveArea =>
             Areas.FirstOrDefault(a => a.Id == ActiveAreaId) ?? Areas.FirstOrDefault();
 
+        /// <summary>
+        /// Gives the luminaire type of <paramref name="mapping"/> the same light file and turn in every area but
+        /// <paramref name="except"/>: a type is one product, so its file is chosen once. Mounting and whether the type takes
+        /// part stay as each area has them. Returns the areas that changed.
+        /// </summary>
+        public List<AnalysisArea> ShareLightFile(LuminaireTypeMapping mapping, AnalysisArea except)
+        {
+            var changed = new List<AnalysisArea>();
+            foreach (AnalysisArea a in Areas.Where(a => a != except))
+                foreach (LuminaireTypeGroup g in a.LuminaireGroups.Where(g => g.TypeKey == mapping.TypeKey))
+                {
+                    if (g.Mapping == null) g.Mapping = new LuminaireTypeMapping { TypeKey = g.TypeKey };
+                    if (g.Mapping.PhotometricFilePath == mapping.PhotometricFilePath && g.Mapping.PhotometryTurnDeg == mapping.PhotometryTurnDeg) continue;
+                    g.Mapping.PhotometricFilePath = mapping.PhotometricFilePath;
+                    g.Mapping.PhotometryTurnDeg = mapping.PhotometryTurnDeg;
+                    if (!changed.Contains(a)) changed.Add(a);
+                }
+            return changed;
+        }
+
+        /// <summary>
+        /// The settings new luminaires start from, one per type: those of the project's areas (the active one first, then the
+        /// newest), else of the user's <paramref name="library"/>. The light file comes from the first that has one.
+        /// </summary>
+        public List<LuminaireTypeMapping> KnownMappings(IEnumerable<LuminaireTypeMapping> library) =>
+            Enumerable.Reverse(Areas).OrderByDescending(a => a == ActiveArea).SelectMany(a => a.LuminaireGroups)
+                .Where(g => g.Mapping != null)
+                .Select(g => { LuminaireTypeMapping m = g.Mapping.Clone(); m.TypeKey = g.TypeKey; return m; })
+                .Concat(library ?? Enumerable.Empty<LuminaireTypeMapping>())
+                .GroupBy(m => m.TypeKey).Select(g => g.Aggregate((m, next) => m.WithFileOf(next))).ToList();
+
         public AnalysisArea Find(string id) => Areas.FirstOrDefault(a => a.Id == id);
 
         /// <summary>"Area N" with the lowest N not in use.</summary>
@@ -198,6 +229,7 @@ namespace LightCalcs.Domain
             }
             foreach (LuminaireTypeGroup g in a.LuminaireGroups ?? new List<LuminaireTypeGroup>())
             {
+                if (g.Mapping?.IsLeftOut == true) continue;
                 sb.Append("S:"); S(g.TypeKey);
                 LuminaireTypeMapping m = g.Mapping ?? new LuminaireTypeMapping();
                 S(m.Mounting.ToString()); S(m.PhotometricFilePath);
