@@ -89,7 +89,7 @@ namespace LightCalcs.Report.Pdf
         float ContentH => ContentBottom - ContentTop;
 
         /// <summary>The first installed family of a list that reads well in a report (Segoe UI on Windows).</summary>
-        static SKTypeface ResolveTypeface(SKFontStyle style)
+        internal static SKTypeface ResolveTypeface(SKFontStyle style)
         {
             foreach (string family in new[] { "Segoe UI", "Inter", "DejaVu Sans", "Arial", "Liberation Sans", "Helvetica" })
             {
@@ -812,8 +812,8 @@ namespace LightCalcs.Report.Pdf
         /// <summary>Every how many grid points a value is printed so the numbers do not overlap.</summary>
         int ValueStep(PlanFigure fig, float scale)
         {
-            if (fig.Grid == null || fig.Values.Count == 0) return 1;
-            float cell = (float)(fig.Grid.Spacing * scale);
+            if (fig.Values.Count == 0) return 1;
+            float cell = (float)(fig.Spacing * scale);
             using (SKPaint p = Text(_regular, ValueTextSize, Ink))
             {
                 float needW = fig.Values.Max(v => p.MeasureText(v.Text)) + 3f;
@@ -823,6 +823,9 @@ namespace LightCalcs.Report.Pdf
         }
 
         const float ValueTextSize = 6.2f;
+
+        /// <summary>Points for a pixel of the plan viewer: lines and the values on them are this much smaller.</summary>
+        const float FigurePixel = 0.7f;
 
         static SKColor ZoneInk(RoomOutcome o) => o == RoomOutcome.Pass ? PassInk : o == RoomOutcome.Fail ? FailInk : Ink;
 
@@ -840,7 +843,8 @@ namespace LightCalcs.Report.Pdf
 
         void PaintFigure(SKCanvas c, PlanFigure fig, float x0, float y0, float planW, float planH, float s, int step, List<string> caption)
         {
-            SKPoint P(Vec2 v) => new SKPoint(x0 + (float)((v.X - fig.MinX) * s), y0 + (float)((fig.MaxY - v.Y) * s));
+            var view = new PlanView(s, x0 - fig.MinX * s, y0 + fig.MaxY * s);
+            SKPoint P(Vec2 v) => view.At(v);
             var planRect = SKRect.Create(x0, y0, planW, planH);
 
             using (var frame = new SKPaint { Color = new SKColor(0xFA, 0xFB, 0xFC) })
@@ -849,31 +853,47 @@ namespace LightCalcs.Report.Pdf
             c.Save();
             c.ClipRect(planRect);
 
-            // Heatmap: one layer per room, each clipped to its outline
-            using (var paint = new SKPaint { FilterQuality = SKFilterQuality.Medium, Color = SKColors.White.WithAlpha((byte)Math.Round(255 * Math.Max(0, Math.Min(1, fig.HeatmapOpacity)))) })
+            // Places labels must keep clear of: luminaires and room names (contour labels go around them)
+            var occupied = new List<SKRect>();
+            bool singleRoom = fig.Rooms.Any(r => r.Highlight);
+            foreach (FigureLuminaire sp in fig.Luminaires)
             {
-                foreach (HeatmapLayer layer in fig.Layers)
-                {
-                    HeatmapGrid g = layer.Grid;
-                    if (g == null) continue;
-                    SKPoint tl = P(new Vec2(g.WorldLeft, g.WorldTop));
-                    SKPoint br = P(new Vec2(g.WorldRight, g.WorldBottom));
-                    var dest = new SKRect(tl.X, tl.Y, br.X, br.Y);
-                    // About 3 pixels per point (≈ 216 dpi), never more than 2400 across
-                    int pw = (int)Math.Max(2, Math.Min(2400, Math.Round(dest.Width * 3)));
-                    int ph = (int)Math.Max(2, Math.Min(2400, Math.Round(dest.Height * 3)));
-                    Rgba[] px = HeatmapMath.ResampleBilinear(g, pw, ph);
-                    using (SKBitmap bmp = ToBitmap(px, pw, ph))
-                    {
-                        c.Save();
-                        if (layer.ClipRings != null && layer.ClipRings.Count > 0)
-                            using (SKPath clip = RingsPath(layer.ClipRings, P))
-                                c.ClipPath(clip, SKClipOperation.Intersect, true);
-                        c.DrawBitmap(bmp, dest, paint);
-                        c.Restore();
-                    }
-                }
+                SKPoint at = P(sp.Position);
+                occupied.Add(new SKRect(at.X - 5, at.Y - 10, at.X + 16, at.Y + 5));
             }
+            if (fig.Values.Count == 0)
+                using (SKPaint p = Text(_bold, 7f, Ink))
+                    foreach (FigureRoom r in fig.Rooms)
+                    {
+                        if (singleRoom && !r.Highlight) continue;
+                        SKPoint at = P(r.LabelAt);
+                        float tw = p.MeasureText(Fit(r.Label, p, Math.Max(40, planW * 0.4f)));
+                        occupied.Add(new SKRect(at.X - tw / 2 - 2, at.Y - 8, at.X + tw / 2 + 2, at.Y + 3));
+                    }
+
+            // The lowest value of each zone, beside its marker
+            var zoneLabels = new List<(SKPoint At, string Text, float X, float Y, SKColor Ink)>();
+            using (SKPaint p = Text(_bold, 6.6f, Ink))
+                foreach (FigureZone z in fig.Zones.Where(z => z.MinAt.HasValue))
+                {
+                    SKPoint at = P(z.MinAt.Value);
+                    string text = z.Label;
+                    float tw = p.MeasureText(text);
+                    occupied.Add(new SKRect(at.X - 3, at.Y - 3, at.X + 3, at.Y + 3));
+                    // Right, left, above or below the marker, wherever there is room; else kept inside the plan
+                    var spots = new[] { (at.X + 5, at.Y + 2.4f), (at.X - 5 - tw, at.Y + 2.4f), (at.X - tw / 2, at.Y - 6), (at.X - tw / 2, at.Y + 11), (at.X + 5, at.Y - 7), (at.X + 5, at.Y + 12) };
+                    SKRect Box((float X, float Y) q) => new SKRect(q.X - 2, q.Y - 6.5f, q.X + tw + 2, q.Y + 2);
+                    var spot = spots.Where(q => planRect.Contains(Box(q)) && !occupied.Any(o => o.IntersectsWith(Box(q))))
+                        .Concat(new[] { (Math.Max(planRect.Left + 2, Math.Min(at.X + 5, planRect.Right - tw - 2)), Math.Max(planRect.Top + 8, Math.Min(at.Y + 2.4f, planRect.Bottom - 3))) }).First();
+                    occupied.Add(Box(spot));
+                    zoneLabels.Add((at, text, spot.Item1, spot.Item2, ZoneInk(z.Outcome)));
+                }
+
+            // The result: false colours and isolines, as in the plan viewer
+            if (fig.Picture != null)
+                using (var painter = new PlanPainter(fig.Picture) { DrawsOutline = fig.WorkingPlane.Count == 0 && fig.Values.Count == 0 })
+                    painter.Draw(c, view, fig.ShowColours ? PlanDisplay.FalseColours : PlanDisplay.Isolines, FigurePixel,
+                        occupied.Select(o => new KeepClear { At = view.World(o.MidX, o.MidY), HalfWidth = o.Width / 2, HalfHeight = o.Height / 2 }), fig.Isolines.Count > 0);
 
             // Room outlines
             using (var outline = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.6f, Color = Muted.WithAlpha(150), IsAntialias = true })
@@ -914,83 +934,6 @@ namespace LightCalcs.Report.Pdf
                     {
                         c.DrawCircle(P(v), 7f, halo);
                         c.DrawCircle(P(v), 7f, edge);
-                    }
-                }
-            }
-
-            // Places labels must keep clear of: luminaires and room names (contour labels go around them)
-            var occupied = new List<SKRect>();
-            bool singleRoom = fig.Rooms.Any(r => r.Highlight);
-            foreach (FigureLuminaire sp in fig.Luminaires)
-            {
-                SKPoint at = P(sp.Position);
-                occupied.Add(new SKRect(at.X - 5, at.Y - 10, at.X + 16, at.Y + 5));
-            }
-            if (fig.Values.Count == 0)
-                using (SKPaint p = Text(_bold, 7f, Ink))
-                    foreach (FigureRoom r in fig.Rooms)
-                    {
-                        if (singleRoom && !r.Highlight) continue;
-                        SKPoint at = P(r.LabelAt);
-                        float tw = p.MeasureText(Fit(r.Label, p, Math.Max(40, planW * 0.4f)));
-                        occupied.Add(new SKRect(at.X - tw / 2 - 2, at.Y - 8, at.X + tw / 2 + 2, at.Y + 3));
-                    }
-
-            // The lowest value of each zone, beside its marker
-            var zoneLabels = new List<(SKPoint At, string Text, float X, float Y, SKColor Ink)>();
-            using (SKPaint p = Text(_bold, 6.6f, Ink))
-                foreach (FigureZone z in fig.Zones.Where(z => z.MinAt.HasValue))
-                {
-                    SKPoint at = P(z.MinAt.Value);
-                    string text = z.Label;
-                    float tw = p.MeasureText(text);
-                    occupied.Add(new SKRect(at.X - 3, at.Y - 3, at.X + 3, at.Y + 3));
-                    // Right, left, above or below the marker, wherever there is room; else kept inside the plan
-                    var spots = new[] { (at.X + 5, at.Y + 2.4f), (at.X - 5 - tw, at.Y + 2.4f), (at.X - tw / 2, at.Y - 6), (at.X - tw / 2, at.Y + 11), (at.X + 5, at.Y - 7), (at.X + 5, at.Y + 12) };
-                    SKRect Box((float X, float Y) q) => new SKRect(q.X - 2, q.Y - 6.5f, q.X + tw + 2, q.Y + 2);
-                    var spot = spots.Where(q => planRect.Contains(Box(q)) && !occupied.Any(o => o.IntersectsWith(Box(q))))
-                        .Concat(new[] { (Math.Max(planRect.Left + 2, Math.Min(at.X + 5, planRect.Right - tw - 2)), Math.Max(planRect.Top + 8, Math.Min(at.Y + 2.4f, planRect.Bottom - 3))) }).First();
-                    occupied.Add(Box(spot));
-                    zoneLabels.Add((at, text, spot.Item1, spot.Item2, ZoneInk(z.Outcome)));
-                }
-
-            // Contour lines and their labels
-            if (fig.Isolines.Count > 0)
-            {
-                using (var line = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.7f, Color = new SKColor(0x10, 0x10, 0x10, 170), IsAntialias = true })
-                using (SKPaint label = Text(_bold, 6.4f, Ink))
-                using (SKPaint halo = Text(_bold, 6.4f, SKColors.White))
-                {
-                    halo.Style = SKPaintStyle.Stroke;
-                    halo.StrokeWidth = 2.2f;
-                    foreach (FigureIsoline iso in fig.Isolines)
-                    {
-                        foreach (List<Vec2> pl in iso.Lines)
-                        {
-                            if (pl.Count < 2) continue;
-                            using (var path = new SKPath())
-                            {
-                                path.MoveTo(P(pl[0]));
-                                for (int i = 1; i < pl.Count; i++) path.LineTo(P(pl[i]));
-                                c.DrawPath(path, line);
-                            }
-                        }
-                        // Label on the longest line, at the first spot along it that is inside the plan and free
-                        List<Vec2> longest = iso.Lines.OrderByDescending(PolylineLength).FirstOrDefault();
-                        if (longest != null && PolylineLength(longest) * s > 40)
-                        {
-                            float tw = label.MeasureText(iso.Label);
-                            foreach (double t in new[] { 0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9 })
-                            {
-                                SKPoint at = P(PointAlong(longest, t));
-                                var rect = new SKRect(at.X - tw / 2 - 1.5f, at.Y - 4.5f, at.X + tw / 2 + 1.5f, at.Y + 4f);
-                                if (!planRect.Contains(rect) || occupied.Any(o => o.IntersectsWith(rect))) continue;
-                                occupied.Add(rect);
-                                c.DrawText(iso.Label, at.X - tw / 2, at.Y + 2.2f, halo);
-                                c.DrawText(iso.Label, at.X - tw / 2, at.Y + 2.2f, label);
-                                break;
-                            }
-                        }
                     }
                 }
             }
@@ -1402,29 +1345,6 @@ namespace LightCalcs.Report.Pdf
             }
         }
 
-        static double PolylineLength(List<Vec2> pl)
-        {
-            double l = 0;
-            for (int i = 1; i < pl.Count; i++) l += Vec2.Distance(pl[i - 1], pl[i]);
-            return l;
-        }
-
-        static Vec2 PointAlong(List<Vec2> pl, double t)
-        {
-            double target = PolylineLength(pl) * t, acc = 0;
-            for (int i = 1; i < pl.Count; i++)
-            {
-                double d = Vec2.Distance(pl[i - 1], pl[i]);
-                if (acc + d >= target && d > 0)
-                {
-                    double f = (target - acc) / d;
-                    return new Vec2(pl[i - 1].X + (pl[i].X - pl[i - 1].X) * f, pl[i - 1].Y + (pl[i].Y - pl[i - 1].Y) * f);
-                }
-                acc += d;
-            }
-            return pl[pl.Count - 1];
-        }
-
         static SKPath RingsPath(List<List<Vec2>> rings, Func<Vec2, SKPoint> P)
         {
             var path = new SKPath { FillType = SKPathFillType.EvenOdd };
@@ -1436,22 +1356,6 @@ namespace LightCalcs.Report.Pdf
                 path.Close();
             }
             return path;
-        }
-
-        static SKBitmap ToBitmap(Rgba[] px, int w, int h)
-        {
-            var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul));
-            var bytes = new byte[w * h * 4];
-            for (int i = 0; i < px.Length; i++)
-            {
-                bytes[i * 4] = px[i].R;
-                bytes[i * 4 + 1] = px[i].G;
-                bytes[i * 4 + 2] = px[i].B;
-                bytes[i * 4 + 3] = px[i].A;
-            }
-            Marshal.Copy(bytes, 0, bmp.GetPixels(), bytes.Length);
-            bmp.NotifyPixelsChanged();
-            return bmp;
         }
 
         // ------------------------------------------------------------------ text helpers

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using LightCalcs.Compute;
 using LightCalcs.Domain;
@@ -29,11 +30,10 @@ namespace LightCalcs.Report
         }
 
         /// <summary>Two pictures of a scene: how it looks, and the illuminance in colours.</summary>
-        static void AddScene(Blocks b, SurfaceScene scene, int room, ReportText t)
+        static void AddScene(Blocks b, SurfaceScene scene, CalculationJobOutput output, int room, ReportText t)
         {
             const double aspect = 1.6;
             SurfaceScene shown = room >= 0 ? scene.ForRoom(room) : scene;
-            (double Min, double Max) range = SceneRenderer.Range(shown);
             SceneCamera above = SceneCamera.Overview(shown, aspect);
             // Emergency lighting is mostly dark from within; its rooms are shown from above
             SceneCamera within = room >= 0 && scene.HasReflections ? SceneCamera.Inside(scene, room) : null;
@@ -43,10 +43,11 @@ namespace LightCalcs.Report
                 Scene = within != null ? scene : shown, Camera = within ?? above, Aspect = aspect, Style = new SceneStyle { Shading = SceneShading.Light },
                 Caption = (within != null ? t.SceneInside : t.SceneAbove) + " " + light
             });
+            PlanPicture picture = PlanPicture.Of(output, ResultQuantity.Illuminance, null, room >= 0 ? room : (int?)null);
             b.Add(new SceneBlock
             {
-                Scene = shown, Camera = above, Aspect = aspect, Style = new SceneStyle { Shading = SceneShading.FalseColours, MinLux = range.Min, MaxLux = range.Max },
-                Caption = t.SceneColours, LegendTitle = ReportText.ModeShort(ResultQuantity.Illuminance), Legend = PlanFigureBuilder.Legend(ResultQuantity.Illuminance, range)
+                Scene = shown, Camera = above, Aspect = aspect, Style = new SceneStyle { Shading = SceneShading.FalseColours, Plane = ScenePlane.Of(shown, picture) },
+                Caption = t.SceneColours, LegendTitle = ReportText.ModeShort(ResultQuantity.Illuminance), Legend = FalseColourScale.Standard.Legend(shown.Values().Concat(picture.Surfaces.SelectMany(s => new[] { s.Min, s.Max })))
             });
         }
     }

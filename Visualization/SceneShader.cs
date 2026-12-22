@@ -14,7 +14,7 @@ namespace LightCalcs.Visualization
         readonly SceneStyle _style;
         readonly double _exposure;
         readonly double[] _background;
-        readonly double[][] _gradient;
+        readonly double[][] _bands;
 
         // How the surfaces are tinted. Only a look: the calculation knows one reflectance and no colour
         static readonly double[] FloorTint = { 1.00, 0.90, 0.78 }, WallTint = { 1.00, 0.985, 0.955 }, CeilingTint = { 1, 1, 1 }, GlassTint = { 0.10, 0.16, 0.20 },
@@ -26,14 +26,14 @@ namespace LightCalcs.Visualization
         public SceneShader(SurfaceScene scene, SceneStyle style)
         {
             _style = style;
-            _background = new[] { Linear(style.Background.R), Linear(style.Background.G), Linear(style.Background.B) };
+            _background = Linear(style.Background);
             double light = 0, area = 0;
             foreach (ScenePiece p in scene.Pieces.Where(p => p.Lux != null && p.Part != ScenePart.Glazing && p.Part != ScenePart.Ceiling))
             {
                 light += p.Reflectance * p.MeanLux * p.AreaM2; area += p.AreaM2;
             }
             _exposure = light > 0 ? 0.62 * style.Brightness * area / light : 0;
-            _gradient = Enumerable.Range(0, 1025).Select(i => HeatmapMath.SampleGradient(i / 1024.0)).Select(c => new[] { Linear(c.R), Linear(c.G), Linear(c.B) }).ToArray();
+            _bands = style.Scale.Colours.Select(Linear).ToArray();
         }
 
         public void Background(float[] to, int at) => Put(_background, to, at);
@@ -41,15 +41,18 @@ namespace LightCalcs.Visualization
         public void Of(ScenePiece p, double s, double t, float[] to, int at)
         {
             double lux = p.LuxAt(s, t);
-            Put(p.Lux != null && _style.Shading == SceneShading.FalseColours ? FalseColour(Share(lux)) : Surface(p.Part, PlaceOf(p, lux)), to, at);
+            Put(p.Lux != null && _style.Shading == SceneShading.FalseColours ? FalseColour(ValueOf(p, lux), IsSeamless(p.Part)) : Surface(p.Part, PlaceOf(p, lux)), to, at);
         }
 
         static void Put(double[] c, float[] to, int at) { to[at] = (float)c[0]; to[at + 1] = (float)c[1]; to[at + 2] = (float)c[2]; }
 
-        /// <summary>Where a value is in the colour range: 0 at its start, 1 at its end.</summary>
-        public double Share(double lux) => _style.MaxLux > _style.MinLux ? (lux - _style.MinLux) / (_style.MaxLux - _style.MinLux) : 0;
+        /// <summary>What the false colours show of a piece: its illuminance, or the luminance of the light it reflects.</summary>
+        public double ValueOf(ScenePiece p, double lux) => _style.IsLuminance ? lux * p.Reflectance / Math.PI : lux;
 
-        public double[] FalseColour(double share) => _gradient[(int)(1024 * Math.Max(0, Math.Min(1, share)))];
+        /// <summary>A calculation surface always has steps, as its isolines lie between them.</summary>
+        public bool IsSeamless(ScenePart part) => _style.IsSeamless && part != ScenePart.CalculationSurface;
+
+        double[] FalseColour(double value, bool seamless) => seamless ? Linear(_style.Scale.ColourOf(value, true)) : _bands[_style.Scale.BandOf(value)];
 
         public double PlaceOf(ScenePiece p, double lux) => p.Lux == null ? 0.5 : 1 - Math.Exp(-_exposure * p.Reflectance * lux);
 
@@ -68,6 +71,8 @@ namespace LightCalcs.Visualization
             double x = -Math.Log(Math.Max(1e-9, 1 - place));
             return new[] { 1 - Math.Exp(-x * colour[0]), 1 - Math.Exp(-x * colour[1]), 1 - Math.Exp(-x * colour[2]) };
         }
+
+        public static double[] Linear(Rgba c) => new[] { Linear(c.R), Linear(c.G), Linear(c.B) };
 
         static double Linear(byte v) { double c = v / 255.0; return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
     }

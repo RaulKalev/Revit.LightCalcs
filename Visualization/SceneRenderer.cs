@@ -19,9 +19,17 @@ namespace LightCalcs.Visualization
     public sealed class SceneStyle
     {
         public SceneShading Shading { get; set; }
-        /// <summary>The illuminance the colours run from and to, lx (<see cref="SceneRenderer.Range"/>).</summary>
-        public double MinLux { get; set; }
-        public double MaxLux { get; set; }
+        /// <summary>The false colours.</summary>
+        public FalseColourScale Scale { get; set; } = FalseColourScale.Standard;
+        /// <summary>The false colours run into each other instead of changing in steps.</summary>
+        public bool IsSeamless { get; set; }
+        /// <summary>The false colours show luminance (cd/m²) instead of illuminance: what the surfaces reflect, evenly to all sides.</summary>
+        public bool IsLuminance { get; set; }
+        /// <summary>The calculation surfaces, drawn with false colours of illuminance; null = none.</summary>
+        public ScenePlane Plane { get; set; }
+
+        /// <summary>The calculation surfaces when they are to be drawn; they have no reflectance and so no luminance.</summary>
+        internal ScenePlane ShownPlane => Shading == SceneShading.FalseColours && !IsLuminance ? Plane : null;
         /// <summary>Makes the picture brighter (above 1) or darker; false colours do not change.</summary>
         public double Brightness { get; set; } = 1;
         public Rgba Background { get; set; } = new Rgba(255, 255, 255);
@@ -56,9 +64,6 @@ namespace LightCalcs.Visualization
     {
         const double Near = 0.03;
 
-        /// <summary>The colour range of a scene, as in the plan (<see cref="HeatmapMath.ComputeViewerRange(double[], ResultQuantity)"/>).</summary>
-        public static (double Min, double Max) Range(SurfaceScene scene) => HeatmapMath.ComputeViewerRange(scene.Values(), ResultQuantity.Illuminance);
-
         /// <summary>A piece as the camera sees it: for a ray (x, y, 1) its distance and place on the piece follow from three products.</summary>
         sealed class Seen
         {
@@ -76,7 +81,8 @@ namespace LightCalcs.Visualization
         {
             int k = Math.Max(1, Math.Min(4, style.Samples)), w = Math.Max(1, width) * k, h = Math.Max(1, height) * k;
             double scale = 2 * Math.Tan(camera.FieldOfViewDeg * Math.PI / 360) / h;       // a pixel at distance 1
-            List<Seen> seen = Project(scene, camera, w, h, scale);
+            ScenePlane plane = style.ShownPlane;
+            List<Seen> seen = Project(plane == null ? scene.Pieces : scene.Pieces.Concat(plane.Pieces), camera, w, h, scale);
 
             const int band = 16;
             int bands = (h + band - 1) / band;
@@ -86,7 +92,7 @@ namespace LightCalcs.Visualization
                 for (int b = s.Top / band; b <= s.Bottom / band; b++) inBand[b].Add(s);
 
             var colours = new SceneShader(scene, style);
-            List<Thing>[] things = Things(scene, camera, colours, w, h, scale, band, bands);
+            List<Thing>[] things = Things(scene, plane, camera, colours, w, h, scale, band, bands, k);
             var pixels = new float[w * h * 3];
             var face = new int[w * h];
             Parallel.For(0, bands, b =>
@@ -135,10 +141,11 @@ namespace LightCalcs.Visualization
         sealed class Thing
         {
             public SceneObject Object;
+            public double[] Ink;             // for a mark on a calculation surface, which has no object
             public double[] X, Y, Near, Light;
         }
 
-        static List<Thing>[] Things(SurfaceScene scene, SceneCamera camera, SceneShader colours, int w, int h, double scale, int band, int bands)
+        static List<Thing>[] Things(SurfaceScene scene, ScenePlane plane, SceneCamera camera, SceneShader colours, int w, int h, double scale, int band, int bands, int lineWidth)
         {
             var result = new List<Thing>[bands];
             for (int b = 0; b < bands; b++) result[b] = new List<Thing>();
@@ -175,11 +182,26 @@ namespace LightCalcs.Visualization
                             Object = o, X = c.Select(q => w * 0.5 + q.At.X / q.At.Z / scale).ToArray(), Y = c.Select(q => h * 0.5 - q.At.Y / q.At.Z / scale).ToArray(),
                             Near = c.Select(q => 1 / q.At.Z).ToArray(), Light = c.Select(q => q.Light / q.At.Z).ToArray()
                         };
-                        double top = thing.Y.Min(), bottom = thing.Y.Max();
-                        if (bottom < 0 || top >= h || thing.X.Max() < 0 || thing.X.Min() >= w) continue;
-                        for (int b = (int)Math.Max(0, top) / band; b <= Math.Min(h - 1, bottom) / band; b++) result[b].Add(thing);
+                        Put(thing);
                     }
                 }
+            }
+            void Put(Thing thing)
+            {
+                double top = thing.Y.Min(), bottom = thing.Y.Max();
+                if (bottom < 0 || top >= h || thing.X.Max() < 0 || thing.X.Min() >= w) return;
+                for (int b = (int)Math.Max(0, top) / band; b <= Math.Min(h - 1, bottom) / band; b++) result[b].Add(thing);
+            }
+            if (plane == null) return result;
+            foreach (SceneMark m in plane.Marks)
+            {
+                double[] ink = SceneShader.Linear(m.Colour);
+                foreach (Vec3[] t in m.Shapes(camera, Near, lineWidth * scale))
+                    Put(new Thing
+                    {
+                        Ink = ink, X = t.Select(q => w * 0.5 + q.X / q.Z / scale).ToArray(), Y = t.Select(q => h * 0.5 - q.Y / q.Z / scale).ToArray(),
+                        Near = t.Select(q => 1 / q.Z).ToArray(), Light = new double[3]
+                    });
             }
             return result;
         }
@@ -193,7 +215,7 @@ namespace LightCalcs.Visualization
                 if (Math.Abs(area) < 1e-9) continue;
                 int y0 = (int)Math.Max(first, Math.Ceiling(y.Min() - 0.5)), y1 = (int)Math.Min(first + rows - 1, Math.Floor(y.Max() - 0.5));
                 int x0 = (int)Math.Max(0, Math.Ceiling(x.Min() - 0.5)), x1 = (int)Math.Min(w - 1, Math.Floor(x.Max() - 0.5));
-                double clear = t.Object.Transparency;
+                double clear = t.Object?.Transparency ?? 0;
                 for (int j = y0; j <= y1; j++)
                     for (int i = x0; i <= x1; i++)
                     {
@@ -203,7 +225,7 @@ namespace LightCalcs.Visualization
                         double far = 1 / (a * t.Near[0] + b * t.Near[1] + c * t.Near[2]);
                         int at = (j - first) * w + i, to = j * w + i;
                         if (far >= depth[at]) continue;
-                        double[] colour = colours.ObjectColour(t.Object, far * (a * t.Light[0] + b * t.Light[1] + c * t.Light[2]));
+                        double[] colour = t.Ink ?? colours.ObjectColour(t.Object, far * (a * t.Light[0] + b * t.Light[1] + c * t.Light[2]));
                         for (int k = 0; k < 3; k++) pixels[to * 3 + k] = clear > 0 ? Mix(pixels[to * 3 + k], colour[k], clear) : (float)colour[k];
                         depth[at] = far;                 // also glass, as on a graphics card: a pane has two faces and is drawn once
                         if (clear > 0) continue;
@@ -250,13 +272,13 @@ namespace LightCalcs.Visualization
         }
 
         /// <summary>What is at a pixel of the picture; null for nothing. In front of it may be furniture: then <see cref="SceneHit.IsHidden"/>.</summary>
-        public static SceneHit Pick(SurfaceScene scene, SceneCamera camera, int width, int height, double x, double y)
+        public static SceneHit Pick(SurfaceScene scene, SceneCamera camera, int width, int height, double x, double y, ScenePlane plane = null)
         {
             double scale = 2 * Math.Tan(camera.FieldOfViewDeg * Math.PI / 360) / Math.Max(1, height);
             Vec3 ray = camera.Forward + camera.Right * ((x - width * 0.5) * scale) + camera.Up * ((height * 0.5 - y) * scale);
             SceneHit best = null;
             double nearest = double.MaxValue;
-            foreach (ScenePiece p in scene.Pieces)
+            foreach (ScenePiece p in plane == null ? scene.Pieces : scene.Pieces.Concat(plane.Pieces))
             {
                 double facing = Vec3.Dot(ray, p.Normal);
                 if (facing >= 0) continue;
@@ -272,13 +294,13 @@ namespace LightCalcs.Visualization
             return best;
         }
 
-        static List<Seen> Project(SurfaceScene scene, SceneCamera camera, int w, int h, double scale)
+        static List<Seen> Project(IEnumerable<ScenePiece> pieces, SceneCamera camera, int w, int h, double scale)
         {
             Vec3 f = camera.Forward, r = camera.Right, up = camera.Up, eye = camera.Eye;
             V See(Vec3 v) => new V(Vec3.Dot(v, r), Vec3.Dot(v, up), Vec3.Dot(v, f));
             var list = new List<Seen>();
             var outline = new List<V>();
-            foreach (ScenePiece p in scene.Pieces)
+            foreach (ScenePiece p in pieces)
             {
                 if (Vec3.Dot(p.Normal, eye - p.At) <= 0) continue;
                 V o = See(p.At - eye), u = See(p.U), v = See(p.V), n = Cross(u, v);

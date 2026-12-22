@@ -23,7 +23,7 @@ The `direct_*` scenarios run the plugin's own engine on the test model's compute
 For every scenario it writes, under `harness-output/`:
 
 - `report.md` has a summary table plus per-scenario checks (✅ pass, ⚠️ warn, ❌ fail) and the images inline. `summary.json` has the same data in machine-readable form.
-- `<scenario>/viewer_SyntheticTest.png` shows what the in-panel viewer draws. It uses the same P2–P98 colour range, one-pixel-per-cell bitmap, gradient, bilinear upscaling, wall/element symbols and legend.
+- `<scenario>/viewer_<quantity>_isolines.png`, `_colours.png` and `_values.png` show the plan viewer's three pictures, drawn by its own painter (`PlanPainter`) with the colour scale under them; `_dark.png` and `_dark_empty.png` show the value chart and the plan without results on dark paper.
 - `<scenario>/revit_SyntheticTest.png` shows what `FilledRegionRenderer` creates in the plan view: the merged rectangles per colour band, with the panel legend and the zones on top. `revit_zones.png` (scenarios with zones) is *Draw zones only*. Letter widths are estimated, so look at the labels in Revit too.
 - `<scenario>/scene_*.png` (scenarios of the plugin's own engine) are the 3D view: from above and inside, as it looks and in false colours, drawn by the plugin's `SceneRenderer`. `scene_furnished_*.png` have a made-up desk, door and window in them; the `_card.png` beside each is what the window's graphics card gets (`SceneGeometry`), drawn by a plain rasteriser in the harness.
 - `<scenario>/input.json` and `output.json` hold the exact job input and (synthetic) results.
@@ -40,10 +40,10 @@ The exit code is 0 when there are no failures. Warnings are allowed.
 Generic checks run on every scenario with results:
 
 - One result per receiver, in order; one value per quantity; values finite or missing (NaN), never infinite; summaries count only the finite values; synthetic data labelled in every legend.
-- **Viewer:** every receiver with a value gets its own bitmap pixel with no collisions or out-of-bounds, and each pixel has exactly the gradient colour of its value. The largest value is drawn green and the smallest red. Points without a value stay empty.
+- **Viewer:** every receiver with a value lies on its room's surface in the colour of its value, and has its number in the value chart. Isolines lie at their value. Points without a value stay empty.
 - **Revit:** filled-region strips tile every drawn receiver cell exactly once (the total area equals N·spacing²), and each strip has the band of the receivers under it. Legend bands are contiguous, highest first, and span the rendered min/max.
 
-- **3D view** (real engine): the floor's values against the engine run on other floor points, no gaps in closed rooms, the rooms fill the picture and are not cut off, the point under the cursor is the one drawn there. With furniture: no value changes, the walls are open at the door and the window, and the graphics card's triangles give the processor's picture (under 3 % of the pixels differ). Direct3D itself, the speed and the reading from Revit have to be looked at in Revit.
+- **3D view** (real engine): the floor's values against the engine run on other floor points, no gaps in closed rooms, the rooms fill the picture and are not cut off, the point under the cursor is the one drawn there, the calculation surface has the calculated values. With furniture: no value changes, the walls are open at the door and the window, and the graphics card's triangles give the processor's picture (under 3 % of the pixels differ). Direct3D itself, the speed and the reading from Revit have to be looked at in Revit.
 
 Built-in scenarios (`--list`):
 
@@ -86,7 +86,7 @@ A spec describes what you set up in the plugin UI. Walls are detail lines with a
 With `--report`, every scenario also checks its report:
 
 - each result carries its receiver's room, and the room statistics count every receiver once (these two run without `--report` too);
-- the plan figures use the viewer's colour range (P2–P98);
+- the plan figures use the viewer's colours;
 - there is a value chart per room and quantity, listing every point of the room with one min and (unless the room is flat) one max;
 - the criteria (minimum, average and max : min on the synthetic quantity, with made-up targets) judge every room with elements, and rooms without elements are not assessed;
 - the synthetic-data notice, in the report's language, is in the title, every page header (on its own line, never shortened), the cover and every plan legend, and (when `pdftotext` is installed) in the PDF text of every page; CSV files of synthetic data start with a `# …` notice line;

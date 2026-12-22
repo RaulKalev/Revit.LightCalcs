@@ -81,13 +81,7 @@
     <SolidColorBrush x:Key="Status.Neutral" Color="#FF6E6E75" />
     <SolidColorBrush x:Key="Status.Neutral.Subtle" Color="#12000000" />
 
-    <!--  Plan viewer canvas (read by PlanViewerControl for the Skia drawing)  -->
-    <Color x:Key="Viewer.Canvas">#FFFBFBFC</Color>
-    <Color x:Key="Viewer.Wall">#FF3C4652</Color>
-    <Color x:Key="Viewer.Text">#FF1D1D1F</Color>
-    <Color x:Key="Viewer.TextSecondary">#FF5F5F66</Color>
-    <Color x:Key="Viewer.TextTertiary">#FF9A9AA1</Color>
-    <Color x:Key="Viewer.Panel">#EBFFFFFF</Color>
+    <!--  Behind the report preview and the 3D view's tools; the plan and the 3D picture look the same in every appearance  -->
     <SolidColorBrush x:Key="Viewer.CanvasBrush" Color="#FFFBFBFC" />
 
 </ResourceDictionary>

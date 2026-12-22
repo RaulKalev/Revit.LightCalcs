@@ -105,13 +105,11 @@ namespace LightCalcs.Harness
             ReportDocument doc = built.Document;
             AreaAnalysis area = built.Areas.Single();
 
-            // Plan figures use the viewer's colour range
+            // Plan figures use the viewer's colours
             foreach (FigureBlock f in doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count == 0))
             {
-                double[] vals = run.Output.ValuesOf(f.Figure.Mode);
-                var (lo, hi) = HeatmapMath.ComputeViewerRange(vals, f.Figure.Mode);
-                ctx.Assert($"report: {f.Figure.Mode} plan uses the viewer's range", Math.Abs(lo - f.Figure.MinVal) < 1e-9 && Math.Abs(hi - f.Figure.MaxVal) < 1e-9,
-                    $"figure {f.Figure.MinVal:0.###}–{f.Figure.MaxVal:0.###}, viewer {lo:0.###}–{hi:0.###}");
+                double[] viewer = PlanPicture.Of(run.Output, f.Figure.Mode, null).Colours.From, figure = f.Figure.Picture.Colours.From;
+                ctx.Assert($"report: {f.Figure.Mode} plan uses the viewer's colours", viewer.SequenceEqual(figure), $"figure from {figure[0]:0.###} to {figure.Last():0.###}, viewer from {viewer[0]:0.###} to {viewer.Last():0.###}");
             }
 
             // Value charts: one number per receiver of the room, one min and (unless flat) one max
@@ -236,7 +234,7 @@ namespace LightCalcs.Harness
                 Named(t.RoomSummary) == area.Rooms.Count && Named(t.CalculationObjects) == area.Rooms.Count && Named(t.LayoutPlan) == withLuminaires,
                 $"{area.Rooms.Count} rooms, {Named(t.RoomSummary)} summaries, {Named(t.CalculationObjects)} objects, {Named(t.LayoutPlan)} plans");
             ctx.Assert("rooms: every value figure of synthetic data says so", !area.IsSynthetic || doc.Blocks.OfType<FigureBlock>()
-                .Where(f => f.Figure.Layers.Count + f.Figure.Values.Count + f.Figure.Isolines.Count > 0).All(f => f.Figure.LegendTitle == t.SyntheticNotice), "");
+                .Where(f => f.Figure.Picture != null).All(f => f.Figure.LegendTitle == t.SyntheticNotice), "");
 
             string pdf = Path.Combine(dir, "rooms.pdf");
             int pages = PdfReportWriter.Write(doc, pdf);

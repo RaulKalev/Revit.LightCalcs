@@ -272,17 +272,14 @@ namespace LightCalcs.Report
         public double MaxX { get; set; }
         public double MaxY { get; set; }
 
-        /// <summary>The whole job's grid (values for contours and value charts).</summary>
-        public HeatmapGrid Grid { get; set; }
+        /// <summary>The result as drawn: colours in steps and isolines, one surface per room.</summary>
+        public PlanPicture Picture { get; set; }
 
-        /// <summary>
-        /// What the heatmap is drawn from: one layer per room (its own cells, grown to the walls, clipped to its
-        /// outline), or the whole grid unclipped when the job has no rooms.
-        /// </summary>
-        public List<HeatmapLayer> Layers { get; set; } = new List<HeatmapLayer>();
+        /// <summary>Whether the colours are drawn; without them only the isolines and the plan are.</summary>
+        public bool ShowColours { get; set; } = true;
 
-        /// <summary>Heatmap opacity (value charts show the colours faintly under the numbers).</summary>
-        public double HeatmapOpacity { get; set; } = 1.0;
+        /// <summary>Distance of the calculation points (metres), for thinning out a value chart.</summary>
+        public double Spacing { get; set; } = 1;
 
 
         public List<FigureWall> Walls { get; set; } = new List<FigureWall>();
@@ -304,20 +301,8 @@ namespace LightCalcs.Report
         /// <summary>Legend swatches, highest value first.</summary>
         public List<LegendEntry> Legend { get; set; } = new List<LegendEntry>();
 
-        /// <summary>Range the colours span (the viewer's P2–P98 range).</summary>
-        public double MinVal { get; set; }
-        public double MaxVal { get; set; }
-
         public double WidthM => MaxX - MinX;
         public double HeightM => MaxY - MinY;
-    }
-
-    public class HeatmapLayer
-    {
-        public HeatmapGrid Grid { get; set; }
-
-        /// <summary>Rings the layer is clipped to (even-odd: outline and holes); null = not clipped.</summary>
-        public List<List<Vec2>> ClipRings { get; set; }
     }
 
     public class FigureWall
@@ -389,6 +374,9 @@ namespace LightCalcs.Report
         public double Level { get; set; }
         public string Label { get; set; } = "";
         public List<List<Vec2>> Lines { get; set; } = new List<List<Vec2>>();
+
+        /// <summary>In false colours the line runs on a colour too dark for a black one.</summary>
+        public bool IsOnDark { get; set; }
     }
 
     public class FigureValue

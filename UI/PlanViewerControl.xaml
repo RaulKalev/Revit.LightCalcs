@@ -2,12 +2,13 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:ui="clr-namespace:LightCalcs.UI"
              xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
              KeyDown="Viewer_KeyDown">
     <!--  Styles and palette come from the window (LightCalcsStyles + the active theme).  -->
     <Grid Background="{DynamicResource Viewer.CanvasBrush}">
 
-        <!-- GPU-composited Skia surface: heatmap + walls + luminaires -->
+        <!-- GPU-composited Skia surface: results + walls + luminaires -->
         <skia:SKElement x:Name="SkCanvas"
                         AutomationProperties.Name="Plan viewer"
                         PaintSurface="OnPaintSurface"
@@ -19,7 +20,7 @@
                         Cursor="Hand"
                         Focusable="True"/>
 
-        <!--  Viewer tools: one floating bar, top left (the legend is drawn top right)  -->
+        <!--  Viewer tools: one floating bar, top left  -->
         <Border Margin="10"
                 Padding="3"
                 HorizontalAlignment="Left"
@@ -42,13 +43,29 @@
                         ToolTip="Probe: click the plan to pin a reading">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="CrosshairsGps" />
                 </Button>
-                <Button x:Name="ContoursBtn"
-                        AutomationProperties.Name="Contour lines"
-                        Click="ContoursBtn_Click"
+                <Button x:Name="IsolinesBtn"
+                        AutomationProperties.Name="Isolines"
+                        Click="Display_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Contour lines: isolines (lines of equal value) on the heatmap">
+                        ToolTip="Isolines: lines of equal value">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="Waves" />
+                </Button>
+                <Button x:Name="ColoursBtn"
+                        AutomationProperties.Name="False colours"
+                        Click="Display_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="False colours">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="PaletteOutline" />
+                </Button>
+                <Button x:Name="ValuesBtn"
+                        AutomationProperties.Name="Value chart"
+                        Click="Display_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Value chart: the calculated values">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="Numeric" />
                 </Button>
                 <Button x:Name="ClearPinsBtn"
                         AutomationProperties.Name="Clear probe pins"
@@ -60,6 +77,16 @@
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PinOffOutline" />
                 </Button>
             </StackPanel>
+        </Border>
+
+        <!--  The colour scale, while the plan shows false colours  -->
+        <Border x:Name="ScaleFrame"
+                Margin="10"
+                Padding="4,3,8,3"
+                VerticalAlignment="Bottom"
+                Style="{DynamicResource Floating}"
+                Visibility="Collapsed">
+            <ui:ColourScaleBar x:Name="ScaleBar" />
         </Border>
 
         <!--  Wall info card: opens on a click on a wall line, follows that point while the plan moves  -->

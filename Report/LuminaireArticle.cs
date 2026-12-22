@@ -132,6 +132,14 @@ namespace LightCalcs.Report
             return ring;
         }
 
+        /// <summary>The outline from the luminaire's own light file for a plan; only its place when the file gives no size.</summary>
+        public static List<Vec2> OutlineOrPlace(ComputeSource s)
+        {
+            string path = s.Mapping?.PhotometricFilePath ?? "";
+            List<Vec2> ring = path.Length == 0 ? new List<Vec2>() : Outline(s, PhotometryLibrary.Load(path));
+            return ring.Count > 0 ? ring : new List<Vec2> { new Vec2(s.Position.X, s.Position.Y) };
+        }
+
         /// <summary>The polar curve of the C0–C180 and C90–C270 planes, in cd per 1000 lm of the luminaire's own flux.</summary>
         public PolarFigure Polar()
         {
@@ -234,7 +242,8 @@ namespace LightCalcs.Report
             return best;
         }
 
-        static double ToWalls(RoomPolygon room, Vec2 p)
+        /// <summary>Distance from a point to the nearest wall of its room, metres.</summary>
+        internal static double ToWalls(RoomPolygon room, Vec2 p)
         {
             double d = double.MaxValue;
             foreach (IReadOnlyList<Vec2> ring in room.Rings())

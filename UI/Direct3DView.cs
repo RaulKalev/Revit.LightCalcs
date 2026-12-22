@@ -47,8 +47,6 @@ namespace LightCalcs.UI
         Vec3 _centre;                        // the corners are kept from here, so they stay exact far from the model's origin
         SceneCamera _camera;
         System.Windows.Media.Color _back = Colors.Black;
-        byte[] _corner;                      // a picture in the upper right corner, premultiplied
-        int _cornerW, _cornerH, _cornerEdge;
 
         IntPtr _window;
         bool _isTracking, _hasFailed, _isBusy;
@@ -66,14 +64,6 @@ namespace LightCalcs.UI
         }
 
         public void Look(SceneCamera camera) { _camera = camera; Draw(); }
-
-        /// <summary>A picture in the upper right corner (blue, green, red, opacity, premultiplied); null for none.</summary>
-        public void SetCorner(byte[] bgra, int width, int height, int edge)
-        {
-            _corner = bgra; _cornerW = width; _cornerH = height; _cornerEdge = edge;
-            if (_device != null) Try(UploadCorner);
-            Draw();
-        }
 
         public void SetBackground(System.Windows.Media.Color c) { _back = c; Draw(); }
 
@@ -140,7 +130,8 @@ namespace LightCalcs.UI
 
         // ------------------------------------------------------------------ the graphics card
 
-        const string Shaders = @"
+        static readonly string Shaders = FormattableString.Invariant(
+            $"static const float LEAST = {SceneGeometry.LeastValue}, MOST = {SceneGeometry.MostValue}, SHADES = {SceneGeometry.Shades};") + @"
 cbuffer View : register(b0) { float4 Across, Up, Away, Near; };
 Texture2D Colours : register(t0);
 SamplerState Even : register(s0);
@@ -154,15 +145,18 @@ Corner SceneVS(float3 at : POSITION, float place : TEXCOORD0)
     c.Place = float2(place, 0.5);
     return c;
 }
-Corner PictureVS(uint i : SV_VertexID)
+// A place of 2 and more is a value and 2: its colour is looked up at four points of the pixel, so the steps have smooth edges
+float4 OfValue(float v)
 {
-    float2 q = float2(i & 1, i >> 1);
-    Corner c;
-    c.At = float4(lerp(Across.x, Across.z, q.x), lerp(Across.y, Across.w, q.y), 0, 1);
-    c.Place = q;
-    return c;
+    float share = saturate(log(max(v, LEAST) / LEAST) / log(MOST / LEAST));
+    return Colours.SampleLevel(Even, float2((share * (SHADES - 1) + 0.5) / SHADES, 0.5), 0);
 }
-float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }";
+float4 ColourPS(Corner c) : SV_TARGET
+{
+    float v = c.Place.x - 2, x = ddx(v), y = ddy(v);
+    if (c.Place.x < 1.5) return Colours.SampleLevel(Even, c.Place, 0);
+    return (OfValue(v + 0.125 * x + 0.375 * y) + OfValue(v - 0.375 * x + 0.125 * y) + OfValue(v + 0.375 * x - 0.125 * y) + OfValue(v - 0.125 * x - 0.375 * y)) / 4;
+}";
 
         [StructLayout(LayoutKind.Sequential)]
         struct View { public RawVector4 Across, Up, Away, Near; }
@@ -172,7 +166,7 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
             public D3D.Buffer Corners, Triangles;
             public ShaderResourceView Colours;
             public int Count;
-            public bool IsTwoSided;
+            public bool IsTwoSided, IsLines;
             public SceneObject InWall;
         }
 
@@ -182,15 +176,14 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
         Texture2D _target, _depth;
         RenderTargetView _targetView;
         DepthStencilView _depthView;
-        VertexShader _sceneShader, _pictureShader;
+        VertexShader _sceneShader;
         PixelShader _colourShader;
         InputLayout _layout;
         D3D.Buffer _view;
         SamplerState _even;
         RasterizerState _oneSided, _twoSided;
-        DepthStencilState _nearest, _always;
-        BlendState _mix, _mixPicture;
-        ShaderResourceView _cornerView;
+        DepthStencilState _nearest;
+        BlendState _mix;
         readonly List<Mesh> _meshes = new List<Mesh>();
         readonly List<IDisposable> _made = new List<IDisposable>();
 
@@ -220,10 +213,9 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
                 _chain = new SwapChain1(factory, _device, _window, ref d);
                 factory.MakeWindowAssociation(_window, WindowAssociationFlags.IgnoreAll);
             }
-            using (CompilationResult scene = ShaderBytecode.Compile(Shaders, "SceneVS", "vs_4_0"), picture = ShaderBytecode.Compile(Shaders, "PictureVS", "vs_4_0"), colour = ShaderBytecode.Compile(Shaders, "ColourPS", "ps_4_0"))
+            using (CompilationResult scene = ShaderBytecode.Compile(Shaders, "SceneVS", "vs_4_0"), colour = ShaderBytecode.Compile(Shaders, "ColourPS", "ps_4_0"))
             {
                 _sceneShader = Made(new VertexShader(_device, scene));
-                _pictureShader = Made(new VertexShader(_device, picture));
                 _colourShader = Made(new PixelShader(_device, colour));
                 _layout = Made(new InputLayout(_device, scene, new[] { new InputElement("POSITION", 0, Format.R32G32B32_Float, 0, 0), new InputElement("TEXCOORD", 0, Format.R32_Float, 12, 0) }));
             }
@@ -238,18 +230,11 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
             _oneSided = Sides(CullMode.Back);
             _twoSided = Sides(CullMode.None);
             _nearest = Made(new DepthStencilState(_device, new DepthStencilStateDescription { IsDepthEnabled = true, DepthWriteMask = DepthWriteMask.All, DepthComparison = Comparison.GreaterEqual }));
-            _always = Made(new DepthStencilState(_device, new DepthStencilStateDescription { IsDepthEnabled = false, DepthWriteMask = DepthWriteMask.Zero, DepthComparison = Comparison.Always }));
-            BlendState Mix(BlendOption source)
-            {
-                BlendStateDescription b = BlendStateDescription.Default();
-                b.RenderTarget[0] = new RenderTargetBlendDescription(true, source, BlendOption.InverseSourceAlpha, BlendOperation.Add, BlendOption.One, BlendOption.InverseSourceAlpha, BlendOperation.Add, ColorWriteMaskFlags.All);
-                return Made(new BlendState(_device, b));
-            }
-            _mix = Mix(BlendOption.SourceAlpha);
-            _mixPicture = Mix(BlendOption.One);
+            BlendStateDescription mix = BlendStateDescription.Default();
+            mix.RenderTarget[0] = new RenderTargetBlendDescription(true, BlendOption.SourceAlpha, BlendOption.InverseSourceAlpha, BlendOperation.Add, BlendOption.One, BlendOption.InverseSourceAlpha, BlendOperation.Add, ColorWriteMaskFlags.All);
+            _mix = Made(new BlendState(_device, mix));
             Surfaces();
             Upload();
-            UploadCorner();
         }
 
         /// <summary>The surfaces drawn on, as large as the window, four samples a pixel.</summary>
@@ -298,27 +283,21 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
             {
                 int n = m.Place.Length;
                 var corners = new float[n * 4];
-                // From the middle of the first colour to the middle of the last one
+                // From the middle of the first colour to the middle of the last one; the shader finds the place of a value itself
                 const float shades = SceneGeometry.Shades;
                 for (int i = 0; i < n; i++)
                 {
                     corners[i * 4] = (float)(m.Points[i * 3] - _centre.X);
                     corners[i * 4 + 1] = (float)(m.Points[i * 3 + 1] - _centre.Y);
                     corners[i * 4 + 2] = (float)(m.Points[i * 3 + 2] - _centre.Z);
-                    corners[i * 4 + 3] = (m.Place[i] * (shades - 1) + 0.5f) / shades;
+                    corners[i * 4 + 3] = m.IsValue ? 2 + m.Place[i] : (m.Place[i] * (shades - 1) + 0.5f) / shades;
                 }
-                var mesh = new Mesh { Count = m.Triangles.Length, IsTwoSided = m.IsTwoSided, InWall = m.Object };
+                var mesh = new Mesh { Count = m.Triangles.Length, IsTwoSided = m.IsTwoSided, IsLines = m.IsLines, InWall = m.Object };
                 _meshes.Add(mesh);
                 mesh.Corners = D3D.Buffer.Create(_device, BindFlags.VertexBuffer, corners, 0, ResourceUsage.Immutable);
                 mesh.Triangles = D3D.Buffer.Create(_device, BindFlags.IndexBuffer, m.Triangles, 0, ResourceUsage.Immutable);
                 mesh.Colours = Picture(m.Colours, SceneGeometry.Shades, 1);
             }
-        }
-
-        void UploadCorner()
-        {
-            Utilities.Dispose(ref _cornerView);
-            if (_corner != null) _cornerView = Picture(_corner, _cornerW, _cornerH);
         }
 
         /// <summary>
@@ -336,7 +315,6 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
             if (isThere) Step(() => _context.ClearState());
             Step(FreeSurfaces);
             Step(FreeMeshes);
-            Step(() => Utilities.Dispose(ref _cornerView));
             foreach (IDisposable d in _made) Step(d.Dispose);
             _made.Clear();
             Step(() => Utilities.Dispose(ref _chain));
@@ -414,7 +392,6 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
             c.UpdateSubresource(ref view, _view);
             c.VertexShader.Set(_sceneShader);
             c.InputAssembler.InputLayout = _layout;
-            c.InputAssembler.PrimitiveTopology = PrimitiveTopology.TriangleList;
             c.OutputMerger.SetDepthStencilState(_nearest);
             c.OutputMerger.SetBlendState(_mix);
             // What one sees through comes last in the scene
@@ -422,25 +399,11 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
             {
                 if (m.InWall != null && !m.InWall.IsSeenFrom(_camera.Eye)) continue;
                 c.Rasterizer.State = m.IsTwoSided ? _twoSided : _oneSided;
+                c.InputAssembler.PrimitiveTopology = m.IsLines ? PrimitiveTopology.LineList : PrimitiveTopology.TriangleList;
                 c.InputAssembler.SetVertexBuffers(0, new VertexBufferBinding(m.Corners, 16, 0));
                 c.InputAssembler.SetIndexBuffer(m.Triangles, Format.R32_UInt, 0);
                 c.PixelShader.SetShaderResource(0, m.Colours);
                 c.DrawIndexed(m.Count, 0, 0);
-            }
-            if (_cornerView != null)
-            {
-                float X(double px) => (float)(px / PixelWidth * 2 - 1);
-                float Y(double px) => (float)(1 - px / PixelHeight * 2);
-                view.Across = new RawVector4(X(PixelWidth - _cornerEdge - _cornerW), Y(_cornerEdge), X(PixelWidth - _cornerEdge), Y(_cornerEdge + _cornerH));
-                c.UpdateSubresource(ref view, _view);
-                c.VertexShader.Set(_pictureShader);
-                c.InputAssembler.InputLayout = null;
-                c.InputAssembler.PrimitiveTopology = PrimitiveTopology.TriangleStrip;
-                c.Rasterizer.State = _twoSided;
-                c.OutputMerger.SetDepthStencilState(_always);
-                c.OutputMerger.SetBlendState(_mixPicture);
-                c.PixelShader.SetShaderResource(0, _cornerView);
-                c.Draw(4, 0);
             }
             using (Texture2D screen = _chain.GetBackBuffer<Texture2D>(0)) c.ResolveSubresource(_target, 0, screen, 0, Format.B8G8R8A8_UNorm);
             _chain.Present(1, PresentFlags.None);

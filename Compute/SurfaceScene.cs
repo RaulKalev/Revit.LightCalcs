@@ -6,7 +6,12 @@ using LightCalcs.Domain;
 namespace LightCalcs.Compute
 {
     /// <summary>What a piece of a <see cref="SurfaceScene"/> belongs to.</summary>
-    public enum ScenePart { Floor, Ceiling, Wall, Glazing, Luminaire, LuminousOpening }
+    public enum ScenePart
+    {
+        Floor, Ceiling, Wall, Glazing, Luminaire, LuminousOpening,
+        /// <summary>The surface the results are calculated on (<c>Visualization.ScenePlane</c>), only shown in false colours.</summary>
+        CalculationSurface
+    }
 
     /// <summary>
     /// A flat piece of a surface with the illuminance on it. It fills the parallelogram <see cref="At"/>, <see cref="U"/>,

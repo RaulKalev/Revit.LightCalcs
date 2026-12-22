@@ -20,6 +20,10 @@ namespace LightCalcs.UI
         public string LastPage { get; set; } = "Model";
         /// <summary>Width of the page column; the plan viewer takes the rest.</summary>
         public double PanelWidth { get; set; } = 520;
+        /// <summary>What the plan showed of the results last.</summary>
+        public Visualization.PlanDisplay PlanDisplay { get; set; } = Visualization.PlanDisplay.Isolines;
+        /// <summary>The 3D view's false colours run into each other.</summary>
+        public bool SeamlessColours { get; set; }
     }
 
     /// <summary>
@@ -230,12 +234,6 @@ namespace LightCalcs.UI
             d["Control.Plain.Pressed"] = highlight;
             d["Row.Hover"] = btn;
             d["Viewer.CanvasBrush"] = window;
-            d["Viewer.Canvas"] = SystemColors.WindowColor;
-            d["Viewer.Panel"] = SystemColors.WindowColor;
-            d["Viewer.Wall"] = SystemColors.WindowTextColor;
-            d["Viewer.Text"] = SystemColors.WindowTextColor;
-            d["Viewer.TextSecondary"] = SystemColors.WindowTextColor;
-            d["Viewer.TextTertiary"] = SystemColors.GrayTextColor;
             d["Scrim"] = b(Color.FromArgb(0x80, 0, 0, 0));
             d["Shadow.Color"] = Colors.Black;
             d["Shadow.Opacity"] = 0.0;

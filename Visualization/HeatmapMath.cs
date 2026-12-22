@@ -780,9 +780,9 @@ namespace LightCalcs.Visualization
         }
 
         /// <summary>
-        /// Contour levels for a value range: the quantity's fixed levels inside the range (e.g. the illuminance
-        /// levels 0.5, 1, 5, 10 lx), otherwise (no fixed levels, or none of them inside the range, or a range that goes far
-        /// beyond them, as in normal lighting) round
+        /// Contour levels for a value range: for illuminance DIALux evo's (<see cref="StandardIsolines"/>); for another quantity its
+        /// fixed levels inside the range, otherwise (no fixed levels, or none of them inside the range, or a range that goes far
+        /// beyond them) round
         /// steps (1, 2, 3, 5, 10 ... units) giving three to seven lines. Levels below the quantity's
         /// <see cref="QuantityInfo.MinValue"/> are never drawn.
         /// </summary>
@@ -794,6 +794,7 @@ namespace LightCalcs.Visualization
             var levels = new List<double>();
             if (info.MinValue.HasValue && min < info.MinValue.Value) min = info.MinValue.Value;
             if (!(max > min)) return levels;
+            if (info.HasStandardIsolines) return StandardIsolines.Levels(min, max);
             if (info.FixedContourLevels != null && max <= 4 * info.FixedContourLevels.Last())
             {
                 foreach (double l in info.FixedContourLevels)

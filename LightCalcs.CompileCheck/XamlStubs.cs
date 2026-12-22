@@ -9,8 +9,9 @@ namespace LightCalcs.UI
     public partial class PlanViewerControl
     {
         internal SkiaSharp.Views.WPF.SKElement SkCanvas = null;
-        internal Button ClearPinsBtn = null, ProbeBtn = null, FitBtn = null, WallCardCloseBtn = null, ContoursBtn = null;
-        internal System.Windows.Controls.Border WallCard = null;
+        internal Button ClearPinsBtn = null, ProbeBtn = null, FitBtn = null, WallCardCloseBtn = null, IsolinesBtn = null, ColoursBtn = null, ValuesBtn = null;
+        internal System.Windows.Controls.Border WallCard = null, ScaleFrame = null;
+        internal ColourScaleBar ScaleBar = null;
         internal TextBlock WallCardTitle = null, WallCardSubtitle = null, WallCardType = null,
             WallCardHeight = null, WallCardSegment = null, WallCardGroup = null;
         public void InitializeComponent() { }
@@ -18,10 +19,11 @@ namespace LightCalcs.UI
     public partial class SceneViewerControl
     {
         internal SkiaSharp.Views.WPF.SKElement SkCanvas = null;
-        internal Button OverviewBtn = null, TopBtn = null, InsideBtn = null, ColoursBtn = null, FurnitureBtn = null, PictureBtn = null, PhotoBtn = null, SaveBtn = null;
+        internal Button OverviewBtn = null, TopBtn = null, InsideBtn = null, ColoursBtn = null, SurfaceBtn = null, FurnitureBtn = null, PictureBtn = null, PhotoBtn = null, SaveBtn = null;
         internal PackIcon PhotoIcon = null;
         internal TextBlock MessageText = null, ReadingText = null;
-        internal Border ReadingFrame = null, CardFrame = null, ToolsFrame = null;
+        internal Border ReadingFrame = null, CardFrame = null, ToolsFrame = null, ScaleFrame = null;
+        internal ColourScaleBar ScaleBar = null;
         public void InitializeComponent() { }
     }
     public partial class MainWindow

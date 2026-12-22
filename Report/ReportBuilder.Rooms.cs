@@ -310,7 +310,8 @@ namespace LightCalcs.Report
             PlanFigure Lines(bool isolines)
             {
                 PlanFigure f = Plan(main, isolines);
-                f.Layers.Clear();
+                f.ShowColours = false;
+                if (!isolines) f.Picture = null;
                 f.Legend.Clear();
                 if (!a.IsSynthetic) f.LegendTitle = "";
                 return f;
@@ -348,7 +349,7 @@ namespace LightCalcs.Report
             if (scene != null && room != null)
             {
                 Section(t.Scenes);
-                AddScene(b, scene, r.RoomIndex, t);
+                AddScene(b, scene, output, r.RoomIndex, t);
             }
 
             if (o.IncludeCalculationObjects)
