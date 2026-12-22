@@ -176,5 +176,7 @@ The camera button of the 3D view makes a picture from where one stands, with the
 - The materials reflect as in Revit, not with the area's reflectances, so the light in the picture differs from the values. Verdicts never come from it.
 - Program folder: `cycles` beside the plugin DLL or in `%LocalAppData%\RK Tools\LightCalcs\`. It is built from the v5.3.0 tag with Visual Studio 2022, `WITH_CYCLES_DEVICE_CUDA` and the `sm_86` kernel (tried on an RTX 3080), without OSL, USD, Hydra, Alembic, OpenVDB and the window; it is not in this repository. Without a card that works the processor does it, more slowly.
 - Check: `--cycles <cycles.exe>` in the harness compares the picture's light with the calculation pixel by pixel in bare rooms (TESTING.md).
+- Tried in Revit 2026 on the test model and on a furnished flat of Autodesk's Snowdon sample (kitchen, doors, windows, links): 21 to 32 s on an RTX 3080, both models unchanged afterwards.
+- A pendant whose insertion point is on the ceiling shines from there, in the picture and in the calculation, not from its shade.
 - Open: kernels for other cards, OptiX, the licence texts of the libraries beside Cycles, an installer for the folder, daylight.
 
