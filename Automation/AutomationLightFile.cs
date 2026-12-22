@@ -27,9 +27,7 @@ namespace LightCalcs.Automation
         /// <summary>Reads the request and the file: a file that cannot be used is refused before anything changes.</summary>
         public static AutomationLightFile Parse(JObject json)
         {
-            var unknown = json.Properties().Select(p => p.Name).Where(n => !Fields.Contains(n)).ToList();
-            if (unknown.Count > 0)
-                throw new AutomationRefusedException($"Unknown field(s): {string.Join(", ", unknown)}. Fields: {string.Join(", ", Fields.Skip(1))}.");
+            RefuseUnknown(json, Fields);
             // Explorer's "Copy as path" puts the path in quotes
             var r = new AutomationLightFile { Type = Text(json, "type"), FilePath = Text(json, "path").Trim('"').Trim() };
             if (r.Type.Length == 0) throw new AutomationRefusedException("Give 'type' as \"Family : Type\".");

@@ -1,5 +1,8 @@
 using System;
+using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Threading;
 using SkiaSharp;
 
 namespace LightCalcs.Report.Pdf
@@ -7,6 +10,26 @@ namespace LightCalcs.Report.Pdf
     /// <summary>Writes a <see cref="ReportDocument"/> as a vector PDF (text stays text) and renders page previews.</summary>
     public static class PdfReportWriter
     {
+        /// <summary>
+        /// Builds the report and writes its PDF and, with <paramref name="csv"/>, the room summary and grid values as CSV files
+        /// beside it (<see cref="ProjectReport.CsvFiles"/>, numbers as <paramref name="culture"/> writes them). Returns the page count.
+        /// </summary>
+        public static int Export(ReportRequest req, string pdfPath, bool csv, CultureInfo culture, CancellationToken token = default(CancellationToken))
+        {
+            ReportBuildResult built = ReportBuilder.Build(req, token);
+            token.ThrowIfCancellationRequested();
+            int pages = Write(built.Document, pdfPath);
+            if (csv)
+            {
+                var t = new ReportText(req.Options.Language);
+                var (rooms, values) = ProjectReport.CsvFiles(pdfPath);
+                // UTF-8 with a byte order mark, so a spreadsheet reads ä, õ and ² correctly
+                File.WriteAllText(rooms, ReportBuilder.SummaryCsv(built.Areas, t, culture, req.Options), new UTF8Encoding(true));
+                File.WriteAllText(values, ReportBuilder.ValuesCsv(built.Areas, t, culture, req.Options), new UTF8Encoding(true));
+            }
+            return pages;
+        }
+
         /// <summary>Writes the PDF to <paramref name="path"/> (through a temporary file); returns the page count.</summary>
         public static int Write(ReportDocument doc, string path)
         {

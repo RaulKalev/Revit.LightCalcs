@@ -290,6 +290,15 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void Uniformity_IsCutOffTheSameWayInTheReportAndTheCsv()
+        {
+            // Lowest 22.6, average 100: 0.226 reads 0.22 in both, never 0.23
+            ReportBuildResult r = ReportBuilder.Build(Request(Output(lux: new[] { 22.6, 100, 177.4 }), Required(50, 0.1, 19)));
+            Assert.Contains("| 0.22 |", Text(r.Document));
+            Assert.Contains(",0.22,", ReportBuilder.SummaryCsv(r.Areas, En, CultureInfo.InvariantCulture));
+        }
+
+        [Fact]
         public void Report_SaysWhyRoomsAreNotJudged()
         {
             Assert.Contains(En.NoFactorRoomsReason, Text(ReportBuilder.Build(Request(Output(null), Required(200))).Document));

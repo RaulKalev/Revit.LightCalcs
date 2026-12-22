@@ -93,7 +93,10 @@ namespace LightCalcs.Report
         }
 
         /// <summary>A uniformity with two decimals, cut off, so 0.598 does not read as 0.60.</summary>
-        public static string Uniformity(double v) => double.IsNaN(v) ? "–" : (Math.Floor(v * 100 + 1e-6) / 100).ToString("0.00", Inv);
+        public static string Uniformity(double v) => double.IsNaN(v) ? "–" : ShownUniformity(v).ToString("0.00", Inv);
+
+        /// <summary>The value <see cref="Uniformity"/> shows, for the CSV files in their own number format.</summary>
+        internal static double ShownUniformity(double v) => Math.Floor(v * 100 + 1e-6) / 100;
 
         /// <summary>UGR of the tabular method as it is judged and shown: a whole number, halves up.</summary>
         public static double Whole(double ugr) => Math.Floor(ugr + 0.5 + 1e-9);

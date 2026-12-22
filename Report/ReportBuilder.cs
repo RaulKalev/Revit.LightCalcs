@@ -829,7 +829,7 @@ namespace LightCalcs.Report
                 cells.Add(r => r[m] == null ? "" : N(r[m].Max, fmt));
                 if (m != ResultQuantity.Illuminance || !areas.Any(a => a.IsNormal)) continue;
                 head.Add("U0");
-                cells.Add(r => r[m] == null ? "" : N(r[m].UniformityMinToMean(), "0.00"));
+                cells.Add(r => r[m] == null ? "" : N(En12464.ShownUniformity(r[m].UniformityMinToMean()), "0.00"));
             }
             head.Add(t.Result);
             AppendSyntheticNotice(sb, areas, t);
