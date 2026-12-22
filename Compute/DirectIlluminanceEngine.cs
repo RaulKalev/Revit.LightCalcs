@@ -256,7 +256,7 @@ namespace LightCalcs.Compute
         static double? PlanAngle(ComputeSource s) =>
             s.Mapping?.Mounting == MountingType.WallMounted ? LuminaireAim.HorizontalAngleDeg(s.FacingDirection) : s.RotationDeg;
 
-        static Emitter BuildEmitter(ComputeSource s, PhotometricData data, LightDistribution light, List<ComputeWall> walls)
+        internal static Emitter BuildEmitter(ComputeSource s, PhotometricData data, LightDistribution light, List<ComputeWall> walls)
         {
             // C0 of an EULUMDAT file is the family's right-hand side: with the front towards +Y, C0 is +X and the length
             // runs along Y, as DIALux evo places it. An IES file has C0 along the length, so it is a quarter turn further.

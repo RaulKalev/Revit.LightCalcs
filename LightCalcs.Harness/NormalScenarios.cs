@@ -101,7 +101,7 @@ namespace LightCalcs.Harness
                     Points(run, ctx, 1, (1.5, 1.5, 13.99, 21.39), (6, 1.5, 277.79, 10), (1.5, 6.5, 1.16, 10), (2.5, 3.5, 3.81, 10));
                     RoomAssessment[] a = Assess(run);
                     ctx.Assert("the hall passes and the alcove fails on its average", a.Length == 2 && a[0].Outcome == RoomOutcome.Pass && a[1].Outcome == RoomOutcome.Fail &&
-                        !a[1].Results[0].Passed && a[1].Results[1].Passed, string.Join(" | ", a.Select(x => x.Outcome + ": " + string.Join(", ", x.Results.Select(r => r.Value)))));
+                        !a[1].Results[0].Passed && a[1].Results.Count == 1 && a[1].Reason == RoomNotAssessedReason.NoGlare, string.Join(" | ", a.Select(x => x.Outcome + ": " + string.Join(", ", x.Results.Select(r => r.Value)))));
                 }
             };
         }

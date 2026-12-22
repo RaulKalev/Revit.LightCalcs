@@ -53,6 +53,7 @@ namespace LightCalcs.Tests
             Areas = areas.ToList(),
             Options = new ReportOptions
             {
+                Layout = ReportLayout.ByArea,
                 TableModes = new List<ResultQuantity> { Test },
                 PlanModes = new List<ResultQuantity> { Test },
                 ValueChartModes = new List<ResultQuantity> { Test }
@@ -194,6 +195,7 @@ namespace LightCalcs.Tests
 
             req.Options = new ReportOptions
             {
+                Layout = ReportLayout.ByArea,
                 IncludeCover = false, IncludeContents = false, IncludeValueCharts = false, IncludeMethod = false,
                 PlanModes = new List<ResultQuantity>(), Language = ReportLanguage.Estonian
             };

@@ -45,6 +45,7 @@ namespace LightCalcs.Report.Pdf
         readonly List<Page> _pages = new List<Page>();
         readonly Dictionary<string, int> _anchorPages = new Dictionary<string, int>();
         readonly List<HeadingBlock> _contentsEntries = new List<HeadingBlock>();
+        readonly Dictionary<string, SKImage> _pictures = new Dictionary<string, SKImage>();
         bool _laidOut;
 
         // Flow state while laying out
@@ -102,6 +103,11 @@ namespace LightCalcs.Report.Pdf
         {
             _regular?.Dispose();
             _bold?.Dispose();
+            lock (_pictures)
+            {
+                foreach (SKImage b in _pictures.Values) b?.Dispose();
+                _pictures.Clear();
+            }
         }
 
         // ------------------------------------------------------------------ painting
@@ -121,11 +127,13 @@ namespace LightCalcs.Report.Pdf
 
         void PaintHeaderFooter(SKCanvas c, Page page, int index)
         {
+            float logoW = DrawPicture(c, _doc.HeaderLogoPath, SKRect.Create(_pageW - Margin - 84, HeaderY - 18, 84, 20), 1f);
+            if (logoW > 0) logoW += 10;
             using (SKPaint p = Text(_regular, 7.6f, Muted))
             {
                 c.DrawText(Fit(_doc.HeaderLeft, p, ContentW * 0.55f), Margin, HeaderY, p);
-                string right = Fit(page.Section, p, ContentW * 0.42f);
-                c.DrawText(right, _pageW - Margin - p.MeasureText(right), HeaderY, p);
+                string right = Fit(page.Section, p, ContentW * 0.42f - logoW);
+                c.DrawText(right, _pageW - Margin - logoW - p.MeasureText(right), HeaderY, p);
                 float fy = _pageH - 30f;
                 c.DrawText(Fit(_doc.FooterLeft, p, ContentW * 0.7f), Margin, fy, p);
                 string num = string.Format(Inv, _doc.PageNumberFormat, index + 1, _pages.Count);
@@ -147,13 +155,61 @@ namespace LightCalcs.Report.Pdf
             }
         }
 
+        /// <summary>
+        /// Draws a picture file inside <paramref name="box"/>, keeping its shape; <paramref name="alignX"/> 0 = left, 0.5 = centred, 1 = right.
+        /// Returns the width drawn, 0 when the file cannot be read.
+        /// </summary>
+        float DrawPicture(SKCanvas c, string path, SKRect box, float alignX)
+        {
+            SKImage bmp = Picture(path);
+            if (bmp == null) return 0;
+            float s = Math.Min(box.Width / bmp.Width, box.Height / bmp.Height), w = bmp.Width * s, h = bmp.Height * s;
+            using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true })
+                c.DrawImage(bmp, SKRect.Create(box.Left + (box.Width - w) * alignX, box.Top + (box.Height - h) / 2, w, h), paint);
+            return w;
+        }
+
+        /// <summary>A picture file, read once; null when it is missing or cannot be read. Large photos are scaled down, so the PDF stays small.</summary>
+        SKImage Picture(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            lock (_pictures)
+            {
+                if (_pictures.TryGetValue(path, out SKImage known)) return known;
+                SKImage image = null;
+                try { if (File.Exists(path)) image = ReadPicture(path); }
+                catch { }        // an unreadable picture is left out
+                _pictures[path] = image;
+                return image;
+            }
+        }
+
+        static SKImage ReadPicture(string path)
+        {
+            const int most = 1800;
+            using (SKBitmap bmp = SKBitmap.Decode(path))
+            {
+                if (bmp == null || bmp.Width <= 0 || bmp.Height <= 0) return null;
+                float k = Math.Min(1f, (float)most / Math.Max(bmp.Width, bmp.Height));
+                using (SKBitmap small = k < 1 ? bmp.Resize(new SKImageInfo(Math.Max(1, (int)(bmp.Width * k)), Math.Max(1, (int)(bmp.Height * k))), SKFilterQuality.High) : null)
+                {
+                    SKBitmap use = small ?? bmp;
+                    // Photos go into the PDF as JPEG; pictures with transparent parts keep them
+                    if (use.AlphaType != SKAlphaType.Opaque) return SKImage.FromBitmap(use);
+                    using (SKImage plain = SKImage.FromBitmap(use))
+                    using (SKData jpeg = plain.Encode(SKEncodedImageFormat.Jpeg, 88))
+                        return SKImage.FromEncodedData(jpeg);
+                }
+            }
+        }
+
         // ------------------------------------------------------------------ layout
 
         void EnsureLayout()
         {
             if (_laidOut) return;
             _laidOut = true;
-            _contentsEntries.AddRange(_doc.Blocks.OfType<HeadingBlock>().Where(h => h.Level <= 2));
+            _contentsEntries.AddRange(_doc.Blocks.OfType<HeadingBlock>().Where(h => h.Level <= (_doc.Blocks.OfType<ContentsBlock>().FirstOrDefault()?.Levels ?? 2)));
             for (int i = 0; i < _doc.Blocks.Count; i++)
             {
                 ReportBlock block = _doc.Blocks[i];
@@ -169,6 +225,8 @@ namespace LightCalcs.Report.Pdf
                     case TableBlock t: LayoutTable(t); break;
                     case DistributionBlock d: LayoutDistribution(d); break;
                     case FigureBlock f: LayoutFigure(f); break;
+                    case ImageBlock im: LayoutImage(im); break;
+                    case LuminaireBlock l: LayoutLuminaire(l); break;
                 }
             }
             if (_pages.Count == 0) NewPage();
@@ -215,27 +273,15 @@ namespace LightCalcs.Report.Pdf
                 using (var band = new SKPaint { Color = Accent })
                     c.DrawRect(0, 0, 10, _pageH, band);
 
-                float logoBottom = Margin + 10;
-                if (!string.IsNullOrEmpty(cover.LogoPath) && File.Exists(cover.LogoPath))
+                bool logo = DrawPicture(c, cover.LogoPath, SKRect.Create(x, Margin + 10, 170, 64), 0f) > 0;
+                float y = Math.Max((logo ? Margin + 74 : Margin + 10) + 90, _pageH * 0.30f);
+                // A picture stands between the logo and the title
+                float top = Margin + (logo ? 92 : 10);
+                if (Picture(cover.ImagePath) != null)
                 {
-                    try
-                    {
-                        using (SKBitmap logo = SKBitmap.Decode(cover.LogoPath))
-                        {
-                            if (logo != null && logo.Width > 0 && logo.Height > 0)
-                            {
-                                float s = Math.Min(170f / logo.Width, 64f / logo.Height);
-                                var rect = SKRect.Create(x, Margin + 10, logo.Width * s, logo.Height * s);
-                                using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true })
-                                    c.DrawBitmap(logo, rect, paint);
-                                logoBottom = rect.Bottom;
-                            }
-                        }
-                    }
-                    catch { /* an unreadable logo is left out */ }
+                    float room = Math.Min(_pageH * 0.36f, _pageH - top - 130 - 18 * cover.Fields.Count - 14 * Math.Min(24, cover.ListItems.Count) - 165);
+                    if (room > 80 && DrawPicture(c, cover.ImagePath, SKRect.Create(x, top, w, room), 0f) > 0) y = top + room + 34;
                 }
-
-                float y = Math.Max(logoBottom + 90, _pageH * 0.30f);
                 using (SKPaint p = Text(_regular, 13f, Muted))
                     c.DrawText(cover.Title, x, y, p);
                 y += 14;
@@ -304,14 +350,14 @@ namespace LightCalcs.Report.Pdf
             _y += titleH;
             foreach (HeadingBlock h in _contentsEntries)
             {
-                float lh = h.Level == 1 ? 17f : 14.5f;
+                float lh = h.Level == 1 ? 17f : h.Level == 2 ? 14.5f : 12.5f;
                 if (_y + lh > ContentBottom) NewPage();
                 float y = _y + lh - 4;
                 HeadingBlock entry = h;
                 Emit(c =>
                 {
-                    float indent = entry.Level == 1 ? 0 : 14;
-                    using (SKPaint p = Text(entry.Level == 1 ? _bold : _regular, entry.Level == 1 ? 10f : 9.2f, Ink))
+                    float indent = (entry.Level - 1) * 14;
+                    using (SKPaint p = Text(entry.Level == 1 ? _bold : _regular, entry.Level == 1 ? 10f : entry.Level == 2 ? 9.2f : 8.4f, entry.Level > 2 ? Muted : Ink))
                     using (SKPaint dots = Text(_regular, 9f, Faint))
                     {
                         string num = _anchorPages.TryGetValue(entry.Anchor, out int pg) ? (pg + 1).ToString(Inv) : "";
@@ -333,26 +379,39 @@ namespace LightCalcs.Report.Pdf
 
         // ------------------------------------------------------------------ headings and text
 
-        static float HeadingSize(int level) => level == 1 ? 17f : level == 2 ? 13f : 10.8f;
-        static float HeadingBefore(int level) => level == 1 ? 6f : level == 2 ? 14f : 10f;
+        static float HeadingSize(int level) => level == 1 ? 17f : level == 2 ? 13f : level == 3 ? 10.8f : 9.8f;
+        static float HeadingBefore(int level) => level == 1 ? 6f : level == 2 ? 14f : level == 3 ? 10f : 8f;
         static float HeadingAfter(int level) => level == 1 ? 12f : level == 2 ? 6f : 4f;
+
+        static float OverlineH(HeadingBlock h) => string.IsNullOrEmpty(h.Overline) ? 0 : 12f;
 
         float HeadingHeight(HeadingBlock h)
         {
             using (SKPaint p = Text(_bold, HeadingSize(h.Level), Ink))
-                return HeadingBefore(h.Level) + Wrap(h.Text, p, ContentW).Count * HeadingSize(h.Level) * 1.25f + HeadingAfter(h.Level);
+                return OverlineH(h) + HeadingBefore(h.Level) + Wrap(h.Text, p, ContentW).Count * HeadingSize(h.Level) * 1.25f + HeadingAfter(h.Level);
+        }
+
+        ReportBlock After(ReportBlock block)
+        {
+            int i = _doc.Blocks.IndexOf(block);
+            return i >= 0 && i + 1 < _doc.Blocks.Count ? _doc.Blocks[i + 1] : null;
         }
 
         void LayoutHeading(HeadingBlock h, ReportBlock next)
         {
             if (h.PageBreakBefore && (_page == null || _page.Plain || !_page.Empty)) NewPage();
             float height = HeadingHeight(h);
-            EnsureSpace(height + MinHeight(next));
+            EnsureSpace(height + (next is HeadingBlock nh && !nh.PageBreakBefore ? HeadingHeight(nh) + MinHeight(After(nh)) : MinHeight(next)));
             Page page = CurrentPage();
             if (h.Level == 1)
             {
                 _section = h.Text;
                 page.Section = h.Text;
+            }
+            if (!string.IsNullOrEmpty(h.PageSection))
+            {
+                _section = h.PageSection;
+                if (page.Empty) page.Section = h.PageSection;
             }
             _anchorPages[h.Anchor] = _pages.IndexOf(page);
             bool atTop = page.Empty;
@@ -361,9 +420,11 @@ namespace LightCalcs.Report.Pdf
             HeadingBlock hb = h;
             Emit(c =>
             {
+                if (OverlineH(hb) > 0)
+                    using (SKPaint o = Text(_regular, 8.5f, Muted)) c.DrawText(Fit(hb.Overline, o, ContentW), Margin, y + 8, o);
                 using (SKPaint p = Text(_bold, size, Ink))
                 {
-                    float ly = y;
+                    float ly = y + OverlineH(hb);
                     foreach (string line in Wrap(hb.Text, p, ContentW))
                     {
                         ly += size * 1.25f;
@@ -385,11 +446,13 @@ namespace LightCalcs.Report.Pdf
             {
                 case null: return 0;
                 case ParagraphBlock p: return ParagraphLineHeight(p.Style) * 2 + 6;
-                case KeyValueBlock _: return 30;
+                case KeyValueBlock kv: return After(kv) is TableBlock kt ? (kv.Items.Count + 1) / 2 * 18 + MinHeight(kt) + 12 + FirstRowExtra(kt) : 30;
                 case TableBlock t: return TableHeaderHeight(t) + 18 * t.TextScale + (string.IsNullOrEmpty(t.Caption) ? 0 : 16);
                 case FigureBlock f: return FigureHeight(f, out _, out _, out _, out _);
                 case DistributionBlock d: return DistributionHeight(d);
                 case HeadingBlock h: return HeadingHeight(h) + 30;
+                case ImageBlock im: return Math.Min(ContentH * 0.6f, ImageHeight(im, out _));
+                case LuminaireBlock l: return LuminaireHeight(l);
                 default: return 0;
             }
         }
@@ -518,6 +581,16 @@ namespace LightCalcs.Report.Pdf
             float[] w = ColumnWidths(t);
             using (SKPaint p = Text(_bold, size, Ink))
                 return t.Columns.Select((c, i) => Wrap(c.Header, p, w[i] - 2 * CellPadX).Count).DefaultIfEmpty(1).Max() * lh + 2 * CellPadY;
+        }
+
+        /// <summary>What the first row needs beyond one line of text.</summary>
+        float FirstRowExtra(TableBlock t)
+        {
+            if (t.Rows.Count == 0 || t.Rows[0].IsGroup) return 0;
+            float size = 8.6f * t.TextScale;
+            float[] w = ColumnWidths(t);
+            using (SKPaint p = Text(_regular, size, Ink))
+                return (t.Rows[0].Cells.Take(w.Length).Select((c, i) => Wrap(c, p, w[i] - 2 * CellPadX).Count).DefaultIfEmpty(1).Max() - 1) * size * 1.3f;
         }
 
         void LayoutTable(TableBlock t)
@@ -714,13 +787,15 @@ namespace LightCalcs.Report.Pdf
         float FigureHeight(FigureBlock f, out float planW, out float planH, out float scale, out List<string> caption)
         {
             PlanFigure fig = f.Figure;
-            float maxW = ContentW - LegendW - LegendGap;
+            // A plan without a legend may use the whole width
+            bool legend = fig.Legend.Count > 0 || !string.IsNullOrEmpty(fig.LegendTitle);
+            float maxW = legend ? ContentW - LegendW - LegendGap : ContentW;
             float maxH = ContentH * f.MaxHeightFraction;
             double wm = Math.Max(0.1, fig.WidthM), hm = Math.Max(0.1, fig.HeightM);
             scale = (float)Math.Min(maxW / wm, maxH / hm);
             planW = (float)(wm * scale);
             planH = (float)(hm * scale);
-            float legendH = LegendTop(fig) + fig.Legend.Count * 14 + 6;
+            float legendH = legend ? LegendTop(fig) + fig.Legend.Count * 14 + 6 : 0;
             string text = f.Caption;
             if (!string.IsNullOrEmpty(f.CaptionWhenThinned) && fig.Values.Count > 0)
             {
@@ -803,6 +878,11 @@ namespace LightCalcs.Report.Pdf
                 foreach (FigureRoom r in fig.Rooms)
                     using (SKPath path = RingsPath(r.Rings, P))
                         c.DrawPath(path, r.Highlight ? strong : outline);
+
+            // The edge of the calculation area
+            using (var edge = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.7f, Color = Accent, IsAntialias = true, PathEffect = SKPathEffect.CreateDash(new[] { 5f, 3f }, 0) })
+                if (fig.WorkingPlane.Count > 0)
+                    using (SKPath path = RingsPath(fig.WorkingPlane, P)) c.DrawPath(path, edge);
 
             // Walls
             using (var wall = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, Color = WallInk, IsAntialias = true, StrokeCap = SKStrokeCap.Round })
@@ -964,7 +1044,7 @@ namespace LightCalcs.Report.Pdf
             bool labels = fig.Luminaires.Count <= 60;
             using (var fill = new SKPaint { Color = Accent, IsAntialias = true })
             using (var ring = new SKPaint { Color = SKColors.White, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f, IsAntialias = true })
-            using (var aim = new SKPaint { Color = Accent, StrokeWidth = 1.1f, IsAntialias = true, StrokeCap = SKStrokeCap.Round })
+            using (var aim = new SKPaint { Style = SKPaintStyle.Stroke, Color = Accent, StrokeWidth = 1.1f, IsAntialias = true, StrokeCap = SKStrokeCap.Round })
             using (SKPaint lp = Text(_bold, 5.8f, Accent))
             using (SKPaint lh = Text(_bold, 5.8f, SKColors.White))
             {
@@ -973,10 +1053,19 @@ namespace LightCalcs.Report.Pdf
                 foreach (FigureLuminaire sp in fig.Luminaires)
                 {
                     SKPoint at = P(sp.Position);
+                    if (sp.Outline.Count >= 3)
+                        using (SKPath path = RingsPath(new List<List<Vec2>> { sp.Outline }, P))
+                        {
+                            fill.Color = Accent.WithAlpha(60);
+                            c.DrawPath(path, fill);
+                            fill.Color = Accent;
+                            c.DrawPath(path, aim);
+                        }
                     if (sp.Aim.HasValue)
                         c.DrawLine(at, new SKPoint(at.X + (float)sp.Aim.Value.X * 9, at.Y - (float)sp.Aim.Value.Y * 9), aim);
-                    c.DrawCircle(at, 3.1f, fill);
-                    c.DrawCircle(at, 3.1f, ring);
+                    float dot = sp.Outline.Count >= 3 ? 1.6f : 3.1f;
+                    c.DrawCircle(at, dot, fill);
+                    c.DrawCircle(at, dot, ring);
                     if (labels)
                     {
                         c.DrawText(sp.Label, at.X + 4f, at.Y - 3.5f, lh);
@@ -1003,6 +1092,19 @@ namespace LightCalcs.Report.Pdf
                         c.DrawText(z.Text, z.X, z.Y, p);
                     }
                 }
+            foreach (FigureTag tag in fig.Tags)
+                using (SKPaint p = Text(_bold, 8f, Ink))
+                using (var plate = new SKPaint { Color = SKColors.White })
+                using (var box = new SKPaint { Color = Ink, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f })
+                {
+                    SKPoint at = P(tag.Position);
+                    float tw = p.MeasureText(tag.Text);
+                    var r = SKRect.Create(at.X - tw / 2 - 5, at.Y - 7.5f, tw + 10, 15);
+                    c.DrawRect(r, plate);
+                    c.DrawRect(r, box);
+                    c.DrawText(tag.Text, at.X - tw / 2, at.Y + 2.9f, p);
+                }
+            if (fig.Origin is Vec2 origin) PaintAxes(c, P(origin));
             c.Restore();
 
             using (var border = new SKPaint { Color = RuleStrong, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f })
@@ -1058,6 +1160,186 @@ namespace LightCalcs.Report.Pdf
                     cy += CaptionSize * 1.38f;
                     c.DrawText(line, x0, cy - CaptionSize * 0.35f, p);
                 }
+            }
+        }
+
+        /// <summary>The X and Y axes of the room's coordinates at their origin.</summary>
+        void PaintAxes(SKCanvas c, SKPoint o)
+        {
+            const float len = 26f, tip = 4f;
+            using (var line = new SKPaint { Color = FailInk, StrokeWidth = 1.2f, IsAntialias = true, StrokeCap = SKStrokeCap.Round })
+            using (SKPaint p = Text(_bold, 7f, FailInk))
+            {
+                c.DrawLine(o.X, o.Y, o.X + len, o.Y, line);
+                c.DrawLine(o.X + len, o.Y, o.X + len - tip, o.Y - tip / 2, line);
+                c.DrawLine(o.X + len, o.Y, o.X + len - tip, o.Y + tip / 2, line);
+                c.DrawLine(o.X, o.Y, o.X, o.Y - len, line);
+                c.DrawLine(o.X, o.Y - len, o.X - tip / 2, o.Y - len + tip, line);
+                c.DrawLine(o.X, o.Y - len, o.X + tip / 2, o.Y - len + tip, line);
+                // Beside the arrow heads and outside the room, where no wall runs through them
+                c.DrawText("X", o.X + len - 3, o.Y + 10, p);
+                c.DrawText("Y", o.X - 10, o.Y - len + 6, p);
+            }
+        }
+
+        // ------------------------------------------------------------------ pictures
+
+        float ImageHeight(ImageBlock im, out float pictureH)
+        {
+            pictureH = 0;
+            SKImage bmp = Picture(im.Path);
+            if (bmp == null) return 0;
+            pictureH = bmp.Height * Math.Min(ContentW / bmp.Width, ContentH * im.MaxHeightFraction / bmp.Height);
+            using (SKPaint p = Text(_regular, CaptionSize, Muted))
+                return pictureH + (string.IsNullOrWhiteSpace(im.Caption) ? 0 : Wrap(im.Caption, p, ContentW).Count * CaptionSize * 1.38f + 4) + 12;
+        }
+
+        void LayoutImage(ImageBlock im)
+        {
+            float h = ImageHeight(im, out float ph);
+            if (h <= 0) return;
+            EnsureSpace(h);
+            float y0 = _y;
+            Emit(c =>
+            {
+                DrawPicture(c, im.Path, SKRect.Create(Margin, y0, ContentW, ph), 0f);
+                if (string.IsNullOrWhiteSpace(im.Caption)) return;
+                using (SKPaint p = Text(_regular, CaptionSize, Muted))
+                {
+                    float y = y0 + ph + 4;
+                    foreach (string line in Wrap(im.Caption, p, ContentW)) { y += CaptionSize * 1.38f; c.DrawText(line, Margin, y - 3, p); }
+                }
+            });
+            _y += h;
+        }
+
+        // ------------------------------------------------------------------ luminaire data
+
+        const float LumSize = 8.6f, LumLine = 11.8f;
+
+        float LuminaireItemsHeight(LuminaireBlock l, float width)
+        {
+            using (SKPaint k = Text(_regular, LumSize, Muted))
+            using (SKPaint v = Text(_bold, LumSize, Ink))
+                return l.Items.Sum(i => Math.Max(Wrap(i.Key, k, width * 0.42f - 6).Count, Wrap(i.Value, v, width * 0.58f).Count) * LumLine + 2);
+        }
+
+        static float PolarSize(LuminaireBlock l) => l.IsLarge ? 230f : 126f;
+
+        static bool ShinesUp(PolarFigure f) => f.Curves.Any(k => k.Points.Any(p => Math.Abs(p.AngleDeg) > 92 && p.Value > f.RingStep * f.Rings * 0.005));
+
+        /// <summary>Height of the curve's box: a full circle, or half of one when no light goes up.</summary>
+        static float PolarH(LuminaireBlock l) => ShinesUp(l.Polar) ? PolarSize(l) : PolarSize(l) / 2 + 14;
+
+        float LuminaireHeight(LuminaireBlock l)
+        {
+            float title = string.IsNullOrEmpty(l.Title) ? 0 : 16;
+            float picture = Picture(l.ImagePath) != null ? (l.IsLarge ? 110 : 62) : 0;
+            float left = LuminaireItemsHeight(l, LuminaireTextW(l)) + picture;
+            return title + Math.Max(l.Polar == null ? 0 : PolarH(l) + 16, left) + 14;
+        }
+
+        float LuminaireTextW(LuminaireBlock l) => l.Polar == null ? ContentW : ContentW - PolarSize(l) - 24;
+
+        void LayoutLuminaire(LuminaireBlock l)
+        {
+            float h = LuminaireHeight(l);
+            _y += CurrentPage().Empty ? 0 : 6;
+            // The first rows of the table after it stay with it
+            EnsureSpace(h + (After(l) is TableBlock ? 40 : 0));
+            float y0 = _y;
+            Emit(c =>
+            {
+                float y = y0;
+                if (!string.IsNullOrEmpty(l.Title))
+                {
+                    using (SKPaint p = Text(_bold, 9.8f, Ink)) c.DrawText(Fit(l.Title, p, ContentW), Margin, y + 10, p);
+                    y += 16;
+                }
+                float textW = LuminaireTextW(l), ty = y;
+                float picH = l.IsLarge ? 104 : 56;
+                if (DrawPicture(c, l.ImagePath, SKRect.Create(Margin, y, textW, picH), 0f) > 0) ty += picH + 6;
+                using (SKPaint k = Text(_regular, LumSize, Muted))
+                using (SKPaint v = Text(_bold, LumSize, Ink))
+                using (var rule = new SKPaint { Color = Rule, StrokeWidth = 0.5f })
+                    foreach (var item in l.Items)
+                    {
+                        List<string> a = Wrap(item.Key, k, textW * 0.42f - 6), b = Wrap(item.Value, v, textW * 0.58f);
+                        for (int i = 0; i < a.Count; i++) c.DrawText(a[i], Margin, ty + LumLine * (i + 1) - 3, k);
+                        for (int i = 0; i < b.Count; i++) c.DrawText(b[i], Margin + textW * 0.42f, ty + LumLine * (i + 1) - 3, v);
+                        ty += Math.Max(a.Count, b.Count) * LumLine + 2;
+                        c.DrawLine(Margin, ty - 0.8f, Margin + textW, ty - 0.8f, rule);
+                    }
+                if (l.Polar != null) PaintPolar(c, l.Polar, SKRect.Create(_pageW - Margin - PolarSize(l), y, PolarSize(l), PolarH(l)));
+            });
+            _y += h;
+        }
+
+        /// <summary>A polar curve: rings with their values, a ray every 30°, straight down at the bottom. The upper half is drawn when light goes up.</summary>
+        void PaintPolar(SKCanvas c, PolarFigure f, SKRect box)
+        {
+            double top = f.RingStep * f.Rings;
+            bool up = ShinesUp(f);
+            float r = up ? box.Width / 2 - 8 : Math.Min(box.Width / 2 - 6, box.Height - 18);
+            var o = new SKPoint(box.MidX, up ? box.MidY : box.Top + 10);
+            SKPoint At(double deg, double value)
+            {
+                double a = deg * Math.PI / 180, d = value / top * r;
+                return new SKPoint(o.X + (float)(Math.Sin(a) * d), o.Y + (float)(Math.Cos(a) * d));
+            }
+            c.Save();
+            c.ClipRect(new SKRect(box.Left - 4, box.Top - 4, box.Right + 4, box.Bottom + 4));
+            using (var grid = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.5f, Color = RuleStrong.WithAlpha(150), IsAntialias = true })
+            {
+                for (int i = 1; i <= f.Rings; i++)
+                {
+                    float d = r * i / f.Rings;
+                    c.DrawArc(SKRect.Create(o.X - d, o.Y - d, 2 * d, 2 * d), 0, up ? 360 : 180, false, grid);
+                }
+                for (int g = up ? -150 : -90; g <= (up ? 180 : 90); g += 30) c.DrawLine(o, At(g, top), grid);
+            }
+            float text = box.Width > 180 ? 6.6f : 5.6f;
+            using (SKPaint p = Text(_regular, text, Muted))
+            using (SKPaint halo = Text(_regular, text, SKColors.White))
+            {
+                halo.Style = SKPaintStyle.Stroke;
+                halo.StrokeWidth = 2f;
+                void Label(string s, float x, float y) { c.DrawText(s, x - p.MeasureText(s) / 2, y, halo); c.DrawText(s, x - p.MeasureText(s) / 2, y, p); }
+                foreach (int g in new[] { 30, 60, 90 })
+                    foreach (int sign in new[] { -1, 1 })
+                    {
+                        SKPoint at = At(g * sign, top * 0.97);
+                        Label(g + "°", at.X, at.Y + (g == 90 ? -2 : 2));
+                    }
+                using (var line = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = box.Width > 180 ? 1.6f : 1.2f, IsAntialias = true })
+                    foreach (PolarCurve k in f.Curves)
+                        using (var path = new SKPath())
+                        {
+                            line.Color = k.Dashed ? FailInk : Accent;
+                            line.PathEffect = k.Dashed ? SKPathEffect.CreateDash(new[] { 4f, 2.5f }, 0) : null;
+                            for (int i = 0; i < k.Points.Count; i++)
+                                if (i == 0) path.MoveTo(At(k.Points[i].AngleDeg, k.Points[i].Value)); else path.LineTo(At(k.Points[i].AngleDeg, k.Points[i].Value));
+                            c.DrawPath(path, line);
+                        }
+                int every = f.Rings > 4 && box.Width < 180 ? 2 : 1;
+                for (int i = every; i <= f.Rings; i += every)
+                    Label((f.RingStep * i).ToString("0.##", Inv), o.X, o.Y + r * i / f.Rings + (i == f.Rings ? 0 : 2));
+            }
+            c.Restore();
+            // Which curve is which, under the figure
+            using (SKPaint p = Text(_regular, 7f, Ink))
+            using (var line = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1.4f, IsAntialias = true })
+            {
+                float x = box.Left, y = box.Bottom + 10;
+                foreach (PolarCurve k in f.Curves)
+                {
+                    line.Color = k.Dashed ? FailInk : Accent;
+                    line.PathEffect = k.Dashed ? SKPathEffect.CreateDash(new[] { 4f, 2.5f }, 0) : null;
+                    c.DrawLine(x, y - 2.5f, x + 11, y - 2.5f, line);
+                    c.DrawText(k.Label, x + 14, y, p);
+                    x += 14 + p.MeasureText(k.Label) + 8;
+                }
+                c.DrawText(f.Unit, box.Right - p.MeasureText(f.Unit), y, p);
             }
         }
 

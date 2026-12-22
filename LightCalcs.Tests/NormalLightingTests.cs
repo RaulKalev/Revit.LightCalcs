@@ -32,8 +32,16 @@ namespace LightCalcs.Tests
             };
         }
 
-        static RoomAssessment Assess(CalculationJobOutput o, NormalLighting n, bool outdated = false) =>
-            En12464.Assess(RoomStatisticsCalculator.Compute(null, o).Single(), o, n, outdated, En);
+        // UGR is 18.04 at the points and, unless given, 19.4 by the tabular method
+        static RoomStatistics Statistics(CalculationJobOutput o, double? tabular = 19.4)
+        {
+            RoomStatistics r = RoomStatisticsCalculator.Compute(null, o).Single();
+            r.TabularUgr = tabular;
+            return r;
+        }
+
+        static RoomAssessment Assess(CalculationJobOutput o, NormalLighting n, bool outdated = false, double? tabular = 19.4) =>
+            En12464.Assess(Statistics(o, tabular), o, n, outdated, En);
 
         static NormalLighting Required(double? em = null, double? u0 = null, double? ugr = null) =>
             new NormalLighting { RequiredAverageLx = em, RequiredUniformity = u0, HighestUgr = ugr };
@@ -44,11 +52,46 @@ namespace LightCalcs.Tests
             RoomAssessment a = Assess(Output(), Required(300, 0.33, 19));
             Assert.Equal(RoomOutcome.Pass, a.Outcome);
             Assert.Equal(new[] { "≥ 300 lx", "≥ 0.33", "≤ 19" }, a.Results.Select(r => r.Target));
-            Assert.Equal(new[] { "300.0 lx", "0.33", "18.0" }, a.Results.Select(r => r.Value));
+            Assert.Equal(new[] { "300.0 lx", "0.33", "19" }, a.Results.Select(r => r.Value));
             Assert.Equal(RoomOutcome.Fail, Assess(Output(), Required(301)).Outcome);
             Assert.Equal(RoomOutcome.Fail, Assess(Output(), Required(null, 0.34)).Outcome);
             Assert.Equal(RoomOutcome.Fail, Assess(Output(), Required(null, null, 18)).Outcome);
             Assert.Single(Assess(Output(), Required(200)).Results);
+        }
+
+        [Theory]
+        [InlineData(19.49, "19", RoomOutcome.Pass)]
+        [InlineData(19.5, "20", RoomOutcome.Fail)]
+        [InlineData(10, "≤ 10", RoomOutcome.Pass)]
+        [InlineData(10.2, "10", RoomOutcome.Pass)]
+        public void Assess_JudgesUgrByTheTabularMethodRoundedToAWholeNumber(double tabular, string shown, RoomOutcome outcome)
+        {
+            CalculationJobOutput glaring = Output();
+            foreach (ReceiverResult r in glaring.Results) r.Values[1] = 28;     // the points do not count
+            RoomAssessment a = Assess(glaring, Required(null, null, 19), false, tabular);
+            Assert.Equal(outcome, a.Outcome);
+            Assert.Equal(shown, a.Results.Single().Value);
+        }
+
+        [Fact]
+        public void TabularGlare_IsTheHighestOfTheRoomsLuminairesAndNeedsAllOfThem()
+        {
+            string dir = AppContext.BaseDirectory;
+            while (!System.IO.File.Exists(System.IO.Path.Combine(dir, "LightCalcs.Tests", "Data", "LC-TEST-C.ies"))) dir = System.IO.Path.GetDirectoryName(dir);
+            ComputeSource Source(double x, double z, string file, MountingType mounting = MountingType.Ceiling) => new ComputeSource
+            {
+                Position = new Vec3(x, 2, z), TypeName = file + mounting,
+                Mapping = new LuminaireTypeMapping { Mounting = mounting, PhotometricFilePath = file.Length == 0 ? "" : System.IO.Path.Combine(dir, "LightCalcs.Tests", "Data", file) }
+            };
+            RoomPolygon room = Output().Rooms[0];
+            double? Of(params ComputeSource[] s) => TabularGlare.OfRoom(new CalculationJobInput { Normal = new NormalLighting(), Rooms = { room }, Sources = s.ToList() }, room);
+            double low = Of(Source(1, 2.6, "LC-TEST-C.ies")).Value, high = Of(Source(1, 3.4, "LC-TEST-C.ies")).Value;
+            Assert.Equal(Math.Max(low, high), Of(Source(1, 2.6, "LC-TEST-C.ies"), Source(4, 3.4, "LC-TEST-C.ies")).Value, 9);
+            Assert.Equal(low, Of(Source(1, 2.6, "LC-TEST-C.ies"), Source(9, 3.4, "")).Value, 9);     // the second is in another room
+            Assert.Null(Of());
+            Assert.Null(Of(Source(1, 2.6, "LC-TEST-C.ies"), Source(4, 2.6, "")));
+            Assert.Null(Of(Source(1, 1.2, "LC-TEST-C.ies")));
+            Assert.Null(Of(Source(1, 2.6, "LC-TEST-C.ies", MountingType.WallMounted)));
         }
 
         [Fact]
@@ -63,8 +106,8 @@ namespace LightCalcs.Tests
             Not(RoomNotAssessedReason.NoMaintenanceFactor, Assess(Output(null), Required(200)));
             Not(RoomNotAssessedReason.Outdated, Assess(Output(), Required(200), true));
             Not(RoomNotAssessedReason.NoValues, Assess(Output(0.8, true, 100, double.NaN), Required(20)));
-            Not(RoomNotAssessedReason.NoGlare, Assess(Output(0.8, false), Required(200, null, 19)));
-            Assert.Equal(RoomOutcome.Fail, Assess(Output(0.8, false), Required(400, null, 19)).Outcome);   // fails whatever its UGR
+            Not(RoomNotAssessedReason.NoGlare, Assess(Output(), Required(200, null, 19), false, null));
+            Assert.Equal(RoomOutcome.Fail, Assess(Output(), Required(400, null, 19), false, null).Outcome);   // fails whatever its UGR
             Assert.Equal(RoomOutcome.Pass, Assess(Output(null), Required(null, 0.3)).Outcome);             // a ratio needs no factor
         }
 
@@ -75,11 +118,9 @@ namespace LightCalcs.Tests
             Assert.Equal("499.9", En12464.Lux(499.97, 500));
             Assert.Equal("0.59", En12464.Uniformity(0.598));
             Assert.Equal("19.0", En12464.Glare(19.04));
-            Assert.Equal("19.1", En12464.Glare(19.04, 19));
-            Assert.Equal("19.0", En12464.Glare(19));
             Assert.Equal("≤ 10", En12464.Glare(GlareRating.Lowest));
-            Assert.Equal("Average 300.0 lx (≥ 200), uniformity 0.33, UGR 18.0 (≤ 19)",
-                En12464.Line(RoomStatisticsCalculator.Compute(null, Output()).Single(), Required(200, null, 19)));
+            Assert.Equal("Average 300.0 lx (≥ 200), uniformity 0.33, UGR 19 (≤ 19), at the points up to 18.0",
+                En12464.Line(Statistics(Output()), Required(200, null, 19)));
         }
 
         [Theory]
@@ -209,7 +250,7 @@ namespace LightCalcs.Tests
 
         static ReportRequest Request(CalculationJobOutput o, NormalLighting now, ReportLanguage language = ReportLanguage.English, AreaResultStatus status = AreaResultStatus.Current) => new ReportRequest
         {
-            Options = { Language = language },
+            Options = { Layout = ReportLayout.ByArea, Language = language },
             Areas =
             {
                 new ReportAreaData
@@ -233,7 +274,7 @@ namespace LightCalcs.Tests
             var t = new ReportText(language);
             ReportBuildResult r = ReportBuilder.Build(Request(Output(), Required(200, 0.6, 19), language));
             string text = Text(r.Document);
-            Assert.Contains("Office | 300.0 | ≥ 200 | 0.33 | ≥ 0.6 | 18.0 | ≤ 19 | " + t.Fail, text);
+            Assert.Contains("Office | 300.0 | ≥ 200 | 0.33 | ≥ 0.6 | – | ≤ 19 | 18.0 | " + t.Fail, text);
             Assert.Contains(t.Reflectances + ": 70 / 50 / 20 %", text);
             Assert.Contains(t.GlareNote, text);
             Assert.Contains(t.RoomMethodParagraphs[0], text);

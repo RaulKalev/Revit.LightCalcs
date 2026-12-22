@@ -3,7 +3,7 @@ using LightCalcs.Domain;
 namespace LightCalcs.Report
 {
     /// <summary>Every text the report prints, in English or Estonian.</summary>
-    public class ReportText
+    public partial class ReportText
     {
         public readonly ReportLanguage Language;
 
@@ -244,14 +244,14 @@ namespace LightCalcs.Report
             PlanCaptionGlare = et ? "{0} silmade kõrgusel {1:0.0#} m, suurim neljast vaatesuunast. Värviskaala P2–P98." : "{0} at eye height {1:0.0#} m, the highest of four directions. Colour range P2–P98.";
             CritEm = et ? "Keskmine valgustustihedus Em" : "Average illuminance Em";
             CritU0 = et ? "Ühtlus U0 (min : keskmine)" : "Uniformity U0 (min : average)";
-            CritUgr = et ? "Suurim UGR" : "Highest UGR";
+            CritUgr = et ? "UGR (tabelimeetod)" : "UGR (tabular method)";
             RoomLightingHeading = et ? "Ruumide valgustus (EN 12464-1)" : "Room lighting (EN 12464-1)";
             RoomLightingNote = et
                 ? "Em on valgustustiheduse keskmine arvutuskõrgusel, U0 selle väikseima väärtuse ja keskmise suhe. Hooldetegur {0}. Nõutud väärtused on sisestanud koostaja; LightCalcs ei võta neid standardist."
                 : "Em is the average illuminance at the calculation height, U0 its lowest value divided by the average. Maintenance factor {0}. The required values were entered by the author; LightCalcs does not take them from the standard.";
             GlareNote = et
-                ? "UGR on arvutatud arvutuspunktides ja on soovituslik: standardi UGR piirväärtused on mõeldud tabelimeetodile tüüpruumis, seega ei tõenda punktide väärtus nõude täitmist."
-                : "UGR is calculated at the grid points and is indicative: the standard's UGR limits are meant for the tabular method in a standard room, so values at points do not prove that the limit is met.";
+                ? "UGR on arvutatud tabelimeetodiga, milleks standardi piirväärtused on mõeldud, ja ümardatud täisarvuni; hinnang tehakse selle järgi. UGR max on suurim väärtus arvutuspunktides ja on antud teadmiseks."
+                : "UGR is calculated by the tabular method, which the standard's limits are meant for, and rounded to a whole number; the rooms are judged by it. UGR max is the highest value at the grid points and is given for information.";
             RequiredIntro = et
                 ? "Tavavalgustuse alade ruume võrreldi väärtustega, mille koostaja sisestas (EN 12464-1 või lähteülesande järgi)."
                 : "The rooms of normal lighting areas are compared with the values the author entered (from EN 12464-1 or the project's brief).";
@@ -261,8 +261,8 @@ namespace LightCalcs.Report
                 : "Rooms were not assessed because no maintenance factor was entered. The required average is a maintained value.";
             NoRoomValuesReason = et ? "Ruumi ei hinnatud, sest kõigis punktides pole väärtust." : "A room was not assessed because not every point has a value.";
             NoGlareReason = et
-                ? "UGR on arvutamata. Põhjus on tavaliselt see, et valgusti failis pole valgusava mõõte."
-                : "UGR was not calculated, usually because a photometric file gives no size for the luminous opening.";
+                ? "Tabelimeetodi UGR-i ei saa arvutada, kui ruumis endas pole valgustit, valgusti on seinal või silmadest madalamal või selle failis pole valgusava mõõte. Sellise ruumi UGR-i ei hinnatud."
+                : "UGR by the tabular method cannot be calculated when a room has no luminaire of its own, a luminaire is on a wall or not above the eyes, or its file gives no size of the luminous opening. The UGR of such a room was not assessed.";
             OutdatedRoomsReason = et ? "Ruume ei hinnatud, sest ala sisendeid on pärast arvutust muudetud."
                 : "Rooms were not assessed because the area's inputs changed after it was calculated.";
 
@@ -271,12 +271,14 @@ namespace LightCalcs.Report
             {
                 "Tavavalgustus: horisontaalne valgustustihedus on otsevalguse ja peegeldunud valguse summa. Iga valgusti valgustugevus on võetud selle IES- või LDT-failist ning valgusti on jagatud väikesteks osadeks üle valgusava. Peegeldunud valgus on arvutatud kiirgusvahetuse meetodil: lagi, seinad ja põrand on jagatud väikesteks pindadeks, mis hajutavad valgust ühtlaselt igas suunas, ja peegeldusi arvestatakse kuni valguse sumbumiseni.",
                 "Seinad varjavad valgust oma kõrguse ulatuses. Klaaspinnad, uksed ja ruumi servad, kus seina pole, valgust ei peegelda. Mööblit, päevavalgust ja läikivaid pindu ei arvestata. Teisel korrusel olevaid valgusteid ei arvestata.",
-                "UGR on arvutatud CIE 117 valemiga iga arvutuspunkti kohal silmade kõrgusel, vaatega piki ja risti ruumi pikimat seina, kokku neljas suunas; arvesse läheb suurim. Taustheledus on arvutatud peegeldunud valgusest. Hooldetegurit siin ei rakendata, sest uus valgusti pimestab kõige rohkem. Alla 10 väärtused on antud kujul „≤\u00a010”."
+                "Ruumi UGR on arvutatud tabelimeetodiga (CIE 117 ja CIE 190): ruumi asemel on seda ümbritsev ristkülik, mille lagi on täidetud sama tüüpi valgustitega vahega 0,25 H, kus H on valgusti kõrgus silmadest, ja vaatleja on seina keskel. Mitme valgustitüübi korral läheb arvesse suurim väärtus, see ümardatakse täisarvuni ja selle järgi hinnatakse ruumi.",
+                "UGR punktides on arvutatud CIE 117 valemiga iga arvutuspunkti kohal silmade kõrgusel, vaatega piki ja risti ruumi pikimat seina, kokku neljas suunas; arvesse läheb suurim. Taustheledus on arvutatud peegeldunud valgusest. Hooldetegurit siin ei rakendata, sest uus valgusti pimestab kõige rohkem. Alla 10 väärtused on antud kujul „≤\u00a010”."
             } : new[]
             {
                 "Normal lighting: the horizontal illuminance is the sum of direct and reflected light. Each luminaire's intensity comes from its IES or LDT file, and the luminaire is split into small parts over its luminous opening. The reflected light is calculated by radiosity: the ceiling, walls and floor are divided into small patches that scatter light evenly in all directions, and reflections are followed until the light has died out.",
                 "Walls block light up to their height. Glazing, doors and room edges without a wall reflect no light. Furniture, daylight and glossy surfaces are not taken into account. Luminaires on another level are left out.",
-                "UGR is calculated with the formula of CIE 117 above each grid point at eye height, looking along and across the room's longest wall, four directions in all; the highest counts. The background luminance comes from the reflected light. The maintenance factor is not applied here, because a new luminaire glares most. Values below 10 are given as “≤\u00a010”."
+                "A room's UGR is calculated by the tabular method (CIE 117 and CIE 190): the room is replaced by its bounding rectangle, whose ceiling is filled with luminaires of the same type at a spacing of 0.25 H, where H is the luminaire's height above the eyes, and the observer is at the middle of a wall. With several luminaire types the highest value counts; it is rounded to a whole number and the room is judged by it.",
+                "UGR at the points is calculated with the formula of CIE 117 above each grid point at eye height, looking along and across the room's longest wall, four directions in all; the highest counts. The background luminance comes from the reflected light. The maintenance factor is not applied here, because a new luminaire glares most. Values below 10 are given as “≤\u00a010”."
             };
             RoomMethodWithFactor = et
                 ? "Tavavalgustuse valgustustihedused on korrutatud ala juures märgitud hooldeteguriga."

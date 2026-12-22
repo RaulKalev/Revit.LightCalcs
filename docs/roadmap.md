@@ -109,7 +109,7 @@ Still to do:
 
 ## 8. Normal lighting, EN 12464-1 (calculation, results and report done)
 
-`Compute/RoomLightingEngine.cs`: the direct light of section 2 plus the light reflected by the room's surfaces (`RoomRadiosity`), and UGR (CIE 117) at every grid point in four directions. `Report/En12464.cs` compares each room's average, uniformity and highest UGR with the values the user entered. Checked against closed forms and a separate path tracer (`scripts/room_reference.py`). One room of 40 x 25 m with 130 luminaires and 3900 points takes about 5 s, 32 rooms of 6 x 4 m with 128 luminaires about 26 s (4 cores).
+`Compute/RoomLightingEngine.cs`: the direct light of section 2 plus the light reflected by the room's surfaces (`RoomRadiosity`), and UGR (CIE 117) at every grid point in four directions. `Report/En12464.cs` compares each room's average, uniformity and UGR (tabular method) with the values the user entered. Checked against closed forms and a separate path tracer (`scripts/room_reference.py`). One room of 40 x 25 m with 130 luminaires and 3900 points takes about 5 s, 32 rooms of 6 x 4 m with 128 luminaires about 26 s (4 cores).
 
 Compared by hand with DIALux evo 13.2 (test model T1 to T6, Eaton emergency luminaire whose file is not in the repository, 70 / 50 / 20 %, factor 1, on the floor):
 
@@ -126,7 +126,6 @@ Still to do, in this order:
 
 - Try in Revit: rooms read from Revit Rooms and several rooms in one normal lighting area, and saving the PDF.
 - Compare with DIALux in a normal office: large luminaires, higher light levels (the comparison below used one small emergency luminaire).
-- UGR by the table method, which the standard's limits are meant for. Until then the UGR check is indicative.
 - Task areas and their surroundings instead of the whole room.
 - Reflectance per wall type, ceiling heights read from Revit, illuminance on walls and ceiling, cylindrical illuminance.
 - Faster runs with many small rooms.
@@ -146,3 +145,14 @@ Daylight is out of scope unless decided otherwise.
 - **`AreaFingerprint` hashes `AnalysisArea.Mode` by its name**: renaming an enum member would mark every area outdated. Do not rename `CalculationMode` members.
 - **Defaults**: calculation height 0 m and boundary offset 0.5 m are working defaults of the room grid; zones do not use them.
 - **Experimental IFC wall rebuild** is carried over unchanged from SoundCalcs.
+
+### Room-by-room report
+
+The default report layout (`ReportLayout.RoomByRoom`) has the pages a DIALux evo report has, in LightCalcs' own look: cover with a picture, contents, contacts, description, pictures, summary, luminaire list, product data sheets (data, polar curve, UGR table), and per storey each room's summary, luminaire layout plan, calculation objects and working plane (false colours, value chart, UGR), then criteria, method and glossary. `ByArea` is the earlier report.
+
+- **UGR table** (`Compute/GlareTable.cs`): the tabular method (CIE 117/190), 0.25 H spacing, corrected to the luminaire's flux. Checked against DIALux evo with one round downlight: DIALux gives 19 in three rooms, LightCalcs 18.6 to 19.2. Not checked against DIALux: long luminaires, where the two directions differ.
+- A room is given UGR by its bounding rectangle, one luminaire type at a time (the highest counts). Rounded to a whole number, this value decides the room's verdict, as in DIALux (`Report/TabularGlare.cs`, decided 2026-12-22); UGR at the grid points is shown for information. A room without a luminaire of its own, or with one that cannot be rated (on a wall, not above the eyes, no luminous opening in its file), gets no UGR verdict.
+- **Energy** is installed power × the hours the user types. No control, daylight or EN 15193 calculation.
+- A luminaire's picture is shown when a PNG or JPEG with the photometric file's name lies beside it.
+- Not there: rendered 3D views (the user adds own pictures), light scenes and control groups, task areas with surrounding and background areas, daylight.
+

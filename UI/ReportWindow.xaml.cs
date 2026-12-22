@@ -115,21 +115,44 @@ namespace LightCalcs.UI
 
         // ------------------------------------------------------------------ project
 
-        private void BrowseLogo_Click(object sender, RoutedEventArgs e)
+        /// <summary>Asks for pictures, starting in the folder of <paramref name="current"/>; empty when cancelled.</summary>
+        private string[] AskPictures(string title, string current, bool several = false)
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Logo for the report cover",
+                Title = title,
                 Filter = "Images (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
-                CheckFileExists = true
+                CheckFileExists = true,
+                Multiselect = several
             };
-            string current = _vm.LogoPath;
             if (!string.IsNullOrEmpty(current) && Directory.Exists(Path.GetDirectoryName(current)))
                 dialog.InitialDirectory = Path.GetDirectoryName(current);
-            if (dialog.ShowDialog(this) == true) _vm.LogoPath = dialog.FileName;
+            return dialog.ShowDialog(this) == true ? dialog.FileNames : new string[0];
+        }
+
+        private void BrowseLogo_Click(object sender, RoutedEventArgs e)
+        {
+            string[] files = AskPictures("Logo for the report cover", _vm.LogoPath);
+            if (files.Length > 0) _vm.LogoPath = files[0];
         }
 
         private void ClearLogo_Click(object sender, RoutedEventArgs e) => _vm.LogoPath = "";
+
+        private void BrowseCover_Click(object sender, RoutedEventArgs e)
+        {
+            string[] files = AskPictures("Picture for the report cover", _vm.CoverImagePath);
+            if (files.Length > 0) _vm.CoverImagePath = files[0];
+        }
+
+        private void ClearCover_Click(object sender, RoutedEventArgs e) => _vm.CoverImagePath = "";
+
+        private void AddPictures_Click(object sender, RoutedEventArgs e) =>
+            _vm.AddPictures(AskPictures("Pictures for the report", _vm.Pictures.Count > 0 ? _vm.Pictures[_vm.Pictures.Count - 1].Path : "", true));
+
+        private void RemovePicture_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is ReportPictureRow row) _vm.RemovePicture(row);
+        }
 
         // ------------------------------------------------------------------ save
 

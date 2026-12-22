@@ -73,7 +73,7 @@ namespace LightCalcs.Report
     /// Turns a project's areas, criteria and options into a <see cref="ReportDocument"/>. Revit-free: the harness builds
     /// reports from its scenarios with it, and the plugin paints the result to PDF.
     /// </summary>
-    public static class ReportBuilder
+    public static partial class ReportBuilder
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -133,6 +133,12 @@ namespace LightCalcs.Report
                 ContentsTitle = t.Contents
             };
             var b = new Blocks(doc);
+            if (o.Layout == ReportLayout.RoomByRoom)
+            {
+                doc.HeaderLogoPath = p.LogoPath ?? "";
+                BuildRoomByRoom(b, req, t, areas, projectTitle, synthetic, token);
+                return new ReportBuildResult { Document = doc, Areas = areas };
+            }
 
             if (o.IncludeCover) AddCover(b, req, t, areas, projectTitle, synthetic);
             if (o.IncludeContents) b.Add(new ContentsBlock());
@@ -157,12 +163,15 @@ namespace LightCalcs.Report
                 Title = synthetic ? t.SyntheticNotice : t.ReportTitle,
                 Subtitle = synthetic ? t.ReportTitle + " – " + projectTitle : projectTitle,
                 LogoPath = p.LogoPath ?? "",
+                ImagePath = p.CoverImagePath ?? "",
                 ListTitle = t.AreasInReport,
-                Note = Join("\n", synthetic ? t.SyntheticNotice : "", p.Description,
+                Note = Join("\n", synthetic ? t.SyntheticNotice : "",
+                    req.Options.Layout == ReportLayout.RoomByRoom && req.Options.IncludeDescription ? "" : p.Description,     // it has a page of its own
                     t.CoverNote + (string.IsNullOrEmpty(req.PluginVersion) ? "" : " (LightCalcs " + req.PluginVersion + ")"))
             };
             void F(string k, string v) { if (!string.IsNullOrWhiteSpace(v)) cover.Fields.Add(new KeyValuePair<string, string>(k, v)); }
             F(t.ProjectNumber, p.ProjectNumber);
+            F(t.Site, p.Address);
             F(t.Client, p.Client);
             F(t.Company, p.Company);
             F(t.Author, p.Author);
@@ -171,7 +180,7 @@ namespace LightCalcs.Report
             F(t.Date, req.Date.ToString("yyyy-MM-dd", Inv));
             F(t.Model, req.ModelName);
             foreach (AreaAnalysis a in areas)
-                cover.ListItems.Add(a.Area.AreaName + " – " + a.Rooms.Count.ToString(Inv) + " " + t.RoomsCount.ToLowerInvariant());
+                cover.ListItems.Add(a.Area.AreaName + " – " + t.RoomCount(a.Rooms.Count));
             b.Add(cover);
         }
 
@@ -200,7 +209,9 @@ namespace LightCalcs.Report
                 if (!o.InTables(m)) continue;
                 if (m == ResultQuantity.Ugr)
                 {
-                    // Its highest value counts, and only normal lighting has it
+                    // Only normal lighting has it: the tabular method's value, which is judged, and the highest at the points
+                    if (areas.Any(a => a.IsNormal))
+                        cols.Add(new SummaryColumn { Column = new TableColumn("UGR", 0.6f, CellAlign.Right), Cell = (r, a) => r.TabularUgr is double u ? En12464.Tabular(u) : "–" });
                     if (areas.Any(a => a.Area.Output.Has(m)))
                         cols.Add(new SummaryColumn { Column = new TableColumn("UGR max", 0.9f, CellAlign.Right), Cell = (r, a) => r[m] == null || r[m].Count == 0 ? "–" : En12464.Glare(r[m].Max) });
                     continue;
@@ -262,6 +273,29 @@ namespace LightCalcs.Report
             CalculationJobInput input = area.Input;
             CalculationJobOutput output = area.Output;
             b.Heading(1, string.Format(t.AreaHeading, area.AreaName), true);
+            Dictionary<ResultQuantity, (double, double)> ranges = AddAreaResults(b, a, o, t, true);
+
+            if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
+            if (o.IncludeWalls) AddWalls(b, area, t);
+            if (o.IncludeLuminaires) AddLuminaires(b, area, o, t);
+
+            if (o.IncludeRoomDetails || o.IncludeValueCharts)
+            {
+                b.Heading(2, t.RoomResults, false);
+                for (int i = 0; i < a.Rooms.Count; i++)
+                    AddRoom(b, a, i, o, t, ranges);
+            }
+        }
+
+        /// <summary>
+        /// What an area has besides its rooms: facts about the run, warnings, zones, the rooms' table and, with
+        /// <paramref name="plans"/>, the plans over all rooms. Returns the colour range of each plan.
+        /// </summary>
+        static Dictionary<ResultQuantity, (double, double)> AddAreaResults(Blocks b, AreaAnalysis a, ReportOptions o, ReportText t, bool plans)
+        {
+            ReportAreaData area = a.Area;
+            CalculationJobInput input = area.Input;
+            CalculationJobOutput output = area.Output;
             if (area.Status == AreaResultStatus.Outdated)
                 b.Add(new ParagraphBlock { Text = t.Outdated, Style = ParagraphStyle.Warning });
 
@@ -288,7 +322,7 @@ namespace LightCalcs.Report
             var ranges = new Dictionary<ResultQuantity, (double, double)>();
             foreach (ResultQuantity mode in ReportOptions.WithGlare(o.PlanModes))
             {
-                if (!output.Has(mode)) continue;
+                if (!plans || !output.Has(mode)) continue;
                 PlanFigure fig = PlanFigureBuilder.ForArea(input, output, mode, o.ShowIsolines, o.Language);
                 PlanFigureBuilder.AddZones(fig, input, a.Zones);
                 ranges[mode] = (fig.MinVal, fig.MaxVal);
@@ -303,17 +337,7 @@ namespace LightCalcs.Report
                 if (fig.Zones.Any(z => z.Glaring.Count > 0)) caption += " " + t.ZonesCaptionGlare;
                 b.Add(new FigureBlock { Figure = fig, Caption = caption });
             }
-
-            if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
-            if (o.IncludeWalls) AddWalls(b, area, t);
-            if (o.IncludeLuminaires) AddLuminaires(b, area, o, t);
-
-            if (o.IncludeRoomDetails || o.IncludeValueCharts)
-            {
-                b.Heading(2, t.RoomResults, false);
-                for (int i = 0; i < a.Rooms.Count; i++)
-                    AddRoom(b, a, i, o, t, ranges);
-            }
+            return ranges;
         }
 
         static void AddInputs(Blocks b, CalculationJobInput input, bool normal, double spacing, ReportText t)
@@ -337,7 +361,7 @@ namespace LightCalcs.Report
             b.Add(kv);
         }
 
-        /// <summary>Average, uniformity and highest UGR of each room of a normal lighting area, with the values entered for it.</summary>
+        /// <summary>Average, uniformity and UGR of each room of a normal lighting area, with the values entered for it.</summary>
         static void AddRoomLighting(Blocks b, AreaAnalysis a, ReportText t)
         {
             NormalLighting n = a.Required;
@@ -349,7 +373,8 @@ namespace LightCalcs.Report
                 {
                     new TableColumn(t.Room, 2.4f), new TableColumn("Em lx", 1f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right),
                     new TableColumn("U0", 0.8f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right),
-                    new TableColumn("UGR max", 1f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right), new TableColumn(t.Result, 1.1f)
+                    new TableColumn("UGR", 0.7f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right), new TableColumn("UGR max", 1f, CellAlign.Right),
+                    new TableColumn(t.Result, 1.1f)
                 }
             };
             for (int i = 0; i < a.Rooms.Count; i++)
@@ -360,15 +385,16 @@ namespace LightCalcs.Report
                 TableRow row = table.AddRow(PlanFigureBuilder.RoomDisplayName(a.Rooms[i].Name),
                     e == null ? "–" : En12464.Lux(e.Mean, n.RequiredAverageLx), Limit("≥", n.RequiredAverageLx),
                     e == null ? "–" : En12464.Uniformity(e.UniformityMinToMean()), Limit("≥", n.RequiredUniformity),
-                    g == null || g.Count == 0 ? "–" : En12464.Glare(g.Max, n.HighestUgr), Limit("≤", n.HighestUgr), CriteriaEvaluator.OutcomeText(ra.Outcome, t));
-                row.Status = new[] { CellStatus.None, Of(t.CritEm), CellStatus.None, Of(t.CritU0), CellStatus.None, Of(t.CritUgr), CellStatus.None,
+                    a.Rooms[i].TabularUgr is double u ? En12464.Tabular(u) : "–", Limit("≤", n.HighestUgr),
+                    g == null || g.Count == 0 ? "–" : En12464.Glare(g.Max), CriteriaEvaluator.OutcomeText(ra.Outcome, t));
+                row.Status = new[] { CellStatus.None, Of(t.CritEm), CellStatus.None, Of(t.CritU0), CellStatus.None, Of(t.CritUgr), CellStatus.None, CellStatus.None,
                     CriteriaEvaluator.OutcomeStatus(ra.Outcome) };
             }
             b.Heading(2, t.RoomLightingHeading, false);
             b.Add(table);
             b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, t.RoomLightingNote, FactorText(a.Area.Output.MaintenanceFactor, t)) });
-            if (a.Area.Output.Has(ResultQuantity.Ugr)) b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.GlareNote });
-            else b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.RoomNotAssessedText(RoomNotAssessedReason.NoGlare) });
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.GlareNote });
+            if (a.Rooms.Any(r => r.TabularUgr == null)) b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.NoGlareReason });
             foreach (RoomNotAssessedReason r in a.Assessments.Select(x => x.Reason).Where(x => x != RoomNotAssessedReason.None && x != RoomNotAssessedReason.NoGlare).Distinct())
                 b.Add(new ParagraphBlock { Style = r == RoomNotAssessedReason.NoRequirements ? ParagraphStyle.Note : ParagraphStyle.Warning, Text = t.RoomNotAssessedText(r) });
         }
@@ -876,8 +902,15 @@ namespace LightCalcs.Report
 
             public void Add(ReportBlock block) => _doc.Blocks.Add(block);
 
-            public void Heading(int level, string text, bool pageBreak) =>
-                _doc.Blocks.Add(new HeadingBlock { Level = level, Text = text, PageBreakBefore = pageBreak, Anchor = "h" + (++_anchor).ToString(Inv) });
+            /// <summary>Added to every level: the parts of an area move down when the area is itself a part of a storey.</summary>
+            public int LevelShift { get; set; }
+
+            public void Heading(int level, string text, bool pageBreak, string overline = "", string section = "") =>
+                _doc.Blocks.Add(new HeadingBlock
+                {
+                    Level = level + LevelShift, Text = text, PageBreakBefore = pageBreak, Anchor = "h" + (++_anchor).ToString(Inv),
+                    Overline = overline, PageSection = section
+                });
         }
     }
 }

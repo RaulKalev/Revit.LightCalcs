@@ -153,6 +153,16 @@ namespace LightCalcs.UI.ViewModels
         private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
+    /// <summary>One picture of the report in the dialog's list.</summary>
+    public class ReportPictureRow
+    {
+        public ReportPictureRow(ReportImage image) { Image = image; }
+        public ReportImage Image { get; }
+        public string Path => Image.Path;
+        public string FileName => System.IO.Path.GetFileName(Image.Path ?? "");
+        public string Caption { get => Image.Caption ?? ""; set => Image.Caption = value ?? ""; }
+    }
+
     /// <summary>
     /// The report dialog: which areas and rooms, what to include, criteria and project info (stored with the project),
     /// a preview of the pages and the export. The report is rebuilt in the background a moment after each change.
@@ -173,6 +183,7 @@ namespace LightCalcs.UI.ViewModels
             _previewTimer.Tick += (s, e) => { _previewTimer.Stop(); BuildPreview(); };
             _main.PropertyChanged += OnMainChanged;
 
+            foreach (ReportImage image in Info.Images) Pictures.Add(new ReportPictureRow(image));
             ReloadAreas();
             _loading = false;
             RefreshAssessments();
@@ -196,6 +207,39 @@ namespace LightCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(LogoPath));
                 OnOptionChanged();
             }
+        }
+
+        /// <summary>The large picture on the cover (empty = none).</summary>
+        public string CoverImagePath
+        {
+            get => Info.CoverImagePath ?? "";
+            set
+            {
+                Info.CoverImagePath = value ?? "";
+                OnPropertyChanged(nameof(CoverImagePath));
+                OnOptionChanged();
+            }
+        }
+
+        /// <summary>The pictures of the report's picture pages, in order.</summary>
+        public ObservableCollection<ReportPictureRow> Pictures { get; } = new ObservableCollection<ReportPictureRow>();
+
+        public void AddPictures(IEnumerable<string> paths)
+        {
+            foreach (string path in paths)
+            {
+                var image = new ReportImage { Path = path };
+                Info.Images.Add(image);
+                Pictures.Add(new ReportPictureRow(image));
+            }
+            OnOptionChanged();
+        }
+
+        public void RemovePicture(ReportPictureRow row)
+        {
+            Info.Images.Remove(row.Image);
+            Pictures.Remove(row);
+            OnOptionChanged();
         }
 
         // ------------------------------------------------------------------ tree
@@ -330,6 +374,41 @@ namespace LightCalcs.UI.ViewModels
         {
             get => Options.PageFormat == ReportPageFormat.A3;
             set { if (value) { Options.PageFormat = ReportPageFormat.A3; OnPropertyChanged(nameof(PageA4)); OnPropertyChanged(nameof(PageA3)); OnOptionChanged(); } }
+        }
+
+        public bool LayoutRooms
+        {
+            get => Options.Layout == ReportLayout.RoomByRoom;
+            set { if (value) SetLayout(ReportLayout.RoomByRoom); }
+        }
+
+        public bool LayoutAreas
+        {
+            get => Options.Layout == ReportLayout.ByArea;
+            set { if (value) SetLayout(ReportLayout.ByArea); }
+        }
+
+        private void SetLayout(ReportLayout layout)
+        {
+            if (Options.Layout == layout) return;
+            Options.Layout = layout;
+            OnPropertyChanged(nameof(LayoutRooms));
+            OnPropertyChanged(nameof(LayoutAreas));
+            OnOptionChanged();
+        }
+
+        /// <summary>Hours per year for the energy estimate, as text (empty = no estimate); a wrong entry brings the stored one back.</summary>
+        public string OperatingHoursText
+        {
+            get => Options.AnnualOperatingHours is double h ? NumberInput.Format(h) : "";
+            set
+            {
+                string text = (value ?? "").Trim();
+                if (text.Length == 0) Options.AnnualOperatingHours = null;
+                else if (NumberInput.TryParse(text, out double h) && h > 0 && h <= ReportOptions.HoursPerYear) Options.AnnualOperatingHours = h;
+                OnPropertyChanged(nameof(OperatingHoursText));
+                OnOptionChanged();
+            }
         }
 
         /// <summary>Point coverage as a percentage for the field (the criteria keep a share 0..1).</summary>

@@ -251,7 +251,10 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                         }
                     }
                     if (_report)
+                    {
                         ReportChecks.WriteReport(run, dir, _reportLang, ctx, report.Images, outDir);
+                        ReportChecks.WriteRoomReport(run, dir, _reportLang, ctx, report.Images, outDir);
+                    }
                 }
             }
             catch (Exception ex)

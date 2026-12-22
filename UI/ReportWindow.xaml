@@ -212,6 +212,19 @@
                                     <TextBox
                                         Width="220"
                                         VerticalAlignment="Center"
+                                        AutomationProperties.Name="Site address"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Input.Text}"
+                                        Text="{Binding Info.Address, UpdateSourceTrigger=PropertyChanged}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Site address" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <TextBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
                                         AutomationProperties.Name="Client"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
@@ -244,6 +257,33 @@
                                         Text="{Binding Info.Author, UpdateSourceTrigger=PropertyChanged}" />
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="Prepared by" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <TextBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Phone"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Input.Text}"
+                                        Text="{Binding Info.Phone, UpdateSourceTrigger=PropertyChanged}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Phone" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <TextBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="E-mail"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Input.Text}"
+                                        Text="{Binding Info.Email, UpdateSourceTrigger=PropertyChanged}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="E-mail" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Phone and e-mail go on the contacts page" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -301,6 +341,82 @@
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <Button
+                                            Margin="0,0,4,0"
+                                            Click="BrowseCover_Click"
+                                            Style="{StaticResource Button.Plain}"
+                                            ToolTip="PNG or JPEG drawn large on the cover, for example a rendering">
+                                            Choose…
+                                        </Button>
+                                        <Button
+                                            Click="ClearCover_Click"
+                                            Style="{StaticResource Button.Plain}"
+                                            Visibility="{Binding CoverImagePath, Converter={StaticResource NotEmptyToVis}}">
+                                            Remove
+                                        </Button>
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Cover picture" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{Binding CoverImagePath}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <StackPanel Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <Rectangle Style="{StaticResource Hairline}" />
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <Button
+                                            VerticalAlignment="Center"
+                                            Click="AddPictures_Click"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Button.Plain}">
+                                            Add…
+                                        </Button>
+                                        <StackPanel Style="{StaticResource SettingText}">
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Pictures" />
+                                            <TextBlock
+                                                Style="{StaticResource Type.RowHint}"
+                                                Text="Your own renderings and photos, on pages of their own"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ItemsControl Margin="14,0,8,4" ItemsSource="{Binding Pictures}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <Button
+                                                        Margin="8,0,0,0"
+                                                        VerticalAlignment="Bottom"
+                                                        Click="RemovePicture_Click"
+                                                        DockPanel.Dock="Right"
+                                                        Style="{StaticResource Button.Plain}">
+                                                        Remove
+                                                    </Button>
+                                                    <StackPanel>
+                                                        <TextBlock
+                                                            Style="{StaticResource Type.Caption}"
+                                                            Text="{Binding FileName}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            ToolTip="{Binding Path}" />
+                                                        <TextBox
+                                                            Margin="0,4,0,0"
+                                                            AutomationProperties.Name="Caption of the picture"
+                                                            Style="{StaticResource Input.Text}"
+                                                            Text="{Binding Caption, UpdateSourceTrigger=PropertyChanged}"
+                                                            ToolTip="Caption under the picture" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
                                 <StackPanel Margin="14,8,8,10">
                                     <TextBlock Style="{StaticResource Type.RowLabel}" Text="Description" />
                                     <TextBox
@@ -313,8 +429,31 @@
                 </Border>
 
                 <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Contents" />
-                <Border Padding="0,6" Style="{StaticResource Card}">
+                <Border Padding="0,2,0,6" Style="{StaticResource Card}">
                     <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <Border
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Segmented}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton
+                                                Content="By room"
+                                                GroupName="ReportLayout"
+                                                IsChecked="{Binding LayoutRooms, Mode=TwoWay}"
+                                                Style="{StaticResource Segment}"
+                                                ToolTip="Luminaire list and data sheets, then every storey with a set of pages for each room" />
+                                            <RadioButton
+                                                Content="By area"
+                                                GroupName="ReportLayout"
+                                                IsChecked="{Binding LayoutAreas, Mode=TwoWay}"
+                                                Style="{StaticResource Segment}"
+                                                ToolTip="The shorter report: one chapter per calculation area" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Report layout" />
+                                </DockPanel>
+                                <Rectangle Margin="0,0,0,6" Style="{StaticResource Hairline}" />
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeCover}"
@@ -329,9 +468,46 @@
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeContacts}"
+                                    Style="{StaticResource Input.Check}"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Contacts" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeDescription}"
+                                    Style="{StaticResource Input.Check}"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Description" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeImages}"
+                                    Style="{StaticResource Input.Check}"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Pictures" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeSummary}"
                                     Style="{StaticResource Input.Check}">
                                     <TextBlock Text="Summary of all rooms" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeLuminaireList}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="Pieces, article, power, flux and efficacy of every luminaire type"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Luminaire list (project, storey)" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeDataSheets}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="Polar curve, technical data and UGR table of every luminaire type; a picture with the same name beside the light file is shown too"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Product data sheets" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
@@ -348,20 +524,54 @@
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeLuminaires}"
-                                    Style="{StaticResource Input.Check}">
+                                    Style="{StaticResource Input.Check}"
+                                    Visibility="{Binding LayoutAreas, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="Luminaire types" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeLuminaireInstances}"
-                                    Style="{StaticResource Input.Check}">
+                                    Style="{StaticResource Input.Check}"
+                                    Visibility="{Binding LayoutAreas, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="Luminaire positions table" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeRoomDetails}"
-                                    Style="{StaticResource Input.Check}">
+                                    Style="{StaticResource Input.Check}"
+                                    Visibility="{Binding LayoutAreas, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="Room details (statistics, criteria check)" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeRoomSummary}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="Plan with contour lines, room data, results against the required values and luminaires"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Room: summary" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeRoomLayoutPlan}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="Where each luminaire is, with X, Y, height and angle"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Room: luminaire layout plan" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeCalculationObjects}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="Average, lowest, highest and uniformity of each calculation surface"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Room: calculation objects" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeFalseColours}"
+                                    Style="{StaticResource Input.Check}"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Room: false colours" TextWrapping="Wrap" />
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
@@ -383,10 +593,39 @@
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeGlossary}"
+                                    Style="{StaticResource Input.Check}"
+                                    Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Glossary" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
                                     IsChecked="{Binding Options.ShowIsolines}"
                                     Style="{StaticResource Input.Check}">
                                     <TextBlock Text="Contour lines on the plans" TextWrapping="Wrap" />
                                 </CheckBox>
+                                <StackPanel Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <Rectangle Style="{StaticResource Hairline}" />
+                                    <DockPanel Style="{StaticResource SettingRow}">
+                                        <StackPanel
+                                            VerticalAlignment="Center"
+                                            DockPanel.Dock="Right"
+                                            Orientation="Horizontal">
+                                            <TextBox
+                                                AutomationProperties.Name="Operating hours per year"
+                                                Style="{StaticResource Input.Number}"
+                                                Text="{Binding OperatingHoursText, UpdateSourceTrigger=LostFocus}" />
+                                            <TextBlock Style="{StaticResource Type.Unit}" Text="h/a" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource SettingText}">
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Operating hours" />
+                                            <TextBlock
+                                                Style="{StaticResource Type.RowHint}"
+                                                Text="For the energy use of each room, all luminaires at full power. Empty = not given"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
                     </StackPanel>
                 </Border>
 

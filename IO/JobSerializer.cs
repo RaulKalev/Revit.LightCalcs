@@ -149,6 +149,21 @@ namespace LightCalcs.IO
             }
         }
 
+        /// <summary>The job's input alone, or null when its file is missing or unreadable.</summary>
+        public static CalculationJobInput TryLoadInput(string jobId)
+        {
+            if (string.IsNullOrEmpty(jobId)) return null;
+            try
+            {
+                return File.Exists(GetInputPath(jobId)) ? LoadInput(jobId) : null;
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"Input of job {jobId} could not be read: {ex.Message}");
+                return null;
+            }
+        }
+
         /// <summary>
         /// The most recent output written for <paramref name="areaId"/>, or null. Only the start of each file is read
         /// to find its area, newest first.

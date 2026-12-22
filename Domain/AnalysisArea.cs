@@ -194,6 +194,8 @@ namespace LightCalcs.Domain
             if (ProjectInfo == null) ProjectInfo = new ProjectInfo();
             if (Criteria == null) Criteria = new ReportCriteria();
             if (ReportOptions == null) ReportOptions = new ReportOptions();
+            ProjectInfo.Images = (ProjectInfo.Images ?? new List<ReportImage>()).Where(i => i != null && !string.IsNullOrWhiteSpace(i.Path)).ToList();
+            if (!(ReportOptions.AnnualOperatingHours > 0 && ReportOptions.AnnualOperatingHours <= ReportOptions.HoursPerYear)) ReportOptions.AnnualOperatingHours = null;
             // Files written before lists were replaced on load hold each default many times over; quantities are stored
             // as integers, so values this version does not know (a newer file) are dropped
             ReportOptions.TableModes = (ReportOptions.TableModes ?? new ReportOptions().TableModes).Distinct().Where(QuantityRegistry.IsRegistered).ToList();

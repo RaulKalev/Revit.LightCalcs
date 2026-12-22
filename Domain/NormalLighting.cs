@@ -31,6 +31,9 @@ namespace LightCalcs.Domain
         public double? RequiredUniformity { get; set; }
         public double? HighestUgr { get; set; }
 
+        /// <summary>What the rooms are used for, as the user words it ("Office: writing, reading"): printed with the required values.</summary>
+        public string UtilisationProfile { get; set; } = "";
+
         public bool HasRequirements => RequiredAverageLx != null || RequiredUniformity != null || HighestUgr != null;
 
         public NormalLighting Clone() => (NormalLighting)MemberwiseClone();
@@ -47,6 +50,7 @@ namespace LightCalcs.Domain
             if (!(RequiredAverageLx > 0)) RequiredAverageLx = null;
             if (!(RequiredUniformity > 0 && RequiredUniformity <= 1)) RequiredUniformity = null;
             if (!(HighestUgr > 0)) HighestUgr = null;
+            UtilisationProfile = UtilisationProfile ?? "";
         }
 
         /// <summary>

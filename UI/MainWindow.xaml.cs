@@ -260,7 +260,7 @@ namespace LightCalcs.UI
             BindingExpression binding = box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty);
             string path = binding?.ParentBinding.Path?.Path;
             if (binding?.ParentBinding.Converter is NumberFieldConverter ||
-                path == nameof(MainViewModel.MaintenanceFactorText) || MainViewModel.IsNormalField(path)) binding.UpdateSource();
+                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || MainViewModel.IsNormalField(path)) binding.UpdateSource();
         }
 
         // ------------------------------------------------------------------ chrome
