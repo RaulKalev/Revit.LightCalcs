@@ -42,7 +42,7 @@ Generic checks run on every scenario with results:
 - **Viewer:** every receiver with a value gets its own bitmap pixel with no collisions or out-of-bounds, and each pixel has exactly the gradient colour of its value. The largest value is drawn green and the smallest red. Points without a value stay empty.
 - **Revit:** filled-region strips tile every drawn receiver cell exactly once (the total area equals N·spacing²), and each strip has the band of the receivers under it. Legend bands are contiguous, highest first, and span the rendered min/max.
 
-- **3D view** (real engine): the floor's values against the engine run on other floor points, no gaps in closed rooms, the rooms fill the picture and are not cut off, the point under the cursor is the one drawn there. With furniture: no value changes, the walls are open at the door and the window, and the graphics card's triangles give the processor's picture (under 3 % of the pixels differ). WPF itself, the speed and the reading from Revit have to be looked at in Revit.
+- **3D view** (real engine): the floor's values against the engine run on other floor points, no gaps in closed rooms, the rooms fill the picture and are not cut off, the point under the cursor is the one drawn there. With furniture: no value changes, the walls are open at the door and the window, and the graphics card's triangles give the processor's picture (under 3 % of the pixels differ). Direct3D itself, the speed and the reading from Revit have to be looked at in Revit.
 
 Built-in scenarios (`--list`):
 

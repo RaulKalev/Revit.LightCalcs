@@ -21,7 +21,7 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `Report/` | `ReportBuilder` (two layouts: room by room, by area), `LuminaireArticle`, `RoomStatistics`, `CriteriaEvaluator`, `PlanFigureBuilder`, `ReportSettings`, `ReportText` (EN/ET), `ReportDocument` | yes | yes |
 | `Report/Pdf/` | `SkiaReportPainter`, `PdfReportWriter` (SkiaSharp) | yes (needs Skia) | yes |
 | `IO/` | `ProjectStore`, `SettingsStore`, `JobSerializer`, `FileLogger` | yes | yes |
-| `UI/` | `MainWindow`, `MainViewModel`, `PlanViewerControl`, `SceneViewerControl` with `SceneModels` (WPF 3D), `ReportWindow`, themes, converters | no | no |
+| `UI/` | `MainWindow`, `MainViewModel`, `PlanViewerControl`, `SceneViewerControl` with `Direct3DView` (Direct3D 11), `ReportWindow`, themes, converters | no | no |
 
 Side projects, not part of the plugin DLL (the main `LightCalcs.csproj` removes their folders):
 
