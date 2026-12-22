@@ -182,7 +182,7 @@ namespace LightCalcs.Automation
             if (missing.Count > 0) parts.Add("Ask the user for " + string.Join("; ", missing.Select(m => m.Field)) + " (see 'missing').");
             if (noFile.Count > 0)
                 parts.Add($"{noFile.Count} luminaire type(s) have no usable light file: {string.Join("; ", noFile.Select(g => g.TypeKey))}. " +
-                          "The user chooses it in the LightCalcs window, or names the types to leave out.");
+                          "Ask the user for the IES or LDT file ('setLightFile' takes it), or which types to leave out.");
             throw new AutomationRefusedException("Nothing was calculated. " + string.Join(" ", parts), new JObject
             {
                 ["missing"] = new JArray(missing.Select(m => new JObject { ["field"] = m.Field, ["why"] = m.Why })),
