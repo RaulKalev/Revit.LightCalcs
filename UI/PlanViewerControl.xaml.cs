@@ -100,6 +100,7 @@ namespace LightCalcs.UI
         // ── Probe ──────────────────────────────────────────────────────────
         bool                    _probeMode;
         readonly List<ProbePin> _probePins = new List<ProbePin>();
+        string                  _pinAreaId;   // area whose results the pins read
 
         // ── Luminaire rotation drag ──────────────────────────────────────────
         LuminaireInstance _rotatingLum;
@@ -572,10 +573,9 @@ namespace LightCalcs.UI
         // ── Heatmap ────────────────────────────────────────────────────────
         void DrawHeatmap(SKCanvas canvas)
         {
-            if (JobOutput == null || JobOutput.Results.Count == 0) return;
-            if (!JobOutput.Has(Mode))
+            if (JobOutput == null || JobOutput.Results.Count == 0 || !JobOutput.Has(Mode))
             {
-                // The results have no values for this quantity: nothing to draw (and no stale legend)
+                // No results (a new area), or none for this quantity: nothing to draw (and no stale legend)
                 _heatBitmap?.Dispose();
                 _heatBitmap = null;
                 _heatBitmapSource = null;
@@ -1404,6 +1404,13 @@ namespace LightCalcs.UI
         // Called whenever a new analysis result arrives.
         void RefreshPinValues()
         {
+            // Pins belong to the area they were placed in: another area's results start without any
+            if (JobOutput != null && JobOutput.AreaId != _pinAreaId)
+            {
+                _pinAreaId = JobOutput.AreaId;
+                _probePins.Clear();
+                UpdateClearPinsBtn();
+            }
             if (JobOutput == null || JobOutput.Results.Count == 0 || _probePins.Count == 0) return;
             for (int i = 0; i < _probePins.Count; i++)
             {
@@ -1418,7 +1425,7 @@ namespace LightCalcs.UI
         // ── Pin markers (world-space) ──────────────────────────────────────
         void DrawPinMarkers(SKCanvas canvas)
         {
-            if (_probePins.Count == 0) return;
+            if (_probePins.Count == 0 || JobOutput == null) return;
             float r  = 5f / _zoom;
             float sw = 1.5f / _zoom;
             using var fill = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 230), Style = SKPaintStyle.Fill, IsAntialias = true };
@@ -1433,7 +1440,7 @@ namespace LightCalcs.UI
         // ── Pin callout labels (screen-space) ──────────────────────────────
         void DrawPinLabels(SKCanvas canvas, float cw, float ch)
         {
-            if (_probePins.Count == 0) return;
+            if (_probePins.Count == 0 || JobOutput == null) return;
             using var typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
             using var bgPaint   = new SKPaint { Color = new SKColor(0x12, 0x12, 0x12, 0xEE), Style = SKPaintStyle.Fill };
             using var brdPaint  = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 0xB0), StrokeWidth = 1f, Style = SKPaintStyle.Stroke, IsAntialias = true };

@@ -71,6 +71,20 @@ namespace LightCalcs.UI.Converters
             => throw new NotSupportedException();
     }
 
+    /// <summary>
+    /// Text of a number field to its value and back (<see cref="NumberInput"/>: a comma and a dot both mark decimals).
+    /// Text that is not a number is a conversion error, which the field shows. Bind with UpdateSourceTrigger=LostFocus:
+    /// with PropertyChanged WPF rewrites the text after every key, so "0." turns into "0" and "0.5" ends up as "5".
+    /// </summary>
+    public class NumberFieldConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is double d ? NumberInput.Format(d) : value?.ToString() ?? "";
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => NumberInput.TryParse(value as string, out double d) ? d : DependencyProperty.UnsetValue;
+    }
+
     /// <summary>Shows a <see cref="MountingType"/> as readable text ("Ceiling", "Wall") in the Luminaires table.</summary>
     public class MountingToDisplayNameConverter : IValueConverter
     {
