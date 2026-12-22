@@ -97,12 +97,14 @@ namespace LightCalcs.Visualization
             public void Add(ScenePiece p, Func<double, float> place)
             {
                 bool turned = Vec3.Dot(Vec3.Cross(p.U, p.V), p.Normal) < 0;
-                foreach (Vec2[] cell in Cells(p))
+                var corners = new Dictionary<(double, double), int>();
+                foreach (Vec2[] cell in Cells(p, Divisions(p)))
                 {
                     int first = -1, last = -1;
                     foreach (Vec2 q in cell)
                     {
-                        int c = Corner(p.At + p.U * q.X + p.V * q.Y, place(p.LuxAt(q.X, q.Y)));
+                        var key = (Math.Round(q.X, 9), Math.Round(q.Y, 9));
+                        if (!corners.TryGetValue(key, out int c)) corners[key] = c = Corner(p.At + p.U * q.X + p.V * q.Y, place(p.LuxAt(q.X, q.Y)));
                         if (first < 0) first = c;
                         else if (last < 0) last = c;
                         else { if (turned) Triangle(first, c, last); else Triangle(first, last, c); last = c; }
@@ -120,10 +122,40 @@ namespace LightCalcs.Visualization
         /// Divides a piece into convex cells (shares of its sides, counter-clockwise), no larger than its grid of values, without what
         /// is outside its outline and its openings.
         /// </summary>
-        public static List<Vec2[]> Cells(ScenePiece p)
+        public static List<Vec2[]> Cells(ScenePiece p) => Cells(p, p.Lux == null ? 1 : p.Steps - 1);
+
+        /// <summary>
+        /// The fewest equal parts of a piece's sides between which the light changes evenly: where the points between two others are
+        /// within a hundredth of the straight line, they need no triangles of their own.
+        /// </summary>
+        public static int Divisions(ScenePiece p)
+        {
+            if (p.Lux == null) return 1;
+            int n = p.Steps - 1, size = p.Steps;
+            double least = p.Lux.Max() * 0.002;
+            for (int parts = 1; parts < n; parts++)
+            {
+                if (n % parts != 0) continue;
+                int step = n / parts;
+                bool even = true;
+                for (int y = 0; y < size && even; y++)
+                    for (int x = 0; x < size && even; x++)
+                    {
+                        int x0 = Math.Min(n - step, x / step * step), y0 = Math.Min(n - step, y / step * step);
+                        double fx = (double)(x - x0) / step, fy = (double)(y - y0) / step;
+                        double between = (p.Lux[y0 * size + x0] * (1 - fx) + p.Lux[y0 * size + x0 + step] * fx) * (1 - fy) +
+                                         (p.Lux[(y0 + step) * size + x0] * (1 - fx) + p.Lux[(y0 + step) * size + x0 + step] * fx) * fy;
+                        double value = p.Lux[y * size + x];
+                        even = Math.Abs(between - value) <= Math.Max(least, value * 0.01);
+                    }
+                if (even) return parts;
+            }
+            return n;
+        }
+
+        static List<Vec2[]> Cells(ScenePiece p, int n)
         {
             var cells = new List<Vec2[]>();
-            int n = p.Lux == null ? 1 : p.Steps - 1;
             Vec2[][] rings = p.IsRound ? new[] { Enumerable.Range(0, 40).Select(i => new Vec2(0.5 + 0.5 * Math.Cos(Math.PI * i / 20), 0.5 + 0.5 * Math.Sin(Math.PI * i / 20))).ToArray() } : p.Rings;
             if (rings == null && p.Holes == null)
             {

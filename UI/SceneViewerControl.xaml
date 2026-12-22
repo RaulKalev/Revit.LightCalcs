@@ -23,7 +23,8 @@
                         Cursor="Hand"
                         Focusable="True"/>
 
-        <Border Margin="10"
+        <Border x:Name="ToolsFrame"
+                Margin="10"
                 Padding="3"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"

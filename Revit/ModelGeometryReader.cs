@@ -85,7 +85,8 @@ namespace LightCalcs.Revit
             public bool Start() => true;
             public void Finish() { }
             public bool IsCanceled() => false;
-            public RenderNodeAction OnViewBegin(ViewNode node) { node.LevelOfDetail = _wanted == null ? 8 : 4; return RenderNodeAction.Proceed; }
+            // Any coarser and the two sides of a thin lampshade go through each other
+            public RenderNodeAction OnViewBegin(ViewNode node) { node.LevelOfDetail = 8; return RenderNodeAction.Proceed; }
             public void OnViewEnd(ElementId id) { }
             public RenderNodeAction OnFaceBegin(FaceNode node) => RenderNodeAction.Proceed;
             public void OnFaceEnd(FaceNode node) { }

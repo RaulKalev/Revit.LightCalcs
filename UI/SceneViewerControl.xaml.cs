@@ -50,7 +50,6 @@ namespace LightCalcs.UI
 
         SceneModels _models;
         readonly PerspectiveCamera _eye = new PerspectiveCamera();
-        readonly ModelVisual3D _visual = new ModelVisual3D();
         int _version;                        // counts what changes the models
         int _canvasW, _canvasH;              // device pixels
 
@@ -66,7 +65,7 @@ namespace LightCalcs.UI
         readonly System.Diagnostics.Stopwatch _moving = new System.Diagnostics.Stopwatch();
         TimeSpan _lastFrame;
         double _longest;
-        int _frames;
+        int _frames, _slow;
 
         SKBitmap _photo;                     // shown instead of the 3D view until something moves
         string _photoText = "";
@@ -99,11 +98,17 @@ namespace LightCalcs.UI
             IsVisibleChanged += (s, e) => Load();
             _rest.Tick += (s, e) => StopCounting();
             View3D.Camera = _eye;
-            View3D.Children.Add(_visual);
-            SizeChanged += (s, e) => ShowCamera();
+            SizeChanged += (s, e) => { ShowCamera(); PlaceTools(); };
             SkCanvas.LostMouseCapture += (s, e) => _isTurning = _isPanning = false;
             Unloaded += (s, e) => { StopCounting(); _loading?.Cancel(); _photoWork?.Cancel(); };
             UpdateTools();
+        }
+
+        /// <summary>In a narrow view the tools go under the window's Plan / 3D switch, which is in the middle at the top.</summary>
+        void PlaceTools()
+        {
+            const double edge = 10, switchHalf = 60, below = 54;
+            ToolsFrame.Margin = new Thickness(edge, ToolsFrame.ActualWidth + 2 * edge + switchHalf > ActualWidth / 2 ? below : edge, edge, edge);
         }
 
         public void ApplyAppearance() => SkCanvas.InvalidateVisual();
@@ -195,7 +200,7 @@ namespace LightCalcs.UI
             ShowCamera();
             if (!_moving.IsRunning)
             {
-                _frames = 0;
+                _frames = _slow = 0;
                 _longest = 0;
                 _lastFrame = TimeSpan.Zero;
                 _moving.Restart();
@@ -210,7 +215,13 @@ namespace LightCalcs.UI
             // WPF may ask more than once for the same frame
             TimeSpan at = ((RenderingEventArgs)e).RenderingTime;
             if (at == _lastFrame) return;
-            if (_lastFrame > TimeSpan.Zero) { _frames++; _longest = Math.Max(_longest, (at - _lastFrame).TotalMilliseconds); }
+            if (_lastFrame > TimeSpan.Zero) 
+            {
+                double ms = (at - _lastFrame).TotalMilliseconds;
+                _frames++;
+                if (ms > 20) _slow++;
+                _longest = Math.Max(_longest, ms);
+            }
             _lastFrame = at;
         }
 
@@ -222,8 +233,8 @@ namespace LightCalcs.UI
             _moving.Stop();
             double seconds = _moving.Elapsed.TotalSeconds;
             if (seconds > 1 && _models != null)
-                FileLogger.Log(string.Format(CultureInfo.InvariantCulture, "3D view moved for {0:0.0} s: {1:0} frames per second, longest frame {2:0} ms, {3} triangles, {4}x{5} pixels, graphics tier {6}",
-                    seconds, _frames / seconds, _longest, _models.Triangles, _canvasW, _canvasH, RenderCapability.Tier >> 16));
+                FileLogger.Log(string.Format(CultureInfo.InvariantCulture, "3D view moved for {0:0.0} s: {1:0} frames per second, longest frame {2:0} ms, {7} of {8} slower than 20 ms, {3} triangles, {4}x{5} pixels, graphics tier {6}",
+                    seconds, _frames / seconds, _longest, _models.Triangles, _canvasW, _canvasH, RenderCapability.Tier >> 16, _slow, _frames));
         }
 
         SceneStyle StyleOf(int samples, Color background) => new SceneStyle
@@ -237,13 +248,14 @@ namespace LightCalcs.UI
             int version = ++_version;
             SurfaceScene scene = _scene;
             SkCanvas.InvalidateVisual();                         // the legend
-            if (scene == null) { _models = null; _visual.Content = null; return; }
+            if (scene == null) { _models = null; View3D.Children.Clear(); return; }
             SceneStyle style = StyleOf(1, Colors.Black);
             try
             {
                 SceneModels models = await Task.Run(() => new SceneModels(scene, style));
                 if (version != _version) return;
                 _models = models;
+                models.Show(View3D);
                 ShowCamera();
             }
             catch (Exception e)
@@ -257,7 +269,6 @@ namespace LightCalcs.UI
         {
             if (_models == null || _camera == null) return;
             _models.Look(_camera, Aspect, _eye);
-            if (!ReferenceEquals(_visual.Content, _models.Group)) _visual.Content = _models.Group;
         }
 
         static SKBitmap ToBitmap(SceneImage image)

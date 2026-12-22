@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
@@ -15,15 +16,12 @@ namespace LightCalcs.UI
     sealed class SceneModels
     {
         /// <summary>What one sees through comes last. An object is a door or a window, hidden with its walls.</summary>
-        readonly List<(SceneObject InWall, GeometryModel3D Model)> _models = new List<(SceneObject, GeometryModel3D)>();
+        readonly List<(SceneObject InWall, Model3D Model)> _models = new List<(SceneObject, Model3D)>();
         readonly Vec3 _centre;
         readonly double _radius;
-        string _shown;
+        ModelVisual3D[] _visuals;
 
         public int Triangles { get; }
-
-        /// <summary>Goes into a <see cref="ModelVisual3D"/>; only on the window's thread.</summary>
-        public Model3DGroup Group { get; private set; }
 
         public SceneModels(SurfaceScene scene, SceneStyle style)
         {
@@ -32,6 +30,9 @@ namespace LightCalcs.UI
                 Triangles += m.Triangles.Length / 3;
                 _models.Add((m.Object, Model(m)));
             }
+            var light = new AmbientLight(Colors.White);
+            light.Freeze();
+            _models.Insert(0, (null, light));
             List<Vec3> corners = scene.Rooms.SelectMany((r, i) => r.Vertices.SelectMany(v => new[] { new Vec3(v.X, v.Y, r.FloorElevationM), new Vec3(v.X, v.Y, r.FloorElevationM + scene.CeilingHeights[i]) })).ToList();
             if (corners.Count == 0) return;
             _centre = corners.Aggregate(Vec3.Zero, (a, p) => a + p) / corners.Count;
@@ -82,13 +83,22 @@ namespace LightCalcs.UI
             camera.NearPlaneDistance = Math.Max(0.03, (away - _radius) * 0.9);
             camera.FarPlaneDistance = away + _radius + 1;
 
-            string shown = string.Concat(_models.Select(m => m.InWall == null || m.InWall.IsSeenFrom(from.Eye) ? '1' : '0'));
-            if (Group != null && shown == _shown) return;
-            _shown = shown;
-            var group = new Model3DGroup();
-            group.Children.Add(new AmbientLight(Colors.White));
-            for (int i = 0; i < _models.Count; i++) if (shown[i] == '1') group.Children.Add(_models[i].Model);
-            Group = group;
+            // Each has its own place in the view: only what appears or goes is sent to the graphics card again
+            for (int i = 0; i < _models.Count; i++)
+            {
+                SceneObject o = _models[i].InWall;
+                if (_visuals == null || o == null) continue;
+                Model3D wanted = o.IsSeenFrom(from.Eye) ? _models[i].Model : null;
+                if (!ReferenceEquals(_visuals[i].Content, wanted)) _visuals[i].Content = wanted;
+            }
+        }
+
+        /// <summary>Puts the models into the view in place of what is there; only on the window's thread.</summary>
+        public void Show(Viewport3D view)
+        {
+            if (_visuals == null) _visuals = _models.Select(m => new ModelVisual3D { Content = m.Model }).ToArray();
+            view.Children.Clear();
+            foreach (ModelVisual3D v in _visuals) view.Children.Add(v);
         }
     }
 }

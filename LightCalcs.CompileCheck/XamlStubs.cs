@@ -22,7 +22,7 @@ namespace LightCalcs.UI
         internal Viewport3D View3D = null;
         internal PackIcon PhotoIcon = null;
         internal TextBlock MessageText = null, ReadingText = null;
-        internal Border ReadingFrame = null;
+        internal Border ReadingFrame = null, ToolsFrame = null;
         public void InitializeComponent() { }
     }
     public partial class MainWindow
