@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LightCalcs.IO;
 
 namespace LightCalcs.Domain
 {
@@ -38,7 +39,7 @@ namespace LightCalcs.Domain
         /// <summary>
         /// A picked luminaire as the calculation engine sees it: position, facing (see <see cref="ResolveFacing"/>),
         /// horizontal rotation, level, group and its type's mapping (mounting, photometry reference). Shared by
-        /// <c>MainViewModel.StartJob</c> and the harness so both build the same sources.
+        /// <see cref="FromArea"/> and the harness.
         /// </summary>
         public static ComputeSource BuildSource(LuminaireInstance instance, LuminaireTypeMapping mapping, string typeName)
         {
@@ -60,9 +61,86 @@ namespace LightCalcs.Domain
         }
 
         /// <summary>
+        /// The job that calculates <paramref name="area"/>: its ticked luminaires (after the group filter), rooms, points,
+        /// walls, mode and zones. The only way the plugin makes a job, with or without its window. No points in it means
+        /// there is nothing to calculate (no boundary, or a grid that fits no point). The area's rooms get their ceiling
+        /// height and enclosure here; a null project key or name becomes empty.
+        /// </summary>
+        public static CalculationJobInput FromArea(AnalysisArea area, string jobId, string projectKey, string projectName, CalculationQuality quality)
+        {
+            var sources = new List<ComputeSource>();
+            foreach (LuminaireTypeGroup g in area.LuminaireGroups.Where(IsUsed))
+                foreach (LuminaireInstance inst in g.Instances.Where(i => IsIncluded(i, area.GroupFilter)))
+                {
+                    // Wall-mounted: horizontal direction from per-instance drag line. Ceiling: straight down.
+                    sources.Add(BuildSource(inst, g.Mapping, g.DisplayName));
+                    FileLogger.Log($"Source: Id={inst.ElementId}, Pos={inst.Position}, Level='{inst.LevelName}', " +
+                        $"LevelElev={inst.LevelElevationM:F3}m, HeightAboveLevel={inst.ElevationFromLevelM:F3}m");
+                }
+
+            // Openings ("Open (No Wall)") and low screens don't enclose a room.
+            List<WallSegment2D> enclosing = area.WallGroups.Where(IsEnclosing).SelectMany(g => g.Segments).ToList();
+
+            // Split the boundary into the rooms its walls form (plus the open remainder); the points cover the boundary.
+            var built = BuildRoomsAndReceivers(area.BoundaryRooms, enclosing, area.Settings);
+            RoomDetector.ComputeEnclosureRatios(built.Rooms, enclosing);
+            // Ceiling height per room from the tallest ceiling-mounted element in it
+            ApplyCeilingHeights(built.Rooms, area.LuminaireGroups
+                .Where(g => IsUsed(g) && g.Mapping?.Mounting != MountingType.WallMounted).SelectMany(g => g.Instances));
+            foreach (RoomPolygon room in built.Rooms)
+                FileLogger.Log($"'{room.Name}': {built.Receivers.Count(r => built.Rooms.IndexOf(room) == r.RoomIndex)} grid pts, " +
+                    $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m, enclosure={room.EnclosureRatio:F2}");
+
+            var walls = new List<ComputeWall>();
+            foreach (WallLineGroup g in area.WallGroups)
+            {
+                FileLogger.Log($"  WallGroup '{g.LineStyleName}': {g.SegmentCount} segs, type='{g.WallType?.DisplayName}', kind={g.WallType?.Kind}");
+                foreach (WallSegment2D seg in g.Segments)
+                {
+                    ComputeWall w = ToComputeWall(seg, g.WallType, g.HeightM);
+                    w.IsObstacle = g.IsObstacle;
+                    walls.Add(w);
+                }
+            }
+            FileLogger.Log($"Job {jobId}: {built.Rooms.Count} room(s), {sources.Count} luminaires, {built.Receivers.Count} calculation points, {walls.Count} wall segments");
+            if (sources.Count > 0 && built.Receivers.Count > 0)
+                FileLogger.Log($"Elevation summary: Source Z=[{sources.Min(s => s.Position.Z):F3}..{sources.Max(s => s.Position.Z):F3}]m, " +
+                    $"Grid point Z=[{built.Receivers.Min(r => r.Position.Z):F3}..{built.Receivers.Max(r => r.Position.Z):F3}]m");
+
+            var input = new CalculationJobInput
+            {
+                JobId = jobId,
+                ProjectKey = projectKey ?? "",
+                ProjectName = projectName ?? "",
+                AreaId = area.Id ?? "",
+                AreaName = area.Name ?? "",
+                Settings = area.Settings.Clone(),
+                GroupFilter = area.GroupFilter,
+                Sources = sources,
+                Receivers = built.Receivers,
+                Rooms = built.Rooms,
+                Walls = walls,
+                Quality = quality
+            };
+            ApplyAreaState(input, area);
+            return input;
+        }
+
+        /// <summary>Whether luminaires of this type take part in the calculation.</summary>
+        public static bool IsUsed(LuminaireTypeGroup group) => group.Mapping?.IsLeftOut != true;
+
+        /// <summary>"A" / "B" when only that group is calculated, else null.</summary>
+        public static string GroupLetter(GroupFilterType filter) =>
+            filter == GroupFilterType.GroupA ? "A" : filter == GroupFilterType.GroupB ? "B" : null;
+
+        /// <summary>Whether the group filter lets the luminaire through.</summary>
+        public static bool IsIncluded(LuminaireInstance luminaire, GroupFilterType filter) =>
+            GroupLetter(filter) == null || IsInGroup(luminaire.Group, GroupLetter(filter));
+
+        /// <summary>
         /// Copies the area's calculation mode, maintenance factor and zones into the job (deep copies: the job never
         /// shares lists with the area) and places the zones' points on the job's rooms, so set the rooms first. A null
-        /// area leaves the defaults (emergency, no factor, no zones). Called wherever a job input is built (<c>MainViewModel.StartJob</c>, the harness).
+        /// area leaves the defaults (emergency, no factor, no zones). Called wherever a job input is built (<see cref="FromArea"/>).
         /// </summary>
         public static void ApplyAreaState(CalculationJobInput input, AnalysisArea area)
         {

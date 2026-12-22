@@ -89,6 +89,42 @@ namespace LightCalcs.Domain
         /// <summary>Luminaires this close to the boundary outline count as inside (wall-mounted luminaires sit on it).</summary>
         public const double EdgeToleranceM = 0.5;
 
+        /// <summary>
+        /// What the checklist looks at for <paramref name="area"/> in the project with this key. The caller adds what it alone
+        /// knows: invalid fields and whether the engine can run.
+        /// </summary>
+        public static PreflightInput InputFor(AnalysisArea area, string projectKey)
+        {
+            string letter = JobInputBuilder.GroupLetter(area.GroupFilter);
+            var all = area.LuminaireGroups.SelectMany(g => g.Instances).ToList();
+            var used = area.LuminaireGroups.Where(JobInputBuilder.IsUsed).ToList();
+            bool Included(LuminaireInstance i) => JobInputBuilder.IsIncluded(i, area.GroupFilter);
+            return new PreflightInput
+            {
+                Boundary = area.BoundaryRooms.ToList(),
+                WallLineStyleCount = area.WallGroups.Count,
+                Luminaires = all,
+                LeftOutCount = all.Count - used.Sum(g => g.Instances.Count),
+                IncludedLuminaires = used.SelectMany(g => g.Instances).Where(Included).ToList(),
+                GroupFilterName = letter == null ? null : "group " + letter,
+                ProjectKey = projectKey,
+                LayoutProjectKey = area.LayoutProjectKey,
+                LayoutProjectName = area.LayoutProjectName,
+                LuminairesProjectKey = area.LuminairesProjectKey,
+                LuminairesProjectName = area.LuminairesProjectName,
+                PhotometryProblems = used.Where(g => g.Instances.Any(Included))
+                    .Select(g => (g.DisplayName, Photometry.PhotometryLibrary.Load(g.Mapping?.PhotometricFilePath ?? "").Problem))
+                    .Where(p => p.Problem != null).Select(p => $"{p.DisplayName}: {p.Problem}").ToList(),
+                Zones = area.Zones.ToList(),
+                MaintenanceFactor = area.MaintenanceFactor,
+                Mode = area.Mode,
+                HasOtherLighting = area.Other != null,
+                Normal = area.Normal,
+                GridSpacingM = area.Settings.GridSpacingM,
+                ReceiverHeightM = area.Settings.ReceiverHeightM
+            };
+        }
+
         public static List<PreflightItem> Check(PreflightInput input)
         {
             var items = new List<PreflightItem>();

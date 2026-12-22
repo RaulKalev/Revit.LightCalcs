@@ -431,6 +431,14 @@ namespace LightCalcs.UI.ViewModels
             area.Normal = _normal.Clone();
         }
 
+        /// <summary>What the pages show now, as an area of its own; the stored area is not touched.</summary>
+        private AnalysisArea ShownArea()
+        {
+            var area = new AnalysisArea { Id = "", Name = "", Other = _project?.ActiveArea?.Other };
+            CaptureArea(area);
+            return area;
+        }
+
         /// <summary>Shows <paramref name="area"/> on the pages (a copy: editing never touches the stored area directly).</summary>
         private void ApplyArea(AnalysisArea area)
         {
@@ -831,42 +839,13 @@ namespace LightCalcs.UI.ViewModels
         public void RefreshPreflight()
         {
             if (_loading) return;
-            var all = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).ToList();
-            string groupLetter = _groupFilter == GroupFilterType.GroupA ? "A"
-                : _groupFilter == GroupFilterType.GroupB ? "B" : null;
-            var used = LuminaireGroups.Where(g => g.IsUsed).SelectMany(g => g.GetGroup().Instances).ToList();
-            var included = groupLetter == null ? used
-                : used.Where(s => JobInputBuilder.IsInGroup(s.Group, groupLetter)).ToList();
-
             CurrentProject(out string key, out _);
-            var items = RunPreflight.Check(new PreflightInput
-            {
-                Boundary = DetectedRooms.ToList(),
-                WallLineStyleCount = WallLineGroups.Count,
-                Luminaires = all,
-                LeftOutCount = all.Count - used.Count,
-                IncludedLuminaires = included,
-                GroupFilterName = groupLetter == null ? null : "group " + groupLetter,
-                ProjectKey = key,
-                LayoutProjectKey = _layoutProjectKey,
-                LayoutProjectName = _layoutProjectName,
-                LuminairesProjectKey = _luminairesProjectKey,
-                LuminairesProjectName = _luminairesProjectName,
-                PhotometryProblems = LuminaireGroups
-                    .Where(g => g.PhotometryProblem != null && g.GetGroup().Instances.Any(included.Contains))
-                    .Select(g => $"{g.DisplayName}: {g.PhotometryProblem}").ToList(),
-                Zones = Zones.Select(z => z.GetZone()).ToList(),
-                MaintenanceFactor = _maintenanceFactor,
-                Mode = _mode,
-                HasOtherLighting = _project?.ActiveArea?.Other != null,
-                Normal = _normal,
-                GridSpacingM = GridSpacing,
-                ReceiverHeightM = ReceiverHeight,
-                InvalidFieldCount = _errors.Keys.Count(k => k != nameof(MaintenanceFactorText)),
-                InvalidMaintenanceFactor = _errors.ContainsKey(nameof(MaintenanceFactorText)),
-                EngineAvailable = _jobRunner.Engine.IsAvailable,
-                EngineUnavailableReason = _jobRunner.Engine.UnavailableReason
-            });
+            PreflightInput input = RunPreflight.InputFor(ShownArea(), key);
+            input.InvalidFieldCount = _errors.Keys.Count(k => k != nameof(MaintenanceFactorText));
+            input.InvalidMaintenanceFactor = _errors.ContainsKey(nameof(MaintenanceFactorText));
+            input.EngineAvailable = _jobRunner.Engine.IsAvailable;
+            input.EngineUnavailableReason = _jobRunner.Engine.UnavailableReason;
+            List<PreflightItem> items = RunPreflight.Check(input);
 
             PreflightItems = items;
             RunBlockedReason = RunPreflight.BlockReason(items);
@@ -1425,7 +1404,7 @@ namespace LightCalcs.UI.ViewModels
             if (BoundaryFromRooms)
             {
                 var keys = DetectedRooms.Where(r => r.IsModelRoom).Select(r => r.ModelRoomKey).ToList();
-                List<ModelRoom> read = new RevitRoomReader(doc).Read(keys).Where(r => r.ToPolygon() != null).ToList();
+                List<ModelRoom> read = new AreaModelReader(doc).ReadRooms(keys);
                 if (read.Count == 0)
                 {
                     StatusMessage = "None of the rooms are in the model any more. Read the rooms again.";
@@ -1632,11 +1611,7 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         private LuminaireSyncResult ReadLuminaires(Document doc, List<int> wanted, bool sameProject)
         {
-            List<LuminaireTypeGroup> current = sameProject
-                ? LuminaireGroups.Select(g => g.GetGroup()).ToList()
-                : LuminaireGroups.Select(g => new LuminaireTypeGroup { TypeKey = g.TypeKey, Mapping = g.GetMapping() }).ToList();
-            List<LuminaireInstance> fresh = new RevitDataCollector(doc).CollectLuminairesById(wanted, GroupParameterName);
-            LuminaireSyncResult result = ModelSync.MergeLuminaires(current, fresh, wanted, KnownMappings(), sameProject ? _unsavedAims : null);
+            LuminaireSyncResult result = new AreaModelReader(doc).ReadLuminaires(ShownArea(), wanted, sameProject, KnownMappings(), _unsavedAims);
             if (!sameProject) _unsavedAims.Clear();
             ApplyLuminaireGroups(result.Groups);
             MarkLuminairesFromCurrentProject();
@@ -2155,151 +2130,24 @@ namespace LightCalcs.UI.ViewModels
 
             try
             {
-                // Build sources
-                var sources = new List<ComputeSource>();
-
-                foreach (LuminaireGroupViewModel gvm in LuminaireGroups.Where(g => g.IsUsed))
-                {
-                    LuminaireTypeMapping mapping = gvm.GetMapping();
-                    foreach (LuminaireInstance inst in gvm.GetGroup().Instances)
-                    {
-                        // Filter by group when a filter other than All is active
-                        if (_groupFilter != GroupFilterType.All)
-                        {
-                            string targetLine = _groupFilter == GroupFilterType.GroupA ? "A" : "B";
-                            if (!JobInputBuilder.IsInGroup(inst.Group, targetLine))
-                                continue;
-                        }
-
-                        // Wall-mounted: horizontal direction from per-instance drag line. Ceiling: straight down.
-                        sources.Add(JobInputBuilder.BuildSource(inst, mapping, gvm.DisplayName));
-                        FileLogger.Log($"Source: Id={inst.ElementId}, Pos={inst.Position}, " +
-                            $"Level='{inst.LevelName}', LevelElev={inst.LevelElevationM:F3}m, " +
-                            $"HeightAboveLevel={inst.ElevationFromLevelM:F3}m");
-                    }
-                }
-
-                // Build receivers
-                var collector = new RevitDataCollector(doc);
-                var analysisSettings = new AnalysisSettings
-                {
-                    GridSpacingM = GridSpacing,
-                    ReceiverHeightM = ReceiverHeight,
-                    BoundaryOffsetM = BoundaryOffset
-                };
-
-                var receivers = new List<ReceiverPoint>();
-                var surfaces = new List<Domain.Polygon>();
-                var analysisRooms = new List<RoomPolygon>();
-                int globalIndex = 0;
-
-                // Use the boundary polygon from SelectBoundary
-                if (DetectedRooms.Count == 0)
-                {
-                    StatusMessage = "No boundary defined. Read the rooms or select the boundary on the Model page first.";
-                    IsRunning = false;
-                    return;
-                }
-
-                // Openings ("Open (No Wall)") and low screens don't enclose a room.
-                var allWallSegs = new List<WallSegment2D>();
-                foreach (var wvm in WallLineGroups)
-                    if (JobInputBuilder.IsEnclosing(wvm.GetGroup()))
-                        allWallSegs.AddRange(wvm.GetGroup().Segments);
-
-                // Split the boundary into the rooms its walls form (plus the open remainder);
-                // the calculation points cover the boundary.
-                StatusMessage = $"Generating the calculation grid ({sources.Count} luminaires)...";
-                var built = JobInputBuilder.BuildRoomsAndReceivers(DetectedRooms.ToList(), allWallSegs, analysisSettings);
-                analysisRooms = built.Rooms;
-                receivers = built.Receivers;
-                globalIndex = receivers.Count;
-
-                // Enclosure ratio: how much of each room's perimeter is backed by walls.
-                RoomDetector.ComputeEnclosureRatios(analysisRooms, allWallSegs);
-
-                // Derive ceiling height per room from the tallest ceiling-mounted element in each room.
-                JobInputBuilder.ApplyCeilingHeights(analysisRooms,
-                    LuminaireGroups
-                        .Where(g => g.IsUsed && g.GetMapping().Mounting != MountingType.WallMounted)
-                        .SelectMany(g => g.GetGroup().Instances));
-
-                foreach (RoomPolygon room in analysisRooms)
-                    FileLogger.Log($"'{room.Name}': {receivers.Count(r => analysisRooms.IndexOf(room) == r.RoomIndex)} grid pts, " +
-                        $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m, enclosure={room.EnclosureRatio:F2}");
-                FileLogger.Log($"Analysis: {analysisRooms.Count} room(s), " +
-                    $"{sources.Count} luminaires, {receivers.Count} calculation points");
-
-                if (receivers.Count == 0)
+                // Save settings before running (silently: the status line shows the run), so the job sees the latest edits
+                _saveTimer.Stop();
+                SaveSettingsCore();
+                AnalysisArea runArea = _project?.ActiveArea;
+                CurrentProject(out string projectKey, out string projectName);
+                CalculationJobInput input = JobInputBuilder.FromArea(runArea ?? ShownArea(), JobSerializer.NewJobId(), projectKey, projectName, quality);
+                if (input.Receivers.Count == 0)
                 {
                     StatusMessage = "No calculation points generated. Check the grid settings.";
                     IsRunning = false;
                     return;
                 }
 
-                // Build job input
-                string jobId = JobSerializer.NewJobId();
-
-                // Collect wall segments with the kind of their assigned wall types
-                var computeWalls = new List<ComputeWall>();
-                foreach (var wvm in WallLineGroups)
-                {
-                    WallLineGroup grp = wvm.GetGroup();
-                    FileLogger.Log($"  WallGroup '{grp.LineStyleName}': {grp.SegmentCount} segs, " +
-                        $"type='{grp.WallType?.DisplayName}', kind={grp.WallType?.Kind}");
-                    // Each segment is extended 0.10 m at both ends to bridge
-                    // small gaps at corners and T-junctions.
-                    foreach (WallSegment2D seg in grp.Segments)
-                    {
-                        ComputeWall cw = JobInputBuilder.ToComputeWall(seg, grp.WallType, grp.HeightM);
-                        cw.IsObstacle = grp.IsObstacle;
-                        computeWalls.Add(cw);
-                    }
-                }
-                FileLogger.Log($"Wall segments for calc: {computeWalls.Count} " +
-                    $"(groups: {WallLineGroups.Count})");
-
-                CurrentProject(out string projectKey, out string projectName);
-                // Save settings before running (silently: the status line shows the run), so the job sees the latest edits
-                _saveTimer.Stop();
-                SaveSettingsCore();
-                AnalysisArea runArea = _project?.ActiveArea;
-                AnalysisSettings snapshot = BuildAreaSettings();
-                var input = new CalculationJobInput
-                {
-                    JobId = jobId,
-                    ProjectKey = projectKey,
-                    ProjectName = projectName,
-                    AreaId = runArea?.Id ?? "",
-                    AreaName = runArea?.Name ?? "",
-                    Settings = snapshot,
-                    GroupFilter = _groupFilter,
-                    Sources = sources,
-                    Surfaces = surfaces,
-                    Receivers = receivers,
-                    Rooms = analysisRooms,
-                    Walls = computeWalls,
-                    Quality = quality
-                };
-                JobInputBuilder.ApplyAreaState(input, runArea);
-
-                // Log elevation summary for debugging
-                if (sources.Count > 0 && receivers.Count > 0)
-                {
-                    double srcMinZ = sources.Min(s => s.Position.Z);
-                    double srcMaxZ = sources.Max(s => s.Position.Z);
-                    double rcvMinZ = receivers.Min(r => r.Position.Z);
-                    double rcvMaxZ = receivers.Max(r => r.Position.Z);
-                    FileLogger.Log($"Elevation summary: " +
-                        $"Source Z=[{srcMinZ:F3}..{srcMaxZ:F3}]m, " +
-                        $"Grid point Z=[{rcvMinZ:F3}..{rcvMaxZ:F3}]m");
-                }
-
                 // The fingerprint of the area's inputs tells later whether these results still match them
                 _runningAreaId = runArea?.Id;
                 _runningFingerprint = runArea != null ? AreaFingerprint.Compute(runArea) : "";
 
-                StatusMessage = $"Job started: {sources.Count} luminaires, {receivers.Count} calculation points...";
+                StatusMessage = $"Job started: {input.Sources.Count} luminaires, {input.Receivers.Count} calculation points...";
 
                 // Run on background thread — capture dispatcher so progress
                 // updates marshal correctly even when SynchronizationContext is

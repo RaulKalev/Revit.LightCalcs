@@ -6,7 +6,7 @@ How LightCalcs is put together today, and where each planned capability plugs in
 
 | Folder / namespace | Content | Revit-free | WPF-free |
 |---|---|---|---|
-| `Revit/` | `RevitApiDispatcher`, `RevitDataCollector`, `RevitRoomReader`, `ProjectModelStorage`, `LuminaireRotationStorage`, `RevitCompat`, `UnitConversion` | no | yes |
+| `Revit/` | `RevitApiDispatcher`, `RevitDataCollector`, `RevitRoomReader`, `AreaModelReader` (an area's rooms and luminaires, for callers with or without the window), `ProjectModelStorage`, `LuminaireRotationStorage`, `RevitCompat`, `UnitConversion` | no | yes |
 | `Commands/` | `LightCalcsCommand` (opens the window) | no | no |
 | `App.cs` | ribbon button, native Skia preload | no | yes |
 | `Domain/` | job input/output, `ResultQuantity`/`QuantityRegistry`, areas, rooms, walls, grid, luminaires, `ModelRoom` (Revit Rooms as plain data), `RoomLuminaires` (which luminaires are in them), `JobInputBuilder`, `RunPreflight`, `CalculationZone`, `NormalLighting`, IFC wall reading | yes | yes |
@@ -43,7 +43,7 @@ Revit/RevitDataCollector  --(on Revit thread, via RevitApiDispatcher)-->  plain 
                                   |
                       UI/ViewModels/MainViewModel (ApplyArea / CaptureArea; one AnalysisArea at a time)
                                   |
-                      Domain/JobInputBuilder  (sources, walls, rooms, receivers)
+                      Domain/JobInputBuilder.FromArea  (sources, walls, rooms, receivers; from the area alone)
                                   v
                           CalculationJobInput
                                   |
