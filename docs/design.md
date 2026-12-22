@@ -40,7 +40,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 
 ## Pages
 
-- Each page has one primary (filled) button for its next step: *Select boundary*, *Pick luminaires*,
+- Each page has one primary (filled) button for its next step: *Read rooms*, *Pick luminaires*,
   *Continue to Run*, *Run calculation*, *Draw in Revit view*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
@@ -50,6 +50,9 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   its label with what to enter (`FieldHint`). The typed value stays as typed, and the Run checklist blocks until it is fixed.
 - The Luminaires table shows one row per family type with its count, level and mounting (*Ceiling* / *Wall*). The
   category list uses Revit's names (*Lighting Fixtures*, …).
+- The Model page lists the Rooms of the floor after *Read rooms*, with a tick for each room in the area, its size and, for a
+  linked room, the model it is in. A tick acts at once; the first one replaces a boundary made another way (Undo brings
+  it back). The area's own rooms are always listed, also before the rooms are read again.
 - The Zones page lists the area's escape routes and open areas with their width, size and EN 1838 verdict (*Pass*,
   *Fail*, *Not assessed*, *No result*; the numbers and clauses are in the tooltip and on the Results page). The
   maintenance factor above the table starts empty; without it nothing is judged. A verdict disappears when

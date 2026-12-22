@@ -60,6 +60,7 @@ namespace LightCalcs.Harness
                 NoResults(),
                 DirectScenarios.Corridor(),
                 DirectScenarios.EscapeRoute(),
+                DirectScenarios.ModelRoomsScenario(),
                 DirectScenarios.TwoLuminairesAndGlare(),
                 DirectScenarios.Asymmetric(),
                 TwoRooms(),

@@ -54,6 +54,7 @@ namespace LightCalcs.UI.ViewModels
             _luminaireGroups.CollectionChanged += OnInputCollectionChanged;
             _wallLineGroups.CollectionChanged += OnInputCollectionChanged;
             _detectedRooms.CollectionChanged += OnInputCollectionChanged;
+            _detectedRooms.CollectionChanged += OnRoomsChanged;
             Zones.CollectionChanged += OnZonesChanged;
 
             LoadProjectForCurrentDocument();
@@ -1099,11 +1100,11 @@ namespace LightCalcs.UI.ViewModels
                 : "";
 
         /// <summary>
-        /// Without picked boundary lines, the boundary is the outline of the detected walls, on their floor.
+        /// Without picked boundary lines or Revit rooms, the boundary is the outline of the detected walls, on their floor.
         /// </summary>
         private bool ApplyWallBoundary(List<WallLineGroup> groups)
         {
-            if (_boundaryLineIds.Count > 0) return false;
+            if (_boundaryLineIds.Count > 0 || BoundaryFromRooms) return false;
             double floor = _wallLevelElevM
                 ?? groups.SelectMany(g => g.Segments).Select(s => s.BaseElevationM).DefaultIfEmpty(0).Min();
             RoomPolygon boundary = JobInputBuilder.BoundaryFromWallGroups(groups, floor);
@@ -1314,13 +1315,20 @@ namespace LightCalcs.UI.ViewModels
         private bool _wallsDetected;
 
         /// <summary>True when the boundary or walls came from the model and can be read again.</summary>
-        public bool CanRefreshLayout => _boundaryLineIds.Count > 0 || _wallsDetected;
+        public bool CanRefreshLayout => _boundaryLineIds.Count > 0 || _wallsDetected || BoundaryFromRooms;
 
         /// <summary>
-        /// Reads the boundary lines (and detected walls) again so moved, extended or deleted lines show up,
+        /// Reads the boundary lines or Revit rooms (and detected walls) again so moved, extended or deleted lines show up,
         /// keeping the wall type and height set for each line style / wall type.
         /// </summary>
         public void RefreshLayoutFromModel()
+        {
+            // Room boundaries are computed by Revit: only in its API context
+            if (BoundaryFromRooms) InRevit("Refresh", _ => RefreshLayoutCore());
+            else RefreshLayoutCore();
+        }
+
+        private void RefreshLayoutCore()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null) { StatusMessage = "No active document."; return; }
@@ -1342,7 +1350,20 @@ namespace LightCalcs.UI.ViewModels
             var previous = walls.Select(w => w.GetGroup()).ToList();
             var parts = new List<string>();
 
-            if (_boundaryLineIds.Count > 0)
+            if (BoundaryFromRooms)
+            {
+                var keys = DetectedRooms.Where(r => r.IsModelRoom).Select(r => r.ModelRoomKey).ToList();
+                List<ModelRoom> read = new RevitRoomReader(doc).Read(keys).Where(r => r.ToPolygon() != null).ToList();
+                if (read.Count == 0)
+                {
+                    StatusMessage = "None of the rooms are in the model any more. Read the rooms again.";
+                    return;
+                }
+                ShowModelRooms(read, replaceWalls: !_wallsDetected);
+                parts.Add($"{read.Count} room(s), {DetectedRooms.Sum(r => r.Area):F0} m²" +
+                    (read.Count < keys.Count ? $", {keys.Count - read.Count} no longer in the model dropped" : ""));
+            }
+            else if (_boundaryLineIds.Count > 0)
             {
                 List<WallLineGroup> groups = new RevitDataCollector(doc).ReadBoundaryLines(_boundaryLineIds, out List<int> found, out double lineZ);
                 if (groups.Count == 0)
@@ -2079,7 +2100,7 @@ namespace LightCalcs.UI.ViewModels
                 // Use the boundary polygon from SelectBoundary
                 if (DetectedRooms.Count == 0)
                 {
-                    StatusMessage = "No boundary defined. Click 'Select Boundary' first.";
+                    StatusMessage = "No boundary defined. Read the rooms or select the boundary on the Model page first.";
                     IsRunning = false;
                     return;
                 }

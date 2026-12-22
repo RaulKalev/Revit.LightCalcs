@@ -339,6 +339,10 @@ namespace LightCalcs.UI
             _vm.IfcFileOverride = "";
         }
 
+        private void ReadRooms_Click(object sender, RoutedEventArgs e) => _vm.ReadRooms();
+
+        private void UseAllRooms_Click(object sender, RoutedEventArgs e) => _vm.UseAllListedRooms();
+
         private void SelectBoundary_Click(object sender, RoutedEventArgs e)
         {
             _vm.SelectBoundary(

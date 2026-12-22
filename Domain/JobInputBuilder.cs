@@ -219,7 +219,8 @@ namespace LightCalcs.Domain
         /// "Open area" for whatever the rooms don't cover, and generate receivers over the whole
         /// boundary with each receiver assigned to the room it stands in. Rooms come before
         /// the open area so point-in-room lookups find the enclosed room first. A boundary that
-        /// is one room (or has none) stays as it is.
+        /// is one room (or has none) stays as it is, and so does a Revit room. The points of several Revit rooms lie on
+        /// one common grid, as the viewer and the heatmap in Revit need.
         /// </summary>
         public static (List<RoomPolygon> Rooms, List<ReceiverPoint> Receivers) BuildRoomsAndReceivers(
             IList<RoomPolygon> boundaries, List<WallSegment2D> enclosingSegments, AnalysisSettings settings)
@@ -228,9 +229,13 @@ namespace LightCalcs.Domain
             var receivers = new List<ReceiverPoint>();
             int nextIndex = 0;
 
+            var modelRooms = boundaries.Where(b => b.IsModelRoom && b.Vertices.Count >= 3).ToList();
+            Vec2? gridOrigin = modelRooms.Count < 2 ? (Vec2?)null : new Vec2(
+                modelRooms.Min(b => b.BoundsMin.X) + settings.BoundaryOffsetM, modelRooms.Min(b => b.BoundsMin.Y) + settings.BoundaryOffsetM);
+
             foreach (RoomPolygon boundary in boundaries)
             {
-                var detected = (enclosingSegments != null && enclosingSegments.Count >= 3
+                var detected = (!boundary.IsModelRoom && enclosingSegments != null && enclosingSegments.Count >= 3
                         ? RoomDetector.DetectRooms(enclosingSegments, boundary.FloorElevationM)
                         : new List<RoomPolygon>())
                     .Where(r => r.Area >= 1.0 && boundary.ContainsPoint(VertexCentroid(r)))
@@ -266,7 +271,7 @@ namespace LightCalcs.Domain
                 int first = rooms.Count;
                 rooms.AddRange(group);
 
-                List<ReceiverPoint> pts = ReceiverGrid.GenerateForPolygon(boundary, settings, nextIndex, first);
+                List<ReceiverPoint> pts = ReceiverGrid.GenerateForPolygon(boundary, settings, nextIndex, first, boundary.IsModelRoom ? gridOrigin : null);
                 nextIndex += pts.Count;
                 foreach (ReceiverPoint pt in pts)
                     pt.RoomIndex = first + RoomOf(new Vec2(pt.Position.X, pt.Position.Y), group);

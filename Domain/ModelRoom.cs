@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace LightCalcs.Domain
+{
+    /// <summary>One straight piece of a Revit room's boundary and what bounds the room there.</summary>
+    public class ModelRoomEdge
+    {
+        public Vec2 A { get; set; }
+        public Vec2 B { get; set; }
+
+        /// <summary>Wall type name, column type name or <see cref="ModelRooms.SeparationName"/>: the row of the walls table.</summary>
+        public string ElementName { get; set; } = "";
+
+        /// <summary>First guess of the wall type; <see cref="WallKind.Open"/> for a room separation line.</summary>
+        public WallKind Kind { get; set; } = WallKind.Solid;
+
+        /// <summary>True for a column.</summary>
+        public bool IsObstacle { get; set; }
+    }
+
+    /// <summary>A Revit Room (of the open model or a link) as plain data, in metres and project coordinates.</summary>
+    public class ModelRoom
+    {
+        /// <summary>Identifies the room when it is read again (<see cref="ModelRooms.Key"/>).</summary>
+        public string Key { get; set; } = "";
+
+        public string Number { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string LevelName { get; set; } = "";
+
+        /// <summary>The linked model the room is in; empty for the open model.</summary>
+        public string SourceName { get; set; } = "";
+
+        public double FloorElevationM { get; set; }
+
+        /// <summary>Area Revit reports (m²).</summary>
+        public double AreaM2 { get; set; }
+
+        /// <summary>Closed loops at the wall faces: the outline and the free-standing walls, columns and shafts inside it.</summary>
+        public List<List<ModelRoomEdge>> Loops { get; set; } = new List<List<ModelRoomEdge>>();
+
+        /// <summary>"104 Corridor".</summary>
+        public string Title => ModelRooms.Title(Number, Name);
+
+        /// <summary>The room as an analysis boundary: its largest loop with the others cut out; null when it has no outline.</summary>
+        public RoomPolygon ToPolygon()
+        {
+            var rings = Loops.Select(ModelRooms.Ring).Where(r => r.Count >= 3)
+                .OrderByDescending(r => Math.Abs(ModelRooms.SignedArea(r))).ToList();
+            if (rings.Count == 0 || Math.Abs(ModelRooms.SignedArea(rings[0])) < 1e-3) return null;
+            if (ModelRooms.SignedArea(rings[0]) < 0) rings[0].Reverse();
+            return new RoomPolygon
+            {
+                Vertices = rings[0],
+                Holes = rings.Skip(1).Where(r => Math.Abs(ModelRooms.SignedArea(r)) > 1e-4).ToList(),
+                FloorElevationM = FloorElevationM,
+                Name = Title,
+                ModelRoomKey = Key
+            };
+        }
+    }
+
+    /// <summary>Revit-free rules for rooms read from the model: walls from their boundaries, order, floor and phase.</summary>
+    public static class ModelRooms
+    {
+        /// <summary>Walls table row of the room separation lines (a room bounded by no wall there).</summary>
+        public const string SeparationName = "Room separation";
+
+        /// <summary>A room is on a plan's floor when its level is this close to the plan's (linked levels are rarely exactly equal).</summary>
+        public const double FloorToleranceM = 1.0;
+
+        /// <summary>Boundary pieces lie on the wall face, so their thickness only serves drawing (as for detail lines).</summary>
+        private const double EdgeThicknessM = 0.1;
+
+        /// <summary>Key of a room: the link instance's unique id (empty for the open model) and the room's.</summary>
+        public static string Key(string linkUniqueId, string roomUniqueId) => (linkUniqueId ?? "") + "|" + roomUniqueId;
+
+        /// <summary>Splits a <see cref="Key"/>; false when it is not one.</summary>
+        public static bool TryParseKey(string key, out string linkUniqueId, out string roomUniqueId)
+        {
+            int k = (key ?? "").IndexOf('|');
+            linkUniqueId = k > 0 ? key.Substring(0, k) : "";
+            roomUniqueId = k >= 0 ? key.Substring(k + 1) : "";
+            return roomUniqueId.Length > 0;
+        }
+
+        public static string Title(string number, string name)
+        {
+            // " – " separates a boundary's name from its room's in the report, which shows only the part after it
+            string t = ((number ?? "").Trim() + " " + (name ?? "").Trim()).Trim().Replace(" – ", " - ");
+            return t.Length > 0 ? t : "Room";
+        }
+
+        public static bool IsOnFloor(double roomLevelM, double planLevelM) => Math.Abs(roomLevelM - planLevelM) <= FloorToleranceM;
+
+        /// <summary>
+        /// The phase to read a model's rooms from: the same place can hold a room in each phase. The plan's phase when
+        /// the model has rooms in it (matched by name, since a link has its own phases), else its latest one with rooms.
+        /// </summary>
+        public static string ChoosePhase(IEnumerable<string> phasesInOrder, ICollection<string> phasesWithRooms, string planPhase)
+        {
+            if (planPhase != null && phasesWithRooms.Contains(planPhase)) return planPhase;
+            return phasesInOrder.LastOrDefault(phasesWithRooms.Contains) ?? phasesWithRooms.FirstOrDefault();
+        }
+
+        /// <summary>By source model, then number with its digits compared as numbers ("9" before "10"), then name.</summary>
+        public static IEnumerable<T> InOrder<T>(IEnumerable<T> rooms, Func<T, ModelRoom> of) =>
+            rooms.OrderBy(r => of(r).SourceName ?? "", StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => Regex.Replace(of(r).Number ?? "", @"\d+", m => m.Value.PadLeft(12, '0')), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => of(r).Name ?? "", StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The walls of the rooms, one group per wall type as detected walls have. A room separation line becomes an
+        /// opening: light passes and it closes off nothing.
+        /// </summary>
+        public static List<WallLineGroup> WallGroups(IEnumerable<ModelRoom> rooms)
+        {
+            var groups = new List<WallLineGroup>();
+            foreach (ModelRoom room in rooms)
+                foreach (ModelRoomEdge e in room.Loops.SelectMany(l => l))
+                {
+                    var seg = new WallSegment2D
+                    {
+                        Start = e.A, End = e.B, BaseElevationM = room.FloorElevationM, HeightM = 3.0, ThicknessM = EdgeThicknessM
+                    };
+                    if (seg.Length < 1e-3) continue;
+                    WallLineGroup g = groups.FirstOrDefault(x => x.LineStyleName == e.ElementName);
+                    if (g == null)
+                        groups.Add(g = new WallLineGroup
+                        {
+                            LineStyleName = e.ElementName, WallType = WallTypeCatalog.FindByKind(e.Kind), IsObstacle = e.IsObstacle, UserEdited = false
+                        });
+                    g.Segments.Add(seg);
+                    g.SegmentCount++;
+                    g.TotalLengthM += seg.Length;
+                }
+            return groups;
+        }
+
+        internal static List<Vec2> Ring(List<ModelRoomEdge> loop)
+        {
+            var ring = new List<Vec2>();
+            foreach (ModelRoomEdge e in loop)
+                if (ring.Count == 0 || Vec2.Distance(ring[ring.Count - 1], e.A) > 1e-3) ring.Add(e.A);
+            while (ring.Count > 1 && Vec2.Distance(ring[ring.Count - 1], ring[0]) <= 1e-3) ring.RemoveAt(ring.Count - 1);
+            return ring;
+        }
+
+        internal static double SignedArea(List<Vec2> ring)
+        {
+            double a = 0;
+            for (int i = 0; i < ring.Count; i++) a += Vec2.Cross(ring[i], ring[(i + 1) % ring.Count]);
+            return a / 2;
+        }
+    }
+}

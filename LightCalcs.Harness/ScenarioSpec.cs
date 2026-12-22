@@ -59,6 +59,22 @@ namespace LightCalcs.Harness
         /// </summary>
         public List<Vec2> Boundary { get; set; }
 
+        /// <summary>
+        /// Rooms as the plugin reads them from Revit; they replace <see cref="Boundary"/>. Their edges are the walls
+        /// (<see cref="UseModelRooms"/>).
+        /// </summary>
+        public List<RoomPolygon> ModelRoomPolygons { get; set; } = new List<RoomPolygon>();
+
+        /// <summary>Sets the boundary and the walls from Revit rooms, as ticking them on the Model page does.</summary>
+        public void UseModelRooms(params ModelRoom[] rooms)
+        {
+            ModelRoomPolygons = rooms.Select(r => r.ToPolygon()).ToList();
+            Walls = ModelRooms.WallGroups(rooms).SelectMany(g => g.Segments.Select(s => new WallSpec
+            {
+                X1 = s.Start.X, Y1 = s.Start.Y, X2 = s.End.X, Y2 = s.End.Y, WallType = g.WallType.Key, ThicknessM = s.ThicknessM
+            })).ToList();
+        }
+
         /// <summary>Escape routes and open areas, and the maintenance factor (null = not entered).</summary>
         public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
         public double? MaintenanceFactor { get; set; }
@@ -125,7 +141,7 @@ namespace LightCalcs.Harness
             }
 
             // --- Boundary (MainViewModel.SelectBoundary) ---
-            List<Vec2> boundary = Boundary;
+            List<Vec2> boundary = ModelRoomPolygons.Count > 0 ? ModelRoomPolygons[0].Vertices : Boundary;
             if (boundary == null)
                 boundary = JobInputBuilder.BoundaryFromWalls(segments);
             if (boundary.Count < 3)
@@ -141,6 +157,8 @@ namespace LightCalcs.Harness
                     Name = "Boundary"
                 }
             };
+
+            if (ModelRoomPolygons.Count > 0) rooms = ModelRoomPolygons.Select(r => r.Clone()).ToList();
 
             // --- Rooms, receivers, enclosure, ceiling height (MainViewModel.StartJob) ---
             var enclosingSegs = segments.Where((seg, i) =>

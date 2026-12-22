@@ -44,6 +44,15 @@ First steps:
 
 Acceptance: a Revit session with real families: every picked type shows its photometry or a clear problem; the Run checklist lists missing photometry; the job input carries it. This needs Revit; it cannot be fully tested headless.
 
+## Rooms from Revit (done)
+
+`Revit/RevitRoomReader.cs` lists the Rooms on the active plan's floor (open model and loaded links, the plan's phase, no secondary design options) and reads the ticked ones at the wall faces. `Domain/ModelRoom.cs` turns them into boundary polygons and wall groups; `RoomPolygon.ModelRoomKey` is what Refresh reads again. A Revit room is never split by the walls in it, and several rooms share one point grid. Known limits:
+
+- A door or wall opening counts as closed: the room's edge follows the wall across it. Only room separation lines let light through.
+- Walls that are not room bounding, and furniture, are not read; *Detect walls* adds the walls.
+- MEP Spaces and the spaces of a linked IFC are not read.
+- Still to do: pick the luminaires in the ticked rooms automatically; one area per room.
+
 ## 6. Emergency-lighting routes and calculation areas (done for routes and open areas)
 
 The Zones page adds escape routes (detail lines along the middle, plus a width) and open areas (the whole boundary, or detail lines around it). `Domain/ZoneGeometry.cs` places the points on the floor, at most 0.25 m apart and on the edges of the evaluated part. Still to do:
