@@ -128,6 +128,20 @@ namespace LightCalcs.Tests
             Assert.All(r.Points, p => Assert.Equal(3.0, p.Position.Z));
         }
 
+        // Rooms found by their walls are holes in the open area around them. Their zones once lost nearly all points
+        [Fact]
+        public void ZonesInsideEnclosedRooms_KeepAllTheirPoints()
+        {
+            var ring = L((0, 0), (8, 0), (8, 2), (0, 2));
+            var rooms = new List<RoomPolygon>
+            {
+                new RoomPolygon { Vertices = ring },
+                new RoomPolygon { Vertices = L((0, 0), (18, 0), (18, 2), (0, 2)), Holes = { ring.ToList() } }
+            };
+            Assert.Equal(33 * 5, ZoneGeometry.Points(Route(2, (0, 1), (8, 1)), rooms).Points.Count);
+            Assert.Equal(73 * 5, ZoneGeometry.Points(Route(2, (0, 1), (18, 1)), rooms).Points.Count);      // through both
+        }
+
         [Fact]
         public void UnfinishedZones_HaveNoPoints()
         {
@@ -240,6 +254,7 @@ namespace LightCalcs.Tests
                 Assert.Empty(o.ZoneResults);
             }
             Refused((i, o) => o.ZoneResults[0].Values = new double[3]);
+            Refused((i, o) => o.ZoneResults[0].ValuesWithoutStrongest = new double[3]);
             Refused((i, o) => o.ZoneResults[0].ZoneId = "other");
             Refused((i, o) => o.ZoneResults.Add(o.ZoneResults[0]));
             Refused((i, o) => o.ZoneResults.Add(null!));
@@ -249,8 +264,99 @@ namespace LightCalcs.Tests
 
         static ZoneResult Result(ZoneKind kind, params double[] values) => new ZoneResult
         {
-            Kind = kind, Values = values, Summary = FieldSummary.Of(ResultQuantity.Illuminance, values), MissingCount = values.Count(double.IsNaN)
+            Kind = kind, Values = values, Summary = FieldSummary.Of(ResultQuantity.Illuminance, values), MissingCount = values.Count(double.IsNaN),
+            ValuesWithoutStrongest = values, MinWithoutStrongest = values.Length > 0 ? 0.3 : double.NaN, Luminaires = new List<ZoneLuminaire>()
         };
+
+        // Table 3 of EN 1838 for escape routes and open areas
+        [Theory]
+        [InlineData(2.2, 500)] [InlineData(2.49, 500)] [InlineData(2.4999, 900)] [InlineData(2.5, 900)] [InlineData(2.99, 900)] [InlineData(3.0, 1600)]
+        [InlineData(3.5, 2500)] [InlineData(4.0, 3500)] [InlineData(4.49, 3500)] [InlineData(4.5, 5000)] [InlineData(12, 5000)]
+        public void GlareLimit_FollowsTheMountingHeight(double height, double cd) => Assert.Equal(cd, En1838.GlareLimitCd(height));
+
+        [Fact]
+        public void Verdict_GlareCountsEachLuminaireAtItsOwnHeight()
+        {
+            ZoneLuminaire At(double h, double cd) => new ZoneLuminaire { HeightM = h, MaxIntensityCd = cd };
+            foreach (ZoneKind kind in new[] { ZoneKind.EscapeRoute, ZoneKind.OpenArea })
+            {
+                ZoneResult z = Result(kind, 2, 3);
+                z.Luminaires.AddRange(new[] { At(3, 1600), At(2.8, 900) });
+                Assert.Equal(RoomOutcome.Pass, En1838.Assess(z, 1).Outcome);
+                z.Luminaires.Add(At(2.4, 501));                             // far fewer candela than the others, but hangs lower
+                ZoneAssessment a = En1838.Assess(z, 1);
+                Assert.Equal(RoomOutcome.Fail, a.Outcome);
+                Assert.Equal(2.4, a.GlareAt.HeightM);
+                Assert.Equal(500, a.Glare.Limit);
+                Assert.Equal(kind == ZoneKind.EscapeRoute ? "5.1.3" : "5.2.3", a.Glare.Clause);
+                Assert.Same(a.GlareAt, Assert.Single(a.Glaring));
+            }
+        }
+
+        [Fact]
+        public void Verdict_OnlyARouteNeedsASecondLuminaire()
+        {
+            foreach (double left in new[] { 0, 0.0099, 0.01 })
+            {
+                ZoneResult route = Result(ZoneKind.EscapeRoute, 2, 3), open = Result(ZoneKind.OpenArea, 2, 3);
+                route.MinWithoutStrongest = open.MinWithoutStrongest = left;
+                Assert.Equal(left >= 0.01 ? RoomOutcome.Pass : RoomOutcome.Fail, En1838.Assess(route, 1).Outcome);
+                Assert.Equal(RoomOutcome.Pass, En1838.Assess(open, 1).Outcome);
+            }
+        }
+
+        [Fact]
+        public void Verdict_ResultOfAnOlderVersion_IsNotJudged()
+        {
+            ZoneResult z = Result(ZoneKind.EscapeRoute, 2, 3);
+            z.Luminaires = null;
+            z.ValuesWithoutStrongest = null;
+            ZoneAssessment a = En1838.Assess(z, 1);
+            Assert.Equal(RoomOutcome.NotAssessed, a.Outcome);
+            Assert.Equal(ZoneNotAssessedReason.OlderResult, a.Reason);
+        }
+
+        static CalculationJobInput With(CalculationJobInput input, string file, Vec3 at, Vec3 facing, MountingType mounting = MountingType.Ceiling, double? rotation = 90)
+        {
+            input.Sources.Add(JobInputBuilder.BuildSource(new LuminaireInstance { Position = at, FacingDirection = facing, ModelHandDeg = rotation },
+                new LuminaireTypeMapping { Mounting = mounting, PhotometricFilePath = Path.Combine(AppContext.BaseDirectory, "Data", file) }, "Test : " + file));
+            return input;
+        }
+
+        [Fact]
+        public void Engine_LeavesOutTheStrongestLuminaireOfEachPoint()
+        {
+            CalculationZone z = Route(2, (0, 3), (6, 3));
+            ZoneResult one = Run(Job(1, z)).ZoneResults[0];
+            Assert.All(one.ValuesWithoutStrongest, v => Assert.Equal(0, v));
+            Assert.Equal(one.Values.Length, one.DarkWithoutStrongest.Count);
+
+            // A second one in the same place: exactly half is left.
+            CalculationJobInput input = With(Job(0.8, z), "LC-TEST-A.ldt", new Vec3(3, 3, 5.8), new Vec3(0, 1, 0));
+            ZoneResult two = Run(input).ZoneResults[0];
+            for (int i = 0; i < two.Values.Length; i++) Assert.Equal(two.Values[i] / 2, two.ValuesWithoutStrongest[i], 9);
+            Assert.Equal(two.Values.Min() / 2, two.MinWithoutStrongest, 9);
+            Assert.Empty(two.DarkWithoutStrongest);
+            Assert.Equal(2, two.Luminaires.Count);
+        }
+
+        [Fact]
+        public void Engine_GlareIntensity_IsMeasuredFromTheVerticalOfTheRoom_WithoutTheFactor()
+        {
+            CalculationZone z = Route(2, (0, 3), (6, 3));
+            ZoneLuminaire down = Assert.Single(Run(Job(0.5, z)).ZoneResults[0].Luminaires);
+            Assert.Equal(2.8, down.HeightM, 6);
+            Assert.Equal(15.9155, down.MaxIntensityCd, 0.001);                  // the cosine distribution at 60°
+
+            // On a wall the same light aims at the horizon: its full 31.83 cd is inside the range
+            ZoneLuminaire wall = Run(With(Job(0.5, z), "LC-TEST-A.ldt", new Vec3(3, 0.1, 5.4), new Vec3(0, 1, 0), MountingType.WallMounted)).ZoneResults[0].Luminaires[1];
+            Assert.Equal(2.4, wall.HeightM, 6);
+            Assert.Equal(31.8310, wall.MaxIntensityCd, 0.001);
+
+            // The asymmetric one: 25.158 cd at C25 γ60, whichever way it is turned
+            foreach (double turn in new[] { 0.0, 37, 90 })
+                Assert.Equal(25.1581, Run(With(Job(0.5, z), "LC-TEST-B.ldt", new Vec3(2, 3, 5.8), new Vec3(0, 1, 0), rotation: turn)).ZoneResults[0].Luminaires[1].MaxIntensityCd, 0.001);
+        }
 
         [Theory]
         [InlineData(ZoneKind.EscapeRoute, 1.0, 40, RoomOutcome.Pass)]
@@ -351,17 +457,45 @@ namespace LightCalcs.Tests
             CalculationZone good = Route(1, (2.5, 3), (3.5, 3)), bad = Route(2, (0, 3), (6, 3));
             good.Name = "Short";
             bad.Name = "Long";
-            CalculationJobInput input = Job(0.5, good, bad);
+            CalculationJobInput input = With(Job(0.25, good, bad), "LC-TEST-A.ldt", new Vec3(3, 3, 5.8), new Vec3(0, 1, 0));
             var req = new ReportRequest { Options = { Language = language }, Areas = { new ReportAreaData { AreaId = "a", AreaName = "A", Input = input, Output = Run(input) } } };
             ReportBuildResult r = ReportBuilder.Build(req);
             Assert.Equal(new[] { RoomOutcome.Pass, RoomOutcome.Fail }, r.Areas[0].Zones.Select(z => z.Outcome));
             var tables = r.Document.Blocks.OfType<TableBlock>().Where(t => t.Rows.Any(x => x.Cells[0] == "Short")).ToList();
             Assert.Equal(2, tables.Count);                                // summary and area
             Assert.Equal(new[] { pass, fail }, tables[0].Rows.Select(x => x.Cells.Last()));
-            Assert.Contains(r.Document.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains(En1838.Edition) && p.Text.Contains("0.5"));
+            Assert.Contains(r.Document.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains(En1838.Edition) && p.Text.Contains("0.25"));
             PlanFigure fig = r.Document.Blocks.OfType<FigureBlock>().First().Figure;
             Assert.Equal(2, fig.Zones.Count);
             Assert.All(fig.Zones, z => Assert.True(z.MinAt.HasValue && z.Evaluated.Count == 1));
+        }
+
+        [Theory]
+        [InlineData(ReportLanguage.English)]
+        [InlineData(ReportLanguage.Estonian)]
+        public void Report_NamesWhatFailsOnGlareAndOnASecondLuminaire(ReportLanguage language)
+        {
+            CalculationJobInput input = Job(1, Route(2, (0, 3), (6, 3)));
+            input.Sources.Clear();
+            With(input, "LC-TEST-A-6000.ldt", new Vec3(3, 3, 5.8), new Vec3(0, 1, 0));
+            var t = new ReportText(language);
+            ReportBuildResult r = ReportBuilder.Build(new ReportRequest
+            {
+                Options = { Language = language }, Areas = { new ReportAreaData { AreaId = "a", AreaName = "A", Input = input, Output = Run(input) } }
+            });
+            ZoneAssessment z = Assert.Single(r.Areas[0].Zones);
+            Assert.True(z.Minimum.Passed && z.MaxToMin.Passed && !z.Glare.Passed && !z.SecondLuminaire.Passed);
+            List<string> warnings = r.Document.Blocks.OfType<ParagraphBlock>().Where(p => p.Style == ParagraphStyle.Warning).Select(p => p.Text).ToList();
+            Assert.Contains(warnings, w => w.Contains("955 cd") && w.Contains("900 cd") && w.Contains("2.80 m"));
+            Assert.Contains(warnings, w => w.Contains("5.1.8") && w.Contains("8 m²"));
+            FigureBlock plan = r.Document.Blocks.OfType<FigureBlock>().First();
+            Assert.Equal(z.Zone.Values.Length, plan.Figure.Zones[0].Dark.Count);
+            Assert.Single(plan.Figure.Zones[0].Glaring);
+            Assert.Contains(t.ZonesCaptionDark, plan.Caption);
+            Assert.Contains(t.ZonesCaptionGlare, plan.Caption);
+            var row = new LightCalcs.UI.ViewModels.ZoneViewModel(input.Zones[0]) { Assessment = z };
+            Assert.Contains("955 cd (at most 900 at 2.80 m, cl. 5.1.3). Over the limit: 1 luminaire,", row.VerdictDetail);
+            Assert.Contains("can go dark", row.VerdictDetail);
         }
 
         // A verdict is refreshed after every save: if it counted as an edit, saving would never end

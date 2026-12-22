@@ -171,14 +171,26 @@ namespace LightCalcs.Report
             Zone = et ? "Tsoon" : "Zone";
             ZoneWidth = et ? "Laius m" : "Width m";
             ZoneMinimum = et ? "Väikseim lx" : "Lowest lx";
+            ZoneOneOut = et ? "Ühe rikkel lx" : "One out lx";
+            ZoneIntensity = et ? "Suurim cd / piir" : "Highest cd / limit";
+            ZoneOneLuminaire = et
+                ? "{0}: kui üks valgusti ei tööta, võib {1} punkti {2}-st pimedaks jääda, sest neid valgustab kõige rohkem üks valgusti (p 5.1.8). Kuni 8 m² alal võib teine valgusti olla seest valgustatud ohutusmärk; seda LightCalcs ei arvesta."
+                : "{0}: if one luminaire fails, {1} of {2} points can go dark, because at most one luminaire lights them (clause 5.1.8). In areas up to 8 m² an internally lit safety sign may be the second one; LightCalcs does not take signs into account.";
+            ZoneGlare = et
+                ? "{0}: pimestusräiguse piiri ületavaid valgusteid on {1}. Suurim ületus: {2} (X {3:0.00} m, Y {4:0.00} m), kõrgus {5:0.00} m, {6} cd, lubatud {7:0} cd."
+                : "{0}: luminaires over the glare limit: {1}. Furthest over it: {2} (X {3:0.00} m, Y {4:0.00} m), height {5:0.00} m, {6} cd, at most {7:0} cd.";
+            ZonesCaptionDark = et ? "Täpid näitavad kohti, mis jäävad ühe valgusti rikkel pimedaks." : "Dots show where it goes dark if one luminaire fails.";
+            ZonesCaptionGlare = et ? "Rõngas on ümber valgustitel, mis ületavad pimestusräiguse piiri." : "Luminaires over the glare limit are ringed.";
+            OlderResultReason = et ? "Tsoone ei hinnatud, sest tulemus on arvutatud vanema versiooniga. Arvutage ala uuesti."
+                : "Zones were not assessed because the result is from an older version. Calculate the area again.";
             EscapeRoute = et ? "Evakuatsioonitee" : "Escape route";
             OpenArea = et ? "Avatud ala" : "Open area";
             OtherZone = et ? "Muu" : "Other";
             MaintenanceFactor = et ? "Hooldetegur" : "Maintenance factor";
             FactorNotEntered = et ? "sisestamata" : "not entered";
             ZonesNote = et
-                ? "Valgustustihedus põrandal hinnatavas osas, hooldetegur {0}. Nõuded: " + En1838.Edition + " (EVS-EN 1838:2025) p 5.1.1 ja 5.1.2 (evakuatsioonitee), 5.2.1 ja 5.2.2 (avatud ala)."
-                : "Illuminance on the floor over the evaluated part, maintenance factor {0}. Requirements: " + En1838.Edition + ", clauses 5.1.1 and 5.1.2 (escape routes), 5.2.1 and 5.2.2 (open areas).";
+                ? "Valgustustihedus põrandal hinnatavas osas, hooldetegur {0}. Nõuded: " + En1838.Edition + " (EVS-EN 1838:2025) p 5.1.1, 5.1.2, 5.1.3 ja 5.1.8 (evakuatsioonitee), 5.2.1, 5.2.2 ja 5.2.3 (avatud ala)."
+                : "Illuminance on the floor over the evaluated part, maintenance factor {0}. Requirements: " + En1838.Edition + ", clauses 5.1.1, 5.1.2, 5.1.3 and 5.1.8 (escape routes), 5.2.1, 5.2.2 and 5.2.3 (open areas).";
             ZonesCaption = et
                 ? "Tsoonide hinnatav osa on piiritletud (roheline vastab, punane ei vasta) ja väikseima väärtuse koht märgitud."
                 : "The evaluated part of each zone is outlined (green passes, red fails) and its lowest value is marked.";
@@ -197,11 +209,15 @@ namespace LightCalcs.Report
             ZoneMethodParagraphs = et ? new[]
             {
                 "Evakuatsiooniteed hinnatakse kogu laiuses, välja arvatud ääred: kuni 2 m laiusel teel veerand laiusest kummalgi pool, laiemal 0,5 m kummalgi pool. Avatud alal jäetakse välja 0,5 m laiune äär. Postide alla jäävat põrandat ei arvestata.",
-                "Punktid on põrandal, kuni 0,25 m vahega, ka hinnatava osa servadel. Hinnatakse punktide väikseimat väärtust ning suurima ja väikseima suhet. Evakuatsiooniteel arvutatakse suhe mööda keskjoont, avatud alal kogu hinnatavas osas."
+                "Punktid on põrandal, kuni 0,25 m vahega, ka hinnatava osa servadel. Hinnatakse punktide väikseimat väärtust ning suurima ja väikseima suhet. Evakuatsiooniteel arvutatakse suhe mööda keskjoont, avatud alal kogu hinnatavas osas.",
+                "Kahe valgusti nõue (p 5.1.8): igas evakuatsioonitee punktis jäetakse välja valgusti, mis annab sinna kõige rohkem valgust. Punkt loetakse pimedaks, kui alles jääb alla 0,01 lx. Standard arvulist piiri ei anna, seetõttu on väikseim allesjääv väärtus tabelis eraldi näidatud.",
+                "Pimestusräigus (p 5.1.3 ja 5.2.3, tabel 3): iga valgusti kohta, mis tsooni valgustab, võrreldakse suurimat valgustugevust vertikaalist 60° kuni 90° nurga all kõigis suundades piiriga, mis sõltub valgusti kõrgusest põrandast. Hooldetegurit siin ei rakendata, sest uus valgusti pimestab kõige rohkem. Evakuatsioonitee loetakse horisontaalseks; treppidel kehtib piir kõigi nurkade kohta ja seda tuleb eraldi kontrollida."
             } : new[]
             {
                 "Escape routes are evaluated over their width without the borders: a quarter of the width on each side of a route up to 2 m wide, 0.5 m on each side of a wider one. Open areas are evaluated without a 0.5 m border. Floor under columns is left out.",
-                "The points are on the floor, at most 0.25 m apart, and include the edges of the evaluated part. The lowest value and the ratio of the highest to the lowest are judged. The ratio is taken along the centre line of an escape route and over the whole evaluated part of an open area."
+                "The points are on the floor, at most 0.25 m apart, and include the edges of the evaluated part. The lowest value and the ratio of the highest to the lowest are judged. The ratio is taken along the centre line of an escape route and over the whole evaluated part of an open area.",
+                "Two luminaires (clause 5.1.8): at every point of an escape route the luminaire that gives it the most light is left out. The point counts as dark when less than 0.01 lx is left. The standard gives no number for this, so the table shows the lowest value left.",
+                "Disability glare (clauses 5.1.3 and 5.2.3, table 3): for each luminaire that lights a zone, the highest intensity between 60° and 90° from the vertical in all directions is compared with the limit for its height above the floor. The maintenance factor is not applied here, because a new luminaire glares most. Escape routes are taken as level; on stairs the limit holds at every angle and has to be checked separately."
             };
 
             OutsideRooms = et ? "Väljaspool ruume" : "Outside rooms";
@@ -225,7 +241,8 @@ namespace LightCalcs.Report
         public readonly string[] MethodParagraphs, DirectMethodParagraphs;
         public readonly string OutsideRooms;
         public readonly string MethodWithFactor, MethodWithoutFactor, ZonesHeading, Zone, ZoneWidth, ZoneMinimum, EscapeRoute, OpenArea,
-            OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesCaptionPlain, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason, OutdatedZonesReason;
+            OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesCaptionPlain, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason, OutdatedZonesReason,
+            OlderResultReason, ZoneOneOut, ZoneIntensity, ZoneOneLuminaire, ZoneGlare, ZonesCaptionDark, ZonesCaptionGlare;
         public readonly string[] ZoneMethodParagraphs;
 
         public string ZoneKindName(ZoneKind kind) =>
@@ -234,7 +251,8 @@ namespace LightCalcs.Report
         public string NotAssessedReason(ZoneNotAssessedReason reason) =>
             reason == ZoneNotAssessedReason.NoMaintenanceFactor ? NoFactorReason
             : reason == ZoneNotAssessedReason.NoValues ? NoValuesReason
-            : reason == ZoneNotAssessedReason.Outdated ? OutdatedZonesReason : NoRuleReason;
+            : reason == ZoneNotAssessedReason.Outdated ? OutdatedZonesReason
+            : reason == ZoneNotAssessedReason.OlderResult ? OlderResultReason : NoRuleReason;
 
         /// <summary>The notice on everything made from synthetic test data.</summary>
         public string SyntheticNotice => Language == ReportLanguage.Estonian

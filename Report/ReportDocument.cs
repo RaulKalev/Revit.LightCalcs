@@ -279,6 +279,12 @@ namespace LightCalcs.Report
         /// <summary>Where the lowest value is, and the value; null without values.</summary>
         public Vec2? MinAt { get; set; }
         public string MinText { get; set; } = "";
+
+        /// <summary>Points of a judged route that are dark when their strongest luminaire fails.</summary>
+        public List<Vec2> Dark { get; set; } = new List<Vec2>();
+
+        /// <summary>Luminaires over their intensity limit.</summary>
+        public List<Vec2> Glaring { get; set; } = new List<Vec2>();
     }
 
     public class FigureLuminaire

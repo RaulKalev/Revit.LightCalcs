@@ -216,6 +216,8 @@ namespace LightCalcs.Compute
                 if (set == null || input.Zones?.Any(x => x.Id == z.ZoneId) != true) return "a zone result is not for a zone of the job.";
                 if (z.Values == null || z.Values.Length != set.Points.Count)
                     return $"a zone has {z.Values?.Length ?? 0} values for {set.Points.Count} points.";
+                if (z.ValuesWithoutStrongest != null && z.ValuesWithoutStrongest.Length != set.Points.Count)
+                    return $"a zone has {z.ValuesWithoutStrongest.Length} values without the strongest luminaire for {set.Points.Count} points.";
             }
             return null;
         }

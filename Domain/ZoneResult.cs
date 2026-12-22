@@ -2,9 +2,26 @@ using System.Collections.Generic;
 
 namespace LightCalcs.Domain
 {
+    /// <summary>A luminaire that lights a zone, with what the glare rule needs.</summary>
+    public class ZoneLuminaire
+    {
+        public int ElementId { get; set; }
+        public string TypeName { get; set; } = "";
+        public Vec3 Position { get; set; }
+
+        /// <summary>Height of the light above the zone's floor, metres.</summary>
+        public double HeightM { get; set; }
+
+        /// <summary>
+        /// Highest intensity between 60° and 90° from the vertical in any direction in plan, cd. Without the maintenance
+        /// factor: a new luminaire glares most.
+        /// </summary>
+        public double MaxIntensityCd { get; set; }
+    }
+
     /// <summary>
-    /// The calculated illuminance of one zone. An engine fills <see cref="ZoneId"/> and <see cref="Values"/>;
-    /// <c>JobRunner.Normalise</c> fills the rest from the job.
+    /// The calculated illuminance of one zone. An engine fills <see cref="ZoneId"/>, <see cref="Values"/>,
+    /// <see cref="ValuesWithoutStrongest"/> and <see cref="Luminaires"/>; <c>JobRunner.Normalise</c> fills the rest from the job.
     /// </summary>
     public class ZoneResult
     {
@@ -12,6 +29,23 @@ namespace LightCalcs.Domain
 
         /// <summary>Illuminance (lx) at the points of the zone's <see cref="ZonePointSet"/>, in its order.</summary>
         public double[] Values { get; set; } = new double[0];
+
+        /// <summary>
+        /// What is left at each point (lx) when the luminaire that gives it the most light fails; null in results of an older version.
+        /// </summary>
+        public double[] ValuesWithoutStrongest { get; set; }
+
+        /// <summary>The luminaires that light any point of the zone; null in results of an older version.</summary>
+        public List<ZoneLuminaire> Luminaires { get; set; }
+
+        /// <summary>Below this a point counts as dark, lx: it is the smallest value the plugin shows.</summary>
+        public const double DarkLx = 0.01;
+
+        /// <summary>Lowest of <see cref="ValuesWithoutStrongest"/>; NaN without them.</summary>
+        public double MinWithoutStrongest { get; set; } = double.NaN;
+
+        /// <summary>The points of an escape route that are dark when their strongest luminaire fails. Empty for areas.</summary>
+        public List<Vec2> DarkWithoutStrongest { get; set; } = new List<Vec2>();
 
         public string Name { get; set; } = "";
         public ZoneKind Kind { get; set; }
@@ -58,6 +92,12 @@ namespace LightCalcs.Domain
             FieldSummary centre = FieldSummary.Of(ResultQuantity.Illuminance, line);
             CentreLineMin = centre.Min;
             CentreLineMax = centre.Max;
+
+            DarkWithoutStrongest = new List<Vec2>();
+            if (ValuesWithoutStrongest == null) return;
+            MinWithoutStrongest = FieldSummary.Of(ResultQuantity.Illuminance, ValuesWithoutStrongest).Min;
+            for (int i = 0; zone.Kind == ZoneKind.EscapeRoute && i < Values.Length; i++)
+                if (ValuesWithoutStrongest[i] < DarkLx) DarkWithoutStrongest.Add(new Vec2(set.Points[i].Position.X, set.Points[i].Position.Y));
         }
     }
 }

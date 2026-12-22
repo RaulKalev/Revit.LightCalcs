@@ -69,7 +69,7 @@ namespace LightCalcs.Harness
         }
 
         /// <summary>
-        /// The same corridor judged by EN 1838: a short route that passes, the whole route round the bend that fails and the
+        /// The same corridor judged by EN 1838: a short route that is bright enough but lit by one luminaire only, the whole route round the bend that fails and the
         /// floor as an open area that just passes. The expected values come from a separate script on a 0.05 m grid, with the edge of a shadow as shaded.
         /// </summary>
         public static Scenario EscapeRoute()
@@ -108,13 +108,67 @@ namespace LightCalcs.Harness
                     ctx.Assert($"zone '{id}': max : min is {want:0.00} (±1 %)", Math.Abs(c.Value / want - 1) <= 0.01, $"{c.Value:0.000}");
                 }
                 ctx.Assert("three zones were calculated", run.Output.ZoneResults.Count == 3, $"{run.Output.ZoneResults.Count}");
-                Zone("short", 3.0201, 4.0601, 0, RoomOutcome.Pass);
+                Zone("short", 3.0201, 4.0601, 0, RoomOutcome.Fail);         // one luminaire only
                 Zone("long", 0.5085, 4.0601, 0.6184, RoomOutcome.Fail);
                 Zone("open", 0.5085, 4.0601, 0, RoomOutcome.Pass);
+                void Dark(string id, int points, int of)
+                {
+                    ZoneAssessment a = En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == id);
+                    int n = a.Zone.DarkWithoutStrongest.Count;
+                    ctx.Assert($"zone '{id}': {points} of {of} points are dark without their strongest luminaire",
+                        n == points && a.Zone.Values.Length == of && !a.SecondLuminaire.Passed, $"{n} of {a.Zone.Values.Length}");
+                }
+                Dark("short", 45, 45);
+                Dark("long", 195, 245);        // 191 in the script and 4 exactly on the edge of a shadow, which count as shaded
+                ctx.Assert("an open area needs no second luminaire", En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == "open").SecondLuminaire == null, "");
                 Ratio("long", 4.0601 / 0.6184);    // along the centre line
                 Ratio("open", 4.0601 / 0.5085);    // over the whole evaluated part
             };
             return s;
+        }
+
+        /// <summary>
+        /// Two corridors with two luminaires each. The first passes everything; in the second one luminaire has 60 times the
+        /// flux, so its intensity towards 60° is over the glare limit for 2.8 m (table 3). The values come from the separate script.
+        /// </summary>
+        public static Scenario TwoLuminairesAndGlare()
+        {
+            CalculationZone Zone(string id, string name, double x) => new CalculationZone
+            {
+                Id = id, Name = name, Kind = ZoneKind.EscapeRoute, WidthM = 2, CentreLine = { new Vec2(x, 1), new Vec2(x + 8, 1) }
+            };
+            LuminaireSpec Light(double x, string file) => new LuminaireSpec { X = x, Y = 1, HeightM = 2.8, FacingX = 0, FacingY = 1, Mapping = Test(file) };
+            return new Scenario
+            {
+                Spec = new ScenarioSpec
+                {
+                    Name = "direct_glare",
+                    Description = "The plugin's own calculation: two 8 m corridors as escape routes with two test luminaires each. In the second " +
+                                  "one luminaire is over the glare limit of EN 1838.",
+                    RealEngine = true,
+                    MaintenanceFactor = 1,
+                    Walls = ScenarioSpec.RectangleWalls(0, 0, 8, 2).Concat(ScenarioSpec.RectangleWalls(10, 0, 18, 2)).ToList(),
+                    Luminaires = { Light(2, "LC-TEST-A.ldt"), Light(6, "LC-TEST-A.ldt"), Light(12, "LC-TEST-A.ldt"), Light(16, "LC-TEST-A-6000.ldt") },
+                    Zones = { Zone("good", "Corridor 1", 0), Zone("glare", "Corridor 2", 10) }
+                },
+                Checks = (run, ctx) =>
+                {
+                    void Zone1(string id, double min, double max, double left, double cd, RoomOutcome outcome)
+                    {
+                        ZoneAssessment a = En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == id);
+                        void Near(string name, double value, double want, double percent) =>
+                            ctx.Assert($"zone '{id}': {name} is {want} (±{percent} %)", Math.Abs(value / want - 1) * 100 <= percent, $"{value:0.0000}");
+                        Near("lowest value", a.Minimum.Value, min, 1);
+                        Near("highest value", a.Zone.Summary.Max, max, 1);
+                        Near("lowest value without the strongest luminaire", a.SecondLuminaire.Value, left, 1);
+                        Near("highest intensity between 60° and 90°", a.Glare.Value, cd, 0.01);
+                        ctx.Assert($"zone '{id}': two luminaires light it, limit 900 cd at 2.8 m", a.Zone.Luminaires.Count == 2 && a.Glare.Limit == 900, $"{a.Zone.Luminaires.Count}, {a.Glare.Limit}");
+                        ctx.Assert($"zone '{id}': the verdict is {outcome}", a.Outcome == outcome && a.SecondLuminaire.Passed && a.Minimum.Passed && a.MaxToMin.Passed, $"{a.Outcome} ({a.Reason})");
+                    }
+                    Zone1("good", 1.8356, 4.5227, 0.1284, 15.9155, RoomOutcome.Pass);
+                    Zone1("glare", 9.4098, 244.0436, 0.1284, 954.93, RoomOutcome.Fail);
+                }
+            };
         }
 
         /// <summary>An asymmetric luminaire: strongest to the family's right (C0), weakest to its left.</summary>

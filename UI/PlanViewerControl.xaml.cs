@@ -724,6 +724,14 @@ namespace LightCalcs.UI
                 };
                 for (int i = 1; i < z.CentreLine.Count; i++)
                     canvas.DrawLine((float)z.CentreLine[i - 1].X, (float)z.CentreLine[i - 1].Y, (float)z.CentreLine[i].X, (float)z.CentreLine[i].Y, dash);
+                using var dot = new SKPaint { Color = color, IsAntialias = true };
+                foreach (Vec2 v in z.Dark) canvas.DrawCircle((float)v.X, (float)v.Y, 1.5f * px, dot);
+                float around = Math.Max(0.25f, 8f / _zoom) + 5f * px;                 // around the luminaire's symbol
+                foreach (Vec2 v in z.Glaring)
+                {
+                    canvas.DrawCircle((float)v.X, (float)v.Y, around, edge);
+                    canvas.DrawCircle((float)v.X, (float)v.Y, around, line);
+                }
                 if (z.MinAt is Vec2 at)
                 {
                     var box = SKRect.Create((float)at.X - 4f * px, (float)at.Y - 4f * px, 8f * px, 8f * px);

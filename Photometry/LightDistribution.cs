@@ -56,6 +56,18 @@ namespace LightCalcs.Photometry
             return tc == 0 ? a : a + (Lerp(_cd[c + 1], g, tg) - a) * tc;
         }
 
+        /// <summary>
+        /// The highest intensity (cd) between two γ angles over all C-planes. Exact for the interpolated distribution, whose
+        /// highest values lie at the given angles or at the ends of the range.
+        /// </summary>
+        public double MaxIntensity(double gammaFromDeg, double gammaToDeg)
+        {
+            double max = 0;
+            foreach (double gamma in _gammas.Where(g => g > gammaFromDeg && g < gammaToDeg).Concat(new[] { gammaFromDeg, gammaToDeg }))
+                foreach (double c in _planes) max = Math.Max(max, IntensityAt(c, gamma));
+            return max;
+        }
+
         /// <summary>The luminous flux of the distribution, lm: the integral of the interpolated intensity over all directions.</summary>
         public double FluxLm()
         {
