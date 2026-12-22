@@ -66,6 +66,39 @@ namespace LightCalcs.Revit
                     .ToDictionary(f => RevitCompat.GetIdValue(f.Id), f => UnitConversion.XyzToVec3(((LocationPoint)f.Location).Point));
         }
 
+        /// <summary>The luminaire types loaded in the model, placed or not, by name.</summary>
+        public List<LoadedLuminaireType> LoadedTypes(string categoryName)
+        {
+            using (var collector = new FilteredElementCollector(_doc))
+                return collector.OfClass(typeof(FamilySymbol)).OfCategory(ParseCategory(categoryName)).Cast<FamilySymbol>()
+                    .Select(s => new LoadedLuminaireType
+                    {
+                        TypeId = RevitCompat.GetIdValue(s.Id), FamilyName = s.Family.Name, TypeName = s.Name, PlacementType = s.Family.FamilyPlacementType.ToString()
+                    })
+                    .OrderBy(t => t.TypeKey, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>How far luminaires of a type reach below their insertion points, for the first few in the model; empty when none is placed.</summary>
+        public List<double> BodiesBelowM(int typeId)
+        {
+            List<int> ids;
+            using (var collector = new FilteredElementCollector(_doc))
+                ids = collector.OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
+                    .Where(f => f.Symbol != null && RevitCompat.GetIdValue(f.Symbol.Id) == typeId).Take(10).Select(f => RevitCompat.GetIdValue(f.Id)).ToList();
+            return CollectLuminairesById(ids).Where(l => l.BodyBelowM != null).Select(l => l.BodyBelowM.Value).ToList();
+        }
+
+        /// <summary>The open model's level nearest to an elevation (that of a room, which may be in a link), to place luminaires on.</summary>
+        public Automation.TrialPlacing PlacingOn(double elevationM)
+        {
+            using (var collector = new FilteredElementCollector(_doc))
+            {
+                Level level = collector.OfClass(typeof(Level)).Cast<Level>()
+                    .OrderBy(l => Math.Abs(UnitConversion.FtToM(l.ProjectElevation) - elevationM)).FirstOrDefault();
+                return new Automation.TrialPlacing { LevelName = level?.Name ?? "", LevelElevationM = level == null ? 0 : UnitConversion.FtToM(level.ProjectElevation) };
+            }
+        }
+
         private LuminaireInstance ReadLuminaire(FamilyInstance fi, List<Level> levels, string groupParameterName)
         {
             LocationPoint locPt = fi.Location as LocationPoint;

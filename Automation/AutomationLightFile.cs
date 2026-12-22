@@ -51,14 +51,14 @@ namespace LightCalcs.Automation
 
         /// <summary>
         /// Gives the type the file in <paramref name="project"/> (null when it has no areas yet) and in the user's
-        /// <paramref name="library"/>, and returns the answer. <paramref name="inModel"/>: the model's luminaire types with the
-        /// settings they have now.
+        /// <paramref name="library"/>, and returns the answer. <paramref name="inModel"/>: the luminaire types loaded in
+        /// the model, placed or not, with the settings they have now.
         /// </summary>
         public JObject ApplyTo(LightCalcsProject project, List<LuminaireTypeMapping> library, IReadOnlyCollection<LuminaireTypeGroup> inModel)
         {
             LuminaireTypeGroup group = inModel.FirstOrDefault(g => g.TypeKey == Type)
                 ?? inModel.FirstOrDefault(g => string.Equals(g.TypeKey, Type, StringComparison.OrdinalIgnoreCase))
-                ?? throw new AutomationRefusedException($"The model has no luminaire of type '{Type}'. See 'types'.",
+                ?? throw new AutomationRefusedException($"The model has no luminaire type '{Type}'. See 'types'.",
                     new JObject { ["types"] = new JArray(inModel.Select(g => g.TypeKey).OrderBy(k => k)) });
             LuminaireTypeMapping mapping = group.Mapping.Clone();
             mapping.TypeKey = group.TypeKey;

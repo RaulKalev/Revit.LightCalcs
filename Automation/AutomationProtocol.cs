@@ -26,9 +26,9 @@ namespace LightCalcs.Automation
     public static class AutomationProtocol
     {
         public const string OpStatus = "status", OpListRooms = "listRooms", OpListLuminaires = "listLuminaires",
-            OpRun = "run", OpJob = "job", OpGetResults = "getResults", OpSetLightFile = "setLightFile";
+            OpRun = "run", OpJob = "job", OpGetResults = "getResults", OpSetLightFile = "setLightFile", OpTryLayout = "tryLayout";
 
-        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires, OpRun, OpJob, OpGetResults, OpSetLightFile };
+        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires, OpRun, OpJob, OpGetResults, OpSetLightFile, OpTryLayout };
 
         /// <summary>The value of "level" that means every storey.</summary>
         public const string AllLevels = "*";
