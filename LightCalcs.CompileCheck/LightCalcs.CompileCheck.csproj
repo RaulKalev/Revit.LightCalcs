@@ -22,7 +22,7 @@
 
   <ItemGroup>
     <Compile Include="../**/*.cs"
-             Exclude="../LightCalcs.Tests/**;../LightCalcs.Harness/**;../LightCalcs.CompileCheck/**;../**/obj/**;../**/bin/**" />
+             Exclude="../LightCalcs.Tests/**;../LightCalcs.Harness/**;../LightCalcs.CompileCheck/**;../LightCalcs.ViewStress/**;../**/obj/**;../**/bin/**" />
     <Compile Include="XamlStubs.cs" />
     <!-- Written by scripts/xamlcheck.py: the icon names used in the XAML, checked against PackIconKind -->
     <Compile Include="XamlIcons.g.cs" Condition="Exists('XamlIcons.g.cs')" />

@@ -16,7 +16,7 @@ Before changing a calculation, run the harness first to get a baseline. If you f
 ## Conventions
 
 - Plugin code must stay C# compatible with net48 (no records/init-only setters).
-- The main `LightCalcs.csproj` globs `**/*.cs`. New side projects must be excluded there, as `LightCalcs.Tests`, `LightCalcs.Harness` and `LightCalcs.CompileCheck` are.
+- The main `LightCalcs.csproj` globs `**/*.cs`. New side projects must be excluded there, as `LightCalcs.Tests`, `LightCalcs.Harness`, `LightCalcs.CompileCheck` and `LightCalcs.ViewStress` are.
 - UI follows the Sentinel design language (docs/design.md): colours only as `DynamicResource` palette keys from `UI/Themes/DarkTheme.xaml` / `LightTheme.xaml` (add new keys to both and to `ThemeManager.BuildHighContrast`), sizes and type from `Tokens.xaml`, control styles from `LightCalcsStyles.xaml`. `PlanViewerControl` must use `DynamicResource` (it loads before it joins the window).
 - Keep new job-building logic in `Domain/JobInputBuilder.cs` and rendering decisions in `HeatmapMath` so the harness exercises them. Report content decisions go in `Report/` (builder, figures, criteria), not in the painter or the dialog.
 - New per-area state must be written in `CaptureArea` and read in `ApplyArea` (and hashed in `AreaFingerprint` if it changes results). `AnalysisArea.Mode` and `AnalysisArea.Normal` (reflectances, ceiling and eye height, required values) live on the area itself (not in `Settings`, which `CaptureArea` rebuilds) and is deep-copied in `DeepCopy` and normalised in `LightCalcsProject.Normalise`.
