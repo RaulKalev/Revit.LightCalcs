@@ -91,8 +91,7 @@ namespace LightCalcs.UI
         protected override void DestroyWindowCore(HandleRef window)
         {
             _window = IntPtr.Zero;                               // nothing is drawn from here on
-            try { Free(); }
-            catch (Exception e) { FileLogger.Log($"3D view: {e.Message}"); }
+            Free();
             DestroyWindow(window.Handle);
         }
 
@@ -266,7 +265,7 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
 
         void FreeSurfaces()
         {
-            _context?.OutputMerger.ResetTargets();
+            if (_context != null && _context.NativePointer != IntPtr.Zero) _context.OutputMerger.ResetTargets();
             Utilities.Dispose(ref _targetView); Utilities.Dispose(ref _target);
             Utilities.Dispose(ref _depthView); Utilities.Dispose(ref _depth);
         }
@@ -322,18 +321,29 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
             if (_corner != null) _cornerView = Picture(_corner, _cornerW, _cornerH);
         }
 
+        /// <summary>
+        /// Gives everything back. A view that nobody disposed comes here after the garbage collector took its parts, in any order: each
+        /// step stands alone, so the device goes in every case and nothing is thrown into Revit's message loop.
+        /// </summary>
         void Free()
         {
-            FreeSurfaces();
-            FreeMeshes();
-            Utilities.Dispose(ref _cornerView);
-            foreach (IDisposable d in _made) d.Dispose();
+            void Step(Action work)
+            {
+                try { work(); }
+                catch (Exception e) { FileLogger.Log($"3D view, giving back: {e.Message}"); }
+            }
+            bool isThere = _context != null && _context.NativePointer != IntPtr.Zero;
+            if (isThere) Step(() => _context.ClearState());
+            Step(FreeSurfaces);
+            Step(FreeMeshes);
+            Step(() => Utilities.Dispose(ref _cornerView));
+            foreach (IDisposable d in _made) Step(d.Dispose);
             _made.Clear();
-            Utilities.Dispose(ref _chain);
-            _context?.ClearState();
-            _context?.Flush();
+            Step(() => Utilities.Dispose(ref _chain));
+            if (isThere) Step(() => _context.Flush());           // the window's surface goes only now
             _context = null;                                     // goes with its device
-            Utilities.Dispose(ref _device);
+            Step(() => Utilities.Dispose(ref _device));
+            _device = null;
         }
 
         // ------------------------------------------------------------------ drawing
@@ -377,7 +387,7 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
                 catch (Exception e)
                 {
                     FileLogger.Log($"3D view on {Card}: {e}");
-                    try { Free(); } catch (Exception f) { FileLogger.Log($"3D view: {f.Message}"); _device = null; _context = null; }
+                    Free();
                     if (again == 0 && e is SharpDXException) { work = () => { if (PixelWidth > 0) { Start(); Paint(); } }; continue; }
                     _hasFailed = true;
                     Failed?.Invoke("The graphics card could not draw the 3D view: " + e.Message.Trim());
