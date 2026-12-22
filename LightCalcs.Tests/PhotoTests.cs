@@ -183,6 +183,10 @@ namespace LightCalcs.Tests
             Assert.False(CyclesRunner.Judge(0, true, "ERROR: Could not read IES file from x").Ok);
             Assert.False(CyclesRunner.Judge(1, false, "Unknown device: CUDA").Ok);
             Assert.False(CyclesRunner.Judge(0, false, "").Ok);
+            // A card without a kernel of its own (ends with 0) and an old driver: the processor takes over
+            Assert.Contains("(12.0)", CyclesRunner.Judge(0, false, "ERROR: CUDA binary kernel for this graphics card compute capability (12.0) not found.").Problem);
+            Assert.False(CyclesRunner.Judge(1, false, "Device driver outdated: CUDA").Ok);
+            Assert.False(CyclesRunner.Judge(0, false, "System is out of GPU memory").Ok);
             CyclesRunner.Outcome o = CyclesRunner.Judge(0, true, "WARNING: Image file 'a.jpg' does not exist.");
             Assert.True(o.Ok);
             Assert.Equal(1, o.MissingPictures);
