@@ -7,6 +7,10 @@
 			Newtonsoft.Json
 			Microsoft.Xaml.Behaviors
 			ricaun.Revit.UI.0.7.1
+			SharpDX
+			SharpDX.D3DCompiler
+			SharpDX.Direct3D11
+			SharpDX.DXGI
 			SkiaSharp
 			SkiaSharp.Views.WPF
 			SkiaSharp.Views.Desktop.Common

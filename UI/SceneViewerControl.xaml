@@ -3,11 +3,24 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
+             Focusable="True"
+             FocusVisualStyle="{x:Null}"
              KeyDown="Viewer_KeyDown">
     <!--  Styles and palette come from the window (LightCalcsStyles + the active theme).  -->
     <Grid Background="{DynamicResource Viewer.CanvasBrush}">
 
+        <!--  The graphics card draws into a window of its own (Direct3DView), which nothing can lie over: the tools are above it, the
+              reading below, and it is hidden for a message or a finished picture on the canvas  -->
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" MinHeight="44" />
+        </Grid.RowDefinitions>
+
+        <Border x:Name="CardFrame" Grid.Row="1" />
+
         <skia:SKElement x:Name="SkCanvas"
+                        Grid.Row="1"
                         AutomationProperties.Name="3D view"
                         PaintSurface="OnPaintSurface"
                         MouseWheel="Canvas_MouseWheel"
@@ -18,7 +31,8 @@
                         Cursor="Hand"
                         Focusable="True"/>
 
-        <Border Margin="10"
+        <Border x:Name="ToolsFrame"
+                Margin="10"
                 Padding="3"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
@@ -56,6 +70,14 @@
                         ToolTip="False colours: the illuminance on every surface">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PaletteOutline" />
                 </Button>
+                <Button x:Name="FurnitureBtn"
+                        AutomationProperties.Name="Furniture from the model"
+                        Click="Furniture_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Furniture, doors and windows from the Revit model. They are only shown and do not change the calculation. Switch off and on to read them again">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="SofaOutline" />
+                </Button>
                 <Button x:Name="PhotoBtn"
                         AutomationProperties.Name="Photorealistic picture"
                         Click="Photo_Click"
@@ -85,6 +107,7 @@
 
         <!--  Why there is no picture, or how far it is  -->
         <TextBlock x:Name="MessageText"
+                   Grid.Row="1"
                    MaxWidth="360"
                    Margin="20"
                    HorizontalAlignment="Center"
@@ -97,7 +120,8 @@
 
         <!--  The value under the cursor, and what the picture shows  -->
         <Border x:Name="ReadingFrame"
-                Margin="10"
+                Grid.Row="2"
+                Margin="10,8"
                 Padding="8,4"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Bottom"

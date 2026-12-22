@@ -53,6 +53,23 @@ namespace LightCalcs.Rendering
         public static bool HasOwnLook(PhotoMaterial m) =>
             m != null && (m.Schema.Length > 0 || m.Transparency > 0.05 || m.Color != null && m.Color.Max() - m.Color.Min() > 12);
 
+        /// <summary>The colour of a material without pictures and gloss, as linear light, and how much one sees through it (0..1). For the 3D view.</summary>
+        public static (double[] Colour, double Transparency) Plain(PhotoMaterial m)
+        {
+            m = m ?? new PhotoMaterial();
+            Dictionary<string, object> p = m.Properties;
+            double Num(string key) => p.TryGetValue(key, out object v) && v is double d ? d : 0;
+            string s = m.Schema ?? "";
+            string key1 = s.Contains("PrismTransparent") ? "transparent_color" : s.Contains("Glazing") ? "glazing_transmittance_map" : s.Contains("PrismOpaque") ? "opaque_albedo"
+                : s.Contains("PrismMetal") ? "metal_f0" : s.Contains("PrismLayered") ? "layered_diffuse" : p.ContainsKey("generic_diffuse") ? "generic_diffuse" : "metal_color";
+            // With a picture the plain colour is often only the preset: the model's own shading colour is nearer
+            bool picture = p.Keys.Any(k => k.StartsWith(key1 + ">", StringComparison.Ordinal) && k.EndsWith("_Bitmap", StringComparison.Ordinal));
+            double[] own = (m.Color ?? new[] { 180, 180, 180 }).Select(v => Linear(v / 255.0)).ToArray();
+            double[] colour = !picture && p.TryGetValue(key1, out object value) && value is double[] c && c.Length >= 3 ? c.Take(3).Select(x => Linear(Unit(x))).ToArray() : own;
+            double clear = s.Contains("PrismTransparent") || s.Contains("Glazing") ? 0.8 : Math.Max(Unit(m.Transparency), Unit(Num("generic_transparency")));
+            return (colour.Select(x => Math.Min(x, 0.9)).ToArray(), Math.Min(0.85, clear));
+        }
+
         public static string Shader(string name, string body, string attributes = "") => $"<shader name=\"{name}\"{attributes}>\n{body}\n</shader>";
 
         public static string Diffuse(string name, double reflectance) =>

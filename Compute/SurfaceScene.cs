@@ -31,6 +31,10 @@ namespace LightCalcs.Compute
         /// <summary>The same for all pieces of one flat surface, so edges can be drawn between different ones.</summary>
         public int Face { get; internal set; }
         public double Reflectance { get; internal set; }
+        /// <summary>The Revit element of a luminaire's piece; 0 when there is none.</summary>
+        public int ElementId { get; internal set; }
+        /// <summary>Openings cut for the model's doors and windows, each as from-U, from-V, to-U, to-V in shares; null = none.</summary>
+        public List<double[]> Holes { get; internal set; }
 
         /// <summary>Points along each side of <see cref="Lux"/>.</summary>
         public int Steps { get; internal set; }
@@ -44,6 +48,7 @@ namespace LightCalcs.Compute
         public bool Contains(double s, double t)
         {
             if (s < -1e-4 || t < -1e-4 || s > 1 + 1e-4 || t > 1 + 1e-4) return false;
+            if (Holes != null) foreach (double[] h in Holes) if (s > h[0] && t > h[1] && s < h[2] && t < h[3]) return false;
             if (IsRound) return (s - 0.5) * (s - 0.5) + (t - 0.5) * (t - 0.5) <= 0.25;
             if (Rings == null) return true;
             bool inside = false;
@@ -52,6 +57,8 @@ namespace LightCalcs.Compute
                     if ((r[i].Y > t) != (r[j].Y > t) && s < (r[j].X - r[i].X) * (t - r[i].Y) / (r[j].Y - r[i].Y) + r[i].X) inside = !inside;
             return inside;
         }
+
+        internal ScenePiece Copy() => (ScenePiece)MemberwiseClone();
 
         /// <summary>Illuminance at a point of the piece, lx; NaN for a luminaire.</summary>
         public double LuxAt(double s, double t)
@@ -83,6 +90,48 @@ namespace LightCalcs.Compute
         }
     }
 
+    /// <summary>Triangles of one material of the building model, seen from both sides.</summary>
+    public sealed class SceneObject
+    {
+        /// <summary>x, y, z of each corner, metres.</summary>
+        public float[] Points { get; internal set; }
+        /// <summary>Light on each corner, lx: how bright it is drawn, not a result.</summary>
+        public float[] Light { get; internal set; }
+        internal float[] Normals;                    // only while the light is calculated
+        public int[] Triangles { get; internal set; }
+        /// <summary>Colour as reflectances for red, green and blue.</summary>
+        public double[] Colour { get; internal set; }
+        /// <summary>0 = solid, 1 = not there.</summary>
+        public double Transparency { get; internal set; }
+        /// <summary>Doors and windows: the walls they are in, as a point and the direction into the room. Seen when one of them is; empty = always.</summary>
+        public List<(Vec3 At, Vec3 Normal)> Walls { get; internal set; } = new List<(Vec3, Vec3)>();
+
+        float[] _boxes;
+
+        /// <summary>The box around every <paramref name="chunk"/> triangle corners: lowest x, y, z, highest x, y, z.</summary>
+        internal float[] Boxes(int chunk)
+        {
+            if (_boxes != null) return _boxes;
+            var b = new float[(Triangles.Length + chunk - 1) / chunk * 6];
+            for (int i = 0; i < b.Length; i++) b[i] = i % 6 < 3 ? float.MaxValue : float.MinValue;
+            for (int i = 0; i < Triangles.Length; i++)
+                for (int k = 0; k < 3; k++)
+                {
+                    int at = i / chunk * 6 + k;
+                    float v = Points[Triangles[i] * 3 + k];
+                    b[at] = Math.Min(b[at], v); b[at + 3] = Math.Max(b[at + 3], v);
+                }
+            return _boxes = b;
+        }
+
+        public bool IsSeenFrom(Vec3 eye)
+        {
+            if (Walls.Count == 0) return true;
+            foreach ((Vec3 at, Vec3 normal) in Walls) if (Vec3.Dot(eye - at, normal) > 0) return true;
+            return false;
+        }
+    }
+
     /// <summary>
     /// The rooms of a calculation in three dimensions: floors, walls and ceilings with the illuminance on them, and the
     /// luminaires. Made by <see cref="SurfaceSceneBuilder"/>, drawn by <c>Visualization.SceneRenderer</c>.
@@ -98,11 +147,17 @@ namespace LightCalcs.Compute
         public bool HasReflections { get; internal set; }
         public double? MaintenanceFactor { get; internal set; }
 
+        /// <summary>Furniture, doors and other things of the model, only to be seen: the calculation does not know them. Added by <c>Visualization.SceneFurnisher</c>.</summary>
+        public List<SceneObject> Objects { get; internal set; } = new List<SceneObject>();
+
+        /// <summary>Illuminance (lx, with the maintenance factor) at a place in a room on planes facing the given directions; null in a scene made by hand.</summary>
+        internal Func<int, Vec3, Vec3[], double[]> LightAt { get; set; }
+
         /// <summary>One room of the scene with its luminaires; the pieces are shared.</summary>
         public SurfaceScene ForRoom(int room) => new SurfaceScene
         {
             Pieces = Pieces.Where(p => p.Room == room).ToList(), Rooms = Rooms, CeilingHeights = CeilingHeights,
-            HasReflections = HasReflections, MaintenanceFactor = MaintenanceFactor
+            HasReflections = HasReflections, MaintenanceFactor = MaintenanceFactor, LightAt = LightAt
         };
 
         /// <summary>Mean illuminance on one kind of surface, by area; NaN when there is none.</summary>
