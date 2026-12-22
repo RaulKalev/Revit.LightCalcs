@@ -194,6 +194,8 @@ namespace LightCalcs.UI.ViewModels
             DetectedRooms.Clear();
             foreach (ModelRoom r in rooms) DetectedRooms.Add(r.ToPolygon());
             _boundaryLineIds = new List<int>();
+            // The list shows the rooms as they were read last
+            _floorRooms = _floorRooms.Select(f => rooms.FirstOrDefault(r => r.Key == f.Key) ?? f).ToList();
             FileLogger.Log("Rooms: " + string.Join("; ", DetectedRooms.Select(r => $"'{r.Name}' {r.Area:F2} m², {r.Vertices.Count} pts, {r.Holes.Count} hole(s), floor {r.FloorElevationM:F3} m")));
 
             var outdated = ModelRooms.OutdatedOpenAreas(Zones.Select(z => z.GetZone()), before, DetectedRooms);

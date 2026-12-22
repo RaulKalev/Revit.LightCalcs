@@ -898,7 +898,7 @@
                             Click="ClearPickedLuminaires_Click"
                             DockPanel.Dock="Right"
                             Style="{StaticResource Button.Plain.Destructive}"
-                            ToolTip="Remove all picked luminaires from the list (you can undo this)">
+                            ToolTip="Remove all luminaires from the list (you can undo this)">
                             Clear
                         </Button>
                         <WrapPanel>
