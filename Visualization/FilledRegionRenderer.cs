@@ -13,7 +13,7 @@ namespace LightCalcs.Visualization
     /// plan view. Each value band gets its own FilledRegionType with a solid fill color; runs of adjacent
     /// grid cells in the same band are merged into rectangles (decided in HeatmapMath.PlanFilledRegions).
     ///
-    /// Must be called on the Revit API thread inside a Transaction.
+    /// The area's zones go on top (<see cref="ZoneRenderer"/>). Must be called on the Revit API thread.
     /// </summary>
     public class FilledRegionRenderer
     {
@@ -39,9 +39,14 @@ namespace LightCalcs.Visualization
             double minVal, double maxVal, ResultQuantity quantity)
             => HeatmapMath.GetLegendBands(minVal, maxVal, QuantityRegistry.Get(quantity));
 
+        /// <summary>
+        /// Draws the heatmap and, on top of it, the zones in <paramref name="zones"/> (from <see cref="ZoneDrawing.Plan"/>; null =
+        /// none) in one transaction. What the plugin drew in this view before is replaced.
+        /// </summary>
         public void Render(Document doc, View view, CalculationJobOutput output,
             ResultQuantity quantity,
-            double? threshold = null)
+            double? threshold = null,
+            ZoneDrawingPlan zones = null)
         {
             if (output == null || output.Results.Count == 0)
             {
@@ -120,7 +125,8 @@ namespace LightCalcs.Visualization
 
                     if (created == 0)
                         throw new InvalidOperationException("No heatmap region could be created in this view (details in the log).");
-                    tx.Commit();
+                    if (zones != null) ZoneRenderer.Draw(doc, view, zones);
+                    ZoneRenderer.Commit(tx);
 
                     // Write back the exact range used so the UI legend matches.
                     output.RenderedMinVal = minVal;
@@ -135,6 +141,29 @@ namespace LightCalcs.Visualization
                     if (tx.GetStatus() == TransactionStatus.Started)
                         tx.RollBack();
                     Debug.WriteLine($"[LightCalcs] RENDER FAILED: {ex}");
+                    throw;
+                }
+            }
+        }
+
+        /// <summary>Draws only the zones: what the plugin drew in this view before, the heatmap too, is replaced.</summary>
+        public void RenderZones(Document doc, View view, ZoneDrawingPlan zones)
+        {
+            if (!(view is ViewPlan))
+                throw new InvalidOperationException("Zones can be drawn in plan views (floor or ceiling plans) only. Open a plan view and try again.");
+
+            using (Transaction tx = new Transaction(doc, "LightCalcs: Draw Zones"))
+            {
+                tx.Start();
+                try
+                {
+                    ClearOldRegions(doc, view);
+                    ZoneRenderer.Draw(doc, view, zones);
+                    ZoneRenderer.Commit(tx);
+                }
+                catch
+                {
+                    if (tx.GetStatus() == TransactionStatus.Started) tx.RollBack();
                     throw;
                 }
             }
@@ -164,9 +193,11 @@ namespace LightCalcs.Visualization
         // FilledRegionType management
         // -----------------------------------------------------------------------
 
-        /// <summary>Deletes the LightCalcs regions of this view only: other views keep their heatmaps.</summary>
+        /// <summary>Deletes the LightCalcs regions, zone lines and labels of this view only: other views keep theirs.</summary>
         private static void ClearOldRegions(Document doc, View view)
         {
+            ZoneRenderer.Clear(doc, view);
+
             HashSet<ElementId> lcTypeIds = GetLightCalcsRegionTypeIds(doc);
             if (lcTypeIds.Count == 0) return;
 
@@ -276,7 +307,7 @@ namespace LightCalcs.Visualization
             return typeIds;
         }
 
-        private static ElementId GetSolidFillPatternId(Document doc)
+        internal static ElementId GetSolidFillPatternId(Document doc)
         {
             // Not cached across calls: element ids belong to one document
 
@@ -300,7 +331,7 @@ namespace LightCalcs.Visualization
         /// <summary>
         /// Find the built-in "&lt;Invisible lines&gt;" GraphicsStyle element of <paramref name="doc"/>.
         /// </summary>
-        private static ElementId GetInvisibleLinesStyleId(Document doc)
+        internal static ElementId GetInvisibleLinesStyleId(Document doc)
         {
             // Not cached across calls: element ids belong to one document
 

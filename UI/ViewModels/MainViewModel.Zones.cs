@@ -5,7 +5,9 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using LightCalcs.Domain;
 using LightCalcs.Report;
+using LightCalcs.IO;
 using LightCalcs.Revit;
+using LightCalcs.Visualization;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -49,6 +51,50 @@ namespace LightCalcs.UI.ViewModels
         {
             get => _planZones;
             private set { _planZones = value; OnPropertyChanged(nameof(PlanZones)); }
+        }
+
+        /// <summary>What "Draw again" repeats after "Remove from view".</summary>
+        private bool _drewZonesOnly;
+
+        /// <summary>
+        /// The zone drawing for a view, from the zones as they are shown now; null without zones. <paramref name="text"/> gives the
+        /// status line's part about them for a view's name. The verdict's words are in the report's language.
+        /// </summary>
+        private Func<View, ZoneDrawingPlan> ZonePlanner(bool onHeatmap, out Func<string, string> text)
+        {
+            _drewZonesOnly = false;
+            List<FigureZone> zones = PlanZones;
+            bool outdated = Zones.Count > 0 && Zones.All(z => z.Assessment == null) && LastOutput?.ZoneResults?.Count > 0;
+            text = viewName => ZoneDrawing.Summary(zones, outdated, viewName);
+            if (zones.Count == 0) return null;
+            var words = new ReportText(_project?.ReportOptions?.Language ?? ReportLanguage.English);
+            List<Vec2> luminaires = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Select(l => new Vec2(l.Position.X, l.Position.Y)).ToList();
+            return view => ZoneDrawing.Plan(zones, view.Scale, words, luminaires, new Vec2(view.RightDirection.X, view.RightDirection.Y), onHeatmap);
+        }
+
+        /// <summary>Draws the zones with their verdicts in the active plan view, without a heatmap.</summary>
+        public void VisualizeZones()
+        {
+            Func<View, ZoneDrawingPlan> planZones = ZonePlanner(false, out Func<string, string> text);
+            if (planZones == null) { StatusMessage = "This area has no zones to draw."; return; }
+            _drewZonesOnly = true;
+            StatusMessage = "Drawing zones...";
+            _dispatcher.Enqueue(uiApp =>
+            {
+                try
+                {
+                    Document doc = uiApp.ActiveUIDocument?.Document;
+                    View view = doc?.ActiveView;
+                    if (view == null) { SetStatusFromRevitThread("No active view found."); return; }
+                    _renderer.RenderZones(doc, view, planZones(view));
+                    SetStatusFromRevitThread(text(view.Name));
+                }
+                catch (Exception ex)
+                {
+                    FileLogger.Log($"Drawing zones failed: {ex}");
+                    SetStatusFromRevitThread($"Drawing zones failed: {ex.Message}");
+                }
+            });
         }
 
         private void OnZonesChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)

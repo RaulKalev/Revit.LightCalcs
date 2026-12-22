@@ -2344,6 +2344,7 @@ namespace LightCalcs.UI.ViewModels
             StatusMessage = "Rendering heatmap...";
             CalculationJobOutput output = LastOutput;
             ResultQuantity quantity = _selectedVisualizationMode;
+            Func<View, ZoneDrawingPlan> planZones = ZonePlanner(true, out Func<string, string> zoneText);
 
             _dispatcher.Enqueue(uiApp =>
             {
@@ -2359,9 +2360,10 @@ namespace LightCalcs.UI.ViewModels
 
                     _renderer.Render(doc, view, output,
                         quantity,
-                        UseMinValueThreshold ? MinValueThreshold : (double?)null);
+                        UseMinValueThreshold ? MinValueThreshold : (double?)null,
+                        planZones?.Invoke(view));
                     string modeLabel = QuantityRegistry.Get(quantity).RenderLabel;
-                    SetStatusFromRevitThread($"{modeLabel} heatmap rendered: {output.Results.Count} points on '{view.Name}'");
+                    SetStatusFromRevitThread($"{modeLabel} heatmap rendered: {output.Results.Count} points on '{view.Name}'. {zoneText(view.Name)}".TrimEnd());
                     // Refresh legend so it shows the actual rendered min/max range
                     _uiDispatcher?.Invoke(
                         () => OnPropertyChanged(nameof(LegendItems)));
@@ -2410,9 +2412,9 @@ namespace LightCalcs.UI.ViewModels
                     _uiDispatcher?.Invoke(() =>
                     {
                         if (HasResults)
-                            OfferUndo($"Heatmap removed from '{viewName}'.", "Draw again", VisualizeResults);
+                            OfferUndo($"Drawing removed from '{viewName}'.", "Draw again", _drewZonesOnly ? (Action)VisualizeZones : VisualizeResults);
                         else
-                            StatusMessage = $"Heatmap removed from '{viewName}'.";
+                            StatusMessage = $"Drawing removed from '{viewName}'.";
                     });
                 }
                 catch (Exception ex)
@@ -2494,7 +2496,8 @@ namespace LightCalcs.UI.ViewModels
     {
         public bool AllowElement(Element elem)
         {
-            return elem is CurveElement ce && ce.CurveElementType == CurveElementType.DetailCurve;
+            // The zones the plugin drew are detail lines too: a window selection over a room must not take them for walls
+            return elem is CurveElement ce && ce.CurveElementType == CurveElementType.DetailCurve && !ZoneRenderer.IsOwn(ce);
         }
 
         public bool AllowReference(Autodesk.Revit.DB.Reference reference, XYZ position)

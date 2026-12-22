@@ -23,7 +23,7 @@ For every scenario it writes, under `harness-output/`:
 
 - `report.md` has a summary table plus per-scenario checks (✅ pass, ⚠️ warn, ❌ fail) and the images inline. `summary.json` has the same data in machine-readable form.
 - `<scenario>/viewer_SyntheticTest.png` shows what the in-panel viewer draws. It uses the same P2–P98 colour range, one-pixel-per-cell bitmap, gradient, bilinear upscaling, wall/element symbols and legend.
-- `<scenario>/revit_SyntheticTest.png` shows what `FilledRegionRenderer` creates in the plan view: the merged rectangles per colour band, with the panel legend.
+- `<scenario>/revit_SyntheticTest.png` shows what `FilledRegionRenderer` creates in the plan view: the merged rectangles per colour band, with the panel legend and the zones on top. `revit_zones.png` (scenarios with zones) is *Draw zones only*. Letter widths are estimated, so look at the labels in Revit too.
 - `<scenario>/input.json` and `output.json` hold the exact job input and (synthetic) results.
 - With `--report` (or `--report-lang et` for Estonian, `--report-quantities TEST` to choose the table and CSV quantities): `<scenario>/report.pdf` and `<scenario>/report_pNN.png` (every page at 110 dpi, to look at), plus `report_all.pdf` and `report_all_summary.csv` with every scenario as an area of one project.
 

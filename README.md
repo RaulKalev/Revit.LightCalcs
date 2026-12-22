@@ -16,7 +16,7 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 - **Luminaires**: pick family instances (category *Lighting Fixtures* by default); one row per family type with its mounting (ceiling or wall), its photometric file (IES LM-63 or EULUMDAT/LDT) and, for families drawn another way round, a turn of the light distribution. Wall-mounted luminaires can be rotated by dragging in the plan viewer; the rotation is stored in the Revit model.
 - **Luminaire groups**: an instance parameter (for example an emergency circuit) splits the luminaires into group A and B; a run can use all or one group.
 - **Calculation grid**: spacing, height above the floor (default 0 m, the floor) and a border kept free of points (default 0.5 m).
-- **Viewer, heatmap, report**: the plan viewer, the filled-region heatmap in a Revit plan view and the PDF/CSV report (English or Estonian; plans, room statistics, criteria, value charts) are driven by a quantity registry (illuminance in lx is registered).
+- **Viewer, heatmap, report**: the plan viewer, the filled-region heatmap in a Revit plan view and the PDF/CSV report (English or Estonian; plans, room statistics, criteria, value charts) are driven by a quantity registry (illuminance in lx is registered). Zones and their verdicts can be drawn in the Revit view too, with or without the heatmap.
 - **Areas in the model**: a project's areas can be stored in the Revit model so a colleague can load them.
 - **Seams for the next steps**, stored but not used for calculation: a calculation mode per area.
 
@@ -75,7 +75,7 @@ Report/            Report content (room statistics, criteria, plan figures, EN/E
 Report/Pdf/        SkiaSharp painter: PDF pages, the dialog preview and the harness PNGs
 Revit/             Revit API helpers (data collector, dispatcher, model storage, compat shims)
 UI/                WPF window (MainWindow, MainViewModel, plan viewer, report dialog, themes)
-Visualization/     HeatmapMath (shared colour, grid and contour math) and FilledRegionRenderer (Revit)
+Visualization/     HeatmapMath (shared colour, grid and contour math) ZoneDrawing (zones in Revit, decided without Revit), FilledRegionRenderer and ZoneRenderer (Revit)
 Assets/            Ribbon icon
 deploy/            Revit add-in manifest
 docs/              architecture, migration, roadmap, design

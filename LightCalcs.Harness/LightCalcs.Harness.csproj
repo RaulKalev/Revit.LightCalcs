@@ -34,6 +34,7 @@
     <Compile Include="../IO/JobSerializer.cs" />
     <Compile Include="../Compute/*.cs" />
     <Compile Include="../Visualization/HeatmapMath.cs" />
+    <Compile Include="../Visualization/ZoneDrawing.cs" />
 
     <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
     <Compile Include="../Report/*.cs" />

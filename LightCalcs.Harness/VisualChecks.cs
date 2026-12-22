@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using LightCalcs.Domain;
+using LightCalcs.Report;
 using LightCalcs.Visualization;
 
 namespace LightCalcs.Harness
@@ -188,6 +189,18 @@ namespace LightCalcs.Harness
             string hiTxt = new string(parts[1].Trim().TakeWhile(c => char.IsDigit(c) || c == '.' || c == ',' || c == '-').ToArray());
             double hi = double.Parse(hiTxt, CultureInfo.InvariantCulture);
             return (lo, hi);
+        }
+
+        /// <summary>The Revit drawing of the zones: every zone labelled once, labels readable, nothing in another verdict's colour.</summary>
+        public static void Zones(List<FigureZone> zones, ZoneDrawingPlan plan, CheckContext ctx)
+        {
+            ctx.Assert("revit zones: one label per zone with its name", plan.Labels.Count == zones.Count &&
+                zones.All(z => plan.Labels.Count(l => l.Text.StartsWith(z.Label, StringComparison.Ordinal) && l.Outcome == z.Outcome) == 1),
+                $"{plan.Labels.Count} labels for {zones.Count} zones");
+            int overlaps = plan.Labels.Select((a, i) => plan.Labels.Skip(i + 1).Count(b =>
+                a.Left < b.Left + b.Width && b.Left < a.Left + a.Width && a.Bottom < b.Bottom + b.Height && b.Bottom < a.Bottom + a.Height)).Sum();
+            ctx.Assert("revit zones: no label on another", overlaps == 0, $"{overlaps} overlap(s)");
+            ctx.Assert("revit zones: a ring for every luminaire over its limit", plan.Rings.Count == zones.Sum(z => z.Glaring.Count), $"{plan.Rings.Count}");
         }
 
         static bool IsFinite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);

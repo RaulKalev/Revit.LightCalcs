@@ -54,9 +54,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   linked room, the model it is in. A tick acts at once; the first one replaces a boundary made another way (Undo brings
   it back). The area's own rooms are always listed, also before the rooms are read again.
 - The Zones page lists the area's escape routes and open areas with their width, size and EN 1838 verdict (*Pass*,
-  *Fail*, *Not assessed*, *Not calculated*; the numbers and clauses are in the tooltip and on the Results page). The
+  *Fail*, *Not assessed*, *No result*; the numbers and clauses are in the tooltip and on the Results page). The
   maintenance factor above the table starts empty; without it nothing is judged. A verdict disappears when
   any input of the area changes (luminaires, walls, zones, the factor), until the next run. The plan outlines each zone's evaluated part in the verdict's colour and marks its lowest value. Dots show where a route goes dark if one luminaire fails, and a ring marks a luminaire over the glare limit. *Pick exits and turns* takes clicks in a floor plan until Esc; *Pick equipment* takes two (the equipment and a point in front of it), and its height is entered in the table, empty until then. Near a wall it always faces squarely away from it; the second click only chooses the side. Both are a square on the plan.
+- *Draw in Revit view* puts the zones on top of the heatmap, with a white edge under their lines; *Draw zones only* leaves the heatmap out. Labels give the name, the lowest value and the verdict in words, in the report's language. *Remove from view* deletes both. The lines drawn cannot be picked as walls or routes.
 - The Run page opens with **Before you run**. While the calculation engine is unavailable (the case in this version) it
   starts with a notice, *Calculation not available*, with the reason, and Run stays disabled. It then shows: the boundary and luminaires the run will use, and warnings when they
   do not belong together (luminaires outside the boundary, on another level, or picked in another project; boundary
