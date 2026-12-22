@@ -30,7 +30,7 @@
     <!-- All domain model files (no Revit/WPF imports) -->
     <Compile Include="../Domain/*.cs" />
 
-    <!-- Photometric data model and reader registry (no readers yet; Revit- and Skia-free) -->
+    <!-- Photometric readers, data model and intensity lookup (Revit- and Skia-free) -->
     <Compile Include="../Photometry/*.cs" />
 
     <!-- File logger used by the job runner and the IFC readers -->

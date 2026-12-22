@@ -162,7 +162,7 @@ namespace LightCalcs.Domain
 
     /// <summary>
     /// A hash of everything in an area that changes its results (geometry, walls, grid settings, picked luminaires and
-    /// their type settings including the photometric file, the calculation mode and the zones' kind and geometry), so
+    /// their type settings including the photometric file and its content, the calculation mode and the zones' kind and geometry), so
     /// a report can tell when an area's results no longer match its inputs. Names, notes, zone names and sources, and
     /// display settings are left out.
     /// </summary>
@@ -196,6 +196,7 @@ namespace LightCalcs.Domain
                 sb.Append("S:"); S(g.TypeKey);
                 LuminaireTypeMapping m = g.Mapping ?? new LuminaireTypeMapping();
                 S(m.Mounting.ToString()); S(m.PhotometricFilePath);
+                if (!string.IsNullOrWhiteSpace(m.PhotometricFilePath)) S(Photometry.PhotometricFileStamp.Of(m.PhotometricFilePath));
                 foreach (LuminaireInstance i in g.Instances)
                 {
                     sb.Append(i.ElementId).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.Group);

@@ -25,22 +25,64 @@ namespace LightCalcs.Photometry
 
     /// <summary>
     /// The symmetry the file declares, so a reader can store only the C-planes it was given. A hint only: the data
-    /// holds exactly the planes in <see cref="PhotometricData.CPlaneAnglesDeg"/>, and nothing here expands it.
-    /// Append-only.
+    /// holds exactly the planes in <see cref="PhotometricData.CPlaneAnglesDeg"/>; <see cref="LightDistribution"/>
+    /// expands it. Append-only.
     /// </summary>
     public enum PhotometricSymmetry
     {
         Unknown = 0,
-        /// <summary>No symmetry: the planes cover 0–360°.</summary>
+        /// <summary>No symmetry: the planes cover the full circle from C0 (a closing C360 plane may be present or not).</summary>
         None = 1,
         /// <summary>Rotationally symmetric about the vertical axis: one C-plane.</summary>
         Rotational = 2,
-        /// <summary>Symmetric about the C0–C180 plane.</summary>
+        /// <summary>Symmetric about the C0–C180 plane: the planes cover C0–C180.</summary>
         AboutC0C180 = 3,
-        /// <summary>Symmetric about the C90–C270 plane.</summary>
+        /// <summary>Symmetric about the C90–C270 plane: the planes cover C90–C270 (EULUMDAT's C270–C0–C90 is mirrored onto it).</summary>
         AboutC90C270 = 4,
-        /// <summary>Symmetric about both the C0–C180 and C90–C270 planes: one quadrant.</summary>
+        /// <summary>Symmetric about both the C0–C180 and C90–C270 planes: the planes cover C0–C90.</summary>
         AboutBothPlanes = 5
+    }
+
+    /// <summary>
+    /// How the C0 plane lies relative to the luminaire's length axis. The two formats differ by 90°, so whoever places
+    /// the luminaire in the model must look at this before turning C-angles into plan directions. Append-only.
+    /// </summary>
+    public enum C0PlaneOrientation
+    {
+        Unknown = 0,
+        /// <summary>C0 is parallel to the length (IES LM-63).</summary>
+        AlongLength = 1,
+        /// <summary>C0 is perpendicular to the length (EULUMDAT).</summary>
+        AcrossLength = 2
+    }
+
+    /// <summary>The shape of the luminous opening seen from below. Append-only.</summary>
+    public enum LuminousShape
+    {
+        Unknown = 0,
+        /// <summary>No size given.</summary>
+        Point = 1,
+        Rectangular = 2,
+        /// <summary>Width and length both hold the diameter.</summary>
+        Circular = 3,
+        Elliptical = 4,
+        /// <summary>A shape the file describes that is none of the above (sphere, lying cylinder, ...); the sizes are its extents.</summary>
+        Other = 5
+    }
+
+    /// <summary>One lamp set of a EULUMDAT file. Several sets are alternative equipment for the same luminaire.</summary>
+    public class PhotometricLampSet
+    {
+        public int LampCount { get; set; } = 1;
+        public string LampType { get; set; } = "";
+        /// <summary>Total flux of all lamps of the set, lm (the luminaire's flux for absolute photometry).</summary>
+        public double TotalFluxLm { get; set; }
+        public string ColorTemperature { get; set; } = "";
+        public string ColorRendering { get; set; } = "";
+        /// <summary>Power including ballast, W; null when the file gives none.</summary>
+        public double? PowerW { get; set; }
+        /// <summary>True when the file marks the set as absolute photometry (a negative lamp count).</summary>
+        public bool IsAbsolute { get; set; }
     }
 
     /// <summary>
@@ -48,8 +90,9 @@ namespace LightCalcs.Photometry
     /// EULUMDAT/LDT map to: the C-γ system (C-plane angles around the vertical axis, γ angles from straight down) and
     /// one intensity per (C, γ) pair. Plain data, Revit- and Skia-free.
     /// <para>
-    /// Deliberately no interpolation, symmetry expansion or intensity lookup: those belong to the calculation engine
-    /// that will use this, together with the readers that fill it.
+    /// The intensities are the file's own numbers; the factors the file gives are kept beside them and combined in
+    /// <see cref="IntensityScale"/>. Interpolation, symmetry expansion and lookup in candela are in
+    /// <see cref="LightDistribution"/>.
     /// </para>
     /// </summary>
     public class PhotometricData
@@ -68,7 +111,7 @@ namespace LightCalcs.Photometry
 
         /// <summary>
         /// Intensities: one row per C-plane (in the order of <see cref="CPlaneAnglesDeg"/>), each with one value per
-        /// γ angle (in the order of <see cref="GammaAnglesDeg"/>), in <see cref="Unit"/>.
+        /// γ angle (in the order of <see cref="GammaAnglesDeg"/>), in <see cref="Unit"/>, before <see cref="IntensityScale"/>.
         /// </summary>
         public List<List<double>> Intensities { get; set; } = new List<List<double>>();
 
@@ -80,6 +123,60 @@ namespace LightCalcs.Photometry
 
         /// <summary>Number of lamps the rated flux applies to.</summary>
         public int LampCount { get; set; } = 1;
+
+        /// <summary>True for absolute photometry: the luminaire was measured as a whole, without a rated lamp flux.</summary>
+        public bool IsAbsolute { get; set; }
+
+        /// <summary>IES candela multiplier, or the EULUMDAT conversion factor for luminous intensities.</summary>
+        public double IntensityMultiplier { get; set; } = 1;
+
+        /// <summary>IES ballast factor; 1 for EULUMDAT.</summary>
+        public double BallastFactor { get; set; } = 1;
+
+        /// <summary>
+        /// IES ballast-lamp photometric factor. Only LM-63-1995 and older define it; 1 for later versions, which use the
+        /// field for something else, and for EULUMDAT.
+        /// </summary>
+        public double BallastLampFactor { get; set; } = 1;
+
+        /// <summary>
+        /// What a value of <see cref="Intensities"/> is multiplied by to give candela: the factors above and, for cd/klm,
+        /// the rated flux of all lamps in klm. No maintenance or emergency (battery) factor.
+        /// </summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public double IntensityScale => IntensityMultiplier * BallastFactor * BallastLampFactor *
+            (Unit == IntensityUnit.CandelaPerKilolumen ? RatedLumensPerLamp * LampCount / 1000.0 : 1.0);
+
+        /// <summary>Input power, W; null when the file gives none.</summary>
+        public double? InputPowerW { get; set; }
+
+        /// <summary>
+        /// The lamp sets of a EULUMDAT file, in file order; empty for IES. The first one is also in
+        /// <see cref="RatedLumensPerLamp"/>, <see cref="LampCount"/>, <see cref="IsAbsolute"/> and <see cref="InputPowerW"/>.
+        /// </summary>
+        public List<PhotometricLampSet> LampSets { get; set; } = new List<PhotometricLampSet>();
+
+        /// <summary>EULUMDAT light output ratio of the luminaire (LORL), %; null when not given. Already contained in the intensities.</summary>
+        public double? LightOutputRatioPercent { get; set; }
+
+        /// <summary>EULUMDAT downward flux fraction (DFF), %; null when not given.</summary>
+        public double? DownwardFluxFractionPercent { get; set; }
+
+        /// <summary>EULUMDAT tilt of the luminaire during measurement, degrees. Not applied to the intensities.</summary>
+        public double MeasurementTiltDeg { get; set; }
+
+        /// <summary>
+        /// IES TILT=INCLUDE data: output factor (<see cref="TiltFactors"/>) by the luminaire's tilt from its measured
+        /// position. Empty for TILT=NONE. Not part of <see cref="IntensityScale"/>, because it depends on the installation.
+        /// </summary>
+        public List<double> TiltAnglesDeg { get; set; } = new List<double>();
+        public List<double> TiltFactors { get; set; } = new List<double>();
+
+        /// <summary>How the C0 plane lies relative to <see cref="LuminousLengthM"/>.</summary>
+        public C0PlaneOrientation C0Orientation { get; set; } = C0PlaneOrientation.Unknown;
+
+        /// <summary>The shape of the luminous opening.</summary>
+        public LuminousShape LuminousShape { get; set; } = LuminousShape.Unknown;
 
         /// <summary>Luminous opening (the light-emitting area) in metres; 0 = a point source / not given.</summary>
         public double LuminousWidthM { get; set; }
@@ -95,9 +192,17 @@ namespace LightCalcs.Photometry
         /// </summary>
         public Dictionary<string, string> Metadata { get; set; } = new Dictionary<string, string>();
 
+        /// <summary>The format version the file declares ("IESNA:LM-63-2002"); empty when it declares none.</summary>
+        public string FormatVersion { get; set; } = "";
+
+        /// <summary>Things the user should know about how the file was read (one sentence each); empty when nothing is unusual.</summary>
+        public List<string> Warnings { get; set; } = new List<string>();
+
         /// <summary>
         /// Checks the shape of the data: both angle lists present, ascending and in range, one intensity row per
-        /// C-plane with one finite, non-negative value per γ angle, a positive lamp count and a non-negative flux.
+        /// C-plane with one finite, non-negative value per γ angle, a positive lamp count and a non-negative flux, factors
+        /// above 0, planes that cover what the declared symmetry needs, and γ angles that cover the lower half (0–90°),
+        /// the upper half (90–180°) or both, so nothing has to be guessed between or beyond the given angles.
         /// Returns the problems found; empty when the data is consistent. Says nothing about whether the values are
         /// photometrically plausible.
         /// </summary>
@@ -135,7 +240,49 @@ namespace LightCalcs.Photometry
             if (LampCount < 1) problems.Add("Lamp count must be at least 1.");
             if (double.IsNaN(RatedLumensPerLamp) || double.IsInfinity(RatedLumensPerLamp) || RatedLumensPerLamp < 0)
                 problems.Add("Rated lumens must be a finite, non-negative number.");
+            else if (Unit == IntensityUnit.CandelaPerKilolumen && RatedLumensPerLamp == 0)
+                problems.Add("The intensities are per 1000 lm, but no lamp flux is given.");
+            if (!(IntensityMultiplier > 0) || !(BallastFactor > 0) || !(BallastLampFactor > 0) || double.IsInfinity(IntensityScale))
+                problems.Add("The intensity multiplier and ballast factors must be above 0.");
+            if (problems.Count == 0) CheckCoverage(problems);
             return problems;
+        }
+
+        /// <summary>Tolerance for comparing angles that files give with one or two decimals, degrees.</summary>
+        internal const double AngleToleranceDeg = 0.05;
+
+        static bool Near(double a, double b) => Math.Abs(a - b) <= AngleToleranceDeg;
+
+        void CheckCoverage(List<string> problems)
+        {
+            double g0 = GammaAnglesDeg[0], g1 = GammaAnglesDeg[GammaAnglesDeg.Count - 1];
+            if (GammaAnglesDeg.Count < 2 || !(Near(g0, 0) || Near(g0, 90)) || !(Near(g1, 90) || Near(g1, 180)))
+                problems.Add(Format("Gamma angles run from {0}° to {1}°; they must cover 0–90°, 90–180° or 0–180°.", g0, g1));
+
+            List<double> planes = CPlaneAnglesDeg;
+            double c0 = planes[0], c1 = planes[planes.Count - 1];
+            switch (Symmetry)
+            {
+                case PhotometricSymmetry.Rotational:
+                    if (planes.Count != 1) problems.Add("A rotationally symmetric distribution must have one C-plane.");
+                    break;
+                case PhotometricSymmetry.AboutC0C180: NeedPlanes(0, 180); break;
+                case PhotometricSymmetry.AboutC90C270: NeedPlanes(90, 270); break;
+                case PhotometricSymmetry.AboutBothPlanes: NeedPlanes(0, 90); break;
+                case PhotometricSymmetry.None:
+                    double widest = 0;
+                    for (int i = 1; i < planes.Count; i++) widest = Math.Max(widest, planes[i] - planes[i - 1]);
+                    // The step from the last plane back to C360 may be no wider than the others, or planes are missing
+                    if (!Near(c0, 0) || planes.Count < 3 || 360 - c1 > widest + AngleToleranceDeg)
+                        problems.Add(Format("C-planes run from {0}° to {1}° and do not cover the full circle.", c0, c1));
+                    break;
+            }
+
+            void NeedPlanes(double from, double to)
+            {
+                if (!Near(c0, from) || !Near(c1, to))
+                    problems.Add(Format("C-planes run from {0}° to {1}°; the declared symmetry needs {2}° to {3}°.", c0, c1, from, to));
+            }
         }
 
         static void CheckAngles(List<double> angles, string name, double max, List<string> problems)

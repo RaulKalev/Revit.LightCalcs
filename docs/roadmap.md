@@ -2,18 +2,14 @@
 
 Ordered next tasks. Each has first steps, the files involved and an acceptance check. The seams they plug into are described in [architecture.md](architecture.md). Rules for all of them: no value is shown unless a real engine produced it; add tests in the same change; run `scripts/selftest.sh`.
 
-## 1. Photometric data models and IES/LDT parsers
+## 1. Photometric data models and IES/LDT parsers (done)
 
-First steps:
+`Photometry/IesReader.cs` reads IES LM-63 (1986 to 2019 headers) and `Photometry/EulumdatReader.cs` reads EULUMDAT. `LightDistribution` gives candela at any (C, gamma) and the total flux. `AreaFingerprint` hashes the photometric file's content. Nothing in the UI uses them yet (task 5). Limits, all reported and never guessed around:
 
-- Extend `Photometry/PhotometricData.cs` only where a parser needs it (it already holds C-planes, gamma angles, intensity matrix, unit, rated lumens, lamp count, luminous dimensions, symmetry, metadata, and `Validate()`).
-- Add `Photometry/IesReader.cs` (IES LM-63-2002, with the 1991 and 1995 variants tolerated) and `Photometry/EulumdatReader.cs`, both implementing `IPhotometricFileReader`; register them in `PhotometricFileReaders.CreateDefault()`.
-- Expand symmetry (rotational, one or two planes) to a full matrix or provide an `IntensityAt(c, gamma)` interpolation helper in `Photometry/`.
-- Put sample files under `LightCalcs.Tests` (small, hand-made or freely licensed) and keep them out of the plugin DLL.
-- Settle what `PhotometricData` is missing before the readers depend on it: the IES photometric type (A, B or C), the candela multiplier, ballast and ballast-lamp factors and `TILT` handling (IES), the EULUMDAT light output ratio (LORL) and downward flux fraction (DFF), multiple lamp sets (EULUMDAT), and the luminous-opening shape (rectangular, circular, …).
-- The area fingerprint (`AreaFingerprint`) hashes only the photometric file's path: hash a content hash or a file stamp (size and write time) too, so editing a file marks the areas that use it as changed.
-
-Acceptance: round-trip tests for every symmetry and unit (cd and cd/klm); malformed files give `Invalid`/`ReadFailed` with a message, never an exception; `PhotometricFileReaders.Read` returns `Ok` for the samples; a luminaire type without a file remains "not supported yet"/no photometry. No plugin UI change needed yet.
+- IES type A and B photometry and `TILT=<file>` are refused. `TILT=INCLUDE` factors are kept in the data but not applied.
+- The IES ballast-lamp factor is applied up to LM-63-1995 only; later versions use that field for something else.
+- A EULUMDAT file with several lamp sets uses the first one, with a warning; choosing another needs UI.
+- **C0 is along the luminaire length in IES and across it in EULUMDAT** (`PhotometricData.C0Orientation`). The data keeps the file's own angles. The direction of the 90 degree turn (which side of the luminaire is C90) must be settled in task 5 against DIALux with an asymmetric luminaire.
 
 ## 2. Direct illuminance calculation engine
 

@@ -38,7 +38,7 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Full path of the photometric file (IES LM-63 or EULUMDAT/LDT) for this type; empty = none. Only stored:
-        /// nothing reads the file yet, and there is no UI to set it in this version.
+        /// no calculation uses the file yet, and there is no UI to set it in this version.
         /// </summary>
         public string PhotometricFilePath { get; set; } = "";
     }

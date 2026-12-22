@@ -20,7 +20,7 @@ namespace LightCalcs.Compute
     /// <c>Rooms</c> for obstruction; <c>Settings</c> for the grid values; <c>Mode</c> (emergency / normal) and
     /// <c>Zones</c> (escape routes, open areas, task areas: copies of the area's, no grid along them yet) for what the
     /// area is calculated for. Photometric files are read with
-    /// <c>LightCalcs.Photometry.PhotometricFileReaders</c> (no readers exist yet); a source without usable
+    /// <c>LightCalcs.Photometry.PhotometricFileReaders</c> and looked up with <c>LightDistribution</c>; a source without usable
     /// photometry must be reported, never replaced by an assumed distribution.
     /// </description></item>
     /// <item><description>

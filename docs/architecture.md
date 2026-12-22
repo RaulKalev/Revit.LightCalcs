@@ -11,7 +11,7 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `App.cs` | ribbon button, native Skia preload | no | yes |
 | `Domain/` | job input/output, `ResultQuantity`/`QuantityRegistry`, areas, rooms, walls, grid, luminaires, `JobInputBuilder`, `RunPreflight`, `CalculationZone`, IFC wall reading | yes | yes |
 | `Compute/` | `ICalculationEngine`, `JobRunner`, `UnavailableEngine` | yes | yes |
-| `Photometry/` | `PhotometricData`, `IPhotometricFileReader`, `PhotometricFileReaders` (no readers yet) | yes | yes |
+| `Photometry/` | `PhotometricData`, `PhotometricFileReaders` with `IesReader` and `EulumdatReader`, `LightDistribution` (candela at any angle), `PhotometricFileStamp` | yes | yes |
 | `Visualization/HeatmapMath.cs` | colour range, gradient, grid placement, strip merging, contour lines, legend bands | yes | yes |
 | `Visualization/FilledRegionRenderer.cs` | draws the strips as filled regions in a plan view | no | yes |
 | `Report/` | `ReportBuilder`, `RoomStatistics`, `CriteriaEvaluator`, `PlanFigureBuilder`, `ReportSettings`, `ReportText` (EN/ET), `ReportDocument` | yes | yes |
@@ -94,7 +94,7 @@ Rules: enums persisted as integers are append-only; the Extensible Storage GUIDs
 
 | Capability | Implement in | Plugs into | Notes |
 |---|---|---|---|
-| IES (LM-63) and LDT (EULUMDAT) readers | new classes in `Photometry/` (for example `IesReader`, `EulumdatReader`) implementing `IPhotometricFileReader` | `PhotometricFileReaders.CreateDefault()` registers them; `Read` already validates with `PhotometricData.Validate()` and reports unsupported/failed/invalid | Revit-free, tested from `LightCalcs.Tests` with sample files; tabulated intensity, symmetry expansion, units (cd or cd/klm) |
+| IES (LM-63) and LDT (EULUMDAT) readers | done: `Photometry/IesReader.cs`, `Photometry/EulumdatReader.cs`; lookup in `Photometry/LightDistribution.cs` | `PhotometricFileReaders.CreateDefault()` registers them; `Read` validates with `PhotometricData.Validate()` and reports unsupported/failed/invalid | An engine builds one `LightDistribution` per file and asks `IntensityAt(c, gamma)` in cd. **C0 differs per format** (`PhotometricData.C0Orientation`): along the luminaire length in IES, across it in EULUMDAT |
 | Luminaire photometry assignment UI | `UI/` (Luminaires page, per-type file picker, reader feedback), `Domain/LuminaireTypeMapping` (add flux, lamp count, emergency factor, append-only), `MainViewModel` | `LuminaireTypeMapping.PhotometricFilePath` is already stored, fingerprinted and passed in `ComputeSource.Mapping`; add the fields to `JobInputBuilder.BuildSource` | Add new state in `CaptureArea`/`ApplyArea` and the fingerprint; `RunPreflight` should block when a luminaire has no usable photometry |
 | Direct illuminance engine | new `Compute/DirectIlluminanceEngine.cs` implementing `ICalculationEngine`; pure geometry and photometry helpers beside it | change `JobRunner.DefaultEngine()` (the single selection point); the engine reads `CalculationJobInput`, returns `ResultQuantity.Illuminance` with `Status = Completed`; `UnavailableEngine` stays for the case where it cannot run | Follow the contract in the `ICalculationEngine` doc comment; point-source inverse-square with cosine factors first; obstruction by `Walls` later; tests against closed-form cases |
 | Emergency zones and escape routes | `Domain/CalculationZone` (exists, persisted, no UI), a new `Domain/` zone-to-receiver builder next to `ReceiverGrid`, a "Zones" part of the UI | `AnalysisArea.Zones` and `AnalysisArea.Mode`; the builder is called from `JobInputBuilder` so the job carries receivers tagged by zone | Receivers need a zone id/kind (extend `ReceiverPoint`); route width, 0.5 m edge strip and open-area rules from EN 1838 are decided here |
@@ -108,4 +108,4 @@ Rules: enums persisted as integers are append-only; the Extensible Storage GUIDs
 
 ## Seams that exist but are unused
 
-`LuminaireTypeMapping.PhotometricFilePath`, `ComputeSource.Mapping`, `CalculationZone` / `ZoneKind` / `CalculationMode` on `AnalysisArea`, `PhotometricFileReaders` (no readers), `ICalculationEngine` with `UnavailableEngine`, and `ResultQuantity.Illuminance` (registered, never produced). Unit tests in `LightingSeamTests.cs` pin their shapes and round trips.
+`LuminaireTypeMapping.PhotometricFilePath`, `ComputeSource.Mapping`, `CalculationZone` / `ZoneKind` / `CalculationMode` on `AnalysisArea`, `PhotometricFileReaders` and `LightDistribution` (tested, not called by the plugin yet), `ICalculationEngine` with `UnavailableEngine`, and `ResultQuantity.Illuminance` (registered, never produced). Unit tests in `LightingSeamTests.cs` pin their shapes and round trips.

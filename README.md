@@ -6,7 +6,7 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 
 ## Status
 
-**This is a foundation, not a lighting calculator.** There is no lighting calculation engine, no IES/LDT reader and no EN 1838 evaluation. Run is blocked with the notice "Calculation not available", and the plugin never shows a lighting value it did not calculate. What works is the set-up around the calculation: areas, walls and rooms, luminaire picking, the calculation grid, the Run checklist, and the viewer, Revit heatmap and report code that will show results once an engine exists. That code has only been exercised with clearly labelled synthetic test data in the headless harness. Nothing has been tested inside Revit yet (loading the add-in, the window, picking elements, saving areas in the model, drawing in a view). The next steps are in [docs/roadmap.md](docs/roadmap.md).
+**This is a foundation, not a lighting calculator.** There is no lighting calculation engine and no EN 1838 evaluation. IES and LDT files can be read by the code, but the window has no place to choose one yet. Run is blocked with the notice "Calculation not available", and the plugin never shows a lighting value it did not calculate. What works is the set-up around the calculation: areas, walls and rooms, luminaire picking, the calculation grid, the Run checklist, and the viewer, Revit heatmap and report code that will show results once an engine exists. That code has only been exercised with clearly labelled synthetic test data in the headless harness. Nothing has been tested inside Revit yet (loading the add-in, the window, picking elements, saving areas in the model, drawing in a view). The next steps are in [docs/roadmap.md](docs/roadmap.md).
 
 ## What is in it
 
@@ -17,7 +17,7 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 - **Calculation grid**: spacing, height above the floor (default 0 m, the floor) and a border kept free of points (default 0.5 m).
 - **Viewer, heatmap, report**: the plan viewer, the filled-region heatmap in a Revit plan view and the PDF/CSV report (English or Estonian; plans, room statistics, criteria, value charts) are driven by a quantity registry (illuminance in lx is registered). With no engine they show nothing.
 - **Areas in the model**: a project's areas can be stored in the Revit model so a colleague can load them.
-- **Seams for the lighting work**, all stored or declared but not used for calculation: a photometric data model and reader registry (`Photometry/`, no readers), a photometric file path per luminaire type, calculation zones and a calculation mode per area, and the documented engine interface `Compute/ICalculationEngine.cs`.
+- **Seams for the lighting work**, all stored or declared but not used for calculation: IES and LDT readers with intensity lookup (`Photometry/`), a photometric file path per luminaire type, calculation zones and a calculation mode per area, and the documented engine interface `Compute/ICalculationEngine.cs`.
 
 ## Revit compatibility
 
@@ -68,7 +68,7 @@ See [TESTING.md](TESTING.md).
 Commands/          Revit IExternalCommand entry point (LightCalcsCommand)
 Compute/           Engine seam: ICalculationEngine, JobRunner, UnavailableEngine (no lighting engine yet)
 Domain/            Data models (CalculationJobInput/Output, ResultQuantity, QuantityRegistry, LuminaireInstance, AnalysisArea, CalculationZone, ...)
-Photometry/        Photometric data model and reader registry (no readers yet), Revit- and Skia-free
+Photometry/        IES and EULUMDAT readers, photometric data model, intensity lookup; Revit- and Skia-free
 IO/                JSON job serialisation, file logger, settings store, project files (areas)
 Report/            Report content (room statistics, criteria, plan figures, EN/ET text), Revit- and Skia-free
 Report/Pdf/        SkiaSharp painter: PDF pages, the dialog preview and the harness PNGs
