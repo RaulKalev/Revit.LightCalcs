@@ -22,7 +22,7 @@ namespace LightCalcs.Automation
         private static readonly string[] Fields = new[]
         {
             "operation", "rooms", "level", "category", "areaName", "area", "mode", "gridSpacingM", "heightM", "borderM",
-            "maintenanceFactor", "leaveOutTypes", "withoutVerdict"
+            "maintenanceFactor", "leaveOutTypes", "withoutVerdict", "zones"
         }.Concat(NormalOnly).ToArray();
 
         /// <summary>Every field a run request can have.</summary>
@@ -50,6 +50,9 @@ namespace LightCalcs.Automation
         /// <summary>Luminaire types that take no part; null = not given.</summary>
         public List<string> LeaveOutTypes { get; private set; }
 
+        /// <summary>Escape routes and open areas to add to the area or change in it; null = not given.</summary>
+        public AutomationZones Zones { get; private set; }
+
         /// <summary>The user agreed to values without a pass or fail, so a missing factor or required value does not stop the run.</summary>
         public bool WithoutVerdict { get; private set; }
 
@@ -75,7 +78,8 @@ namespace LightCalcs.Automation
                 HighestUgr = Number(json, "highestUgr", 10, 40),
                 UtilisationProfile = Text(json, "utilisationProfile"),
                 LeaveOutTypes = IsGiven(json, "leaveOutTypes") ? Texts(json, "leaveOutTypes") : null,
-                WithoutVerdict = Flag(json, "withoutVerdict")
+                WithoutVerdict = Flag(json, "withoutVerdict"),
+                Zones = AutomationZones.ParseList(json["zones"])
             };
             if (r.Area.Length > 0 == r.Rooms.Count > 0)
                 throw new AutomationRefusedException("Give either 'rooms' (a new area is made of them) or 'area' (an area to calculate again).");
@@ -129,6 +133,8 @@ namespace LightCalcs.Automation
             if (mode == CalculationMode.Emergency && (RequiredAverageLx ?? RequiredUniformity ?? HighestUgr ?? CeilingReflectance ?? WallReflectance ??
                                                       FloorReflectance ?? CeilingHeightM ?? EyeHeightM) != null)
                 throw new AutomationRefusedException("The area has Emergency lighting; reflectances, ceiling and eye height and required values belong to Normal lighting. Give mode Normal to calculate that.");
+            if (mode == CalculationMode.Normal && Zones?.Changes == true)
+                throw new AutomationRefusedException("Escape routes and open areas are judged for Emergency lighting only. Give mode Emergency, or leave 'zones' out.");
 
             // Another lighting's grid is no choice for this one: emergency light is calculated on the floor
             if (isNewLighting && GridSpacingM == null) Need("gridSpacingM", "Distance between calculation points, m.");

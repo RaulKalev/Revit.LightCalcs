@@ -27,9 +27,9 @@ namespace LightCalcs.Automation
     {
         public const string OpStatus = "status", OpListRooms = "listRooms", OpListLuminaires = "listLuminaires",
             OpRun = "run", OpJob = "job", OpGetResults = "getResults", OpSetLightFile = "setLightFile", OpTryLayout = "tryLayout",
-            OpReport = "report", OpDraw = "draw";
+            OpReport = "report", OpDraw = "draw", OpSetZones = "setZones";
 
-        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires, OpRun, OpJob, OpGetResults, OpSetLightFile, OpTryLayout, OpReport, OpDraw };
+        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires, OpRun, OpJob, OpGetResults, OpSetLightFile, OpTryLayout, OpReport, OpDraw, OpSetZones };
 
         /// <summary>The value of "level" that means every storey.</summary>
         public const string AllLevels = "*";
