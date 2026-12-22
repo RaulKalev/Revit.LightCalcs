@@ -242,10 +242,10 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>Areas that are not calculated or changed since: what "Calculate" runs.</summary>
         private List<ReportAreaNode> Stale => Areas.Where(a => a.NeedsCalculation).ToList();
 
-        public bool CanCalculate => _main.IsEngineAvailable && !_main.IsRunning && !_main.IsRunningAll && Stale.Count > 0;
+        public bool CanCalculate => _main.IsEngineAvailable && !_main.HasErrors && !_main.IsRunning && !_main.IsRunningAll && Stale.Count > 0;
 
-        /// <summary>Tooltip of Calculate: what it does, or why it is disabled while the engine cannot run.</summary>
-        public string CalculateToolTip => _main.IsEngineAvailable
+        /// <summary>Tooltip of Calculate: what it does, or why it is disabled (a wrong entry on a page, or no engine).</summary>
+        public string CalculateToolTip => _main.HasErrors ? _main.RunAllToolTip : _main.IsEngineAvailable
             ? "Run the areas that are not calculated or changed since"
             : _main.EngineUnavailableNotice;
 

@@ -1731,7 +1731,7 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.ComputeTimeSeconds, StringFormat={}{0:F2} s}" />
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastRunTime}" />
                                         <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Compute time" />
                                     </DockPanel>
                                 </StackPanel>

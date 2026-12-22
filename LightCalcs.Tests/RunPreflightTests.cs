@@ -175,11 +175,12 @@ namespace LightCalcs.Tests
         {
             var input = Valid();
             input.InvalidMaintenanceFactor = true;
+            input.MaintenanceFactor = 1;     // the last valid one, still stored
             input.Zones.Add(new CalculationZone { Name = "Z", Kind = ZoneKind.OpenArea, Outline = input.Boundary[0].Vertices.ToList() });
             var items = RunPreflight.Check(input);
             Assert.False(RunPreflight.CanRun(items));
             Assert.Contains(items, i => i.IsBlocker && i.FixPage == "Zones");
-            Assert.DoesNotContain(items, i => i.Title == "No maintenance factor");
+            Assert.DoesNotContain(items, i => i.Title == "No maintenance factor" || i.Title == "Escape routes and open areas");
             Assert.DoesNotContain(items, i => i.FixPage == "Grid");
         }
     }
