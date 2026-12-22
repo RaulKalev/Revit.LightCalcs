@@ -191,6 +191,16 @@ namespace LightCalcs.Tests
             }
         }
 
+        /// <summary>As DIALux evo 13.2: a small luminaire is rated by its luminance, not by CIE 147's rule for areas under 0.005 m².</summary>
+        [Fact]
+        public void Glare_OfASmallLuminaireFollowsItsLuminance()
+        {
+            Vec3 toLuminaire = new Vec3(3, 1, 1.6), view = new Vec3(1, 0, 0);
+            double p = GlareRating.PositionIndex(toLuminaire, view);
+            Assert.Equal(50.0 * 50 / (0.002 * toLuminaire.LengthSquared * p * p), GlareRating.Source(50, 0.002, toLuminaire, view), 6);
+            Assert.True(GlareRating.Source(50, 0, toLuminaire, view) < double.PositiveInfinity);
+        }
+
         static double Direct(CalculationJobInput input)
         {
             CalculationMode mode = input.Mode;

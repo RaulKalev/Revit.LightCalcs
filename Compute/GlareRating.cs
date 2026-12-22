@@ -13,10 +13,11 @@ namespace LightCalcs.Compute
         public const double Lowest = 10;
 
         /// <summary>
-        /// Projected areas below this count as it, m²: CIE 147 rates small sources by their intensity alone,
-        /// L² ω = 200 I² / r², which is the same.
+        /// Smallest luminous area seen from the eye, m²: an opening seen edge-on would otherwise count as infinitely bright.
+        /// CIE 147 rates sources under 0.005 m² by their intensity alone, which gives up to 6 less for small emergency
+        /// luminaires. DIALux evo 13.2 does not use that rule, so LightCalcs does not either (docs/roadmap.md section 8).
         /// </summary>
-        public const double SmallSourceM2 = 0.005;
+        public const double LeastProjectedM2 = 0.0001;
 
         public static double Ugr(double sum, double backgroundCdM2) =>
             sum <= 0 ? Lowest
@@ -29,7 +30,7 @@ namespace LightCalcs.Compute
             double p = PositionIndex(fromEye, view);
             // L = I / A and ω = A / r², so L² ω = I² / (A r²)
             return double.IsInfinity(p) || cd <= 0 ? 0
-                : cd * cd / (Math.Max(projectedM2, SmallSourceM2) * fromEye.LengthSquared * p * p);
+                : cd * cd / (Math.Max(projectedM2, LeastProjectedM2) * fromEye.LengthSquared * p * p);
         }
 
         /// <summary>
