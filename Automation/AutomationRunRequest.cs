@@ -56,9 +56,7 @@ namespace LightCalcs.Automation
         /// <summary>Reads the request. The ranges are those of the window's fields. An unknown field is refused: ignored, it would calculate with another setting than meant.</summary>
         public static AutomationRunRequest Parse(JObject json)
         {
-            var unknown = json.Properties().Select(p => p.Name).Where(n => !Fields.Contains(n)).ToList();
-            if (unknown.Count > 0)
-                throw new AutomationRefusedException($"Unknown field(s): {string.Join(", ", unknown)}. Fields: {string.Join(", ", Fields.Skip(1))}.");
+            RefuseUnknown(json, Fields);
             var r = new AutomationRunRequest
             {
                 Rooms = Texts(json, "rooms"), Level = Text(json, "level"), AreaName = Text(json, "areaName"), Area = Text(json, "area"),
@@ -254,6 +252,21 @@ namespace LightCalcs.Automation
             if (found.Count == 1) return found[0];
             throw new AutomationRefusedException((found.Count == 0 ? $"There is no area '{idOrName}'." : $"{found.Count} areas are called '{idOrName}': give the id.") + " See 'areas'.",
                 new JObject { ["areas"] = new JArray(areas.Select(AreaRow)) });
+        }
+
+        /// <summary>
+        /// The area with this id or name as it is with its calculated lighting shown; refuses when it has no results or two and
+        /// no <paramref name="mode"/> chooses. <paramref name="noName"/> is the answer when none is named.
+        /// </summary>
+        public static AnalysisArea Calculated(LightCalcsProject project, string idOrName, CalculationMode? mode, string noName)
+        {
+            if (idOrName.Length == 0)
+                throw new AutomationRefusedException(noName + " See 'areas'.", new JObject { ["areas"] = new JArray((project?.Areas ?? new List<AnalysisArea>()).Select(AreaRow)) });
+            AnalysisArea area = Find(project, idOrName);
+            var calculated = area.Lightings.Where(m => (mode == null || m == mode) && area.In(m).HasResults).ToList();
+            if (calculated.Count == 0) throw new AutomationRefusedException($"The area '{area.Name}' has no {(mode == null ? "" : mode + " ")}results. Calculate it first.");
+            if (calculated.Count > 1) throw new AutomationRefusedException($"The area '{area.Name}' has Emergency and Normal results. Give 'mode'.");
+            return area.In(calculated[0]);
         }
 
         /// <summary>

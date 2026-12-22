@@ -635,41 +635,12 @@ namespace LightCalcs.UI.ViewModels
         private static string RunName(AnalysisArea a) =>
             a.Other == null ? a.Name : a.Name + (a.Mode == CalculationMode.Normal ? ", normal lighting" : ", emergency lighting");
 
-        /// <summary>
-        /// The project's areas as the report sees them, one entry per lighting: each one's last job (input and output read from the job files),
-        /// its walls and luminaires and whether its results are current.
-        /// </summary>
+        /// <summary>The project's areas as the report sees them, with what the window shows now.</summary>
         public List<Report.ReportAreaData> BuildReportAreas()
         {
-            var list = new List<Report.ReportAreaData>();
-            if (_project == null) return list;
+            if (_project == null) return new List<Report.ReportAreaData>();
             SaveSettingsCore();
-            foreach (AnalysisArea a in _project.Areas.SelectMany(x => x.Lightings.Select(m => x.In(m))))
-            {
-                var (input, output) = JobSerializer.TryLoad(a.LastJobId);
-                // A zone renamed after the run keeps its results: the report names it as it is called now
-                foreach (CalculationZone z in a.Zones)
-                {
-                    foreach (CalculationZone old in input?.Zones?.Where(x => x.Id == z.Id) ?? new CalculationZone[0]) old.Name = z.Name;
-                    foreach (ZoneResult r in output?.ZoneResults?.Where(x => x.ZoneId == z.Id) ?? new ZoneResult[0]) r.Name = z.Name;
-                }
-                list.Add(new Report.ReportAreaData
-                {
-                    AreaId = a.KeyOf(a.Mode),
-                    AreaName = a.Name,
-                    Lighting = a.Other == null ? (CalculationMode?)null : a.Mode,
-                    Mode = a.Mode,
-                    Notes = a.Notes,
-                    LevelName = a.LuminaireGroups.SelectMany(g => g.Instances).Select(i => i.LevelName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "",
-                    Input = input,
-                    Output = output,
-                    WallGroups = a.WallGroups,
-                    LuminaireGroups = a.LuminaireGroups,
-                    Required = a.Normal,
-                    Status = input == null || output == null ? AreaResultStatus.NotCalculated : a.ResultStatus
-                });
-            }
-            return list;
+            return Report.ProjectReport.AreasOf(_project);
         }
 
         // ---- Areas in the Revit model ----

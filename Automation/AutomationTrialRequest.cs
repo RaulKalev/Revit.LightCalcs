@@ -124,10 +124,7 @@ namespace LightCalcs.Automation
 
         public static AutomationTrialRequest Parse(JObject json)
         {
-            var fields = OwnFields.Concat(AutomationRunRequest.FieldNames.Except(NotForTrials)).ToList();
-            var unknown = json.Properties().Select(p => p.Name).Where(n => !fields.Contains(n)).ToList();
-            if (unknown.Count > 0)
-                throw new AutomationRefusedException($"Unknown field(s): {string.Join(", ", unknown)}. Fields: {string.Join(", ", fields.Where(f => f != "operation"))}.");
+            RefuseUnknown(json, OwnFields.Concat(AutomationRunRequest.FieldNames.Except(NotForTrials)).ToList());
             string room = Text(json, "room");
             if (room.Length == 0) throw new AutomationRefusedException("Give 'room': one room by key, number, \"number name\" or name.");
             if (!(json["layouts"] is JArray layouts) || layouts.Count == 0 || layouts.Count > MaxLayouts)

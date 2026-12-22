@@ -4,7 +4,8 @@ Drives LightCalcs without its window, for an AI agent through the revit_mcp conn
 `revit_lightcalcs_*`). The code is in `Automation/`: `LightCalcsAutomation` talks to Revit; the rest is Revit-free and unit
 tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a run's settings and its area),
 `AutomationJob` (the running calculation), `AutomationResults` (values and verdicts), `AutomationLightFile` (a type's light file) and
-`AutomationTrialRequest` / `AutomationTrial` (layouts that are not in the model).
+`AutomationTrialRequest` / `AutomationTrial` (layouts that are not in the model), `AutomationReportRequest` / `AutomationReport` (the PDF) and
+`AutomationDrawing` (results in a plan view).
 
 ## Calling it
 
@@ -12,7 +13,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 4
+    public static readonly int ApiVersion;                          // 5
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -29,9 +30,10 @@ Every answer has `ok`, `status` (`done`, `refused` = the request must change, `f
 
 ## Operations
 
-None changes the model. `run` changes the project's LightCalcs areas, `job` can cancel and save and `setLightFile` changes the
-light file of a type; the others only read. Version 2 added `run`, `job` and `getResults`, and `lastJob` in `status`;
-version 3 added `setLightFile`; version 4 added `tryLayout`, trials in `job` and `lastJob`, and light files for types that are loaded but not placed.
+Only `draw` changes the model. `run` changes the project's LightCalcs areas, `job` can cancel and save and `setLightFile` changes the
+light file of a type; `report` writes a file; the others only read. Version 2 added `run`, `job` and `getResults`, and `lastJob` in `status`;
+version 3 added `setLightFile`; version 4 added `tryLayout`, trials in `job` and `lastJob`, and light files for types that are loaded but not placed;
+version 5 added `report` and `draw`, and reports in `job` and `lastJob`.
 
 ### `status`
 
@@ -158,5 +160,43 @@ A layout that did not fail, or the only one, also has `place`: `on` (`level`, `c
 `levelName` and `placements` in mm with `rotationDegrees`. On a `level`, `z` is the height above it; for a `ceilingFace` it is 100 mm
 below the mounting height and the face must be within `maxDistanceMm`, so a slab higher up is not taken for the ceiling, and the
 turn is counted as seen from below. Values of a trial are lost when Revit closes; `getResults` does not have them.
+
+### `report`
+
+Writes the PDF report of the report dialog, by the same code, in the background; follow it with `job`. What the request does not say is as
+in the dialog (contents, layout, criteria, project details, language), and the dialog's settings stay as they are.
+
+| Field | |
+|---|---|
+| `areas` | Ids or names of the areas to report. Missing: those ticked in the dialog. Rooms unticked there stay out. |
+| `mode` | `Emergency` or `Normal`, to report only that lighting of the `areas` given. Missing: both, as far as they are calculated. |
+| `path` | Full path of a `.pdf`, or an existing folder. Missing: the folder the dialog offers (the last one used, else the model's). |
+| `overwrite` | Replace the file named in `path`; without it an existing one is refused. A name chosen here gets a free number instead. |
+| `language` | `English` or `Estonian`. |
+| `csv` | Also write the room summary and the grid values as CSV beside the PDF. |
+
+Refused while a job runs or another report is written. The window may be open: `windowOpen` then says that its latest changes may be missing.
+Returns `jobId`, `state`, `report` true, `path`, `areas` (`name`, `mode`, `results`, `roomsLeftOut`), `areasLeftOut`, `language`, `layout`
+and `emptyProjectFields` (project details that print as nothing). Outdated areas are in the report without verdicts, as in the dialog. When it has
+ended, `job` gives `pages`, `csvFiles` or `error`.
+
+### `draw`
+
+Draws an area's results into a plan view as *Draw in Revit view* does (coloured squares, with the zones on top), or removes them.
+It is the only operation that changes the model: ask with `preview` first.
+
+| Field | |
+|---|---|
+| `area`, `mode` | The area, by id or name, and its lighting when both have results. |
+| `view` | Id or name of a floor or ceiling plan. Missing: the active view. Refusals list `views`. |
+| `quantity` | `Illuminance` (default) or `Ugr`. |
+| `zonesOnly` | Only the zones with their verdicts (*Draw zones only*). |
+| `remove` | Instead: remove everything LightCalcs drew in the view. When there is nothing, `views` lists where there is. |
+| `preview` | Only tell what would be drawn or removed. |
+
+What LightCalcs drew in the view before is replaced. Returns `view`, `viewId`, `level`, `results`, `quantity`, `points`, `regions`, `colours` (the
+values of each colour, since no legend is drawn), `hiddenBelowLx` when the area hides low values, `zones` with verdicts, `replacedElements`,
+`notes` (such as a plan of another level) and, once drawn, `elements`. Outdated results are drawn without verdicts. The filled region,
+line and text types made for the drawing stay in the model after removing it, as with the window.
 
 A missing light file, maintenance factor or required value is reported, never filled in: the caller must ask the user.

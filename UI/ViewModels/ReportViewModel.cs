@@ -438,7 +438,6 @@ namespace LightCalcs.UI.ViewModels
         public void RefreshAssessments()
         {
             var req = Request();
-            req.Options = Options.Clone();
             req.Options.ExcludedAreaIds = new List<string>();
             req.Options.ExcludedRooms = new List<string>();
             var t = new ReportText(Options.Language);
@@ -451,16 +450,7 @@ namespace LightCalcs.UI.ViewModels
             }
         }
 
-        private ReportRequest Request() => new ReportRequest
-        {
-            Project = Info,
-            Criteria = Criteria,
-            Options = Options,
-            Areas = Areas.Select(a => a.Data).ToList(),
-            ModelName = _project.ProjectName,
-            PluginVersion = typeof(ReportViewModel).Assembly.GetName().Version?.ToString(3) ?? "",
-            Date = DateTime.Now
-        };
+        private ReportRequest Request() => ProjectReport.Request(_project, Areas.Select(a => a.Data).ToList());
 
         // ------------------------------------------------------------------ preview
 
@@ -516,9 +506,6 @@ namespace LightCalcs.UI.ViewModels
             var cts = new CancellationTokenSource();
             _previewCts = cts;
             ReportRequest req = Request();
-            req.Options = Options.Clone();
-            req.Project = Info.Clone();
-            req.Criteria = Criteria.Clone();
             if (ReportBuilder.IncludedAreas(req).Count == 0)
             {
                 ReplacePainter(null);
@@ -568,28 +555,9 @@ namespace LightCalcs.UI.ViewModels
 
         // ------------------------------------------------------------------ export
 
-        /// <summary>Default file name: "Model – Lighting calculation report – 2026-11-03.pdf".</summary>
-        public string DefaultFileName()
-        {
-            string stem = string.IsNullOrWhiteSpace(Info.ProjectName) ? _project.ProjectName : Info.ProjectName;
-            string title = new ReportText(Options.Language).ReportTitle;
-            string name = $"{stem} – {title} – {DateTime.Now:yyyy-MM-dd}.pdf";
-            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            return name;
-        }
+        public string DefaultFileName() => ProjectReport.FileName(_project, Options.Language);
 
-        /// <summary>The folder offered for saving: the last one used, else the model's folder.</summary>
-        public string DefaultFolder()
-        {
-            if (!string.IsNullOrEmpty(_project.LastReportFolder) && Directory.Exists(_project.LastReportFolder)) return _project.LastReportFolder;
-            try
-            {
-                string dir = Path.GetDirectoryName(_project.ProjectKey ?? "");
-                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) return dir;
-            }
-            catch (ArgumentException) { }
-            return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        }
+        public string DefaultFolder() => ProjectReport.Folder(_project);
 
         /// <summary>
         /// Writes the PDF (and, with <paramref name="csv"/>, the room summary and grid values as CSV next to it).
@@ -598,26 +566,10 @@ namespace LightCalcs.UI.ViewModels
         public Task<int> ExportAsync(string pdfPath, bool csv)
         {
             ReportRequest req = Request();
-            req.Options = Options.Clone();
-            req.Project = Info.Clone();
-            req.Criteria = Criteria.Clone();
             _project.LastReportFolder = Path.GetDirectoryName(pdfPath) ?? "";
             _main.SaveProject();
             CultureInfo culture = CultureInfo.CurrentCulture;
-            return Task.Run(() =>
-            {
-                ReportBuildResult built = ReportBuilder.Build(req);
-                int pages = PdfReportWriter.Write(built.Document, pdfPath);
-                if (csv)
-                {
-                    var t = new ReportText(req.Options.Language);
-                    string stem = Path.Combine(Path.GetDirectoryName(pdfPath) ?? "", Path.GetFileNameWithoutExtension(pdfPath));
-                    // UTF-8 with a byte order mark, so a spreadsheet reads ä, õ and ² correctly
-                    File.WriteAllText(stem + " – rooms.csv", ReportBuilder.SummaryCsv(built.Areas, t, culture, req.Options), new System.Text.UTF8Encoding(true));
-                    File.WriteAllText(stem + " – grid values.csv", ReportBuilder.ValuesCsv(built.Areas, t, culture, req.Options), new System.Text.UTF8Encoding(true));
-                }
-                return pages;
-            });
+            return Task.Run(() => PdfReportWriter.Export(req, pdfPath, csv, culture));
         }
 
         public void Dispose()

@@ -197,24 +197,32 @@ namespace LightCalcs.Visualization
         {
             ZoneRenderer.Clear(doc, view);
 
-            HashSet<ElementId> lcTypeIds = GetLightCalcsRegionTypeIds(doc);
-            if (lcTypeIds.Count == 0) return;
-
-            using (var coll = new FilteredElementCollector(doc, view.Id))
+            foreach (ElementId id in RegionsIn(doc, view))
             {
-                List<ElementId> toDelete = coll
-                    .OfClass(typeof(FilledRegion))
-                    .Cast<FilledRegion>()
-                    .Where(fr => lcTypeIds.Contains(fr.GetTypeId()))
-                    .Select(fr => fr.Id)
-                    .ToList();
-
-                foreach (ElementId id in toDelete)
-                {
-                    try { doc.Delete(id); }
-                    catch { }
-                }
+                try { doc.Delete(id); }
+                catch { }
             }
+        }
+
+        private static List<ElementId> RegionsIn(Document doc, View view)
+        {
+            HashSet<ElementId> lcTypeIds = GetLightCalcsRegionTypeIds(doc);
+            if (lcTypeIds.Count == 0) return new List<ElementId>();
+            using (var coll = new FilteredElementCollector(doc, view.Id))
+                return coll.OfClass(typeof(FilledRegion)).Cast<FilledRegion>().Where(fr => lcTypeIds.Contains(fr.GetTypeId())).Select(fr => fr.Id).ToList();
+        }
+
+        /// <summary>Everything the plugin drew in this view: heatmap regions, zone lines, fills and labels.</summary>
+        public static List<ElementId> DrawnIn(Document doc, View view) => RegionsIn(doc, view).Concat(ZoneRenderer.DrawnIn(doc, view)).ToList();
+
+        /// <summary>The views that hold a heatmap or zones drawn by the plugin.</summary>
+        public static List<View> ViewsDrawnIn(Document doc)
+        {
+            HashSet<ElementId> lcTypeIds = GetLightCalcsRegionTypeIds(doc);
+            if (lcTypeIds.Count == 0) return new List<View>();
+            using (var coll = new FilteredElementCollector(doc))
+                return coll.OfClass(typeof(FilledRegion)).Cast<FilledRegion>().Where(fr => lcTypeIds.Contains(fr.GetTypeId())).Select(fr => fr.OwnerViewId)
+                    .Distinct().Select(id => doc.GetElement(id)).OfType<View>().OrderBy(v => v.Name).ToList();
         }
 
         private static HashSet<ElementId> GetLightCalcsRegionTypeIds(Document doc)
