@@ -198,7 +198,7 @@ namespace LightCalcs.UI.ViewModels
 
         /// <summary>Tooltip of Run all areas: what it does, or why it is disabled (a wrong entry, or the engine's reason).</summary>
         public string RunAllToolTip => HasErrors ? InvalidEntryReason : IsEngineAvailable
-            ? "Run every area of the project in turn; areas that cannot run are skipped"
+            ? "Run every area of the project in turn, emergency and normal lighting where an area has both; those that cannot run are skipped"
             : _jobRunner.Engine.UnavailableReason;
 
         /// <summary>The Results page's empty state: what to do, or (without an engine) why there is nothing.</summary>
@@ -206,8 +206,8 @@ namespace LightCalcs.UI.ViewModels
             ? "Run a calculation, or import the latest saved results."
             : _jobRunner.Engine.UnavailableReason + " There are no results to show.";
 
-        /// <summary>More than one area (Run all areas is offered).</summary>
-        public bool HasSeveralAreas => Areas.Count > 1;
+        /// <summary>More than one area, or one with both lightings (Run all areas is offered).</summary>
+        public bool HasSeveralRuns => _project != null && _project.Areas.Sum(a => a.Lightings.Count) > 1;
 
         /// <summary>The active area's name (renaming it from the Areas bar).</summary>
         public string ActiveAreaName
@@ -302,12 +302,12 @@ namespace LightCalcs.UI.ViewModels
             foreach (AreaItem item in Areas)
             {
                 AnalysisArea a = _project.Find(item.Id);
-                item.Update(a, a != null && JobSerializer.Exists(a.LastJobId));
+                item.Update(a, a != null && JobSerializer.Exists(a.LastJobId), a?.Other != null && JobSerializer.Exists(a.Other.LastJobId));
             }
             _selectedAreaItem = Areas.FirstOrDefault(a => a.Id == _project.ActiveArea.Id);
             OnPropertyChanged(nameof(SelectedAreaItem));
             OnPropertyChanged(nameof(CanDeleteArea));
-            OnPropertyChanged(nameof(HasSeveralAreas));
+            OnPropertyChanged(nameof(HasSeveralRuns));
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
             OnPropertyChanged(nameof(ActiveAreaStatus));
@@ -318,15 +318,13 @@ namespace LightCalcs.UI.ViewModels
         public string ActiveAreaStatus => Areas.FirstOrDefault(a => a.Id == _project?.ActiveArea?.Id)?.StatusText ?? "";
 
         /// <summary>Saves the active area and shows another one. False when a calculation is running.</summary>
-        public bool SwitchArea(string id) => SwitchArea(id, false);
-
-        private bool SwitchArea(string id, bool duringRunAll)
+        public bool SwitchArea(string id)
         {
             if (_project == null) return false;
             AnalysisArea target = _project.Find(id);
             if (target == null) return false;
             if (target.Id == _project.ActiveArea.Id) return true;
-            if (_isRunning || (_runQueue != null && !duringRunAll))
+            if (!CanEditAreas)
             {
                 StatusMessage = "Areas can be switched when the calculation has finished.";
                 return false;
@@ -338,7 +336,7 @@ namespace LightCalcs.UI.ViewModels
             ApplyArea(target);
             ProjectStore.Save(_project);
             RefreshAreaItems();
-            if (!duringRunAll) StatusMessage = $"Area '{target.Name}'.";
+            StatusMessage = $"Area '{target.Name}'.";
             return true;
         }
 
@@ -528,33 +526,35 @@ namespace LightCalcs.UI.ViewModels
 
         // ---- Run all areas ----
 
-        private Queue<string> _runQueue;
+        private Queue<AreaRun> _runQueue;
         private string _runAllReturnId;
+        private Dictionary<string, CalculationMode> _runAllShown;       // the lighting each area shows, to come back to
         private CalculationQuality _runAllQuality;
         private int _runAllTotal, _runAllDone;
         private readonly List<string> _runAllSkipped = new List<string>();
         private string _runningAreaId, _runningFingerprint;
 
-        /// <summary>"Area 2 of 5" while every area is being calculated; empty otherwise.</summary>
-        public string RunAllProgress => _runQueue == null ? "" : $"Area {_runAllDone + 1} of {_runAllTotal}";
+        /// <summary>"Calculation 2 of 5" while every area is being calculated; empty otherwise.</summary>
+        public string RunAllProgress => _runQueue == null ? "" : $"Calculation {_runAllDone + 1} of {_runAllTotal}";
 
         public bool IsRunningAll => _runQueue != null;
 
         /// <summary>Calculates every area in turn (areas that cannot run are skipped), then returns to the active one.</summary>
         public void RunAllAreas(CalculationQuality quality) =>
-            RunAreas(_project?.Areas.Select(a => a.Id) ?? Enumerable.Empty<string>(), quality);
+            RunAreas(_project?.Areas.SelectMany(a => a.Lightings.Select(m => new AreaRun(a.Id, m))) ?? Enumerable.Empty<AreaRun>(), quality);
 
-        /// <summary>Calculates the given areas in project order (the report dialog's "Calculate").</summary>
-        public void RunAreas(IEnumerable<string> areaIds, CalculationQuality quality)
+        /// <summary>Makes the given calculations in project order (the report dialog's "Calculate").</summary>
+        public void RunAreas(IEnumerable<AreaRun> runs, CalculationQuality quality)
         {
             if (_project == null || _isRunning || _runQueue != null) return;
             if (!IsEngineAvailable) { StatusMessage = _jobRunner.Engine.UnavailableReason; return; }
             // Going through the areas reloads the shown one, which would replace the wrong entry by the stored value
             if (HasErrors) { StatusMessage = InvalidEntryReason; return; }
-            var wanted = new HashSet<string>(areaIds);
+            var wanted = new HashSet<AreaRun>(runs);
             if (wanted.Count == 0) return;
             SaveSettingsCore();
-            _runQueue = new Queue<string>(_project.Areas.Where(a => wanted.Contains(a.Id)).Select(a => a.Id));
+            _runQueue = new Queue<AreaRun>(_project.Areas.SelectMany(a => a.Lightings.Select(m => new AreaRun(a.Id, m))).Where(wanted.Contains));
+            _runAllShown = _project.Areas.ToDictionary(a => a.Id, a => a.Mode);
             _runAllReturnId = _project.ActiveArea.Id;
             _runAllQuality = quality;
             _runAllTotal = _runQueue.Count;
@@ -571,14 +571,15 @@ namespace LightCalcs.UI.ViewModels
         {
             while (_runQueue != null && _runQueue.Count > 0)
             {
-                AnalysisArea area = _project.Find(_runQueue.Dequeue());
+                AreaRun run = _runQueue.Dequeue();
+                AnalysisArea area = _project.Find(run.AreaId);
                 if (area == null) { _runAllDone++; continue; }
-                SwitchArea(area.Id, true);
+                ShowArea(area, run.Mode);
                 OnPropertyChanged(nameof(RunAllProgress));
                 RefreshPreflight();
                 if (_runBlockedReason == null) StartJob(_runAllQuality);
                 if (_isRunning) return;
-                _runAllSkipped.Add($"{area.Name} ({_runBlockedReason ?? "could not start"})");
+                _runAllSkipped.Add($"{RunName(area)} ({_runBlockedReason ?? "could not start"})");
                 _runAllDone++;
             }
             FinishRunAll(false);
@@ -594,14 +595,40 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(CanEditAreas));
             OnPropertyChanged(nameof(CanRunAll));
             OnPropertyChanged(nameof(CanDeleteArea));
-            if (_runAllReturnId != null) SwitchArea(_runAllReturnId, false);
-            string msg = canceled ? $"Calculation canceled after {done} area(s)." : $"Areas calculated: {done} of {_runAllTotal}.";
+            // Every area shows the lighting it showed before
+            AnalysisArea back = _project.Find(_runAllReturnId) ?? _project.ActiveArea;
+            foreach (AnalysisArea a in _project.Areas.Where(a => a != back && a != _project.ActiveArea))
+                if (_runAllShown.TryGetValue(a.Id, out CalculationMode shown)) a.SwitchTo(shown);
+            AnalysisArea last = _project.ActiveArea;
+            ShowArea(back, _runAllShown.TryGetValue(back.Id, out CalculationMode mode) ? mode : back.Mode);
+            if (last != back && _runAllShown.TryGetValue(last.Id, out CalculationMode lastMode)) last.SwitchTo(lastMode);
+            ProjectStore.Save(_project);
+            RefreshAreaItems();
+            string msg = canceled ? $"Stopped after {done} of {_runAllTotal} calculations." : $"Calculations done: {done} of {_runAllTotal}.";
             if (_runAllSkipped.Count > 0) msg += " Skipped: " + string.Join("; ", _runAllSkipped) + ".";
             StatusMessage = msg;
         }
 
+        /// <summary>Shows an area with one of its lightings while every area is being calculated.</summary>
+        private void ShowArea(AnalysisArea area, CalculationMode mode)
+        {
+            if (area == _project.ActiveArea && area.Mode == mode) return;
+            _saveTimer.Stop();
+            SaveSettingsCore();
+            ClearUndo();
+            _project.ActiveAreaId = area.Id;
+            area.SwitchTo(mode);
+            ApplyArea(area);
+            ProjectStore.Save(_project);
+            RefreshAreaItems();
+        }
+
+        /// <summary>The area's name, with the shown lighting when it has both.</summary>
+        private static string RunName(AnalysisArea a) =>
+            a.Other == null ? a.Name : a.Name + (a.Mode == CalculationMode.Normal ? ", normal lighting" : ", emergency lighting");
+
         /// <summary>
-        /// The project's areas as the report sees them: each area's last job (input and output read from the job files),
+        /// The project's areas as the report sees them, one entry per lighting: each one's last job (input and output read from the job files),
         /// its walls and luminaires and whether its results are current.
         /// </summary>
         public List<Report.ReportAreaData> BuildReportAreas()
@@ -609,7 +636,7 @@ namespace LightCalcs.UI.ViewModels
             var list = new List<Report.ReportAreaData>();
             if (_project == null) return list;
             SaveSettingsCore();
-            foreach (AnalysisArea a in _project.Areas)
+            foreach (AnalysisArea a in _project.Areas.SelectMany(x => x.Lightings.Select(m => x.In(m))))
             {
                 var (input, output) = JobSerializer.TryLoad(a.LastJobId);
                 // A zone renamed after the run keeps its results: the report names it as it is called now
@@ -620,8 +647,10 @@ namespace LightCalcs.UI.ViewModels
                 }
                 list.Add(new Report.ReportAreaData
                 {
-                    AreaId = a.Id,
+                    AreaId = a.KeyOf(a.Mode),
                     AreaName = a.Name,
+                    Lighting = a.Other == null ? (CalculationMode?)null : a.Mode,
+                    Mode = a.Mode,
                     Notes = a.Notes,
                     LevelName = a.LuminaireGroups.SelectMany(g => g.Instances).Select(i => i.LevelName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "",
                     Input = input,
@@ -2327,7 +2356,7 @@ namespace LightCalcs.UI.ViewModels
                 LastRunSummary = $"Failed after {output.ComputeTimeSeconds:F1}s";
                 if (_runQueue != null)
                 {
-                    _runAllSkipped.Add($"{output.AreaName} (failed: {output.Error})");
+                    _runAllSkipped.Add($"{(_project?.Find(_runningAreaId) is AnalysisArea failed ? RunName(failed) : output.AreaName)} (failed: {output.Error})");
                     _runAllDone++;
                     _uiDispatcher?.BeginInvoke(new Action(RunNextQueuedArea));
                 }
@@ -2350,7 +2379,7 @@ namespace LightCalcs.UI.ViewModels
                 LastRunSummary = RunSummary(output);
             }
             RefreshAreaItems();
-            StatusMessage = $"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{area.Name}'" : "")}: {DateTime.Now:HH:mm:ss}" +
+            StatusMessage = $"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{RunName(area)}'" : "")}: {DateTime.Now:HH:mm:ss}" +
                             WarningsText(output);
 
             if (_runQueue != null)
@@ -2496,7 +2525,7 @@ namespace LightCalcs.UI.ViewModels
                 // The active area's latest results; else (results saved before areas) the latest of any run, which
                 // then becomes this area's results, marked as changed since calculated (its inputs are unknown)
                 AnalysisArea area = _project?.ActiveArea;
-                CalculationJobOutput output = area != null ? JobSerializer.LoadLatestOutputForArea(area.Id) : null;
+                CalculationJobOutput output = area != null ? JobSerializer.LoadLatestOutputForArea(area.Id, _mode) : null;
                 if (output == null)
                 {
                     output = JobSerializer.LoadLatestOutput();

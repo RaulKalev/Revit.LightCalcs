@@ -65,6 +65,85 @@ namespace LightCalcs.Domain
         /// <summary><see cref="AreaFingerprint"/> of the inputs the last calculation used.</summary>
         public string ResultFingerprint { get; set; } = "";
 
+        /// <summary>
+        /// The other lighting of this area (normal while <see cref="Mode"/> is emergency, and the other way round); null when
+        /// only the shown one is set up.
+        /// </summary>
+        public LightingState Other { get; set; }
+
+        /// <summary>The lightings the area is set up for, emergency first.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public List<CalculationMode> Lightings =>
+            Other == null ? new List<CalculationMode> { Mode } : new List<CalculationMode> { CalculationMode.Emergency, CalculationMode.Normal };
+
+        /// <summary>
+        /// Shows the area's other lighting: its luminaire types, grid, maintenance factor and results change places with the
+        /// shown ones. A lighting seen for the first time starts with every luminaire type, no factor and the shown one's grid.
+        /// One in which nothing was set up is not kept, so looking at it does not add a calculation.
+        /// </summary>
+        public void SwitchTo(CalculationMode mode) => SwitchTo(mode, false);
+
+        private void SwitchTo(CalculationMode mode, bool keepShown)
+        {
+            if (Mode == mode) return;
+            LightingState shown = Shown();
+            LightingState next = Other != null && Other.Mode == mode ? Other
+                : new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter };
+
+            Mode = mode;
+            // Where luminaires are picked from is the area's
+            AnalysisSettings settings = next.Settings.Clone();
+            settings.LuminaireCategoryName = shown.Settings.LuminaireCategoryName;
+            settings.GroupParameterName = shown.Settings.GroupParameterName;
+            Settings = settings;
+            GroupFilter = next.GroupFilter;
+            foreach (LuminaireTypeGroup g in LuminaireGroups)
+            {
+                bool leftOut = next.LeftOutTypes.Contains(g.TypeKey);
+                if (g.Mapping == null && !leftOut) continue;
+                g.Mapping = g.Mapping?.Clone() ?? new LuminaireTypeMapping { TypeKey = g.TypeKey };
+                g.Mapping.IsLeftOut = leftOut;
+            }
+            MaintenanceFactor = next.MaintenanceFactor;
+            LastJobId = next.LastJobId;
+            LastRunUtc = next.LastRunUtc;
+            LastRunQuality = next.LastRunQuality;
+            ResultFingerprint = next.ResultFingerprint;
+
+            bool own = shown.Mode == CalculationMode.Normal ? (Normal ?? new NormalLighting()).IsChanged : Zones?.Count > 0;
+            Other = keepShown || own || shown.DiffersFrom(next) ? shown : null;
+        }
+
+        private LightingState Shown() => new LightingState
+        {
+            Mode = Mode,
+            Settings = (Settings ?? new AnalysisSettings()).Clone(),
+            GroupFilter = GroupFilter,
+            LeftOutTypes = LuminaireGroups.Where(g => g.Mapping?.IsLeftOut == true).Select(g => g.TypeKey).ToList(),
+            MaintenanceFactor = MaintenanceFactor,
+            LastJobId = LastJobId,
+            LastRunUtc = LastRunUtc,
+            LastRunQuality = LastRunQuality,
+            ResultFingerprint = ResultFingerprint
+        };
+
+        /// <summary>This area as it is with <paramref name="mode"/> shown (a copy with the same id when that is the other one).</summary>
+        public AnalysisArea In(CalculationMode mode)
+        {
+            if (Mode == mode) return this;
+            AnalysisArea c = DeepCopy();
+            c.SwitchTo(mode, true);
+            return c;
+        }
+
+        /// <summary>
+        /// The id of one of the area's calculations in the report's options. The area's id, but for the normal lighting of an
+        /// area that has both.
+        /// </summary>
+        public string KeyOf(CalculationMode mode) => Other != null && mode == CalculationMode.Normal ? Id + NormalKeySuffix : Id;
+
+        public const string NormalKeySuffix = "/normal";
+
         public bool HasResults => !string.IsNullOrEmpty(LastJobId);
 
         /// <summary>Whether the last results still match the inputs (none, current or outdated).</summary>
@@ -82,6 +161,7 @@ namespace LightCalcs.Domain
             c.LastRunUtc = null;
             c.LastRunQuality = null;
             c.ResultFingerprint = "";
+            c.Other?.ClearResults();
             return c;
         }
 
@@ -97,6 +177,7 @@ namespace LightCalcs.Domain
             c.LuminaireGroups = (LuminaireGroups ?? new List<LuminaireTypeGroup>()).Select(g => g.Clone()).ToList();
             c.Normal = Normal == null ? new NormalLighting() : Normal.Clone();
             c.Zones = (Zones ?? new List<CalculationZone>()).Select(z => z.Clone()).ToList();
+            c.Other = Other?.Clone();
             return c;
         }
     }
@@ -146,12 +227,20 @@ namespace LightCalcs.Domain
         /// <summary>
         /// The settings new luminaires start from, one per type: those of the project's areas (the active one first, then the
         /// newest), else of the user's <paramref name="library"/>. The light file comes from the first that has one.
+        /// Whether a type takes part follows the areas with the active one's lighting; the library does not know the lighting,
+        /// so its types take part.
         /// </summary>
         public List<LuminaireTypeMapping> KnownMappings(IEnumerable<LuminaireTypeMapping> library) =>
-            Enumerable.Reverse(Areas).OrderByDescending(a => a == ActiveArea).SelectMany(a => a.LuminaireGroups)
-                .Where(g => g.Mapping != null)
-                .Select(g => { LuminaireTypeMapping m = g.Mapping.Clone(); m.TypeKey = g.TypeKey; return m; })
-                .Concat(library ?? Enumerable.Empty<LuminaireTypeMapping>())
+            Enumerable.Reverse(Areas)
+                .OrderByDescending(a => a == ActiveArea).ThenByDescending(a => a.Lightings.Contains(ActiveArea.Mode))
+                .SelectMany(a => a.LuminaireGroups.Where(g => g.Mapping != null).Select(g =>
+                {
+                    LuminaireTypeMapping m = g.Mapping.Clone();
+                    m.TypeKey = g.TypeKey;
+                    m.IsLeftOut = a.Mode == ActiveArea.Mode ? m.IsLeftOut : a.Other?.LeftOutTypes.Contains(g.TypeKey) == true;
+                    return m;
+                }))
+                .Concat((library ?? Enumerable.Empty<LuminaireTypeMapping>()).Select(m => { m = m.Clone(); m.IsLeftOut = false; return m; }))
                 .GroupBy(m => m.TypeKey).Select(g => g.Aggregate((m, next) => m.WithFileOf(next))).ToList();
 
         public AnalysisArea Find(string id) => Areas.FirstOrDefault(a => a.Id == id);
@@ -186,6 +275,8 @@ namespace LightCalcs.Domain
                 foreach (CalculationZone z in a.Zones) z.Normalise();
                 if (a.Normal == null) a.Normal = new NormalLighting();
                 a.Normal.Normalise();
+                if (a.Other?.Mode == a.Mode) a.Other = null;
+                a.Other?.Normalise();
                 if (!(a.MaintenanceFactor > 0 && a.MaintenanceFactor <= 1)) a.MaintenanceFactor = null;
                 foreach (WallLineGroup g in a.WallGroups)
                     g.WallType = WallTypeCatalog.FindByKey(g.WallType?.Key ?? "");

@@ -110,13 +110,25 @@ namespace LightCalcs.UI.ViewModels
             set { if (value) SetMode(CalculationMode.Normal); }
         }
 
+        /// <summary>
+        /// Shows the area's other lighting with its own luminaire ticks, grid, maintenance factor and results
+        /// (<see cref="AnalysisArea.SwitchTo"/>).
+        /// </summary>
         private void SetMode(CalculationMode mode)
         {
-            if (_mode == mode) return;
-            _mode = mode;
-            ShowNormal();       // a wrong entry must not block Run from a field that is no longer shown
-            RefreshZones();
-            RefreshPreflight();
+            if (_mode == mode || _project == null) return;
+            if (!CanEditAreas) { StatusMessage = "The lighting can be changed when the calculation has finished."; ShowNormal(); return; }
+            _saveTimer.Stop();
+            SaveSettingsCore();
+            ClearUndo();            // undoing would bring the other lighting's ticks back
+            AnalysisArea area = _project.ActiveArea;
+            area.SwitchTo(mode);
+            ApplyArea(area);
+            ProjectStore.Save(_project);
+            RefreshAreaItems();
+            StatusMessage = mode == CalculationMode.Normal
+                ? "Normal lighting: this page, the ticked luminaire types and the results are its own now."
+                : "Emergency lighting: this page, the ticked luminaire types and the results are its own now.";
         }
 
         private void ApplyNormal(AnalysisArea area)

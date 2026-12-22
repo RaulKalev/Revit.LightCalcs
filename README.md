@@ -6,7 +6,7 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 
 ## Status
 
-**Early version: it calculates emergency lighting (EN 1838:2024, direct light only) and normal room lighting (EN 12464-1, with reflections and UGR).** Each area is one or the other, chosen on the Grid page.
+**Early version: it calculates emergency lighting (EN 1838:2024, direct light only) and normal room lighting (EN 12464-1, with reflections and UGR).** An area can hold both: the switch on the Grid page changes between them, and each keeps its own ticked luminaire types, grid, maintenance factor and results.
 
 **Emergency lighting.** Give each luminaire type its IES or LDT file, and a run gives the horizontal illuminance in lx at every grid point: direct light only, with walls as obstacles and each luminaire calculated in parts over its luminous opening. Checked against DIALux evo 13.2 in the project's test model (24 points with a real emergency luminaire, 16 with a uniform source): within 0.5 %. Escape routes and open areas get a pass or fail on their lowest value, their max : min ratio, the glare limits for each luminaire's height and, for routes, light from at least two luminaires everywhere, with the maintenance factor you enter. Equipment (first aid, fire fighting, call points) is judged by 5 lx on its vertical surface; exits, stairs and turns by a luminaire within 2 m and 1 lx on the floor. The limits were checked against the text of EVS-EN 1838:2025; its other requirements (such as glare on stairs and the time to reach the level) are not checked, so have a result reviewed before using it as proof of compliance. There is no separate emergency-mode (battery) flux factor. Results are only as good as the photometric file, which must hold the flux in emergency operation. Loading, picking, calculating, drawing in a view, the Zones page and the PDF report were tried in Revit 2026 with a test model.
 
@@ -37,7 +37,7 @@ The next steps are in [docs/roadmap.md](docs/roadmap.md).
 
 1. **Model**: read the rooms and tick the ones to calculate (or select the detail lines that outline the area), check the wall types.
 2. **Luminaires**: untick the types that do not belong to this lighting, choose each type's IES or LDT file and set its mounting.
-3. **Grid**: choose emergency or normal lighting (and for normal lighting the reflectances and required values), set spacing, calculation height and border, and the group parameter if any.
+3. **Grid**: choose emergency or normal lighting (and for normal lighting the reflectances and required values; the switch also changes the ticks on the Luminaires page), set spacing, calculation height and border, and the group parameter if any.
 4. **Run**: the checklist shows what is missing or does not fit together.
 5. **Results**: heatmaps, the Revit view and the report.
 

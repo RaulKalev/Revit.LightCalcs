@@ -14,6 +14,20 @@ namespace LightCalcs.Report
     {
         public string AreaId { get; set; } = "";
         public string AreaName { get; set; } = "";
+
+        /// <summary>The lighting of this calculation when the area has both (the report then names it); null otherwise.</summary>
+        public CalculationMode? Lighting { get; set; }
+
+        /// <summary>The lighting the area is, or would be, calculated for.</summary>
+        public CalculationMode Mode { get; set; } = CalculationMode.Emergency;
+
+        /// <summary>The area's name, with the lighting when it has both.</summary>
+        public string Label(ReportText t) => Lighting is CalculationMode m ? AreaName + " – " + t.LightingName(m) : AreaName;
+
+        /// <summary>The same for both calculations of an area, which place the same luminaires.</summary>
+        public string LayoutId => Lighting == CalculationMode.Normal && AreaId.EndsWith(AnalysisArea.NormalKeySuffix, StringComparison.Ordinal)
+            ? AreaId.Substring(0, AreaId.Length - AnalysisArea.NormalKeySuffix.Length) : AreaId;
+
         public string LevelName { get; set; } = "";
         public string Notes { get; set; } = "";
         public CalculationJobInput Input { get; set; }
@@ -180,7 +194,7 @@ namespace LightCalcs.Report
             F(t.Date, req.Date.ToString("yyyy-MM-dd", Inv));
             F(t.Model, req.ModelName);
             foreach (AreaAnalysis a in areas)
-                cover.ListItems.Add(a.Area.AreaName + " – " + t.RoomCount(a.Rooms.Count));
+                cover.ListItems.Add(a.Area.Label(t) + " – " + t.RoomCount(a.Rooms.Count));
             b.Add(cover);
         }
 
@@ -234,14 +248,14 @@ namespace LightCalcs.Report
             b.Heading(1, t.Summary, !samePage);
             b.Add(new ParagraphBlock { Text = t.SummaryIntro, Style = ParagraphStyle.Note });
             foreach (AreaAnalysis a in areas.Where(a => a.Area.Status == AreaResultStatus.Outdated))
-                b.Add(new ParagraphBlock { Text = (areas.Count > 1 ? a.Area.AreaName + ": " : "") + t.Outdated, Style = ParagraphStyle.Warning });
+                b.Add(new ParagraphBlock { Text = (areas.Count > 1 ? a.Area.Label(t) + ": " : "") + t.Outdated, Style = ParagraphStyle.Warning });
             List<SummaryColumn> cols = SummaryColumns(o, t, areas);
             var table = new TableBlock { TextScale = 0.86f };
             table.Columns.AddRange(cols.Select(c => c.Column));
             foreach (AreaAnalysis a in areas)
             {
                 if (areas.Count > 1)
-                    table.Rows.Add(new TableRow(new[] { a.Area.AreaName }.Concat(Enumerable.Repeat("", cols.Count - 1)).ToArray()) { IsGroup = true });
+                    table.Rows.Add(new TableRow(new[] { a.Area.Label(t) }.Concat(Enumerable.Repeat("", cols.Count - 1)).ToArray()) { IsGroup = true });
                 for (int i = 0; i < a.Rooms.Count; i++)
                 {
                     RoomStatistics r = a.Rooms[i];
@@ -255,7 +269,7 @@ namespace LightCalcs.Report
                 b.Add(new ParagraphBlock
                 {
                     Style = ParagraphStyle.Note,
-                    Text = (areas.Count > 1 ? a.Area.AreaName + ": " : "") +
+                    Text = (areas.Count > 1 ? a.Area.Label(t) + ": " : "") +
                            string.Format(Inv, a.Rooms.Count == 1 ? t.AreaSummaryLineOne : t.AreaSummaryLine,
                                a.Rooms.Count, a.PassCount, a.FailCount, a.NotAssessedCount)
                 });
@@ -272,7 +286,7 @@ namespace LightCalcs.Report
             ReportAreaData area = a.Area;
             CalculationJobInput input = area.Input;
             CalculationJobOutput output = area.Output;
-            b.Heading(1, string.Format(t.AreaHeading, area.AreaName), true);
+            b.Heading(1, string.Format(t.AreaHeading, area.Label(t)), true);
             Dictionary<ResultQuantity, (double, double)> ranges = AddAreaResults(b, a, o, t, true);
 
             if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
@@ -465,7 +479,7 @@ namespace LightCalcs.Report
             {
                 var places = a.Zones.Where(z => ZoneResult.IsPoint(z.Zone.Kind)).ToList();
                 if (places.Count == 0) continue;
-                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.AreaName }.Concat(Enumerable.Repeat("", 7)).ToArray()) { IsGroup = true });
+                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.Label(t) }.Concat(Enumerable.Repeat("", 7)).ToArray()) { IsGroup = true });
                 foreach (ZoneAssessment z in places)
                 {
                     var row = table.AddRow(z.Zone.Name, t.ZoneKindName(z.Zone.Kind),
@@ -499,7 +513,7 @@ namespace LightCalcs.Report
             {
                 var zones = a.Zones.Where(z => !ZoneResult.IsPoint(z.Zone.Kind)).ToList();
                 if (zones.Count == 0) continue;
-                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.AreaName }.Concat(Enumerable.Repeat("", 9)).ToArray()) { IsGroup = true });
+                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.Label(t) }.Concat(Enumerable.Repeat("", 9)).ToArray()) { IsGroup = true });
                 foreach (ZoneAssessment z in zones)
                 {
                     CellStatus Of(ZoneCheck c) => FailedCell(c);
@@ -719,7 +733,7 @@ namespace LightCalcs.Report
                     }
                 };
                 foreach (AreaAnalysis a in normal)
-                    required.AddRow(a.Area.AreaName, Limit("≥", a.Required.RequiredAverageLx, " lx"), Limit("≥", a.Required.RequiredUniformity, ""), Limit("≤", a.Required.HighestUgr, ""));
+                    required.AddRow(a.Area.Label(t), Limit("≥", a.Required.RequiredAverageLx, " lx"), Limit("≥", a.Required.RequiredUniformity, ""), Limit("≤", a.Required.HighestUgr, ""));
                 b.Add(required);
                 if (!c.AnyChecked && normal.Count == areas.Count) return;
             }
@@ -818,7 +832,7 @@ namespace LightCalcs.Report
                     RoomStatistics r = a.Rooms[i];
                     var row = new List<string>
                     {
-                        Q(a.Area.AreaName), Q(PlanFigureBuilder.RoomDisplayName(r.Name)), N(r.AreaM2, "0.0"), N(r.VolumeM3, "0"),
+                        Q(a.Area.Label(t)), Q(PlanFigureBuilder.RoomDisplayName(r.Name)), N(r.AreaM2, "0.0"), N(r.VolumeM3, "0"),
                         r.LuminaireCount.ToString(culture), r.ReceiverCount.ToString(culture)
                     };
                     row.AddRange(cells.Select(c => c(r)));
@@ -848,7 +862,7 @@ namespace LightCalcs.Report
                         ReceiverResult x = output.Results[i];
                         var cells = new List<string>
                         {
-                            a.Area.AreaName.Replace(sep, " "), PlanFigureBuilder.RoomDisplayName(r.Name).Replace(sep, " "),
+                            a.Area.Label(t).Replace(sep, " "), PlanFigureBuilder.RoomDisplayName(r.Name).Replace(sep, " "),
                             x.Position.X.ToString("0.00", culture), x.Position.Y.ToString("0.00", culture)
                         };
                         cells.AddRange(cols.Select(c => QuantityRegistry.Get(c.Quantity).Format(x.ValueAt(output.IndexOf(c.Quantity)), culture)));

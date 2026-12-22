@@ -971,7 +971,7 @@
                                                     AutomationProperties.Name="Use this type in the calculation"
                                                     IsChecked="{Binding IsUsed, UpdateSourceTrigger=PropertyChanged}"
                                                     Style="{StaticResource Input.Check}"
-                                                    ToolTip="Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting" />
+                                                    ToolTip="Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting. Emergency and normal lighting (Grid page) each have their own ticks" />
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
@@ -1289,6 +1289,7 @@
                                 <Border
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="Kind of lighting"
+                                    IsEnabled="{Binding CanEditAreas}"
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource Segmented}">
                                     <StackPanel Orientation="Horizontal">
@@ -1308,7 +1309,7 @@
                                 </Border>
                                 <StackPanel Style="{StaticResource SettingText}">
                                     <TextBlock Style="{StaticResource Type.RowLabel}" Text="Calculate" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Emergency counts direct light only, normal adds reflections" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Each keeps its own luminaire types, grid, maintenance factor and results in this area" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -1821,7 +1822,7 @@
                                         Style="{StaticResource Button.Secondary}"
                                         ToolTip="{Binding RunAllToolTip}"
                                         ToolTipService.ShowOnDisabled="True"
-                                        Visibility="{Binding HasSeveralAreas, Converter={StaticResource BoolToVis}}">
+                                        Visibility="{Binding HasSeveralRuns, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="PlaylistPlay" Style="{StaticResource ButtonIconLabel}" />
                                             <TextBlock Text="Run all areas" />
