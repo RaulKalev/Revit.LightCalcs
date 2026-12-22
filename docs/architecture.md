@@ -8,6 +8,7 @@ How LightCalcs is put together today, and where each planned capability plugs in
 |---|---|---|---|
 | `Revit/` | `RevitApiDispatcher`, `RevitDataCollector`, `RevitRoomReader`, `AreaModelReader` (an area's rooms and luminaires, for callers with or without the window), `ProjectModelStorage`, `LuminaireRotationStorage`, `RevitCompat`, `UnitConversion` | no | yes |
 | `Commands/` | `LightCalcsCommand` (opens the window) | no | no |
+| `Automation/` | `LightCalcsAutomation` (requests from the revit_mcp connector, no window), `AutomationProtocol` (its JSON; Revit-free), see [ai-automation-api.md](ai-automation-api.md) | only `AutomationProtocol` | yes |
 | `App.cs` | ribbon button, native Skia preload | no | yes |
 | `Domain/` | job input/output, `ResultQuantity`/`QuantityRegistry`, areas, rooms, walls, grid, luminaires, `ModelRoom` (Revit Rooms as plain data), `RoomLuminaires` (which luminaires are in them), `JobInputBuilder`, `RunPreflight`, `CalculationZone`, `NormalLighting`, IFC wall reading | yes | yes |
 | `Compute/` | `ICalculationEngine`, `JobRunner`, `LightingEngine` (picks by mode), `DirectIlluminanceEngine`, `RoomLightingEngine` with `RoomRadiosity` and `GlareRating`, `SurfaceSceneBuilder` (light on the surfaces for the 3D view), `UnavailableEngine` | yes | yes |
@@ -24,7 +25,7 @@ Side projects, not part of the plugin DLL (the main `LightCalcs.csproj` removes 
 
 | Project | What it compiles from the plugin | Purpose |
 |---|---|---|
-| `LightCalcs.Tests` (xunit) | `Domain/`, `Photometry/`, `Compute/`, `Visualization/HeatmapMath.cs` and `Scene*.cs`, `Report/*.cs` (not `Report/Pdf`), and from `IO/` only `FileLogger`, `SettingsStore`, `ProjectStore`, `JobSerializer` | unit tests |
+| `LightCalcs.Tests` (xunit) | `Domain/`, `Photometry/`, `Compute/`, `Visualization/HeatmapMath.cs` and `Scene*.cs`, `Report/*.cs` (not `Report/Pdf`), `Automation/AutomationProtocol.cs`, and from `IO/` only `FileLogger`, `SettingsStore`, `ProjectStore`, `JobSerializer` | unit tests |
 | `LightCalcs.Harness` | `Domain/`, `Photometry/`, `Compute/`, `HeatmapMath`, `Scene*.cs`, `Report/*.cs`, `Report/Pdf/*.cs`, `IO/FileLogger`, `IO/JobSerializer` | scenarios, PNGs, PDF reports, plus its own `SyntheticFieldEngine` |
 | `LightCalcs.CompileCheck` | every plugin `.cs` (all of the above plus `Revit/`, `UI/`, `Commands/`, `App.cs`) against NuGet reference assemblies, with `XamlStubs.cs` and generated `XamlIcons.g.cs` | proves the Revit and WPF code compiles for net48 and net8.0-windows without Revit |
 | `scripts/` | `selftest.sh` runs all layers (the harness in English and with the Estonian report); `xamlcheck.py` checks XAML | |

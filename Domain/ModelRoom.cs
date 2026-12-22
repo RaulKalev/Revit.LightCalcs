@@ -63,6 +63,16 @@ namespace LightCalcs.Domain
         }
     }
 
+    /// <summary>A storey rooms can be listed for: a level of the open model, or one of a link that no level of it matches.</summary>
+    public class ModelLevel
+    {
+        public string Name { get; set; } = "";
+        public double ElevationM { get; set; }
+
+        /// <summary>Enclosed rooms on it, links included.</summary>
+        public int Rooms { get; set; }
+    }
+
     /// <summary>Revit-free rules for rooms read from the model: walls from their boundaries, order, floor and phase.</summary>
     public static class ModelRooms
     {
@@ -95,6 +105,19 @@ namespace LightCalcs.Domain
         }
 
         public static bool IsOnFloor(double roomLevelM, double planLevelM) => Math.Abs(roomLevelM - planLevelM) <= FloorToleranceM;
+
+        /// <summary>
+        /// The storeys to choose from: <paramref name="host"/> levels, then the <paramref name="linked"/> ones at a height no
+        /// level before them has, with the rooms on each counted from the levels' heights in <paramref name="roomLevelsM"/>.
+        /// </summary>
+        public static List<ModelLevel> Levels(IEnumerable<ModelLevel> host, IEnumerable<ModelLevel> linked, IReadOnlyCollection<double> roomLevelsM)
+        {
+            var levels = host.ToList();
+            foreach (ModelLevel l in linked)
+                if (!levels.Any(x => IsOnFloor(l.ElevationM, x.ElevationM))) levels.Add(l);
+            foreach (ModelLevel l in levels) l.Rooms = roomLevelsM.Count(z => IsOnFloor(z, l.ElevationM));
+            return levels.OrderBy(l => l.ElevationM).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
 
         /// <summary>
         /// The phase to read a model's rooms from: the same place can hold a room in each phase. The plan's phase when
