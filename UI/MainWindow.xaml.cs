@@ -426,6 +426,11 @@ namespace LightCalcs.UI
             _vm.VisualizeResults();
         }
 
+        private void VisualizeZones_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.VisualizeZones();
+        }
+
         private void ClearVisualization_Click(object sender, RoutedEventArgs e)
         {
             _vm.ClearVisualization();

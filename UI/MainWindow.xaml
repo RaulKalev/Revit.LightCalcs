@@ -1706,7 +1706,7 @@
                                             Click="ClearVisualization_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain.Destructive}"
-                                            ToolTip="Delete the heatmap regions from the active Revit view">
+                                            ToolTip="Delete what LightCalcs drew in the active Revit view">
                                             Remove from view
                                         </Button>
                                         <WrapPanel>
@@ -1715,8 +1715,16 @@
                                                 Click="Visualize_Click"
                                                 IsEnabled="{Binding HasResults}"
                                                 Style="{StaticResource Button.Primary}"
-                                                ToolTip="Draw the heatmap as filled regions in the active Revit view">
+                                                ToolTip="Draw the heatmap, with the zones and their verdicts on top, in the active plan view">
                                                 Draw in Revit view
+                                            </Button>
+                                            <Button
+                                                Margin="0,0,8,0"
+                                                Click="VisualizeZones_Click"
+                                                Style="{StaticResource Button.Plain}"
+                                                ToolTip="Draw the zones and their verdicts without the heatmap in the active plan view"
+                                                Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
+                                                Draw zones only
                                             </Button>
                                             <Button
                                                 Click="ImportResults_Click"
