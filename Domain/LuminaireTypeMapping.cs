@@ -48,5 +48,24 @@ namespace LightCalcs.Domain
         /// length runs along the family's front-back direction, as in DIALux evo; families drawn otherwise need a turn.
         /// </summary>
         public int PhotometryTurnDeg { get; set; }
+
+        /// <summary>
+        /// True when luminaires of this type take no part in the calculation (such as the normal luminaires of a room when
+        /// its emergency lighting is calculated). They stay in the list.
+        /// </summary>
+        public bool IsLeftOut { get; set; }
+
+        /// <summary>
+        /// These settings, with the light file (and its turn) of <paramref name="known"/> when no file was chosen here. A copy
+        /// when that changes something.
+        /// </summary>
+        public LuminaireTypeMapping WithFileOf(LuminaireTypeMapping known)
+        {
+            if (!string.IsNullOrWhiteSpace(PhotometricFilePath) || string.IsNullOrWhiteSpace(known?.PhotometricFilePath)) return this;
+            LuminaireTypeMapping m = Clone();
+            m.PhotometricFilePath = known.PhotometricFilePath;
+            m.PhotometryTurnDeg = known.PhotometryTurnDeg;
+            return m;
+        }
     }
 }

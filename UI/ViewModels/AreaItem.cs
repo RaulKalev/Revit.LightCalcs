@@ -43,7 +43,7 @@ namespace LightCalcs.UI.ViewModels
                     StatusText = "Not calculated";
                     break;
             }
-            int luminaires = a.LuminaireGroups.Sum(g => g.Instances.Count);
+            int luminaires = a.LuminaireGroups.Where(g => g.Mapping?.IsLeftOut != true).Sum(g => g.Instances.Count);
             double m2 = a.BoundaryRooms.Sum(r => r.Area);
             Summary = $"{luminaires} luminaire{(luminaires == 1 ? "" : "s")}" + (m2 > 0 ? $" · {m2:F0} m²" : "");
             foreach (string p in new[] { nameof(Name), nameof(Status), nameof(StatusText), nameof(Summary), nameof(IsOutdated), nameof(IsCurrent) })

@@ -48,10 +48,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   right aligned with the unit after the field.
 - **Validation is inline**: a value out of range or not a number turns the field red and replaces the hint under
   its label with what to enter (`FieldHint`). The typed value stays as typed, and the Run checklist blocks until it is fixed.
-- The Luminaires table shows one row per family type with its count, level and mounting (*Ceiling* / *Wall*). The
+- The Luminaires table shows one row per family type with its count, level and mounting (*Ceiling* / *Wall*). The *Use* tick leaves a type out of the area's run and plan; its row stays. A light file or turn chosen here applies in every area, and the status line says in how many. The
   category list uses Revit's names (*Lighting Fixtures*, …).
 - The Model page lists the Rooms of the floor after *Read rooms*, with a tick for each room in the area, its size and, for a
-  linked room, the model it is in. A tick acts at once; the first one replaces a boundary made another way (Undo brings
+  linked room, the model it is in. A tick acts at once and brings the room's luminaires (unticking takes them away; ones picked outside the rooms stay); the first one replaces a boundary made another way (Undo brings
   it back). The area's own rooms are always listed, also before the rooms are read again.
 - The Zones page lists the area's escape routes and open areas with their width, size and EN 1838 verdict (*Pass*,
   *Fail*, *Not assessed*, *No result*; the numbers and clauses are in the tooltip and on the Results page). The

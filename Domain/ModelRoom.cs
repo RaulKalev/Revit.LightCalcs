@@ -140,6 +140,25 @@ namespace LightCalcs.Domain
             return groups;
         }
 
+        /// <summary>
+        /// The open areas made from a room whose outline is no longer the room's, with the room as it is now. Areas stored before
+        /// zones knew their room are matched by the outline the room had (<paramref name="before"/>) and learn it here.
+        /// </summary>
+        public static List<KeyValuePair<CalculationZone, RoomPolygon>> OutdatedOpenAreas(IEnumerable<CalculationZone> zones, IEnumerable<RoomPolygon> before, IEnumerable<RoomPolygon> now)
+        {
+            var old = before.Where(r => r.IsModelRoom).ToList();
+            var rooms = now.Where(r => r.IsModelRoom).ToList();
+            var changed = new List<KeyValuePair<CalculationZone, RoomPolygon>>();
+            foreach (CalculationZone z in zones.Where(z => z.Kind == ZoneKind.OpenArea))
+            {
+                if (string.IsNullOrEmpty(z.RoomKey) && z.Source == "Room")
+                    z.RoomKey = old.FirstOrDefault(r => r.Vertices.SequenceEqual(z.Outline))?.ModelRoomKey ?? "";
+                RoomPolygon room = string.IsNullOrEmpty(z.RoomKey) ? null : rooms.FirstOrDefault(r => r.ModelRoomKey == z.RoomKey);
+                if (room != null && !room.Vertices.SequenceEqual(z.Outline)) changed.Add(new KeyValuePair<CalculationZone, RoomPolygon>(z, room));
+            }
+            return changed;
+        }
+
         internal static List<Vec2> Ring(List<ModelRoomEdge> loop)
         {
             var ring = new List<Vec2>();

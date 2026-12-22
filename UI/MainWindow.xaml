@@ -898,7 +898,7 @@
                             Click="ClearPickedLuminaires_Click"
                             DockPanel.Dock="Right"
                             Style="{StaticResource Button.Plain.Destructive}"
-                            ToolTip="Remove all picked luminaires from the list (you can undo this)">
+                            ToolTip="Remove all luminaires from the list (you can undo this)">
                             Clear
                         </Button>
                         <WrapPanel>
@@ -917,7 +917,7 @@
                                 Click="RefreshLuminaires_Click"
                                 IsEnabled="{Binding CanRefreshLuminaires}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Read the picked luminaires again after you move or change them in Revit. Type settings and rotations are kept">
+                                ToolTip="Read the luminaires again after you move or change them in Revit, with the ones placed in the ticked rooms since. Type settings and rotations are kept">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
                                     <TextBlock Text="Refresh" />
@@ -962,6 +962,19 @@
                                 Style="{StaticResource DataGrid.Edit}"
                                 Visibility="{Binding LuminaireGroups.Count, Converter={StaticResource CountToVis}}">
                                 <DataGrid.Columns>
+                                    <DataGridTemplateColumn Width="48" Header="Use">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.Name="Use this type in the calculation"
+                                                    IsChecked="{Binding IsUsed, UpdateSourceTrigger=PropertyChanged}"
+                                                    Style="{StaticResource Input.Check}"
+                                                    ToolTip="Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                     <DataGridTextColumn
                                         Width="160"
                                         Binding="{Binding FamilyName}"
@@ -1061,7 +1074,7 @@
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="Pick the luminaires in the model. Luminaires of the same family and type share one row."
+                                    Text="Tick the rooms on the Model page and their luminaires come here, or pick luminaires in the model. Luminaires of the same family and type share one row."
                                     TextAlignment="Center" />
                             </StackPanel>
                         </Grid>

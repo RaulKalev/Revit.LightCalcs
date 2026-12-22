@@ -129,12 +129,22 @@ namespace LightCalcs.UI.ViewModels
         {
             if (sender is ZoneViewModel && !ZoneViewModel.IsEdit(e.PropertyName)) return;
             ScheduleSave();
-            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath)) RefreshPreflight();
+            if (sender is LuminaireGroupViewModel type && (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.PhotometryTurnDeg)))
+                ShareLightFile(type);
+            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.IsUsed)) RefreshPreflight();
             if (sender is ZoneViewModel)
             {
                 RefreshZones();
                 RefreshPreflight();
             }
+        }
+
+        /// <summary>A light file (or its turn) chosen for a type holds in every area of the project.</summary>
+        private void ShareLightFile(LuminaireGroupViewModel type)
+        {
+            if (_loading || _project == null || type.PhotometricFilePath.Length == 0) return;
+            int others = _project.ShareLightFile(type.GetMapping(), _project.ActiveArea).Count;
+            if (others > 0) StatusMessage = $"{type.DisplayName}: the light file and its turn now apply in {others} other area(s) too. Run them again to update their results.";
         }
 
         // ========================= PROJECT AND AREAS =========================
@@ -342,7 +352,7 @@ namespace LightCalcs.UI.ViewModels
             };
             _project.Areas.Add(area);
             SwitchArea(area.Id);
-            StatusMessage = $"Area '{area.Name}' added. Select its boundary and luminaires.";
+            StatusMessage = $"Area '{area.Name}' added. Tick its rooms on the Model page, or select its boundary and luminaires.";
         }
 
         /// <summary>A copy of the active area (layout, luminaires and settings; not its results), made active.</summary>
@@ -441,11 +451,13 @@ namespace LightCalcs.UI.ViewModels
                 _unsavedAims.Clear();
                 LuminaireGroups.Clear();
                 _pickedLuminaireIds.Clear();
+                List<LuminaireTypeMapping> known = KnownMappings();
                 foreach (LuminaireTypeGroup grp in a.LuminaireGroups)
                 {
-                    // Settings written before groups carried their mapping: take the type's from the library
-                    if (grp.Mapping == null)
-                        grp.Mapping = _savedMappings.FirstOrDefault(m => m.TypeKey == grp.TypeKey)?.Clone() ?? new LuminaireTypeMapping { TypeKey = grp.TypeKey };
+                    // Settings written before groups carried their mapping take the type's known one, and so does a type
+                    // whose light file was only chosen in another area
+                    LuminaireTypeMapping type = known.FirstOrDefault(m => m.TypeKey == grp.TypeKey);
+                    grp.Mapping = grp.Mapping?.WithFileOf(type) ?? type?.Clone() ?? new LuminaireTypeMapping { TypeKey = grp.TypeKey };
                     LuminaireGroups.Add(new LuminaireGroupViewModel(grp));
                     foreach (LuminaireInstance inst in grp.Instances)
                         if (!_pickedLuminaireIds.Contains(inst.ElementId)) _pickedLuminaireIds.Add(inst.ElementId);
@@ -766,8 +778,9 @@ namespace LightCalcs.UI.ViewModels
             var all = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).ToList();
             string groupLetter = _groupFilter == GroupFilterType.GroupA ? "A"
                 : _groupFilter == GroupFilterType.GroupB ? "B" : null;
-            var included = groupLetter == null ? all
-                : all.Where(s => JobInputBuilder.IsInGroup(s.Group, groupLetter)).ToList();
+            var used = LuminaireGroups.Where(g => g.IsUsed).SelectMany(g => g.GetGroup().Instances).ToList();
+            var included = groupLetter == null ? used
+                : used.Where(s => JobInputBuilder.IsInGroup(s.Group, groupLetter)).ToList();
 
             CurrentProject(out string key, out _);
             var items = RunPreflight.Check(new PreflightInput
@@ -775,6 +788,7 @@ namespace LightCalcs.UI.ViewModels
                 Boundary = DetectedRooms.ToList(),
                 WallLineStyleCount = WallLineGroups.Count,
                 Luminaires = all,
+                LeftOutCount = all.Count - used.Count,
                 IncludedLuminaires = included,
                 GroupFilterName = groupLetter == null ? null : "group " + groupLetter,
                 ProjectKey = key,
@@ -1343,11 +1357,8 @@ namespace LightCalcs.UI.ViewModels
                 return;
             }
 
-            var walls = WallLineGroups.ToList();
-            var rooms = DetectedRooms.ToList();
-            var lineIds = _boundaryLineIds.ToList();
-            bool detected = _wallsDetected;
-            var previous = walls.Select(w => w.GetGroup()).ToList();
+            Action undo = RestoreLayout(BoundaryFromRooms ? "Boundary, walls and luminaires restored." : "Boundary and walls restored.", withLuminaires: BoundaryFromRooms);
+            var previous = WallLineGroups.Select(w => w.GetGroup()).ToList();
             var parts = new List<string>();
 
             if (BoundaryFromRooms)
@@ -1359,9 +1370,13 @@ namespace LightCalcs.UI.ViewModels
                     StatusMessage = "None of the rooms are in the model any more. Read the rooms again.";
                     return;
                 }
-                ShowModelRooms(read, replaceWalls: !_wallsDetected);
+                var before = DetectedRooms.ToList();
+                int areas = ShowModelRooms(read, replaceWalls: !_wallsDetected);
+                FollowRoomLuminaires(doc, before);
                 parts.Add($"{read.Count} room(s), {DetectedRooms.Sum(r => r.Area):F0} m²" +
                     (read.Count < keys.Count ? $", {keys.Count - read.Count} no longer in the model dropped" : ""));
+                parts.Add(RoomLuminairesText());
+                if (areas > 0) parts.Add($"{areas} open area(s) changed with their room");
             }
             else if (_boundaryLineIds.Count > 0)
             {
@@ -1402,18 +1417,7 @@ namespace LightCalcs.UI.ViewModels
 
             SaveSettingsCore();
             RefreshPreflight();
-            OfferUndo("Refreshed from the model: " + string.Join("; ", parts) + ". Wall types kept.", "Undo", () =>
-            {
-                WallLineGroups.Clear();
-                foreach (var w in walls) WallLineGroups.Add(w);
-                DetectedRooms.Clear();
-                foreach (var r in rooms) DetectedRooms.Add(r);
-                _boundaryLineIds = lineIds;
-                _wallsDetected = detected;
-                SaveSettingsCore();
-                RefreshPreflight();
-                StatusMessage = "Boundary and walls restored.";
-            });
+            OfferUndo("Refreshed from the model: " + string.Join("; ", parts) + ". Wall types kept.", "Undo", undo);
         }
 
         /// <summary>
@@ -1540,20 +1544,12 @@ namespace LightCalcs.UI.ViewModels
 
             var pickedIds = pickedRefs.Select(r => RevitCompat.GetIdValue(r.ElementId)).Distinct().ToList();
 
-            // The luminaires already in the list are read again too: they keep their settings and rotations. A list
-            // from another project is replaced (its element ids mean other elements here); only the type
-            // settings carry over.
+            // The luminaires already in the list are read again too. A list from another project is replaced (its element
+            // ids mean other elements here).
             bool sameProject = FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _);
-            List<LuminaireTypeGroup> current = sameProject
-                ? LuminaireGroups.Select(g => g.GetGroup()).ToList()
-                : LuminaireGroups.Select(g => new LuminaireTypeGroup { TypeKey = g.TypeKey, Mapping = g.GetMapping() }).ToList();
             var wanted = (sameProject ? _pickedLuminaireIds.Union(pickedIds) : pickedIds).ToList();
-            List<LuminaireInstance> fresh = new RevitDataCollector(doc).CollectLuminairesById(wanted, GroupParameterName);
-            var freshIds = new HashSet<int>(fresh.Select(f => f.ElementId));
-
-            LuminaireSyncResult result = ModelSync.MergeLuminaires(current, fresh, wanted, _savedMappings, sameProject ? _unsavedAims : null);
-            if (!sameProject) _unsavedAims.Clear();
-            ApplyLuminaireGroups(result.Groups);
+            LuminaireSyncResult result = ReadLuminaires(doc, wanted, sameProject);
+            var freshIds = new HashSet<int>(_pickedLuminaireIds);
 
             int skipped = pickedIds.Count(id => !freshIds.Contains(id));
             int gone = result.MissingIds.Count - skipped;
@@ -1561,44 +1557,71 @@ namespace LightCalcs.UI.ViewModels
             if (skipped > 0) msg += $" {skipped} non-luminaire element(s) ignored.";
             if (gone > 0) msg += $" {gone} deleted luminaire(s) removed.";
             msg += $" {PickedLuminaireSummary}";
-            MarkLuminairesFromCurrentProject();
             SaveSettingsCore();
             RefreshPreflight();
             StatusMessage = msg;
         }
 
         /// <summary>True when there are picked luminaires to read again.</summary>
-        public bool CanRefreshLuminaires => _pickedLuminaireIds.Count > 0;
+        public bool CanRefreshLuminaires => _pickedLuminaireIds.Count > 0 || BoundaryFromRooms;
 
         /// <summary>
-        /// Reads the picked luminaires from the model again: new positions, levels, types and groups.
+        /// Reads the luminaires <paramref name="wanted"/> from the model as they are now and makes them the list. Those in the
+        /// list keep their settings and rotations; of a list from another project only the type settings carry over.
+        /// </summary>
+        private LuminaireSyncResult ReadLuminaires(Document doc, List<int> wanted, bool sameProject)
+        {
+            List<LuminaireTypeGroup> current = sameProject
+                ? LuminaireGroups.Select(g => g.GetGroup()).ToList()
+                : LuminaireGroups.Select(g => new LuminaireTypeGroup { TypeKey = g.TypeKey, Mapping = g.GetMapping() }).ToList();
+            List<LuminaireInstance> fresh = new RevitDataCollector(doc).CollectLuminairesById(wanted, GroupParameterName);
+            LuminaireSyncResult result = ModelSync.MergeLuminaires(current, fresh, wanted, KnownMappings(), sameProject ? _unsavedAims : null);
+            if (!sameProject) _unsavedAims.Clear();
+            ApplyLuminaireGroups(result.Groups);
+            MarkLuminairesFromCurrentProject();
+            return result;
+        }
+
+        /// <summary>
+        /// Reads the luminaires in the list from the model again: new positions, levels, types and groups. When the area is made
+        /// of Revit rooms, the ones placed in them since are added and the ones moved out of them go.
         /// Type settings and the rotations made in the viewer are kept; deleted luminaires are dropped.
         /// </summary>
         public void RefreshLuminairesFromModel()
+        {
+            // What is in a room is asked from Revit: only in its API context
+            if (BoundaryFromRooms) InRevit("Refresh", _ => RefreshLuminairesCore());
+            else RefreshLuminairesCore();
+        }
+
+        private void RefreshLuminairesCore()
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null) { StatusMessage = "No active document."; return; }
             if (!CanRefreshLuminaires)
             {
-                StatusMessage = "Nothing to refresh: pick the luminaires first.";
+                StatusMessage = "Nothing to refresh: tick the rooms or pick the luminaires first.";
                 return;
             }
-            if (!FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out string why))
+            if (!FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out string why)
+                || (BoundaryFromRooms && !FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out why)))
             {
                 StatusMessage = why;
                 return;
             }
 
-            var groups = LuminaireGroups.ToList();
+            Action restore = RestoreLuminaires();
             var ids = _pickedLuminaireIds.ToList();
-
-            List<LuminaireInstance> fresh = new RevitDataCollector(doc).CollectLuminairesById(ids, GroupParameterName);
-            LuminaireSyncResult result = ModelSync.MergeLuminaires(groups.Select(g => g.GetGroup()), fresh, ids, _savedMappings, _unsavedAims);
-            ApplyLuminaireGroups(result.Groups);
+            LuminaireSyncResult result = BoundaryFromRooms
+                ? FollowRoomLuminaires(doc, DetectedRooms.ToList())
+                : ReadLuminaires(doc, ids, sameProject: true);
             SaveSettingsCore();
             RefreshPreflight();
 
-            var parts = new List<string> { $"{fresh.Count} luminaire(s) read", $"{result.Moved} moved" };
+            var parts = new List<string> { $"{_pickedLuminaireIds.Count} luminaire(s) read", $"{result.Moved} moved" };
+            int left = ids.Except(_pickedLuminaireIds).Except(result.MissingIds).Count();
+            if (result.Added > 0) parts.Add($"{result.Added} new in the rooms");
+            if (left > 0) parts.Add($"{left} no longer in the rooms (removed)");
             if (result.Retyped > 0) parts.Add($"{result.Retyped} changed type");
             if (result.MissingIds.Count > 0) parts.Add($"{result.MissingIds.Count} deleted (removed)");
             if (result.AimsKept > 0) parts.Add($"{result.AimsKept} rotation(s) kept");
@@ -1607,28 +1630,46 @@ namespace LightCalcs.UI.ViewModels
 
             OfferUndo("Refreshed from the model: " + string.Join(", ", parts) + ". Re-run to update the results.", "Undo", () =>
             {
-                LuminaireGroups.Clear();
-                foreach (var g in groups) LuminaireGroups.Add(g);
-                _pickedLuminaireIds.Clear();
-                foreach (int id in ids) _pickedLuminaireIds.Add(id);
-                OnPropertyChanged(nameof(PickedLuminaireSummary));
+                restore();
                 SaveSettingsCore();
                 RefreshPreflight();
                 StatusMessage = "Luminaires restored.";
             });
         }
 
+        /// <summary>An action that puts the current luminaire list back.</summary>
+        private Action RestoreLuminaires()
+        {
+            var groups = LuminaireGroups.ToList();
+            var ids = _pickedLuminaireIds.ToList();
+            string key = _luminairesProjectKey, name = _luminairesProjectName;
+            return () =>
+            {
+                LuminaireGroups.Clear();
+                foreach (var g in groups) LuminaireGroups.Add(g);
+                _pickedLuminaireIds.Clear();
+                foreach (int id in ids) _pickedLuminaireIds.Add(id);
+                _luminairesProjectKey = key;
+                _luminairesProjectName = name;
+                OnPropertyChanged(nameof(PickedLuminaireSummary));
+            };
+        }
+
+        /// <summary>What new luminaires start from: the settings of their type in this project, else in the user's library.</summary>
+        private List<LuminaireTypeMapping> KnownMappings() => _project?.KnownMappings(_savedMappings) ?? _savedMappings;
+
         /// <summary>
         /// Keeps the settings of every type in the list, so a type that leaves it (all its luminaires deleted,
-        /// retyped or cleared) gets them back when it returns.
+        /// retyped or cleared) gets them back when it returns. A light file is never replaced by none.
         /// </summary>
         private void RememberMappings()
         {
             foreach (LuminaireGroupViewModel g in LuminaireGroups)
             {
                 LuminaireTypeMapping m = g.GetMapping();
+                LuminaireTypeMapping kept = m.WithFileOf(_savedMappings.FirstOrDefault(x => x.TypeKey == m.TypeKey)).Clone();
                 _savedMappings.RemoveAll(x => x.TypeKey == m.TypeKey);
-                _savedMappings.Add(m);
+                _savedMappings.Add(kept);
             }
         }
 
@@ -1655,9 +1696,7 @@ namespace LightCalcs.UI.ViewModels
         public void ClearPickedLuminaires()
         {
             if (LuminaireGroups.Count == 0 && _pickedLuminaireIds.Count == 0) return;
-            var groups = LuminaireGroups.ToList();
-            var ids = _pickedLuminaireIds.ToList();
-            string key = _luminairesProjectKey, name = _luminairesProjectName;
+            Action restore = RestoreLuminaires();
 
             RememberMappings();
             _pickedLuminaireIds.Clear();
@@ -1669,11 +1708,7 @@ namespace LightCalcs.UI.ViewModels
 
             OfferUndo("Luminaires cleared.", "Undo", () =>
             {
-                foreach (int id in ids) _pickedLuminaireIds.Add(id);
-                foreach (var g in groups) LuminaireGroups.Add(g);
-                _luminairesProjectKey = key;
-                _luminairesProjectName = name;
-                OnPropertyChanged(nameof(PickedLuminaireSummary));
+                restore();
                 SaveSettingsCore();
                 RefreshPreflight();
                 StatusMessage = "Luminaires restored.";
@@ -1967,8 +2002,8 @@ namespace LightCalcs.UI.ViewModels
             user.LuminaireCategoryName = LuminaireCategoryName;
             user.GroupParameterName = GroupParameterName;
             _userSettings.AnalysisSettings = user;
-            _userSettings.LuminaireMappings = LuminaireGroups.Select(g => g.GetMapping())
-                .Concat(_savedMappings.Where(m => LuminaireGroups.All(g => g.TypeKey != m.TypeKey))).ToList();
+            RememberMappings();
+            _userSettings.LuminaireMappings = _savedMappings.ToList();
             SettingsStore.Save(_userSettings);
 
             RefreshAreaItems();
@@ -2062,7 +2097,7 @@ namespace LightCalcs.UI.ViewModels
                 // Build sources
                 var sources = new List<ComputeSource>();
 
-                foreach (LuminaireGroupViewModel gvm in LuminaireGroups)
+                foreach (LuminaireGroupViewModel gvm in LuminaireGroups.Where(g => g.IsUsed))
                 {
                     LuminaireTypeMapping mapping = gvm.GetMapping();
                     foreach (LuminaireInstance inst in gvm.GetGroup().Instances)
@@ -2125,7 +2160,7 @@ namespace LightCalcs.UI.ViewModels
                 // Derive ceiling height per room from the tallest ceiling-mounted element in each room.
                 JobInputBuilder.ApplyCeilingHeights(analysisRooms,
                     LuminaireGroups
-                        .Where(g => g.GetMapping().Mounting != MountingType.WallMounted)
+                        .Where(g => g.IsUsed && g.GetMapping().Mounting != MountingType.WallMounted)
                         .SelectMany(g => g.GetGroup().Instances));
 
                 foreach (RoomPolygon room in analysisRooms)

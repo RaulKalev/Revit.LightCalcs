@@ -162,15 +162,17 @@ namespace LightCalcs.UI.ViewModels
 
                 // The first room replaces a boundary made another way, with its walls
                 bool replaces = DetectedRooms.Count > 0 && !BoundaryFromRooms;
-                Action undo = replaces ? RestoreLayout("Boundary and walls restored.") : null;
+                Action undo = replaces ? RestoreLayout("Boundary, walls and luminaires restored.", withLuminaires: true) : null;
+                var before = DetectedRooms.Where(r => r.IsModelRoom).ToList();
                 ShowModelRooms(rooms, replaceWalls: replaces || !_wallsDetected);
                 if (replaces) _wallsDetected = false;
                 MarkLayoutFromCurrentProject();
+                FollowRoomLuminaires(doc, before);
                 SaveSettingsCore();
                 RefreshPreflight();
 
                 string text = rooms.Count == 0 ? "No rooms used."
-                    : $"{(rooms.Count == 1 ? rooms[0].Title : rooms.Count + " rooms")}: {DetectedRooms.Sum(r => r.Area):F1} m², {WallLineGroups.Count} wall type(s)." +
+                    : $"{(rooms.Count == 1 ? rooms[0].Title : rooms.Count + " rooms")}: {DetectedRooms.Sum(r => r.Area):F1} m², {WallLineGroups.Count} wall type(s), {RoomLuminairesText()}." +
                       (lost > 0 ? $" {lost} room(s) could not be read." : "");
                 if (replaces) OfferUndo(text + " They replace the boundary and walls from before.", "Undo", undo);
                 else StatusMessage = text;
@@ -178,8 +180,10 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>Makes <paramref name="rooms"/> the boundary, one polygon each, and with <paramref name="replaceWalls"/> their edges the walls.</summary>
-        private void ShowModelRooms(List<ModelRoom> rooms, bool replaceWalls)
+        /// <returns>How many open areas got their room's new outline.</returns>
+        private int ShowModelRooms(List<ModelRoom> rooms, bool replaceWalls)
         {
+            var before = DetectedRooms.ToList();
             if (replaceWalls)
             {
                 List<WallLineGroup> groups = ModelRooms.WallGroups(rooms);
@@ -190,12 +194,43 @@ namespace LightCalcs.UI.ViewModels
             DetectedRooms.Clear();
             foreach (ModelRoom r in rooms) DetectedRooms.Add(r.ToPolygon());
             _boundaryLineIds = new List<int>();
+            // The list shows the rooms as they were read last
+            _floorRooms = _floorRooms.Select(f => rooms.FirstOrDefault(r => r.Key == f.Key) ?? f).ToList();
             FileLogger.Log("Rooms: " + string.Join("; ", DetectedRooms.Select(r => $"'{r.Name}' {r.Area:F2} m², {r.Vertices.Count} pts, {r.Holes.Count} hole(s), floor {r.FloorElevationM:F3} m")));
+
+            var outdated = ModelRooms.OutdatedOpenAreas(Zones.Select(z => z.GetZone()), before, DetectedRooms);
+            foreach (var o in outdated) Zones.First(z => z.GetZone() == o.Key).SetOutline(new List<Vec2>(o.Value.Vertices));
+            return outdated.Count;
         }
 
-        /// <summary>An action that puts the current boundary and walls back.</summary>
-        private Action RestoreLayout(string message)
+        /// <summary>
+        /// Brings the luminaire list in step with the area's rooms and the model: the luminaires in the rooms are in it, those
+        /// of the rooms <paramref name="before"/> that are in none now are not. Call in Revit's API context.
+        /// </summary>
+        private LuminaireSyncResult FollowRoomLuminaires(Document doc, IReadOnlyCollection<RoomPolygon> before)
         {
+            var now = DetectedRooms.Where(r => r.IsModelRoom).ToList();
+            Dictionary<int, Vec3> positions = new RevitDataCollector(doc).LuminairePositions(LuminaireCategoryName);
+            List<int> found = RoomLuminaires.In(now, positions, new RevitRoomReader(doc).FloorBetween());
+            bool sameProject = FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _);
+            var current = sameProject ? LuminaireGroups.SelectMany(g => g.GetGroup().Instances).ToList() : new List<LuminaireInstance>();
+            List<int> wanted = RoomLuminaires.Follow(current, before, now, positions, found);
+            FileLogger.Log($"Luminaires of the rooms: {found.Count} of {positions.Count} in {LuminaireCategoryName}; list {current.Count} -> {wanted.Count}");
+            return ReadLuminaires(doc, wanted, sameProject);
+        }
+
+        private string RoomLuminairesText() => _pickedLuminaireIds.Count > 0
+            ? $"{_pickedLuminaireIds.Count} luminaire(s)"
+            : "no luminaires in them (see the luminaire category on the Luminaires page)";
+
+        /// <summary>
+        /// An action that puts the current boundary, walls and open areas back, and the luminaires when the change that follows
+        /// also touches them.
+        /// </summary>
+        private Action RestoreLayout(string message, bool withLuminaires)
+        {
+            var outlines = Zones.Select(z => (Zone: z, z.GetZone().Outline)).ToList();
+            Action luminaires = withLuminaires ? RestoreLuminaires() : null;
             var walls = WallLineGroups.ToList();
             var rooms = DetectedRooms.ToList();
             var lineIds = _boundaryLineIds.ToList();
@@ -211,6 +246,9 @@ namespace LightCalcs.UI.ViewModels
                 _wallsDetected = detected;
                 _layoutProjectKey = key;
                 _layoutProjectName = name;
+                foreach (var (zone, outline) in outlines)
+                    if (!ReferenceEquals(zone.GetZone().Outline, outline)) zone.SetOutline(outline);
+                luminaires?.Invoke();
                 SaveSettingsCore();
                 RefreshPreflight();
                 StatusMessage = message;
