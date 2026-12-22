@@ -155,7 +155,7 @@ The default report layout (`ReportLayout.RoomByRoom`) has the pages a DIALux evo
 - **Energy** is installed power × the hours the user types. No control, daylight or EN 15193 calculation.
 - A luminaire's picture is shown when a PNG or JPEG with the photometric file's name lies beside it.
 - **3D views** (`ReportOptions.IncludeScenes`, on by default): two pictures per room, the look and the illuminance in colours. See *3D view* below.
-- Not there: photorealistic pictures (the user adds own pictures), light scenes and control groups, task areas with surrounding and background areas, daylight.
+- Not there: light scenes and control groups, task areas with surrounding and background areas, daylight.
 
 ### 3D view
 
@@ -164,5 +164,17 @@ The plan pane has a *Plan / 3D* switch (`UI/SceneViewerControl`): the rooms with
 - `Compute/SurfaceSceneBuilder.cs` calculates the light on floors, walls and ceilings from a job's saved input when a view is first asked for, with the same emitters, screens and radiosity as the engines. Job files and results do not change, and old jobs work. It stays an illustration: verdicts use the engine's grid.
 - `Visualization/SceneRenderer.cs` draws on the processor (no graphics card, no extra library), so the window, the report and the harness show the same picture. A surface is drawn only from its lit side, so a room is open to a view from outside.
 - The look is indicative: surfaces are grey by their reflectance with a slight tint, brightness is set per picture. False colours use the P2–P98 range.
-- Not there: Revit materials, furniture, door leaves and window views, mirror-like surfaces.
+- Not there: Revit materials, furniture, door leaves and window views, mirror-like surfaces. The photorealistic picture has them.
+
+### Photorealistic picture
+
+The camera button of the 3D view makes a picture from where one stands, with the building, furniture and materials in Revit and the calculation's light. It is made by [Cycles](https://projects.blender.org/blender/cycles) (Apache 2.0), a program of its own that runs in the background; Blender is not needed.
+
+- `Revit/ModelGeometryReader.cs` makes a 3D view cut to the room (and 4 m around it), exports it with its links and takes the view back. `Rendering/` is Revit-free: `PhotoModel` (what was read), `PhotoMaterials` (appearance to shader), `CyclesScene` (the scene file), `CyclesRunner` (the process), `PhotoPicture` (reads the EXR, sets the brightness, AgX curve).
+- Light: each luminaire is a flat emitter in the size of its luminous opening, radiance = intensity x maintenance factor / (area x cos), from the same `Emitter` as the engines. Cycles' IES node gives 0.0706650768 per candela and counts C clockwise from -Y, so its vector is turned. The light starts below the luminaire's body and below a ceiling that hides it; the body is seen but casts no shadow.
+- Materials: Generic, Prism (opaque, metal, layered, transparent) and Glazing with colour, roughness, bump and picture textures. Procedural textures cannot be read from Revit: such a material shows its colour. A wall, floor or ceiling without a look of its own gets the area's reflectance. A floor, ceiling or wall the model lacks is added plain, and the picture's note says so.
+- The materials reflect as in Revit, not with the area's reflectances, so the light in the picture differs from the values. Verdicts never come from it.
+- Program folder: `cycles` beside the plugin DLL or in `%LocalAppData%\RK Tools\LightCalcs\`. It is built from the v5.3.0 tag with Visual Studio 2022, `WITH_CYCLES_DEVICE_CUDA` and the `sm_86` kernel (tried on an RTX 3080), without OSL, USD, Hydra, Alembic, OpenVDB and the window; it is not in this repository. Without a card that works the processor does it, more slowly.
+- Check: `--cycles <cycles.exe>` in the harness compares the picture's light with the calculation pixel by pixel in bare rooms (TESTING.md).
+- Open: kernels for other cards, OptiX, the licence texts of the libraries beside Cycles, an installer for the folder, daylight.
 
