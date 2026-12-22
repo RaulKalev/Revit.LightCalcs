@@ -33,6 +33,8 @@ namespace LightCalcs.Rendering
         readonly StringBuilder _shaders = new StringBuilder(), _items = new StringBuilder();
         /// <summary>Text files to write beside the scene: name and content.</summary>
         readonly Dictionary<string, string> _files = new Dictionary<string, string>();
+        /// <summary>What the model lacks and <see cref="Close"/> added.</summary>
+        readonly HashSet<string> _added = new HashSet<string>();
 
         /// <summary>What the user should know about the picture.</summary>
         public List<string> Notes { get; } = new List<string>();
@@ -63,11 +65,47 @@ namespace LightCalcs.Rendering
             return best;
         }
 
-        /// <summary>The part of the model a picture of a room needs.</summary>
-        public static (Vec3 Min, Vec3 Max) BoxOf(RoomPolygon room, double heightM)
+        /// <summary>The part of the model a picture from <paramref name="eye"/> needs: the room and those open to it, with what is around them.</summary>
+        public static (Vec3 Min, Vec3 Max) BoxOf(CalculationJobInput input, Vec3 eye)
         {
-            Vec2 lo = room.BoundsMin, hi = room.BoundsMax;
-            return (new Vec3(lo.X - AroundM, lo.Y - AroundM, room.FloorElevationM - 0.6), new Vec3(hi.X + AroundM, hi.Y + AroundM, room.FloorElevationM + heightM + 1));
+            int at = RoomAt(input.Rooms, eye);
+            if (at < 0) throw new InvalidOperationException("The calculation has no rooms to show.");
+            double[] heights = RoomLightingEngine.Heights(input.Rooms, input.Normal ?? new NormalLighting());
+            List<int> rooms = OpenTo(input, at);
+            return (new Vec3(rooms.Min(i => input.Rooms[i].BoundsMin.X) - AroundM, rooms.Min(i => input.Rooms[i].BoundsMin.Y) - AroundM, rooms.Min(i => input.Rooms[i].FloorElevationM) - 0.6),
+                    new Vec3(rooms.Max(i => input.Rooms[i].BoundsMax.X) + AroundM, rooms.Max(i => input.Rooms[i].BoundsMax.Y) + AroundM, rooms.Max(i => input.Rooms[i].FloorElevationM + heights[i]) + 1));
+        }
+
+        /// <summary>The room and every room that open lines (room separation lines) join to it, also through each other.</summary>
+        internal static List<int> OpenTo(CalculationJobInput input, int at)
+        {
+            var found = new List<int> { at };
+            List<ComputeWall> lines = (input.Walls ?? new List<ComputeWall>()).Where(w => w.IsOpening).ToList();
+            for (int n = 0; n < found.Count; n++)
+                foreach (ComputeWall line in lines.Where(l => Borders(input.Rooms[found[n]], l)))
+                    for (int i = 0; i < input.Rooms.Count; i++)
+                        if (!found.Contains(i) && Borders(input.Rooms[i], line)) found.Add(i);
+            return found;
+        }
+
+        static bool Borders(RoomPolygon room, ComputeWall line) =>
+            room.Vertices.Count >= 3 && Edges(room).Any(e => { (double from, double to) = OnEdge(e.A, e.B, line, room.FloorElevationM); return (to - from) * (e.B - e.A).Length > 0.1; });
+
+        static IEnumerable<(Vec2 A, Vec2 B)> Edges(RoomPolygon room) =>
+            new[] { room.Vertices }.Concat(room.Holes).SelectMany(ring => ring.Select((p, i) => (p, ring[(i + 1) % ring.Count])));
+
+        /// <summary>The part of the edge a-b that the line lies on, as shares of the edge's length; (0, 0) when it does not.</summary>
+        static (double From, double To) OnEdge(Vec2 a, Vec2 b, ComputeWall line, double floorM)
+        {
+            const double near = 0.05;
+            Vec2 d = b - a;
+            double length = d.Length;
+            if (length < 1e-6 || Math.Abs(line.BaseElevationM - floorM) > 1) return (0, 0);
+            double Along(Vec2 p) => ((p.X - a.X) * d.X + (p.Y - a.Y) * d.Y) / (length * length);
+            double Beside(Vec2 p) => Math.Abs((p.X - a.X) * d.Y - (p.Y - a.Y) * d.X) / length;
+            if (Beside(line.Start) > near || Beside(line.End) > near) return (0, 0);
+            double from = Math.Max(0, Math.Min(Along(line.Start), Along(line.End))), to = Math.Min(1, Math.Max(Along(line.Start), Along(line.End)));
+            return to > from ? (from, to) : (0, 0);
         }
 
         /// <summary>
@@ -100,15 +138,15 @@ namespace LightCalcs.Rendering
             NormalLighting normal = _input.Normal ?? new NormalLighting();
             int at = RoomAt(_input.Rooms, camera.Eye);
             if (at < 0) throw new InvalidOperationException("The calculation has no rooms to show.");
-            RoomPolygon room = _input.Rooms[at];
             double[] heights = RoomLightingEngine.Heights(_input.Rooms, normal);
 
             _shaders.AppendLine(PhotoMaterials.Diffuse("floor", normal.FloorReflectance));
             _shaders.AppendLine(PhotoMaterials.Diffuse("wall", normal.WallReflectance));
             _shaders.AppendLine(PhotoMaterials.Diffuse("ceiling", normal.CeilingReflectance));
             AddModel();
-            Close(room, heights[at]);
-            AddLuminaires(BoxOf(room, heights[at]));
+            foreach (int i in OpenTo(_input, at)) Close(_input.Rooms[i], heights[i]);
+            AddNote();
+            AddLuminaires(BoxOf(_input, camera.Eye));
 
             string bounces = string.Join(" ", new[] { "max_bounce", "max_diffuse_bounce", "max_glossy_bounce", "max_transmission_bounce", "transparent_max_bounce" }.Select(b => $"{b}=\"{Bounces}\""));
             return "<cycles>\n" +
@@ -199,15 +237,13 @@ namespace LightCalcs.Rendering
             double z0 = room.FloorElevationM, middle = z0 + height * 0.5;
             List<Vec2> inside = InnerPoints(room);
             bool Missing(Vec3 direction, double far) => inside.Count > 0 && inside.Count(p => double.IsInfinity(_model.Hit(new Vec3(p.X, p.Y, middle), direction, far))) * 2 > inside.Count;
-            var added = new List<string>();
-            if (Missing(-Vec3.UnitZ, height * 0.5 + 0.5)) { AddSlab(room, z0, "floor", true); added.Add("floor"); }
-            if (Missing(Vec3.UnitZ, height * 0.5 + 1)) { AddSlab(room, z0 + height, "ceiling", false); added.Add("ceiling"); }
+            if (Missing(-Vec3.UnitZ, height * 0.5 + 0.5)) { AddSlab(room, z0, "floor", true); _added.Add("floor"); }
+            if (Missing(Vec3.UnitZ, height * 0.5 + 1)) { AddSlab(room, z0 + height, "ceiling", false); _added.Add("ceiling"); }
 
-            bool walls = false;
-            foreach (List<Vec2> ring in new[] { room.Vertices }.Concat(room.Holes))
-                for (int i = 0; i < ring.Count; i++)
+            foreach ((Vec2 A, Vec2 B) edge in Edges(room))
+                foreach ((Vec2 a, Vec2 b) in Closed(edge.A, edge.B, z0))
                 {
-                    Vec2 a = ring[i], b = ring[(i + 1) % ring.Count], d = b - a;
+                    Vec2 d = b - a;
                     if (d.Length < 0.05) continue;
                     var out1 = new Vec2(d.Y / d.Length, -d.X / d.Length);
                     if (room.ContainsPoint((a + b) * 0.5 + out1 * 0.02)) out1 = out1 * -1;
@@ -221,10 +257,26 @@ namespace LightCalcs.Rendering
                     }
                     if (open * 2 <= tries) continue;
                     AddPolygon("wall", new[] { new Vec3(a.X, a.Y, z0), new Vec3(b.X, b.Y, z0), new Vec3(b.X, b.Y, z0 + height), new Vec3(a.X, a.Y, z0 + height) });
-                    walls = true;
+                    _added.Add("walls");
                 }
-            if (walls) added.Add("walls");
-            if (added.Count > 0) Notes.Add($"the model has no {string.Join(" or ", added)} here, so plain ones with the area's reflectances were added");
+        }
+
+        /// <summary>The edge without the parts that are open to the next room.</summary>
+        IEnumerable<(Vec2, Vec2)> Closed(Vec2 a, Vec2 b, double floorM)
+        {
+            double at = 0;
+            foreach ((double from, double to) in (_input.Walls ?? new List<ComputeWall>()).Where(w => w.IsOpening).Select(w => OnEdge(a, b, w, floorM)).Where(o => o.To > o.From).OrderBy(o => o.From))
+            {
+                if (from > at) yield return (a + (b - a) * at, a + (b - a) * from);
+                at = Math.Max(at, to);
+            }
+            if (at < 1) yield return (a + (b - a) * at, b);
+        }
+
+        void AddNote()
+        {
+            string[] added = new[] { "floor", "ceiling", "walls" }.Where(_added.Contains).ToArray();
+            if (added.Length > 0) Notes.Add($"the model has no {string.Join(" or ", added)} here, so plain ones with the area's reflectances were added");
         }
 
         static List<Vec2> InnerPoints(RoomPolygon room)

@@ -517,9 +517,7 @@ namespace LightCalcs.UI
             string end = "";
             try
             {
-                int room = CyclesScene.RoomAt(input.Rooms, camera.Eye);
-                double height = room >= 0 && room < _scene.CeilingHeights.Length ? _scene.CeilingHeights[room] : RoomPolygon.DefaultCeilingHeightM;
-                (Vec3 min, Vec3 max) = CyclesScene.BoxOf(input.Rooms[Math.Max(0, room)], height);
+                (Vec3 min, Vec3 max) = CyclesScene.BoxOf(input, camera.Eye);
                 Reading("Reading the building from Revit…");
                 Task<PhotoModel> reading = OnReadModel(input, min, max);
                 var stop = new TaskCompletionSource<bool>();

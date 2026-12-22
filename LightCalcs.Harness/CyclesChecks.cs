@@ -50,9 +50,10 @@ namespace LightCalcs.Harness
                     off.Add((lux - hit.Lux) / Math.Max(hit.Lux, 0.1 * mean));
                 }
             double[] size = off.Select(Math.Abs).OrderBy(v => v).ToArray();
+            // No average and no largest: beside a luminaire the picture's filter spreads its brightness over a pixel or two
             double middle = size[size.Length / 2], most = size[(int)(0.9 * size.Length)];
             ctx.Assert("Cycles: the picture's light is the calculation's (middle within 2 %, 90 % within 8 %)", middle < 0.02 && most < 0.08,
-                $"{off.Count} pixels on the {device}: mean {off.Average():+0.0 %;-0.0 %}, middle {middle:P1}, 90 % {most:P1}, largest {size.Last():P0}");
+                $"{off.Count} pixels on the {device}: brighter by {off.OrderBy(v => v).ElementAt(off.Count / 2):+0.0 %;-0.0 %;0.0 %}, middle {middle:P1}, 90 % {most:P1}");
             Console.WriteLine("   " + ctx.Results.Last().Detail);
         }
     }

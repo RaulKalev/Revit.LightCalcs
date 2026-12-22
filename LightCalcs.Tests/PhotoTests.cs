@@ -92,6 +92,27 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void ARoomSeparationLine_StaysOpen_AndTheRoomBehindItIsThere()
+        {
+            CalculationJobInput job = Job();
+            job.Rooms[0].Vertices = new List<Vec2> { new Vec2(0, 0), new Vec2(6, 0), new Vec2(6, 2), new Vec2(0, 2) };
+            // One behind the line and one elsewhere
+            job.Rooms.Add(new RoomPolygon { Vertices = { new Vec2(0, 2), new Vec2(2, 2), new Vec2(2, 5), new Vec2(0, 5) }, CeilingHeightM = 3, Name = "behind" });
+            job.Rooms.Add(new RoomPolygon { Vertices = { new Vec2(20, 0), new Vec2(22, 0), new Vec2(22, 2), new Vec2(20, 2) }, CeilingHeightM = 3, Name = "elsewhere" });
+            job.Walls.Add(new ComputeWall { Start = new Vec2(2, 2), End = new Vec2(0, 2), Kind = WallKind.Open });
+            var notes = new List<string>();
+            XElement scene = XDocument.Load(CyclesScene.Write(_dir, job, new PhotoModel(), Eye, 300, 200, notes, s => null)).Root;
+
+            Assert.Equal(18, AreaXy(With(scene, "floor")), 6);
+            Assert.Equal(-18, AreaXy(With(scene, "ceiling")), 6);
+            double wall = With(scene, "wall").Sum(m => { double[] p = Numbers(m, "P"); return Math.Sqrt(Math.Pow(p[3] - p[0], 2) + Math.Pow(p[4] - p[1], 2)); });
+            Assert.Equal(22, wall, 6);                      // the L's outline: 6 + 2 + 4 + 3 + 2 + 5, without the line
+            Assert.Single(notes);
+            (Vec3 min, Vec3 max) = CyclesScene.BoxOf(job, Eye.Eye);
+            Assert.Equal((-4, 9, 10), (min.X, max.Y, max.X));
+        }
+
+        [Fact]
         public void TheLight_IsBelowTheBody_AndPointsDown()
         {
             var model = new PhotoModel();
