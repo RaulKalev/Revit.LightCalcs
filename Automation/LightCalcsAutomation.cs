@@ -21,7 +21,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 2;
+        public static readonly int ApiVersion = 3;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -44,6 +44,7 @@ namespace LightCalcs.Automation
                     case OpRun: return RunCalculation(app.ActiveUIDocument, request);
                     case OpJob: return JobState(doc, request);
                     case OpGetResults: return GetResults(doc, request);
+                    case OpSetLightFile: return SetLightFile(doc, request);
                     default: return Status(doc);
                 }
             }
@@ -136,12 +137,7 @@ namespace LightCalcs.Automation
         {
             Document doc = ui.Document;
             AutomationRunRequest run = AutomationRunRequest.Parse(request);
-            if (LightCalcsCommand.IsWindowOpen)
-                throw new AutomationRefusedException("The LightCalcs window is open and would write over the changes. Ask the user to close it.");
-            AutomationJob last = AutomationJob.Last;
-            if (last?.IsRunning == true)
-                throw new AutomationRefusedException($"Job {last.Input.JobId} is still running. Wait for it or cancel it.", new JObject { ["lastJob"] = last.Row() });
-            last?.TrySave();
+            RequireFreeToChange();
 
             string key = KeyOf(doc);
             List<LuminaireTypeMapping> library = SettingsStore.Load().LuminaireMappings;
@@ -217,6 +213,41 @@ namespace LightCalcs.Automation
             }));
             data["notes"] = new JArray(notes.Concat(items.Where(i => i.IsWarning).Select(i => i.Title + ". " + i.Detail)));
             return Done(ApiVersion, $"Started '{area.Name}': {input.Sources.Count} luminaire(s), {input.Receivers.Count} calculation point(s).", data);
+        }
+
+        /// <summary>LightCalcs' files can be changed: no window holds its own copy of them and no job is about to write to them.</summary>
+        private static void RequireFreeToChange()
+        {
+            if (LightCalcsCommand.IsWindowOpen)
+                throw new AutomationRefusedException("The LightCalcs window is open and would write over the changes. Ask the user to close it.");
+            AutomationJob last = AutomationJob.Last;
+            if (last?.IsRunning == true)
+                throw new AutomationRefusedException($"Job {last.Input.JobId} is still running. Wait for it or cancel it.", new JObject { ["lastJob"] = last.Row() });
+            last?.TrySave();
+        }
+
+        /// <summary>Gives a luminaire type of the model the light file the user named, as choosing it in the window does.</summary>
+        private static string SetLightFile(Document doc, JObject request)
+        {
+            AutomationLightFile chosen = AutomationLightFile.Parse(request);
+            RequireFreeToChange();
+            PluginSettings settings = SettingsStore.Load();
+            settings.LuminaireMappings = settings.LuminaireMappings ?? new List<LuminaireTypeMapping>();
+            LightCalcsProject project = StoredProject(doc);
+            string category = Category(doc, request);
+            List<int> all = new RevitDataCollector(doc).LuminairePositions(category).Keys.ToList();
+            List<LuminaireTypeGroup> types = new AreaModelReader(doc).ReadLuminaires(new AnalysisArea(), all, true,
+                project?.KnownMappings(settings.LuminaireMappings) ?? settings.LuminaireMappings).Groups;
+
+            JObject data = chosen.ApplyTo(project, settings.LuminaireMappings, types);
+            data["luminaireCategory"] = category;
+            if (project != null) ProjectStore.Save(project);
+            SettingsStore.Save(settings);
+            // Saving the settings only logs a failure
+            string type = (string)data["type"]["type"];
+            if (SettingsStore.Load().LuminaireMappings?.Any(m => m.TypeKey == type && m.PhotometricFilePath == chosen.FilePath) != true)
+                throw new InvalidOperationException("the light file could not be saved in the user's settings.");
+            return Done(ApiVersion, $"'{type}' now uses {System.IO.Path.GetFileName(chosen.FilePath)}.", data);
         }
 
         /// <summary>The rooms with these keys as they are now; refuses when one cannot be read, so no area is calculated in part.</summary>

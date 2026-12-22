@@ -3,7 +3,7 @@
 Drives LightCalcs without its window, for an AI agent through the revit_mcp connector (repo `RaulKalev/EULE_MCP`, tools
 `revit_lightcalcs_*`). The code is in `Automation/`: `LightCalcsAutomation` talks to Revit; the rest is Revit-free and unit
 tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a run's settings and its area),
-`AutomationJob` (the running calculation) and `AutomationResults` (values and verdicts).
+`AutomationJob` (the running calculation), `AutomationResults` (values and verdicts) and `AutomationLightFile` (a type's light file).
 
 ## Calling it
 
@@ -11,7 +11,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 2
+    public static readonly int ApiVersion;                          // 3
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -28,8 +28,9 @@ Every answer has `ok`, `status` (`done`, `refused` = the request must change, `f
 
 ## Operations
 
-None changes the model. `run` changes the project's LightCalcs areas and `job` can cancel and save; the others only read. Version 2 added `run`, `job` and
-`getResults`, and `lastJob` in `status`.
+None changes the model. `run` changes the project's LightCalcs areas, `job` can cancel and save and `setLightFile` changes the
+light file of a type; the others only read. Version 2 added `run`, `job` and `getResults`, and `lastJob` in `status`;
+version 3 added `setLightFile`.
 
 ### `status`
 
@@ -111,5 +112,22 @@ them. A job of an earlier session is found by its files when it completed.
 Values are rounded as in the window and the report: a lowest value and a uniformity are cut off, so none reads as reaching a
 limit it misses. Outdated results are not judged. `Current` compares with the area's stored inputs, not with the model:
 calculate the area again to take in model changes.
+
+### `setLightFile`
+
+Gives a luminaire type the file the user named, as *Choose file* on the Luminaires page does: it then holds in every area of
+the project and, as in the window, for the type in other projects that have no file for it yet.
+
+| Field | |
+|---|---|
+| `type` | "Family : Type" of a luminaire that is in the model. Another one is refused, with `types`. |
+| `path` | Full path of the IES or LDT file on this computer. The file is read first: one that cannot be used is refused with the reason. |
+| `turnDeg` | 0, 90, 180 or 270: turn of the light about the luminaire's axis. Missing: the type keeps the turn it has. |
+| `category` | As above. |
+
+Refused, with nothing saved, while the window is open or a job runs. Returns `type` (as in `listLuminaires`, `count` in the
+whole model), `fileSays` (the names and numbers in the file, to compare with the luminaire in the model), `replacedPath` (the
+file it had, or null), `changedAreas`, `areasToCalculateAgain` (those whose results are now outdated) and `notes` (the file's
+warnings, a direction to check, and that the type counts as ceiling-mounted). The mounting is changed in the window.
 
 A missing light file, maintenance factor or required value is reported, never filled in: the caller must ask the user.
