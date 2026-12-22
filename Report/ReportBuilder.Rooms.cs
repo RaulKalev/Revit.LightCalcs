@@ -52,7 +52,7 @@ namespace LightCalcs.Report
             if (o.IncludeSummary) AddSummary(b, areas, o, t, false);
 
             // The luminaires that stand in the report's rooms; those of rooms left out are not listed
-            List<ComputeSource> all = areas.SelectMany(a => SourcesOf(a)).ToList();
+            List<ComputeSource> all = SourcesOf(areas);
             if (o.IncludeLuminaireList && all.Count > 0)
             {
                 b.Heading(1, t.LuminaireList, true);
@@ -115,6 +115,11 @@ namespace LightCalcs.Report
 
         /// <summary>Indices of the job's luminaires that stand in the room.</summary>
         static List<int> SourcesIn(AreaAnalysis a, RoomStatistics r) => TabularGlare.SourcesIn(a.Area.Input, PolygonOf(a.Area.Output, r));
+
+        /// <summary>The luminaires of several calculations. One that serves an area's emergency and normal lighting is there once.</summary>
+        static List<ComputeSource> SourcesOf(List<AreaAnalysis> areas) =>
+            areas.GroupBy(a => a.Area.LayoutId).SelectMany(g => g.Count() == 1 ? SourcesOf(g.First())
+                : g.SelectMany(SourcesOf).GroupBy(s => (s.ElementId, s.Position)).Select(s => s.First()).ToList()).ToList();
 
         static List<ComputeSource> SourcesOf(AreaAnalysis a) =>
             a.Rooms.SelectMany(r => SourcesIn(a, r)).Distinct().OrderBy(i => i).Select(i => a.Area.Input.Sources[i]).ToList();
@@ -234,11 +239,11 @@ namespace LightCalcs.Report
         {
             ReportOptions o = report.Options;
             ReportText t = report.Text;
-            b.Heading(1, name.Length > 0 ? string.Format(t.Storey, name) : string.Format(t.AreaHeading, areas[0].Area.AreaName), true);
+            b.Heading(1, name.Length > 0 ? string.Format(t.Storey, name) : string.Format(t.AreaHeading, areas[0].Area.Label(t)), true);
             bool fresh = true;
 
-            var sources = areas.SelectMany(a => SourcesOf(a)).ToList();
-            if (o.IncludeLuminaireList && sources.Count > 0 && areas.Sum(a => a.Rooms.Count) > 1)
+            var sources = SourcesOf(areas);
+            if (o.IncludeLuminaireList && sources.Count > 0 && areas.GroupBy(a => a.Area.LayoutId).Sum(g => g.Max(a => a.Rooms.Count)) > 1)
             {
                 b.Heading(2, t.LuminaireList, false);
                 AddLuminaireList(b, report, sources, a => a.StandardGlare(), t.ListGlareNote);
@@ -248,7 +253,7 @@ namespace LightCalcs.Report
             foreach (AreaAnalysis a in areas)
             {
                 // The run's facts, warnings and escape routes; the plan over all rooms only when the rooms' own pages do not show it
-                b.Heading(2, string.Format(t.AreaOverview, a.Area.AreaName), !fresh, "", Join(" · ", name, a.Area.AreaName));
+                b.Heading(2, string.Format(t.AreaOverview, a.Area.Label(t)), !fresh, "", Join(" · ", name, a.Area.Label(t)));
                 fresh = false;
                 b.LevelShift = 1;
                 AddAreaResults(b, a, o, t, a.Rooms.Count != 1 || a.Zones.Count > 0);
@@ -273,7 +278,7 @@ namespace LightCalcs.Report
             CalculationJobInput input = a.Area.Input;
             CalculationJobOutput output = a.Area.Output;
             RoomPolygon room = PolygonOf(output, r);
-            string name = PlanFigureBuilder.RoomDisplayName(r.Name);
+            string name = PlanFigureBuilder.RoomDisplayName(r.Name) + (a.Area.Lighting is CalculationMode lighting ? " – " + t.LightingName(lighting) : "");
             // A room of a drawn boundary is called after the boundary: name the area as well
             string where = Join(" · ", storey.Length > 0 ? storey : a.Area.AreaName, name);
             bool planes = o.IncludeFalseColours || o.IncludeValueCharts;

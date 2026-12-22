@@ -36,6 +36,18 @@ namespace LightCalcs.Domain
 
         public bool HasRequirements => RequiredAverageLx != null || RequiredUniformity != null || HighestUgr != null;
 
+        /// <summary>Whether anything differs from the starting values.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public bool IsChanged
+        {
+            get
+            {
+                var fresh = new NormalLighting();
+                return HasRequirements || !string.IsNullOrEmpty(UtilisationProfile) || CeilingHeightM != null || EyeHeightM != fresh.EyeHeightM ||
+                       CeilingReflectance != fresh.CeilingReflectance || WallReflectance != fresh.WallReflectance || FloorReflectance != fresh.FloorReflectance;
+            }
+        }
+
         public NormalLighting Clone() => (NormalLighting)MemberwiseClone();
 
         /// <summary>Puts values a file should not hold back to usable ones.</summary>

@@ -224,6 +224,7 @@ namespace LightCalcs.Tests
             Assert.Equal(new[] { "No maintenance factor" }, Warnings(i => i.MaintenanceFactor = null));
             Assert.Empty(Warnings(i => { i.MaintenanceFactor = null; i.Normal = Required(null, 0.6); }));
             Assert.Equal(new[] { "1 zone left out" }, Warnings(i => i.Zones.Add(new CalculationZone { Kind = ZoneKind.EscapeRoute })));
+            Assert.Empty(Warnings(i => { i.HasOtherLighting = true; i.Zones.Add(new CalculationZone { Kind = ZoneKind.EscapeRoute }); }));
             // Emergency lighting asks for none of this
             Assert.Empty(Warnings(i => { i.Mode = CalculationMode.Emergency; i.ReceiverHeightM = 0; i.GridSpacingM = 1; i.Normal = new NormalLighting(); i.MaintenanceFactor = null; }));
         }

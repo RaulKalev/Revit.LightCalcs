@@ -165,10 +165,10 @@ namespace LightCalcs.IO
         }
 
         /// <summary>
-        /// The most recent output written for <paramref name="areaId"/>, or null. Only the start of each file is read
+        /// The most recent output written for <paramref name="areaId"/> and this lighting, or null. Only the start of each file is read
         /// to find its area, newest first.
         /// </summary>
-        public static CalculationJobOutput LoadLatestOutputForArea(string areaId)
+        public static CalculationJobOutput LoadLatestOutputForArea(string areaId, CalculationMode mode)
         {
             if (string.IsNullOrEmpty(areaId) || !Directory.Exists(JobsDir)) return null;
             var files = new DirectoryInfo(JobsDir).GetFiles("*_output.json").OrderByDescending(f => f.LastWriteTimeUtc);
@@ -182,7 +182,7 @@ namespace LightCalcs.IO
                     using (var r = new StreamReader(f.FullName)) n = r.ReadBlock(head, 0, head.Length);
                     if (new string(head, 0, n).IndexOf(needle, StringComparison.Ordinal) < 0) continue;
                     var output = JsonConvert.DeserializeObject<CalculationJobOutput>(File.ReadAllText(f.FullName), JsonSettings);
-                    if (Accept(output, f.Name) != null) return output;
+                    if (Accept(output, f.Name) != null && (output.Engine == Compute.RoomLightingEngine.EngineId) == (mode == CalculationMode.Normal)) return output;
                 }
                 catch (Exception ex)
                 {

@@ -91,8 +91,9 @@ namespace LightCalcs.UI.ViewModels
         }
 
         public ReportAreaData Data { get; private set; }
+        private static readonly ReportText English = new ReportText(ReportLanguage.English);
         public string Id => Data.AreaId;
-        public string Name => Data.AreaName;
+        public string Name => Data.Label(English);
         public bool HasResults => Data.HasResults;
         public bool IsOutdated => Data.HasResults && Data.Status == AreaResultStatus.Outdated;
         public bool IsCurrent => Data.HasResults && Data.Status == AreaResultStatus.Current;
@@ -293,12 +294,12 @@ namespace LightCalcs.UI.ViewModels
             ? "Run the areas that are not calculated or changed since"
             : _main.EngineUnavailableNotice;
 
-        public string CalculateLabel => Stale.Count == 1 ? "Calculate 1 area" : $"Calculate {Stale.Count} areas";
+        public string CalculateLabel => Stale.Count == 1 ? "Calculate 1 area" : Stale.Any(a => a.Data.Lighting != null) ? $"Run {Stale.Count} calculations" : $"Calculate {Stale.Count} areas";
 
         public void CalculateStale()
         {
             if (!CanCalculate) return;
-            _main.RunAreas(Stale.Select(a => a.Id), CalculationQuality.Full);
+            _main.RunAreas(Stale.Select(a => new AreaRun(a.Data.LayoutId, a.Data.Mode)), CalculationQuality.Full);
             OnPropertyChanged(nameof(CanCalculate));
             OnPropertyChanged(nameof(CanExport));
         }

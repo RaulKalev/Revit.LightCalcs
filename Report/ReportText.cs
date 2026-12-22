@@ -314,6 +314,11 @@ namespace LightCalcs.Report
             OlderResultReason, ZoneOneOut, ZoneIntensity, ZoneOneLuminaire, ZoneGlare, ZonesCaptionDark, ZonesCaptionGlare;
         public readonly string[] ZoneMethodParagraphs;
 
+        /// <summary>The lighting's name after an area's or a room's name.</summary>
+        public string LightingName(CalculationMode mode) => mode == CalculationMode.Normal
+            ? Language == ReportLanguage.Estonian ? "tavavalgustus" : "normal lighting"
+            : Language == ReportLanguage.Estonian ? "avariivalgustus" : "emergency lighting";
+
         public string ZoneKindName(ZoneKind kind) =>
             kind == ZoneKind.EscapeRoute ? EscapeRoute : kind == ZoneKind.OpenArea ? OpenArea
             : kind == ZoneKind.Place ? PlaceKind : kind == ZoneKind.Equipment ? EquipmentKind : OtherZone;

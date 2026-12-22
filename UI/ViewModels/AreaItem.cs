@@ -16,7 +16,10 @@ namespace LightCalcs.UI.ViewModels
 
         public AreaResultStatus Status { get; private set; } = AreaResultStatus.NotCalculated;
 
-        /// <summary>"Calculated 3 Nov 14:05", "Changed since calculated", "Not calculated".</summary>
+        /// <summary>
+        /// "Calculated 3 Nov 14:05", "Changed since calculated", "Not calculated"; with both lightings "Both calculated" or
+        /// "Emergency calculated, normal changed". <see cref="Status"/> is the shown lighting's.
+        /// </summary>
         public string StatusText { get; private set; } = "";
 
         /// <summary>"6 luminaires · 120 m²".</summary>
@@ -26,7 +29,8 @@ namespace LightCalcs.UI.ViewModels
         public bool IsCurrent => Status == AreaResultStatus.Current;
 
         /// <param name="resultsOnDisk">False when the area's job files are gone (it then counts as not calculated).</param>
-        public void Update(AnalysisArea a, bool resultsOnDisk = true)
+        /// <param name="otherOnDisk">The same for the area's other lighting.</param>
+        public void Update(AnalysisArea a, bool resultsOnDisk = true, bool otherOnDisk = true)
         {
             if (a == null) return;
             Name = a.Name;
@@ -43,12 +47,25 @@ namespace LightCalcs.UI.ViewModels
                     StatusText = "Not calculated";
                     break;
             }
+            if (a.Other != null)
+            {
+                AreaResultStatus other = otherOnDisk ? a.In(a.Other.Mode).ResultStatus : AreaResultStatus.NotCalculated;
+                if (other != Status)
+                    StatusText = $"{LightingName(a.Mode)} {Short(Status)}, {LightingName(a.Other.Mode).ToLowerInvariant()} {Short(other)}";
+                else if (Status != AreaResultStatus.NotCalculated)
+                    StatusText = "Both " + Short(Status);
+            }
             int luminaires = a.LuminaireGroups.Where(g => g.Mapping?.IsLeftOut != true).Sum(g => g.Instances.Count);
             double m2 = a.BoundaryRooms.Sum(r => r.Area);
             Summary = $"{luminaires} luminaire{(luminaires == 1 ? "" : "s")}" + (m2 > 0 ? $" · {m2:F0} m²" : "");
             foreach (string p in new[] { nameof(Name), nameof(Status), nameof(StatusText), nameof(Summary), nameof(IsOutdated), nameof(IsCurrent) })
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));
         }
+
+        private static string LightingName(CalculationMode mode) => mode == CalculationMode.Normal ? "Normal" : "Emergency";
+
+        private static string Short(AreaResultStatus status) =>
+            status == AreaResultStatus.Current ? "calculated" : status == AreaResultStatus.Outdated ? "changed" : "not calculated";
 
         public override string ToString() => Name;
 
