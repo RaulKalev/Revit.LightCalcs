@@ -49,6 +49,8 @@ namespace LightCalcs.UI
         // ── View transform ─────────────────────────────────────────────────
         float _panX, _panY;
         float _zoom = 50f;          // pixels per world-metre
+        bool  _isWhole;              // the whole plan is in view and stays so in another window size, until the user moves it
+        float _wholeW, _wholeH;
         bool  _fitPending = true;   // set whenever geometry/results change
 
         // ── Pan input ──────────────────────────────────────────────────────
@@ -432,6 +434,14 @@ namespace LightCalcs.UI
             }
             SetView(cx, cy, zoom);
             _fitPending = false;
+            KeepWhole(canvasW, canvasH);
+        }
+
+        void KeepWhole(float canvasW, float canvasH)
+        {
+            _isWhole = true;
+            _wholeW = canvasW;
+            _wholeH = canvasH;
         }
 
         // Animates from the current view to the fitted one (the user sees where the content went).
@@ -439,6 +449,7 @@ namespace LightCalcs.UI
         {
             _fitPending = false;
             if (!ComputeFit(canvasW, canvasH, out _toCx, out _toCy, out _toZoom)) return;
+            KeepWhole(canvasW, canvasH);
             _gliding = false;
             _zoomAnimating = false;
             CurrentCenter(out _fromCx, out _fromCy);
@@ -488,12 +499,13 @@ namespace LightCalcs.UI
             float bw = Math.Max(xMax - xMin, 0.1f);
             float bh = Math.Max(yMax - yMin, 0.1f);
 
-            const float pad = 64f;
-            zoom = Math.Min((canvasW - 2f * pad) / bw, (canvasH - 2f * pad) / bh);
+            // Clear of the buttons above and of the colour scale below, whether it is shown or not: the plan stays where it is
+            float side = 32f * PixelScale, above = 56f * PixelScale, below = 64f * PixelScale;
+            zoom = Math.Min((canvasW - 2f * side) / bw, (canvasH - above - below) / bh);
             zoom = Math.Max(zoom, 1f);
 
             cx = (xMin + xMax) * 0.5f;
-            cy = (yMin + yMax) * 0.5f;
+            cy = (yMin + yMax) * 0.5f - (below - above) * 0.5f / zoom;
             return true;
         }
 
@@ -584,6 +596,7 @@ namespace LightCalcs.UI
             bool hasContent = _walls.Count > 0 || _luminaires.Count > 0 ||
                               (JobOutput != null && JobOutput.Results.Count > 0);
 
+            if (_isWhole && (w != _wholeW || h != _wholeH)) _fitPending = true;
             if (_fitPending && w > 0 && h > 0)
             {
                 // The first view appears in place; later fits move there so the change is easy to follow.
@@ -928,6 +941,7 @@ namespace LightCalcs.UI
             if (_isPanning)
             {
                 // 1:1 with the pointer: the point grabbed stays under it
+                if (cur != _lastMouse) _isWhole = false;
                 _panX += cur.X - _lastMouse.X;
                 _panY += cur.Y - _lastMouse.Y;
                 _lastMouse = cur;
@@ -1034,6 +1048,7 @@ namespace LightCalcs.UI
         void Canvas_MouseWheel(object sender, MouseWheelEventArgs e)
         {
             var pos = ToCanvas(e.GetPosition(SkCanvas));
+            _isWhole = false;
             _fitAnimating = false;
             _gliding = false;
 

@@ -222,7 +222,9 @@ namespace LightCalcs.Report
             if (Math.Abs(a) > 1e-9)
             {
                 var c = new Vec2(cx / (3 * a), cy / (3 * a));
-                if (r.ContainsPoint(c)) return c;
+                // The middle of an L-shaped room lies outside it or close to a wall: take the place with the most room round it
+                Vec2 widest = Widest(r, c, out double clear);
+                return r.ContainsPoint(c) && WorkingPlane.ToWalls(r, c) >= clear * 0.6 || clear <= 0 ? c : widest;
             }
             var mine = output.Results.Where(x => RoomStatisticsCalculator.RoomOf(x, output.Rooms) == roomIndex).ToList();
             if (mine.Count > 0)
@@ -234,6 +236,22 @@ namespace LightCalcs.Report
                 return new Vec2(best.Position.X, best.Position.Y);
             }
             return v.Count > 0 ? v[0] : Vec2.Zero;
+        }
+
+        /// <summary>The point of a room farthest from its walls; of those about as far, the nearest to <paramref name="middle"/>.</summary>
+        static Vec2 Widest(RoomPolygon r, Vec2 middle, out double clear)
+        {
+            const int steps = 40;
+            Vec2 lo = r.BoundsMin, hi = r.BoundsMax;
+            var inside = new List<(Vec2 At, double Clear)>();
+            for (int i = 1; i < steps; i++)
+                for (int k = 1; k < steps; k++)
+                {
+                    var p = new Vec2(lo.X + (hi.X - lo.X) * i / steps, lo.Y + (hi.Y - lo.Y) * k / steps);
+                    if (r.ContainsPoint(p)) inside.Add((p, WorkingPlane.ToWalls(r, p)));
+                }
+            double most = clear = inside.Count > 0 ? inside.Max(p => p.Clear) : 0;
+            return inside.Count == 0 ? middle : inside.Where(p => p.Clear >= most * 0.9).OrderBy(p => Vec2.Distance(p.At, middle)).First().At;
         }
 
         class Extent

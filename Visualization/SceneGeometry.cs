@@ -35,7 +35,7 @@ namespace LightCalcs.Visualization
     public static class SceneGeometry
     {
         /// <summary>Colours in a row.</summary>
-        public const int Shades = 2048;
+        public const int Shades = 8192;
 
         /// <summary>A row of false colours goes from the first value to the second, evenly in the logarithm: beyond them the colour does not change.</summary>
         public const double LeastValue = 0.05, MostValue = 20000;

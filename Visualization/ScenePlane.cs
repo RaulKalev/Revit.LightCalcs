@@ -109,7 +109,7 @@ namespace LightCalcs.Visualization
             double x0 = s.Rings.Min(r => r.Min(v => v.X)), x1 = s.Rings.Max(r => r.Max(v => v.X)), y0 = s.Rings.Min(r => r.Min(v => v.Y)), y1 = s.Rings.Max(r => r.Max(v => v.Y));
             double w = x1 - x0, h = y1 - y0;
             Vec2 Share(Vec2 v) => new Vec2((v.X - x0) / w, (v.Y - y0) / h);
-            int steps = (int)Math.Max(9, Math.Min(121, Math.Ceiling(Math.Max(w, h) / Math.Max(0.05, s.Spacing / 2)) + 1));
+            int steps = (int)Math.Max(9, Math.Min(241, Math.Ceiling(Math.Max(w, h) / Math.Max(0.04, Math.Min(s.Spacing / 2, s.Fine.Spacing))) + 1));
             var lux = new float[steps * steps];
             for (int k = 0; k < steps; k++)
                 for (int i = 0; i < steps; i++) lux[k * steps + i] = (float)s.ValueAt(new Vec2(x0 + w * i / (steps - 1), y0 + h * k / (steps - 1)));

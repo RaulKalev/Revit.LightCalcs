@@ -246,7 +246,7 @@ namespace LightCalcs.Visualization
         /// </summary>
         static HeatmapGrid Refine(HeatmapGrid g, bool[] calculated)
         {
-            int k = (int)Math.Max(1, Math.Min(6, Math.Ceiling(g.Spacing / 0.05)));
+            int k = (int)Math.Max(1, Math.Min(12, Math.Ceiling(g.Spacing / 0.04)));
             while (k > 1 && (long)g.Cols * k * g.Rows * k > 300000) k--;
             int cols = (g.Cols - 1) * k + 1, rows = (g.Rows - 1) * k + 1;
             var across = new double[cols * g.Rows];
