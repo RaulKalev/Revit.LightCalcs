@@ -48,8 +48,8 @@ namespace LightCalcs.UI
         FalseColourScale _scale = FalseColourScale.Standard;
         bool _withPlane = true;
 
-        /// <summary>The grey behind the rooms, the same in every appearance.</summary>
-        static readonly Color Back = Color.FromRgb(0x54, 0x54, 0x54);
+        /// <summary>What is behind the rooms: the appearance's background, as behind the plan.</summary>
+        Color Back => (TryFindResource("Viewer.CanvasBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(0x54, 0x54, 0x54);
         int _insideRoom = -1;
 
         string _sceneJob = "";               // the job the scene, or the message about it, belongs to
@@ -127,7 +127,7 @@ namespace LightCalcs.UI
             ScaleBar.ScaleChanged += (scale, isFinal) => { if (isFinal) ShowScale(scale); OnScaleChanged?.Invoke(scale, isFinal); };
             ScaleBar.ChoiceChanged += () => { DropPhoto(); UpdateTools(); MakeModels(); ShowReading(null); };
             ScaleBar.ShowChoices(false, false, false);
-            _card.SetBackground(Back);
+            Loaded += (s, e) => ApplyAppearance();
             UpdateTools();
         }
 
@@ -172,7 +172,12 @@ namespace LightCalcs.UI
         }
 
         /// <summary>Call after the window's theme changes; the view itself looks the same in every appearance.</summary>
-        public void ApplyAppearance() => UpdateTools();
+        public void ApplyAppearance()
+        {
+            _card.SetBackground(Back);
+            SkCanvas.InvalidateVisual();
+            UpdateTools();
+        }
 
         // ------------------------------------------------------------------ the scene
 

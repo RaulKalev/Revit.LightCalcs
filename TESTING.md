@@ -23,7 +23,7 @@ The `direct_*` scenarios run the plugin's own engine on the test model's compute
 For every scenario it writes, under `harness-output/`:
 
 - `report.md` has a summary table plus per-scenario checks (✅ pass, ⚠️ warn, ❌ fail) and the images inline. `summary.json` has the same data in machine-readable form.
-- `<scenario>/viewer_<quantity>_isolines.png`, `_colours.png` and `_values.png` show the plan viewer's three pictures, drawn by its own painter (`PlanPainter`) with the colour scale under them.
+- `<scenario>/viewer_<quantity>_isolines.png`, `_colours.png` and `_values.png` show the plan viewer's three pictures, drawn by its own painter (`PlanPainter`) with the colour scale under them; `_dark.png` and `_dark_empty.png` show the value chart and the plan without results on dark paper.
 - `<scenario>/revit_SyntheticTest.png` shows what `FilledRegionRenderer` creates in the plan view: the merged rectangles per colour band, with the panel legend and the zones on top. `revit_zones.png` (scenarios with zones) is *Draw zones only*. Letter widths are estimated, so look at the labels in Revit too.
 - `<scenario>/scene_*.png` (scenarios of the plugin's own engine) are the 3D view: from above and inside, as it looks and in false colours, drawn by the plugin's `SceneRenderer`. `scene_furnished_*.png` have a made-up desk, door and window in them; the `_card.png` beside each is what the window's graphics card gets (`SceneGeometry`), drawn by a plain rasteriser in the harness.
 - `<scenario>/input.json` and `output.json` hold the exact job input and (synthetic) results.

@@ -91,9 +91,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   in the footer, contents with links, tables with a light header band and hairlines, pass/fail cells in the status
   colours, plans in the plan viewer's false colours or on its pale paper, room outlines, walls, luminaires (blue,
   labelled L1…), isolines with labels that keep clear of room names and luminaires, a legend and a scale bar.
-- **Results look as in DIALux evo**, so that who knows that program reads them at once. The plan is therefore a white
-  sheet and the 3D view grey (#545454) in every appearance; only the tools around them follow it. Walls are thin black
-  double lines, room names blue, luminaires black outlines to scale.
+- **Results look as in DIALux evo**, so that who knows that program reads them at once. Only the
+  background of the plan and the 3D view follows the appearance (`Viewer.CanvasBrush`); the calculation surfaces look as
+  in DIALux in each. Walls are thin double lines, room names blue, luminaires outlines to scale: black and blue on light
+  paper and on the surfaces, light grey and light blue on dark paper (`PlanSheet`). The report is always on white.
   - *Isolines* (the start), *False colours* and *Value chart* are three buttons; the one that is on shows the accent
     fill, and a click on it leaves the plan without results. The choice is remembered (`ui.json`).
   - Isolines are black with their values written along them, five for each room, on pale yellow. A value chart has a blue

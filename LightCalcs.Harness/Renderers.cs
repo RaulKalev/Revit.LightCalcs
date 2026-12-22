@@ -68,7 +68,8 @@ namespace LightCalcs.Harness
             using (var painter = new PlanPainter(picture))
             using (SKTypeface face = SkiaReportPainter.ResolveTypeface(SKFontStyle.Normal))
             using (SKTypeface bold = SkiaReportPainter.ResolveTypeface(SKFontStyle.Bold))
-                foreach (var (display, name) in new[] { (PlanDisplay.Isolines, "isolines"), (PlanDisplay.FalseColours, "colours"), (PlanDisplay.ValueChart, "values") })
+                foreach (var (display, name, sheet) in new[] { (PlanDisplay.Isolines, "isolines", PlanSheet.White), (PlanDisplay.FalseColours, "colours", PlanSheet.White), (PlanDisplay.ValueChart, "values", PlanSheet.White),
+                             (PlanDisplay.ValueChart, "dark", PlanSheet.On(new SKColor(0x1A, 0x1A, 0x1C))), (PlanDisplay.None, "dark_empty", PlanSheet.On(new SKColor(0x1A, 0x1A, 0x1C))) })
                 {
                     const int top = 40, bar = 40;
                     const float unit = 1;
@@ -76,13 +77,16 @@ namespace LightCalcs.Harness
                     var view = new PlanView(fit.Zoom, fit.PanX, fit.PanY);
                     using (var bmp = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Opaque)))
                     using (var canvas = new SKCanvas(bmp))
-                    using (var ink = new SKPaint { Typeface = face, IsAntialias = true, TextSize = 13, Color = new SKColor(0x20, 0x20, 0x20) })
+                    using (var ink = new SKPaint { Typeface = face, IsAntialias = true, TextSize = 13, Color = sheet.Line })
                     {
-                        canvas.Clear(SKColors.White);
-                        PlanPainter.DrawWalls(canvas, view, input.Walls.Where(w => !w.IsOpening).Select(w => (w.Start, w.End, 2 * w.HalfThicknessM)), unit);
-                        painter.Draw(canvas, view, display, unit, PlanPainter.MeasureNames(picture, view, unit, bold));
-                        PlanPainter.DrawLuminaires(canvas, view, input.Sources.Select(LuminaireArticle.OutlineOrPlace), unit);
-                        PlanPainter.DrawNames(canvas, picture, view, unit, bold);
+                        canvas.Clear(sheet.Paper);
+                        PlanPainter.DrawWalls(canvas, view, input.Walls.Where(w => !w.IsOpening).Select(w => (w.Start, w.End, 2 * w.HalfThicknessM)), unit, sheet);
+                        painter.Draw(canvas, view, display, unit, PlanPainter.MeasureNames(picture, view, unit, bold), sheet: sheet);
+                        painter.OnSheet(canvas, view, display, sheet, s =>
+                        {
+                            PlanPainter.DrawLuminaires(canvas, view, input.Sources.Select(LuminaireArticle.OutlineOrPlace), unit, s);
+                            PlanPainter.DrawNames(canvas, picture, view, unit, bold, s);
+                        });
                         ColourBarPainter.Draw(canvas, new SKRect(20, Height - bar + 4, Width - 20, Height - bar + 4 + ColourBarPainter.Height), picture.Colours, false, unit, face, new SKColor(0x80, 0x80, 0x80), mode == ResultQuantity.Illuminance);
                         canvas.DrawText($"{title}: {QuantityRegistry.Get(mode).ShortName}, {name}, {output.Results.Count} points", 10, 18, ink);
                         if (Notice(mode) != null) { ink.Color = new SKColor(0xC0, 0x50, 0x00); canvas.DrawText(Notice(mode), 10, 35, ink); }

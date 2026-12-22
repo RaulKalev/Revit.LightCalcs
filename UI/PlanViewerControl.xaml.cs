@@ -31,17 +31,17 @@ namespace LightCalcs.UI
     /// </summary>
     public partial class PlanViewerControl : System.Windows.Controls.UserControl
     {
-        // ── Colours: the plan is a white sheet in every appearance, as in DIALux evo and in the report ──
-        static readonly SKColor PaperColor  = SKColors.White;
+        // ── Colours: the sheet follows the appearance, the calculation surfaces look as in DIALux evo in each ──
+        PlanSheet _sheet = PlanSheet.White;
         static readonly SKColor NoteBg      = new SKColor(0xFF, 0xFF, 0xFF, 0xF0);
         static readonly SKColor NoteEdge    = new SKColor(0xB4, 0xB4, 0xBA);
         static readonly SKColor TextBright  = new SKColor(0x1D, 0x1D, 0x1F);
-        static readonly SKColor TextMid     = new SKColor(0x5F, 0x5F, 0x66);
-        static readonly SKColor TextDim     = new SKColor(0x8A, 0x8A, 0x91);
+        SKColor TextMid => _sheet.IsDark ? new SKColor(0xA8, 0xA8, 0xB0) : new SKColor(0x5F, 0x5F, 0x66);
+        SKColor TextDim => _sheet.IsDark ? new SKColor(0x7C, 0x7C, 0x84) : new SKColor(0x8A, 0x8A, 0x91);
         static readonly SKColor AccentColor = new SKColor(0x00, 0x7A, 0xFF);
         static readonly SKColor PassColor   = new SKColor(0x1B, 0x8A, 0x3A);
         static readonly SKColor FailColor   = new SKColor(0xC4, 0x16, 0x1C);
-        static readonly SKColor NoticeColor = new SKColor(0xB4, 0x46, 0x00);
+        SKColor NoticeColor => _sheet.IsDark ? new SKColor(0xFF, 0xA0, 0x5A) : new SKColor(0xB4, 0x46, 0x00);
 
         readonly SKTypeface _face = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
         readonly SKTypeface _bold = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default;
@@ -254,9 +254,10 @@ namespace LightCalcs.UI
             UpdateDisplay();
         }
 
-        /// <summary>Call after the window's theme changes; the plan itself looks the same in every appearance.</summary>
+        /// <summary>Call after the window's theme changes: the sheet takes its background.</summary>
         public void ApplyAppearance()
         {
+            if (TryFindResource("Viewer.CanvasBrush") is SolidColorBrush b) _sheet = PlanSheet.On(new SKColor(b.Color.R, b.Color.G, b.Color.B));
             UpdateProbeBtn();
             UpdateDisplay();
         }
@@ -605,7 +606,7 @@ namespace LightCalcs.UI
                 _animateNextFit = false;
             }
 
-            canvas.Clear(PaperColor);
+            canvas.Clear(_sheet.Paper);
 
             if (!hasContent)
             {
@@ -617,10 +618,14 @@ namespace LightCalcs.UI
             // The walls lie under the surfaces, which DIALux evo outlines too; names and marks come on top of everything
             var view = new PlanView(_zoom, _panX, _panY);
             float unit = PixelScale;
-            PlanPainter.DrawWalls(canvas, view, _walls.Select((s, i) => (s.Start, s.End, JobInputBuilder.IsOpening(_wallOwners[i].GetGroup().WallType) ? 0 : s.ThicknessM)), unit);
-            _painter?.Draw(canvas, view, _display, unit, PlanPainter.MeasureNames(_painter.Picture, view, unit, _bold), isMoving: _zoomAnimating || _fitAnimating);
-            PlanPainter.DrawLuminaires(canvas, view, _luminaires.Select(l => _outlines.TryGetValue(l, out List<Vec2> o) ? o : new List<Vec2> { new Vec2(l.Position.X, l.Position.Y) }), unit);
-            if (_painter != null) PlanPainter.DrawNames(canvas, _painter.Picture, view, unit, _bold);
+            PlanPainter.DrawWalls(canvas, view, _walls.Select((s, i) => (s.Start, s.End, JobInputBuilder.IsOpening(_wallOwners[i].GetGroup().WallType) ? 0 : s.ThicknessM)), unit, _sheet);
+            _painter?.Draw(canvas, view, _display, unit, PlanPainter.MeasureNames(_painter.Picture, view, unit, _bold), isMoving: _zoomAnimating || _fitAnimating, sheet: _sheet);
+            void Marks(PlanSheet sheet)
+            {
+                PlanPainter.DrawLuminaires(canvas, view, _luminaires.Select(l => _outlines.TryGetValue(l, out List<Vec2> o) ? o : new List<Vec2> { new Vec2(l.Position.X, l.Position.Y) }), unit, sheet);
+                if (_painter != null) PlanPainter.DrawNames(canvas, _painter.Picture, view, unit, _bold, sheet);
+            }
+            if (_painter != null) _painter.OnSheet(canvas, view, _display, _sheet, Marks); else Marks(_sheet);
 
             // ── World-space layer ─────────────────────────────────────────
             // Transform: screenX = worldX * _zoom + _panX
@@ -694,7 +699,7 @@ namespace LightCalcs.UI
             foreach (Report.FigureZone z in Zones)
             {
                 SKColor color = ZoneColor(z.Outcome);
-                using var edge = new SKPaint { Color = PaperColor.WithAlpha(0xC0), StrokeWidth = 5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true };
+                using var edge = new SKPaint { Color = _sheet.Paper.WithAlpha(0xC0), StrokeWidth = 5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true };
                 using var line = new SKPaint { Color = color, StrokeWidth = 2.5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true };
                 foreach (var ring in z.Evaluated)
                 {

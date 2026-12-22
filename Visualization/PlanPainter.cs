@@ -23,6 +23,26 @@ namespace LightCalcs.Visualization
         public float HalfWidth, HalfHeight;
     }
 
+    /// <summary>What the plan is drawn on and with, outside of the calculation surfaces. On the surfaces everything is as in DIALux evo.</summary>
+    public sealed class PlanSheet
+    {
+        public SKColor Paper { get; private set; }
+        public SKColor Line { get; private set; }
+        /// <summary>Room names and values.</summary>
+        public SKColor Name { get; private set; }
+
+        public static readonly PlanSheet White = On(SKColors.White);
+
+        /// <summary>Dark lines on light paper, light lines on dark paper.</summary>
+        public static PlanSheet On(SKColor paper)
+        {
+            bool dark = 0.299 * paper.Red + 0.587 * paper.Green + 0.114 * paper.Blue < 128;
+            return new PlanSheet { Paper = paper.WithAlpha(255), Line = dark ? new SKColor(0xD8, 0xD8, 0xDE) : SKColors.Black, Name = dark ? new SKColor(0x8C, 0xB4, 0xFF) : new SKColor(0, 0, 0xFF) };
+        }
+
+        public bool IsDark => Line != SKColors.Black;
+    }
+
     /// <summary>
     /// Draws a <see cref="PlanPicture"/> the way DIALux evo shows a calculation surface: isolines on pale paper, false colours in
     /// steps, or a value chart. The plan viewer, the report and the harness all draw with it. <c>unit</c> is the size of a screen
@@ -31,8 +51,6 @@ namespace LightCalcs.Visualization
     public sealed class PlanPainter : IDisposable
     {
         const float LabelHeight = 8f, LabelEvery = 260f;
-        static readonly SKColor ValueInk = new SKColor(0, 0, 0xFF);
-
         sealed class Drawn
         {
             public PlanSurface Surface;
@@ -94,8 +112,9 @@ namespace LightCalcs.Visualization
         }
 
         /// <summary>Draws the surfaces, their isolines and values. <paramref name="keepClear"/>: room names and other text on the plan. Without <paramref name="lines"/> no isolines. While <paramref name="isMoving"/> the values keep their places on the lines.</summary>
-        public void Draw(SKCanvas canvas, PlanView view, PlanDisplay display, float unit, IEnumerable<KeepClear> keepClear = null, bool lines = true, bool isMoving = false)
+        public void Draw(SKCanvas canvas, PlanView view, PlanDisplay display, float unit, IEnumerable<KeepClear> keepClear = null, bool lines = true, bool isMoving = false, PlanSheet sheet = null)
         {
+            sheet = sheet ?? PlanSheet.White;
             bool colours = display == PlanDisplay.FalseColours;
             using (var fill = new SKPaint { IsAntialias = true })
             using (var line = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)(unit / view.Zoom), StrokeJoin = SKStrokeJoin.Round })
@@ -115,12 +134,35 @@ namespace LightCalcs.Visualization
                         }
                         if (lines) foreach (var l in d.Lines) { line.Color = colours && l.IsOnDark ? SKColors.White : SKColors.Black; canvas.DrawPath(l.Path, line); }
                     }
-                    if (d.Surface.HasOutline && DrawsOutline) { line.Color = SKColors.Black; canvas.DrawPath(d.Outline, line); }
+                    if (d.Surface.HasOutline && DrawsOutline) { line.Color = display == PlanDisplay.None ? sheet.Line : SKColors.Black; canvas.DrawPath(d.Outline, line); }
                     canvas.RestoreToCount(saved);
                 }
             if (display == PlanDisplay.None) return;
-            if (display == PlanDisplay.ValueChart) DrawValues(canvas, view, unit);
+            if (display == PlanDisplay.ValueChart) OnSheet(canvas, view, display, sheet, s => DrawValues(canvas, view, unit, s));
             if (lines) DrawLabels(canvas, view, colours, unit, keepClear, isMoving);
+        }
+
+        /// <summary>Draws what lies partly on the surfaces and partly beside them: on a dark sheet once for each, so that it shows on both.</summary>
+        public void OnSheet(SKCanvas canvas, PlanView view, PlanDisplay display, PlanSheet sheet, Action<PlanSheet> draw)
+        {
+            if (!sheet.IsDark || display == PlanDisplay.None) { draw(sheet); return; }
+            using (var surfaces = new SKPath())
+            {
+                foreach (Drawn d in _drawn)
+                {
+                    // Down the canvas is minus Y
+                    var place = new SKMatrix((float)view.Zoom, 0, (float)(d.Origin.X * view.Zoom + view.PanX), 0, -(float)view.Zoom, (float)(view.PanY - d.Origin.Y * view.Zoom), 0, 0, 1);
+                    surfaces.AddPath(d.Outline, ref place);
+                }
+                surfaces.FillType = SKPathFillType.EvenOdd;
+                foreach (bool on in new[] { true, false })
+                {
+                    int saved = canvas.Save();
+                    canvas.ClipPath(surfaces, on ? SKClipOperation.Intersect : SKClipOperation.Difference, true);
+                    draw(on ? PlanSheet.White : sheet);
+                    canvas.RestoreToCount(saved);
+                }
+            }
         }
 
         // ------------------------------------------------------------------ values on the lines
@@ -191,12 +233,12 @@ namespace LightCalcs.Visualization
         /// <summary>Every how many calculation points a value is written, so that they do not run into each other.</summary>
         public static int ValueStep(double cell)  => Math.Max(1, (int)Math.Ceiling(41 / Math.Max(cell, 0.01) - 1e-3));
 
-        void DrawValues(SKCanvas canvas, PlanView view, float unit)
+        void DrawValues(SKCanvas canvas, PlanView view, float unit, PlanSheet sheet)
         {
             float height = LabelHeight * unit;
             SKRect seen = canvas.LocalClipBounds;
             using (var marks = new SKPath())
-            using (var ink = Pen(unit, ValueInk))
+            using (var ink = Pen(unit, sheet.Name))
             {
                 foreach (Drawn d in _drawn)
                 {
@@ -233,15 +275,16 @@ namespace LightCalcs.Visualization
 
         /// <summary>
         /// Walls as two thin lines with the paper between them, one line where the thickness is not known. Joins are clean
-        /// because all are drawn black first, then all white inside.
+        /// because all are drawn as lines first, then all as paper inside.
         /// </summary>
-        public static void DrawWalls(SKCanvas canvas, PlanView view, IEnumerable<(Vec2 A, Vec2 B, double Thickness)> walls, float unit)
+        public static void DrawWalls(SKCanvas canvas, PlanView view, IEnumerable<(Vec2 A, Vec2 B, double Thickness)> walls, float unit, PlanSheet sheet = null)
         {
+            sheet = sheet ?? PlanSheet.White;
             var list = walls.ToList();
             using (var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Square })
             {
                 float Width((Vec2 A, Vec2 B, double Thickness) w) => (float)(w.Thickness * view.Zoom);
-                p.Color = SKColors.Black;
+                p.Color = sheet.Line;
                 foreach (var w in list)
                 {
                     bool thick = Width(w) > 3 * unit;
@@ -249,7 +292,7 @@ namespace LightCalcs.Visualization
                     p.StrokeWidth = thick ? Width(w) + unit : 1.4f * unit;
                     canvas.DrawLine(view.At(w.A), view.At(w.B), p);
                 }
-                p.Color = SKColors.White;
+                p.Color = sheet.Paper;
                 p.StrokeCap = SKStrokeCap.Square;
                 foreach (var w in list)
                 {
@@ -261,14 +304,14 @@ namespace LightCalcs.Visualization
         }
 
         /// <summary>The room names, as large as there is place for (blue, as in DIALux evo); returns where they are.</summary>
-        public static List<KeepClear> MeasureNames(PlanPicture picture, PlanView view, float unit, SKTypeface bold) => Names(null, picture, view, unit, bold);
+        public static List<KeepClear> MeasureNames(PlanPicture picture, PlanView view, float unit, SKTypeface bold) => Names(null, picture, view, unit, bold, PlanSheet.White);
 
-        public static void DrawNames(SKCanvas canvas, PlanPicture picture, PlanView view, float unit, SKTypeface bold) => Names(canvas, picture, view, unit, bold);
+        public static void DrawNames(SKCanvas canvas, PlanPicture picture, PlanView view, float unit, SKTypeface bold, PlanSheet sheet = null) => Names(canvas, picture, view, unit, bold, sheet ?? PlanSheet.White);
 
-        static List<KeepClear> Names(SKCanvas canvas, PlanPicture picture, PlanView view, float unit, SKTypeface bold)
+        static List<KeepClear> Names(SKCanvas canvas, PlanPicture picture, PlanView view, float unit, SKTypeface bold, PlanSheet sheet)
         {
             var places = new List<KeepClear>();
-            using (var text = new SKPaint { IsAntialias = true, Typeface = bold, Color = ValueInk, TextSize = 18 * unit, TextAlign = SKTextAlign.Center })
+            using (var text = new SKPaint { IsAntialias = true, Typeface = bold, Color = sheet.Name, TextSize = 18 * unit, TextAlign = SKTextAlign.Center })
                 foreach (PlanSurface s in picture.Surfaces)
                 {
                     if (s.Name.Length == 0) continue;
@@ -285,9 +328,9 @@ namespace LightCalcs.Visualization
         }
 
         /// <summary>Luminaires as their outlines to scale, thin and black; one that would be too small to see gets a small square.</summary>
-        public static void DrawLuminaires(SKCanvas canvas, PlanView view, IEnumerable<List<Vec2>> outlines, float unit)
+        public static void DrawLuminaires(SKCanvas canvas, PlanView view, IEnumerable<List<Vec2>> outlines, float unit, PlanSheet sheet = null)
         {
-            using (var line = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = unit, Color = SKColors.Black, StrokeJoin = SKStrokeJoin.Miter })
+            using (var line = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = unit, Color = (sheet ?? PlanSheet.White).Line, StrokeJoin = SKStrokeJoin.Miter })
                 foreach (List<Vec2> o in outlines)
                 {
                     SKPoint[] p = o.Select(view.At).ToArray();
