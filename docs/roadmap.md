@@ -146,3 +146,14 @@ Daylight is out of scope unless decided otherwise.
 - **`AreaFingerprint` hashes `AnalysisArea.Mode` by its name**: renaming an enum member would mark every area outdated. Do not rename `CalculationMode` members.
 - **Defaults**: calculation height 0 m and boundary offset 0.5 m are working defaults of the room grid; zones do not use them.
 - **Experimental IFC wall rebuild** is carried over unchanged from SoundCalcs.
+
+### Room-by-room report
+
+The default report layout (`ReportLayout.RoomByRoom`) has the pages a DIALux evo report has, in LightCalcs' own look: cover with a picture, contents, contacts, description, pictures, summary, luminaire list, product data sheets (data, polar curve, UGR table), and per storey each room's summary, luminaire layout plan, calculation objects and working plane (false colours, value chart, UGR), then criteria, method and glossary. `ByArea` is the earlier report.
+
+- **UGR table** (`Compute/GlareTable.cs`): the tabular method (CIE 117/190), 0.25 H spacing, corrected to the luminaire's flux. Checked against DIALux evo with one round downlight: DIALux gives 19 in three rooms, LightCalcs 18.6 to 19.2. Not checked against DIALux: long luminaires, where the two directions differ.
+- A room is given UGR by its bounding rectangle, one luminaire type at a time (the highest counts). The room's overall verdict still comes from UGR at the grid points, as before; the table's value stands beside it with its own check.
+- **Energy** is installed power × the hours the user types. No control, daylight or EN 15193 calculation.
+- A luminaire's picture is shown when a PNG or JPEG with the photometric file's name lies beside it.
+- Not there: rendered 3D views (the user adds own pictures), light scenes and control groups, task areas with surrounding and background areas, daylight.
+

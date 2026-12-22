@@ -209,7 +209,7 @@ namespace LightCalcs.Tests
 
         static ReportRequest Request(CalculationJobOutput o, NormalLighting now, ReportLanguage language = ReportLanguage.English, AreaResultStatus status = AreaResultStatus.Current) => new ReportRequest
         {
-            Options = { Language = language },
+            Options = { Layout = ReportLayout.ByArea, Language = language },
             Areas =
             {
                 new ReportAreaData

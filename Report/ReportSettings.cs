@@ -31,10 +31,35 @@ namespace LightCalcs.Report
         public string Revision { get; set; } = "";
         public string Description { get; set; } = "";
 
-        /// <summary>PNG or JPEG drawn on the cover; empty = none.</summary>
+        /// <summary>Address of the site, on the cover.</summary>
+        public string Address { get; set; } = "";
+        public string Phone { get; set; } = "";
+        public string Email { get; set; } = "";
+
+        /// <summary>PNG or JPEG drawn on the cover and in the header of every page; empty = none.</summary>
         public string LogoPath { get; set; } = "";
 
-        public ProjectInfo Clone() => (ProjectInfo)MemberwiseClone();
+        /// <summary>A large picture on the cover, such as a view of the building; empty = none.</summary>
+        public string CoverImagePath { get; set; } = "";
+
+        /// <summary>Pictures for the report's picture pages (renderings, views exported from Revit), in order.</summary>
+        public List<ReportImage> Images { get; set; } = new List<ReportImage>();
+
+        public ProjectInfo Clone()
+        {
+            var c = (ProjectInfo)MemberwiseClone();
+            c.Images = (Images ?? new List<ReportImage>()).Where(i => i != null).Select(i => i.Clone()).ToList();
+            return c;
+        }
+    }
+
+    /// <summary>A picture the user adds to the report.</summary>
+    public class ReportImage
+    {
+        public string Path { get; set; } = "";
+        public string Caption { get; set; } = "";
+
+        public ReportImage Clone() => (ReportImage)MemberwiseClone();
     }
 
     /// <summary>
@@ -73,12 +98,44 @@ namespace LightCalcs.Report
         public ReportCriteria Clone() => (ReportCriteria)MemberwiseClone();
     }
 
+    /// <summary>How a report is arranged. Persisted as an integer: append-only.</summary>
+    public enum ReportLayout
+    {
+        /// <summary>Storey by storey and room by room: each room has its summary, luminaires, layout plan and calculation objects.</summary>
+        RoomByRoom = 0,
+        /// <summary>One part per area, with its tables and plans over all its rooms.</summary>
+        ByArea = 1
+    }
+
     /// <summary>What a report contains. The last options used are stored with the project.</summary>
     public class ReportOptions
     {
         public ReportLanguage Language { get; set; } = ReportLanguage.English;
         public ReportPageFormat PageFormat { get; set; } = ReportPageFormat.A4;
 
+        public ReportLayout Layout { get; set; } = ReportLayout.RoomByRoom;
+
+        // ---- Room by room only ----
+        public bool IncludeContacts { get; set; } = true;
+        public bool IncludeDescription { get; set; } = true;
+        public bool IncludeImages { get; set; } = true;
+        /// <summary>Every luminaire type of the report with its article data, power and flux.</summary>
+        public bool IncludeLuminaireList { get; set; } = true;
+        /// <summary>One data sheet per luminaire type: polar curve, technical data and UGR table.</summary>
+        public bool IncludeDataSheets { get; set; } = true;
+        public bool IncludeRoomSummary { get; set; } = true;
+        public bool IncludeRoomLayoutPlan { get; set; } = true;
+        public bool IncludeCalculationObjects { get; set; } = true;
+        public bool IncludeFalseColours { get; set; } = true;
+        public bool IncludeGlossary { get; set; } = true;
+
+        /// <summary>The most a year can have (a leap year).</summary>
+        public const double HoursPerYear = 8784;
+
+        /// <summary>Hours per year the lighting is on at full power, for the energy estimate; null = no estimate.</summary>
+        public double? AnnualOperatingHours { get; set; }
+
+        // ---- Both layouts ----
         public bool IncludeCover { get; set; } = true;
         public bool IncludeContents { get; set; } = true;
         public bool IncludeSummary { get; set; } = true;

@@ -20,6 +20,9 @@ namespace LightCalcs.Report
         /// <summary>Page header, left (project name and number).</summary>
         public string HeaderLeft { get; set; } = "";
 
+        /// <summary>PNG or JPEG drawn at the top right of every page but the cover; empty = none.</summary>
+        public string HeaderLogoPath { get; set; } = "";
+
         /// <summary>
         /// A notice printed on its own line under the header of every page, never shortened (the synthetic-test-data
         /// notice); empty for none.
@@ -48,15 +51,19 @@ namespace LightCalcs.Report
         public string Title { get; set; } = "";
         public string Subtitle { get; set; } = "";
         public string LogoPath { get; set; } = "";
+
+        /// <summary>A large picture above the title; empty = none.</summary>
+        public string ImagePath { get; set; } = "";
         public List<KeyValuePair<string, string>> Fields { get; set; } = new List<KeyValuePair<string, string>>();
         public string ListTitle { get; set; } = "";
         public List<string> ListItems { get; set; } = new List<string>();
         public string Note { get; set; } = "";
     }
 
-    /// <summary>Contents: every level 1 and 2 heading with its page (filled in by the painter's layout).</summary>
+    /// <summary>Contents: every heading down to <see cref="Levels"/> with its page (filled in by the painter's layout).</summary>
     public class ContentsBlock : ReportBlock
     {
+        public int Levels { get; set; } = 2;
     }
 
     public class PageBreakBlock : ReportBlock
@@ -69,6 +76,12 @@ namespace LightCalcs.Report
         public int Level { get; set; } = 1;
         public string Text { get; set; } = "";
         public bool PageBreakBefore { get; set; }
+
+        /// <summary>Where the section belongs ("Storey 1 · Room 101"), printed small above the heading; empty = nothing.</summary>
+        public string Overline { get; set; } = "";
+
+        /// <summary>What the header of the pages from here on says; empty = the last level 1 heading.</summary>
+        public string PageSection { get; set; } = "";
 
         /// <summary>Unique id for contents links; set by the builder.</summary>
         public string Anchor { get; set; } = "";
@@ -174,6 +187,43 @@ namespace LightCalcs.Report
         public Rgba Color { get; set; }
     }
 
+    /// <summary>A picture from a file, scaled to fit; left out when the file cannot be read.</summary>
+    public class ImageBlock : ReportBlock
+    {
+        public string Path { get; set; } = "";
+        public string Caption { get; set; } = "";
+        public float MaxHeightFraction { get; set; } = 0.42f;
+    }
+
+    /// <summary>A luminaire type: its picture, its polar curve and its data side by side.</summary>
+    public class LuminaireBlock : ReportBlock
+    {
+        public string Title { get; set; } = "";
+        public string ImagePath { get; set; } = "";
+        public List<KeyValuePair<string, string>> Items { get; set; } = new List<KeyValuePair<string, string>>();
+        public PolarFigure Polar { get; set; }
+        /// <summary>The whole-page data sheet draws the curve larger.</summary>
+        public bool IsLarge { get; set; }
+    }
+
+    /// <summary>A luminous intensity curve in polar form: γ = 0 straight down, the C-planes on both sides.</summary>
+    public class PolarFigure
+    {
+        public string Unit { get; set; } = "";
+        /// <summary>The value of the outermost ring and how many rings there are.</summary>
+        public double RingStep { get; set; }
+        public int Rings { get; set; }
+        public List<PolarCurve> Curves { get; set; } = new List<PolarCurve>();
+    }
+
+    public class PolarCurve
+    {
+        public string Label { get; set; } = "";
+        public bool Dashed { get; set; }
+        /// <summary>Angle from straight down in degrees (negative = the left side) and the value.</summary>
+        public List<(double AngleDeg, double Value)> Points { get; set; } = new List<(double AngleDeg, double Value)>();
+    }
+
     public class FigureBlock : ReportBlock
     {
         public PlanFigure Figure { get; set; }
@@ -223,6 +273,15 @@ namespace LightCalcs.Report
         public List<FigureRoom> Rooms { get; set; } = new List<FigureRoom>();
         public List<FigureLuminaire> Luminaires { get; set; } = new List<FigureLuminaire>();
         public List<FigureZone> Zones { get; set; } = new List<FigureZone>();
+
+        /// <summary>The working plane's outline, drawn dashed; empty = not drawn.</summary>
+        public List<List<Vec2>> WorkingPlane { get; set; } = new List<List<Vec2>>();
+
+        /// <summary>Origin of the room coordinates, drawn with its X and Y axes; null = none.</summary>
+        public Vec2? Origin { get; set; }
+
+        /// <summary>Boxed index marks of the calculation objects.</summary>
+        public List<FigureTag> Tags { get; set; } = new List<FigureTag>();
         public List<FigureIsoline> Isolines { get; set; } = new List<FigureIsoline>();
         public List<FigureValue> Values { get; set; } = new List<FigureValue>();
 
@@ -298,6 +357,15 @@ namespace LightCalcs.Report
         public Vec2? Aim { get; set; }
 
         public string Label { get; set; } = "";
+
+        /// <summary>The luminaire's luminous opening in plan, to scale; empty when its size is not known.</summary>
+        public List<Vec2> Outline { get; set; } = new List<Vec2>();
+    }
+
+    public class FigureTag
+    {
+        public Vec2 Position { get; set; }
+        public string Text { get; set; } = "";
     }
 
     public class FigureIsoline

@@ -55,6 +55,7 @@ namespace LightCalcs.Harness
             var o = new ReportOptions
             {
                 Language = lang,
+                Layout = ReportLayout.ByArea,
                 TableModes = new List<ResultQuantity> { quantity },
                 PlanModes = new List<ResultQuantity> { quantity },
                 ValueChartModes = new List<ResultQuantity> { quantity }
@@ -200,6 +201,77 @@ namespace LightCalcs.Harness
                 int pagesWithNotice = text.Split('\f').Count(pg => Norm(pg).Contains(Norm(notice)));
                 if (made) ctx.Assert("report: PDF text says SYNTHETIC TEST DATA – NOT A LIGHTING RESULT on every page",
                     Norm(text).Contains(Norm(notice)) && pagesWithNotice >= pages, $"{pagesWithNotice} of {pages} pages");
+            }
+        }
+
+        /// <summary>
+        /// The same areas as a room-by-room report (rooms.pdf and one PNG per page), with made-up project data and pictures, and
+        /// checks that every room has its pages and that the numbers on them agree with the results.
+        /// </summary>
+        public static void WriteRoomReport(ScenarioRun run, string dir, ReportLanguage lang, CheckContext ctx, List<string> images, string outDir)
+        {
+            ReportRequest req = Request(new[] { Area(run) }, lang);
+            req.Options.Layout = ReportLayout.RoomByRoom;
+            req.Options.AnnualOperatingHours = 2500;
+            req.Project.Address = "Test street 1";
+            req.Project.Phone = "000 0000";
+            req.Project.Email = "test@example.com";
+            string picture = Path.Combine(outDir, "test-picture.png"), logo = Path.Combine(outDir, "test-logo.png");
+            TestPicture(picture, 1600, 900, "TEST PICTURE");
+            TestPicture(logo, 400, 120, "TEST LOGO");
+            req.Project.LogoPath = logo;
+            req.Project.CoverImagePath = picture;
+            req.Project.Images = new List<ReportImage> { new ReportImage { Path = picture, Caption = "Made-up picture of the harness" }, new ReportImage { Path = "missing.png", Caption = "x" } };
+            req.Areas[0].Input.Normal = req.Areas[0].Input.Normal?.Clone();
+            if (req.Areas[0].Input.Normal != null) req.Areas[0].Input.Normal.UtilisationProfile = "Test room";
+
+            ReportBuildResult built = ReportBuilder.Build(req);
+            ReportDocument doc = built.Document;
+            AreaAnalysis area = built.Areas.Single();
+            var t = new ReportText(lang);
+            var headings = doc.Blocks.OfType<HeadingBlock>().ToList();
+            int Named(string text) => headings.Count(h => h.Level == 3 && h.Text == text);
+            int withLuminaires = area.Rooms.Count(r => r.LuminaireCount > 0);
+            ctx.Assert("rooms: every room has a summary, its calculation objects and, with luminaires, a layout plan",
+                Named(t.RoomSummary) == area.Rooms.Count && Named(t.CalculationObjects) == area.Rooms.Count && Named(t.LayoutPlan) == withLuminaires,
+                $"{area.Rooms.Count} rooms, {Named(t.RoomSummary)} summaries, {Named(t.CalculationObjects)} objects, {Named(t.LayoutPlan)} plans");
+            ctx.Assert("rooms: every value figure of synthetic data says so", !area.IsSynthetic || doc.Blocks.OfType<FigureBlock>()
+                .Where(f => f.Figure.Layers.Count + f.Figure.Values.Count + f.Figure.Isolines.Count > 0).All(f => f.Figure.LegendTitle == t.SyntheticNotice), "");
+
+            string pdf = Path.Combine(dir, "rooms.pdf");
+            int pages = PdfReportWriter.Write(doc, pdf);
+            using (var painter = new SkiaReportPainter(doc))
+            {
+                var order = headings.Select(h => painter.AnchorPages.TryGetValue(h.Anchor, out int p) ? p : -1).ToList();
+                ctx.Assert("rooms: every heading is placed on a page, in order", order.All(p => p >= 0) && order.Zip(order.Skip(1), (a, b) => a <= b).All(x => x), string.Join(",", order));
+                for (int i = 0; i < painter.PageCount; i++)
+                {
+                    string png = Path.Combine(dir, $"rooms_p{i + 1:00}.png");
+                    PdfReportWriter.SavePagePng(painter, i, 110, png);
+                    images.Add(Path.GetRelativePath(outDir, png));
+                }
+            }
+            string text = PdfText(pdf);
+            if (text != null && area.IsSynthetic)
+            {
+                string Norm(string x) => System.Text.RegularExpressions.Regex.Replace(x.Replace('–', '-'), @"\s+", " ");
+                int labelled = text.Split('\f').Count(pg => Norm(pg).Contains(Norm(t.SyntheticNotice)));
+                ctx.Assert("rooms: the synthetic-data notice is on every page", labelled >= pages, $"{labelled} of {pages}");
+            }
+        }
+
+        static void TestPicture(string path, int w, int h, string label)
+        {
+            if (File.Exists(path)) return;
+            using (var bmp = new SkiaSharp.SKBitmap(w, h))
+            using (var c = new SkiaSharp.SKCanvas(bmp))
+            using (var p = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(0x9A, 0xA8, 0xB5), TextSize = h / 5f, IsAntialias = true })
+            {
+                c.Clear(new SkiaSharp.SKColor(0xDD, 0xE4, 0xEA));
+                c.DrawText(label, (w - p.MeasureText(label)) / 2, h * 0.56f, p);
+                using (var img = SkiaSharp.SKImage.FromBitmap(bmp))
+                using (var data = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90))
+                using (var fs = File.Create(path)) data.SaveTo(fs);
             }
         }
 

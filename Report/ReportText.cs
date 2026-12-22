@@ -3,7 +3,7 @@ using LightCalcs.Domain;
 namespace LightCalcs.Report
 {
     /// <summary>Every text the report prints, in English or Estonian.</summary>
-    public class ReportText
+    public partial class ReportText
     {
         public readonly ReportLanguage Language;
 

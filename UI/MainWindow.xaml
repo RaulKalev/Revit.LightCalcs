@@ -1558,6 +1558,23 @@
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
                                 <DockPanel Style="{StaticResource SettingRow}">
+                                    <TextBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Utilisation profile"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Input.Text}"
+                                        Text="{Binding UtilisationProfileText, UpdateSourceTrigger=LostFocus}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Utilisation profile" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Where the required values come from, such as the table row. Printed in the report"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
                                     <StackPanel
                                         VerticalAlignment="Center"
                                         DockPanel.Dock="Right"

@@ -416,7 +416,7 @@ namespace LightCalcs.Tests
             // Criteria on illuminance (targets made up for the test, not a standard's)
             var req = new ReportRequest
             {
-                Areas = { area },
+                Areas = { area }, Options = { Layout = ReportLayout.ByArea },
                 Criteria = new ReportCriteria { Quantity = E, CheckMinimum = true, MinimumValue = 1.0, CheckMaxToMin = true, MaxToMinLimit = 40 }
             };
             ReportBuildResult built = ReportBuilder.Build(req);

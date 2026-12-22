@@ -73,7 +73,7 @@ namespace LightCalcs.Report
     /// Turns a project's areas, criteria and options into a <see cref="ReportDocument"/>. Revit-free: the harness builds
     /// reports from its scenarios with it, and the plugin paints the result to PDF.
     /// </summary>
-    public static class ReportBuilder
+    public static partial class ReportBuilder
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -133,6 +133,12 @@ namespace LightCalcs.Report
                 ContentsTitle = t.Contents
             };
             var b = new Blocks(doc);
+            if (o.Layout == ReportLayout.RoomByRoom)
+            {
+                doc.HeaderLogoPath = p.LogoPath ?? "";
+                BuildRoomByRoom(b, req, t, areas, projectTitle, synthetic, token);
+                return new ReportBuildResult { Document = doc, Areas = areas };
+            }
 
             if (o.IncludeCover) AddCover(b, req, t, areas, projectTitle, synthetic);
             if (o.IncludeContents) b.Add(new ContentsBlock());
@@ -157,12 +163,15 @@ namespace LightCalcs.Report
                 Title = synthetic ? t.SyntheticNotice : t.ReportTitle,
                 Subtitle = synthetic ? t.ReportTitle + " – " + projectTitle : projectTitle,
                 LogoPath = p.LogoPath ?? "",
+                ImagePath = p.CoverImagePath ?? "",
                 ListTitle = t.AreasInReport,
-                Note = Join("\n", synthetic ? t.SyntheticNotice : "", p.Description,
+                Note = Join("\n", synthetic ? t.SyntheticNotice : "",
+                    req.Options.Layout == ReportLayout.RoomByRoom && req.Options.IncludeDescription ? "" : p.Description,     // it has a page of its own
                     t.CoverNote + (string.IsNullOrEmpty(req.PluginVersion) ? "" : " (LightCalcs " + req.PluginVersion + ")"))
             };
             void F(string k, string v) { if (!string.IsNullOrWhiteSpace(v)) cover.Fields.Add(new KeyValuePair<string, string>(k, v)); }
             F(t.ProjectNumber, p.ProjectNumber);
+            F(t.Site, p.Address);
             F(t.Client, p.Client);
             F(t.Company, p.Company);
             F(t.Author, p.Author);
@@ -171,7 +180,7 @@ namespace LightCalcs.Report
             F(t.Date, req.Date.ToString("yyyy-MM-dd", Inv));
             F(t.Model, req.ModelName);
             foreach (AreaAnalysis a in areas)
-                cover.ListItems.Add(a.Area.AreaName + " – " + a.Rooms.Count.ToString(Inv) + " " + t.RoomsCount.ToLowerInvariant());
+                cover.ListItems.Add(a.Area.AreaName + " – " + t.RoomCount(a.Rooms.Count));
             b.Add(cover);
         }
 
@@ -262,6 +271,29 @@ namespace LightCalcs.Report
             CalculationJobInput input = area.Input;
             CalculationJobOutput output = area.Output;
             b.Heading(1, string.Format(t.AreaHeading, area.AreaName), true);
+            Dictionary<ResultQuantity, (double, double)> ranges = AddAreaResults(b, a, o, t, true);
+
+            if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
+            if (o.IncludeWalls) AddWalls(b, area, t);
+            if (o.IncludeLuminaires) AddLuminaires(b, area, o, t);
+
+            if (o.IncludeRoomDetails || o.IncludeValueCharts)
+            {
+                b.Heading(2, t.RoomResults, false);
+                for (int i = 0; i < a.Rooms.Count; i++)
+                    AddRoom(b, a, i, o, t, ranges);
+            }
+        }
+
+        /// <summary>
+        /// What an area has besides its rooms: facts about the run, warnings, zones, the rooms' table and, with
+        /// <paramref name="plans"/>, the plans over all rooms. Returns the colour range of each plan.
+        /// </summary>
+        static Dictionary<ResultQuantity, (double, double)> AddAreaResults(Blocks b, AreaAnalysis a, ReportOptions o, ReportText t, bool plans)
+        {
+            ReportAreaData area = a.Area;
+            CalculationJobInput input = area.Input;
+            CalculationJobOutput output = area.Output;
             if (area.Status == AreaResultStatus.Outdated)
                 b.Add(new ParagraphBlock { Text = t.Outdated, Style = ParagraphStyle.Warning });
 
@@ -288,7 +320,7 @@ namespace LightCalcs.Report
             var ranges = new Dictionary<ResultQuantity, (double, double)>();
             foreach (ResultQuantity mode in ReportOptions.WithGlare(o.PlanModes))
             {
-                if (!output.Has(mode)) continue;
+                if (!plans || !output.Has(mode)) continue;
                 PlanFigure fig = PlanFigureBuilder.ForArea(input, output, mode, o.ShowIsolines, o.Language);
                 PlanFigureBuilder.AddZones(fig, input, a.Zones);
                 ranges[mode] = (fig.MinVal, fig.MaxVal);
@@ -303,17 +335,7 @@ namespace LightCalcs.Report
                 if (fig.Zones.Any(z => z.Glaring.Count > 0)) caption += " " + t.ZonesCaptionGlare;
                 b.Add(new FigureBlock { Figure = fig, Caption = caption });
             }
-
-            if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
-            if (o.IncludeWalls) AddWalls(b, area, t);
-            if (o.IncludeLuminaires) AddLuminaires(b, area, o, t);
-
-            if (o.IncludeRoomDetails || o.IncludeValueCharts)
-            {
-                b.Heading(2, t.RoomResults, false);
-                for (int i = 0; i < a.Rooms.Count; i++)
-                    AddRoom(b, a, i, o, t, ranges);
-            }
+            return ranges;
         }
 
         static void AddInputs(Blocks b, CalculationJobInput input, bool normal, double spacing, ReportText t)
@@ -876,8 +898,15 @@ namespace LightCalcs.Report
 
             public void Add(ReportBlock block) => _doc.Blocks.Add(block);
 
-            public void Heading(int level, string text, bool pageBreak) =>
-                _doc.Blocks.Add(new HeadingBlock { Level = level, Text = text, PageBreakBefore = pageBreak, Anchor = "h" + (++_anchor).ToString(Inv) });
+            /// <summary>Added to every level: the parts of an area move down when the area is itself a part of a storey.</summary>
+            public int LevelShift { get; set; }
+
+            public void Heading(int level, string text, bool pageBreak, string overline = "", string section = "") =>
+                _doc.Blocks.Add(new HeadingBlock
+                {
+                    Level = level + LevelShift, Text = text, PageBreakBefore = pageBreak, Anchor = "h" + (++_anchor).ToString(Inv),
+                    Overline = overline, PageSection = section
+                });
         }
     }
 }

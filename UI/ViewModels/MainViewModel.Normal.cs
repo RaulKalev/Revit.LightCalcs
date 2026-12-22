@@ -86,6 +86,17 @@ namespace LightCalcs.UI.ViewModels
         public string RequiredUniformityText { get => NormalText(nameof(RequiredUniformityText)); set => SetNormal(nameof(RequiredUniformityText), value); }
         public string HighestUgrText { get => NormalText(nameof(HighestUgrText)); set => SetNormal(nameof(HighestUgrText), value); }
 
+        /// <summary>What the room is used for, as the author names it; only printed in the report.</summary>
+        public string UtilisationProfileText
+        {
+            get => _normal.UtilisationProfile ?? "";
+            set
+            {
+                _normal.UtilisationProfile = (value ?? "").Trim();
+                OnPropertyChanged(nameof(UtilisationProfileText));
+            }
+        }
+
         public bool IsEmergencyLighting
         {
             get => _mode == CalculationMode.Emergency;
@@ -120,6 +131,7 @@ namespace LightCalcs.UI.ViewModels
             _normalTexts.Clear();
             ValidateNormal();
             foreach (string property in NormalFields.Keys) OnPropertyChanged(property);
+            OnPropertyChanged(nameof(UtilisationProfileText));
             OnPropertyChanged(nameof(IsEmergencyLighting));
             OnPropertyChanged(nameof(IsNormalLighting));
         }

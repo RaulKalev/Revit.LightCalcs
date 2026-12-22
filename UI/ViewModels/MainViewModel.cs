@@ -86,7 +86,8 @@ namespace LightCalcs.UI.ViewModels
             nameof(SelectedLink), nameof(IfcFileOverride), nameof(GridSpacing), nameof(ReceiverHeight), nameof(BoundaryOffset),
             nameof(LuminaireCategoryName), nameof(UseMinValueThreshold), nameof(MinValueThreshold), nameof(GroupParameterName),
             nameof(MaintenanceFactorText), nameof(IsNormalLighting), nameof(CeilingReflectanceText), nameof(WallReflectanceText), nameof(FloorReflectanceText),
-            nameof(CeilingHeightText), nameof(EyeHeightText), nameof(RequiredAverageText), nameof(RequiredUniformityText), nameof(HighestUgrText)
+            nameof(CeilingHeightText), nameof(EyeHeightText), nameof(RequiredAverageText), nameof(RequiredUniformityText), nameof(HighestUgrText),
+            nameof(UtilisationProfileText)
         };
 
         private void ScheduleSave()
