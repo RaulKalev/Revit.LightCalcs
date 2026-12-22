@@ -63,6 +63,8 @@ namespace LightCalcs.Harness
                 DirectScenarios.ModelRoomsScenario(),
                 DirectScenarios.TwoLuminairesAndGlare(),
                 DirectScenarios.Asymmetric(),
+                NormalScenarios.Office(),
+                NormalScenarios.JoinedRooms(),
                 TwoRooms(),
                 AimedElements(),
                 WallTypes(),
@@ -96,8 +98,8 @@ namespace LightCalcs.Harness
                 Checks = (_, ctx) =>
                 {
                     ICalculationEngine plugin = JobRunner.DefaultEngine();
-                    ctx.Assert("the plugin's engine is the direct illuminance engine",
-                        plugin is DirectIlluminanceEngine && plugin.IsAvailable && new JobRunner().Engine is DirectIlluminanceEngine, plugin.Id);
+                    ctx.Assert("the plugin's engine is the lighting engine",
+                        plugin is LightingEngine && plugin.IsAvailable && new JobRunner().Engine is LightingEngine, plugin.Id);
                     ICalculationEngine engine = new UnavailableEngine();
                     ctx.Assert("the unavailable engine says why it is unavailable",
                         !engine.IsAvailable && !string.IsNullOrWhiteSpace(engine.UnavailableReason), engine.UnavailableReason ?? "(null)");

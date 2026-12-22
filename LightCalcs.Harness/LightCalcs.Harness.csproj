@@ -43,7 +43,7 @@
 
   <!-- Computed test photometry of the project's test model (no real luminaire), for the real-engine scenarios -->
   <ItemGroup>
-    <None Include="../LightCalcs.Tests/Data/*.ldt" LinkBase="Data" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../LightCalcs.Tests/Data/*.ldt;../LightCalcs.Tests/Data/*.ies" LinkBase="Data" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

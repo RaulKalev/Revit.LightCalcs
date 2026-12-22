@@ -28,6 +28,9 @@ namespace LightCalcs.Report
         public RoomStatistics Room { get; set; }
         public RoomOutcome Outcome { get; set; } = RoomOutcome.NotAssessed;
         public List<CriterionResult> Results { get; set; } = new List<CriterionResult>();
+
+        /// <summary>Why a room of a normal lighting area is not judged on its required values (<see cref="En12464"/>).</summary>
+        public RoomNotAssessedReason Reason { get; set; }
     }
 
     /// <summary>Judges rooms against <see cref="ReportCriteria"/> on its quantity. Revit-free.</summary>

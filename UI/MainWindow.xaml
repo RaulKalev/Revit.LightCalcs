@@ -1149,6 +1149,13 @@
                         Margin="0,0,0,12"
                         Padding="0,2"
                         Style="{StaticResource Card}">
+                        <StackPanel>
+                        <TextBlock
+                            Margin="14,8"
+                            Style="{StaticResource Type.Secondary}"
+                            Text="This area calculates normal lighting, so its zones are left out. Choose Emergency on the Grid page to calculate them."
+                            TextWrapping="Wrap"
+                            Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}" />
                         <DockPanel Style="{StaticResource SettingRow}">
                             <TextBox
                                 x:Name="MaintenanceFactorBox"
@@ -1166,6 +1173,7 @@
                                     Text="Light left with dirt, ageing and a battery at the end of its duration, 0 to 1" />
                             </StackPanel>
                         </DockPanel>
+                        </StackPanel>
                     </Border>
                     <Border
                         Grid.Row="2"
@@ -1262,7 +1270,7 @@
                     </Border>
                 </Grid>
 
-                <!--  ================= ROOM =================  -->
+                <!--  ================= GRID =================  -->
                 <ScrollViewer
                     x:Name="GridPage"
                     Grid.Row="1"
@@ -1273,7 +1281,37 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="Where the calculation points are placed, and how results are shown." />
+                            Text="What is calculated, where the points are placed, and how results are shown." />
+
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Lighting" />
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <Border
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Kind of lighting"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Segmented}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton
+                                            Content="Emergency"
+                                            GroupName="LightingMode"
+                                            IsChecked="{Binding IsEmergencyLighting, Mode=TwoWay}"
+                                            Style="{StaticResource Segment}"
+                                            ToolTip="Direct light only, with escape routes and open areas (EN 1838)" />
+                                        <RadioButton
+                                            Content="Normal"
+                                            GroupName="LightingMode"
+                                            IsChecked="{Binding IsNormalLighting, Mode=TwoWay}"
+                                            Style="{StaticResource Segment}"
+                                            ToolTip="With reflected light: average, uniformity and UGR (EN 12464-1)" />
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Calculate" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Emergency counts direct light only, normal adds reflections" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
 
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Calculation grid" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
@@ -1316,7 +1354,7 @@
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=ReceiverHeightBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Above the floor. 0 m = on the floor, as for escape routes" />
+                                            Text="Above the floor. 0 m = on the floor, as for escape routes; a desk is about 0.75 m" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1342,6 +1380,206 @@
                                 </DockPanel>
                             </StackPanel>
                         </Border>
+
+                        <StackPanel Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Room surfaces and observer" />
+                            <Border Padding="0,2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="CeilingReflectanceBox"
+                                            AutomationProperties.Name="Ceiling reflectance in per cent"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding CeilingReflectanceText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Ceiling reflectance" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=CeilingReflectanceBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Share of the light it reflects. 70 is a usual light ceiling" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="WallReflectanceBox"
+                                            AutomationProperties.Name="Wall reflectance in per cent"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding WallReflectanceText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Wall reflectance" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=WallReflectanceBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Average of the walls. 50 is usual for light walls" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="FloorReflectanceBox"
+                                            AutomationProperties.Name="Floor reflectance in per cent"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding FloorReflectanceText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Floor reflectance" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=FloorReflectanceBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="20 is usual" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="CeilingHeightBox"
+                                            AutomationProperties.Name="Ceiling height in metres"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding CeilingHeightText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Ceiling height" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=CeilingHeightBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Above the floor. Empty = at the highest ceiling luminaire" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="EyeHeightBox"
+                                            AutomationProperties.Name="Eye height in metres"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding EyeHeightText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Eye height" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=EyeHeightBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="For UGR. 1.2 m sitting, 1.7 m standing" />
+                                    </StackPanel>
+                                </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Required values" />
+                            <Border Padding="0,2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="RequiredAverageBox"
+                                            AutomationProperties.Name="Required average illuminance in lux"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding RequiredAverageText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Average illuminance, at least" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=RequiredAverageBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="From EN 12464-1 or the brief. Empty = not checked" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="RequiredUniformityBox"
+                                            AutomationProperties.Name="Required uniformity"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding RequiredUniformityText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Uniformity, at least" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=RequiredUniformityBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Lowest value divided by the average, 0 to 1. Empty = not checked" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="HighestUgrBox"
+                                            AutomationProperties.Name="Highest UGR"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding HighestUgrText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="UGR, at most" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=HighestUgrBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Checked at the points, so indicative. Empty = not checked" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="NormalFactorBox"
+                                            AutomationProperties.Name="Maintenance factor of normal lighting"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding MaintenanceFactorText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Maintenance factor" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=NormalFactorBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Light left with dirt and ageing, 0 to 1. Needed for the average" />
+                                    </StackPanel>
+                                </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
 
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Display and luminaire groups" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
@@ -1724,7 +1962,54 @@
                                 Style="{StaticResource Type.Secondary}"
                                 Text="{Binding LastRunSummary}" />
 
-                            <StackPanel Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
+                            <StackPanel Visibility="{Binding RoomResults.Count, Converter={StaticResource CountToVis}}">
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Rooms (EN 12464-1)" />
+                                <Border Padding="0,2" Style="{StaticResource Card}">
+                                    <StackPanel>
+                                    <ItemsControl Focusable="False" ItemsSource="{Binding RoomResults}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Style="{StaticResource SettingRow}">
+                                                <TextBlock
+                                                    DockPanel.Dock="Right"
+                                                    VerticalAlignment="Center"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding Verdict}">
+                                                    <TextBlock.Style>
+                                                        <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPassed}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <StackPanel Style="{StaticResource SettingText}">
+                                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding RoomName}" />
+                                                    <TextBlock
+                                                        Style="{StaticResource Type.RowHint}"
+                                                        Text="{Binding Detail}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock
+                                        Margin="14,4,14,10"
+                                        Style="{StaticResource Type.RowHint}"
+                                        Text="{Binding RoomResultsNote}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{Binding RoomResultsNote, Converter={StaticResource NotEmptyToVis}}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Visibility="{Binding ShowZoneResults, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Escape routes and open areas (EN 1838:2024)" />
                                 <Border Padding="0,2" Style="{StaticResource Card}">
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Zones}">
@@ -1810,7 +2095,7 @@
                                                 Click="VisualizeZones_Click"
                                                 Style="{StaticResource Button.Plain}"
                                                 ToolTip="Draw the zones and their verdicts without the heatmap in the active plan view"
-                                                Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
+                                                Visibility="{Binding ShowZoneResults, Converter={StaticResource BoolToVis}}">
                                                 Draw zones only
                                             </Button>
                                             <Button

@@ -59,7 +59,8 @@ namespace LightCalcs.Tests
             // Persisted as integers (report options, job files): renumbering silently changes stored meaning
             Assert.Equal(0, (int)ResultQuantity.Illuminance);
             Assert.Equal(900, (int)ResultQuantity.SyntheticTest);
-            Assert.Equal(new[] { ResultQuantity.Illuminance, ResultQuantity.SyntheticTest },
+            Assert.Equal(1, (int)ResultQuantity.Ugr);
+            Assert.Equal(new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr, ResultQuantity.SyntheticTest },
                 Enum.GetValues(typeof(ResultQuantity)).Cast<ResultQuantity>().ToArray());
             // The migration's temporary acoustic numbers (1000+) are not reused and no longer known
             Assert.False(QuantityRegistry.IsRegistered((ResultQuantity)1000));
@@ -332,10 +333,10 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
-        public void UnavailableEngine_YieldsZeroResults_AndTheDefaultIsTheDirectEngine()
+        public void UnavailableEngine_YieldsZeroResults_AndTheDefaultIsTheLightingEngine()
         {
-            Assert.IsType<DirectIlluminanceEngine>(JobRunner.DefaultEngine());
-            Assert.IsType<DirectIlluminanceEngine>(new JobRunner().Engine);
+            Assert.IsType<LightingEngine>(JobRunner.DefaultEngine());
+            Assert.IsType<LightingEngine>(new JobRunner().Engine);
             ICalculationEngine engine = new UnavailableEngine();
             Assert.Equal("unavailable", engine.Id);
             Assert.False(engine.IsAvailable);
@@ -528,18 +529,18 @@ namespace LightCalcs.Tests
         }
 
         /// <summary>
-        /// Real quantities come only from the direct illuminance engine: no other plugin source writes a registered
+        /// Real quantities come only from the lighting engines: no other plugin source writes a registered
         /// quantity into a job, and nothing in the plugin writes the synthetic one.
         /// </summary>
         [Fact]
-        public void OnlyTheDirectEngine_ProducesARealQuantity()
+        public void OnlyTheLightingEngines_ProduceARealQuantity()
         {
             // 1. The engines the plugin ships
             Type[] engines = typeof(JobRunner).Assembly.GetTypes()
                 .Where(t => typeof(ICalculationEngine).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract &&
                             t.Namespace != null && t.Namespace.StartsWith("LightCalcs.Compute", StringComparison.Ordinal))
                 .ToArray();
-            Assert.Equal(new[] { typeof(DirectIlluminanceEngine), typeof(UnavailableEngine) }, engines.OrderBy(t => t.Name));
+            Assert.Equal(new[] { typeof(DirectIlluminanceEngine), typeof(LightingEngine), typeof(RoomLightingEngine), typeof(UnavailableEngine) }, engines.OrderBy(t => t.Name));
             Assert.Empty(new UnavailableEngine().Compute(SmallJob(), CancellationToken.None, null).Quantities);
 
             // 2. No plugin source writes a real quantity into a job's Quantities (only the registry and the enum
@@ -564,7 +565,10 @@ namespace LightCalcs.Tests
                         writers.Add(Path.GetFileName(file) + ": SyntheticTest");
                 }
             }
-            Assert.Equal(new[] { "DirectIlluminanceEngine.cs: ResultQuantity.Illuminance" }, writers);
+            Assert.Equal(new[]
+            {
+                "DirectIlluminanceEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Ugr"
+            }, writers.OrderBy(w => w, StringComparer.Ordinal));
         }
 
         static string RepoRoot()

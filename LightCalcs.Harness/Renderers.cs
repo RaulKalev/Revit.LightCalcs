@@ -74,7 +74,7 @@ namespace LightCalcs.Harness
             var results = output.Results;
             double[] vals = output.ValuesOf(mode);
             var (minVal, maxVal) = HeatmapMath.ComputeViewerRange(vals, mode);
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, minVal, maxVal - minVal, gridSpacing);
+            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, minVal, maxVal - minVal, gridSpacing, QuantityRegistry.Get(mode));
 
             var img = new Raster(Width, Height, BgColor);
             var view = ViewTransform.Fit(ContentPoints(input, output), 0, 0, Width, Height);
@@ -162,7 +162,7 @@ namespace LightCalcs.Harness
         /// <summary>Port of PlanViewerControl.DrawLegend (8 swatches, max at top).</summary>
         static void DrawLegend(Raster img, ResultQuantity mode, double minVal, double maxVal)
         {
-            Rgba[] colors = HeatmapMath.ViewerLegendColors();
+            Rgba[] colors = HeatmapMath.ViewerLegendColors(QuantityRegistry.Get(mode));
             QuantityInfo info = QuantityRegistry.Get(mode);
             string[] title = LegendTitleLines(info);   // the raster font prints it in capitals
 
@@ -256,12 +256,12 @@ namespace LightCalcs.Harness
             {
                 foreach (var kv in plan.Strips)
                 {
-                    var (_, r, g, b) = HeatmapMath.RevitBandColors[kv.Key];
+                    Rgba colour = HeatmapMath.RevitBandColor(QuantityRegistry.Get(mode), kv.Key);
                     foreach (var (x0, y0, x1, y1, _) in kv.Value)
                     {
                         var (ax, ay) = view.ToScreen(x0, y1);
                         var (bx, by) = view.ToScreen(x1, y0);
-                        img.FillRect(ax, ay, bx, by, new Rgba(r, g, b));
+                        img.FillRect(ax, ay, bx, by, colour);
                         regions++;
                     }
                 }
@@ -323,8 +323,7 @@ namespace LightCalcs.Harness
                 for (int i = 0; i < legend.Count; i++)
                 {
                     var (band, hex, label) = legend[i];
-                    var (_, r, g, b) = HeatmapMath.RevitBandColors[band];
-                    img.FillRect(ox, oy + i * 20, ox + 16, oy + i * 20 + 16, new Rgba(r, g, b));
+                    img.FillRect(ox, oy + i * 20, ox + 16, oy + i * 20 + 16, HeatmapMath.RevitBandColor(QuantityRegistry.Get(mode), band));
                     img.Text(ox + 22, oy + i * 20 + 5, label, Ink);
                 }
             }

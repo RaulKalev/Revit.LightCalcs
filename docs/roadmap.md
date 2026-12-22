@@ -61,7 +61,6 @@ The Zones page adds escape routes (detail lines along the middle, plus a width) 
 
 - Trace routes from a linked DWG; draw and edit routes in the plan viewer; follow detail lines that move (Refresh does not read them again).
 - High-risk task areas (`ZoneKind.HighRiskTaskArea` has no page and no rule).
-- `AnalysisArea.Mode` to switch the pages and the job between emergency and normal.
 
 ## 7. Emergency-lighting evaluation and visualization (done for routes and open areas)
 
@@ -108,9 +107,22 @@ Still to do:
 - Shown as facts of the luminaires, not calculated: the level after 5 s and 60 s, 1 h duration, colour rendering of at least 40.
 - Limits reviewed by a lighting engineer.
 
-## Later: normal lighting
+## 8. Normal lighting, EN 12464-1 (calculation, results and report done)
 
-In this order, each as its own task: surface reflectances (walls, floor, ceiling, in the wall types and area settings); interreflection (a radiosity engine using `Surfaces`/`Rooms`, chosen by `CalculationMode.Normal`); uniformity and task-area criteria (EN 12464-1) as quantities and criteria; glare (UGR, with observer positions as new job input); optional 3D analysis display in Revit; daylight is out of scope unless decided otherwise.
+`Compute/RoomLightingEngine.cs`: the direct light of section 2 plus the light reflected by the room's surfaces (`RoomRadiosity`), and UGR (CIE 117) at every grid point in four directions. `Report/En12464.cs` compares each room's average, uniformity and highest UGR with the values the user entered. Checked against closed forms and a separate path tracer (`scripts/room_reference.py`). One room of 40 x 25 m with 130 luminaires and 3900 points takes about 5 s, 32 rooms of 6 x 4 m with 128 luminaires about 26 s (4 cores).
+
+Choices to confirm: the starting reflectances 70 / 50 / 20 %; UGR is given for new luminaires, without the maintenance factor, and 10 stands for everything below; zones (EN 1838) are left out of a normal lighting area.
+
+Still to do, in this order:
+
+- Try it in Revit: the Grid and Results pages, a real family, the report.
+- Compare with DIALux evo with reflections, in the test model's rooms, with a stated tolerance.
+- UGR by the table method, which the standard's limits are meant for. Until then the UGR check is indicative.
+- Task areas and their surroundings instead of the whole room.
+- Reflectance per wall type, ceiling heights read from Revit, illuminance on walls and ceiling, cylindrical illuminance.
+- Faster runs with many small rooms.
+
+Daylight is out of scope unless decided otherwise.
 
 ## Known gaps and follow-ups from the migration
 
@@ -121,7 +133,7 @@ In this order, each as its own task: surface reflectances (walls, floor, ceiling
 - **Filled-region types accumulate**: every render with a new value range creates new `LightCalcs_…` filled-region types (their names carry the range) and unused ones are never purged. Add a purge of plugin types no longer used by any region (in `Visualization/FilledRegionRenderer.cs`, inside the render or clear transaction).
 - **Build warnings**: four CS0618 warnings in `Revit/RevitCompat.cs` (obsolete Revit API use, present before the migration).
 - **Code signing**: the SoundCalcs README mentioned a signed DLL; no signing step is configured here.
-- **Report text**: the method section describes the direct calculation (`DirectMethodParagraphs`, keep it in step with the engine); the zone part names EN 1838:2024 (`ZonesNote`, `ZoneMethodParagraphs`).
+- **Report text**: the method section describes the calculation that ran (`Report/ReportText.cs`, keep it in step with the engines); the zone part names EN 1838:2024 (`ZonesNote`, `ZoneMethodParagraphs`).
 - **`AreaFingerprint` hashes `AnalysisArea.Mode` by its name**: renaming an enum member would mark every area outdated. Do not rename `CalculationMode` members.
 - **Defaults**: calculation height 0 m and boundary offset 0.5 m are working defaults of the room grid; zones do not use them.
 - **Experimental IFC wall rebuild** is carried over unchanged from SoundCalcs.

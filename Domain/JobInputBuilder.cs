@@ -76,8 +76,11 @@ namespace LightCalcs.Domain
                 // Zones are for EN 1838, which counts direct light only: no points, so no values and no verdict
                 input.ZonePoints = new List<ZonePointSet>();
                 input.Normal = (area.Normal ?? new NormalLighting()).Clone();
-                if (input.Normal.CeilingHeightM is double height)
-                    input.Rooms = (input.Rooms ?? new List<RoomPolygon>()).Select(r => { RoomPolygon c = r.Clone(); c.CeilingHeightM = height; return c; }).ToList();
+                // As entered; a room without a ceiling luminaire is as high as the highest other room
+                input.Rooms = (input.Rooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
+                double highest = input.Rooms.Select(r => r.CeilingHeightM).DefaultIfEmpty(0).Max();
+                foreach (RoomPolygon r in input.Rooms)
+                    r.CeilingHeightM = input.Normal.CeilingHeightM ?? (r.CeilingHeightM > 0.5 ? r.CeilingHeightM : highest);
                 return;
             }
             input.ZonePoints = input.Zones.Select(z => ZoneGeometry.Points(z, input.Rooms)).Where(s => s.Points.Count > 0).ToList();

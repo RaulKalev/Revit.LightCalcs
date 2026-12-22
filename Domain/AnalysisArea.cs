@@ -256,7 +256,8 @@ namespace LightCalcs.Domain
                 if (n.CeilingHeightM is double height) { sb.Append('h'); N(height); }
             }
             if (a.MaintenanceFactor is double mf) { sb.Append("M:"); N(mf); }
-            foreach (CalculationZone z in a.Zones ?? new List<CalculationZone>())
+            // Normal lighting does not calculate the zones
+            foreach (CalculationZone z in a.Mode == CalculationMode.Normal ? new List<CalculationZone>() : a.Zones ?? new List<CalculationZone>())
             {
                 if (z == null) continue;
                 sb.Append("Z:"); S(z.Kind.ToString()); N(z.WidthM);

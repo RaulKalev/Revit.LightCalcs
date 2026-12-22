@@ -452,7 +452,7 @@
                     <TextBlock
                         Margin="0,6,0,0"
                         Style="{StaticResource Type.RowHint}"
-                        Text="Criteria are checked whatever is chosen here."
+                        Text="UGR of normal lighting goes with the illuminance in the tables and plans. Criteria are checked whatever is chosen here."
                         TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>

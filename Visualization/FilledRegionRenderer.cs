@@ -18,11 +18,10 @@ namespace LightCalcs.Visualization
     public class FilledRegionRenderer
     {
         // -----------------------------------------------------------------------
-        // Color palette – 8 bands low (red) → high (green). Defined in HeatmapMath
+        // Color palette – 8 bands, red (bad) → green (good). Defined in HeatmapMath
         // so the headless harness and tests use exactly the same colours.
         // -----------------------------------------------------------------------
-        private static readonly (string Name, byte R, byte G, byte B)[] BandColors =
-            HeatmapMath.RevitBandColors;
+        private static readonly int BandCount = HeatmapMath.RevitBandColors.Length;
 
         // Type names are built by HeatmapMath.RegionTypeName ("LightCalcs_<key>_<lo>-<hi> <unit> #n"); a type belongs to
         // the plugin only when HeatmapMath.IsPluginRegionType says so (exact, case-sensitive prefix).
@@ -240,7 +239,7 @@ namespace LightCalcs.Visualization
         /// </summary>
         private static ElementId[] EnsureFilledRegionTypes(Document doc, QuantityInfo info, double minVal, double maxVal)
         {
-            int numBands = BandColors.Length;
+            int numBands = BandCount;
             double range = maxVal - minVal;
             double step = numBands > 0 && range > 0 ? range / numBands : 0;
 
@@ -276,7 +275,8 @@ namespace LightCalcs.Visualization
             for (int i = 0; i < numBands; i++)
             {
                 string name = bandNames[i];
-                (string _, byte r, byte g, byte b) = BandColors[i];
+                Rgba colour = HeatmapMath.RevitBandColor(info, i);
+                byte r = colour.R, g = colour.G, b = colour.B;
 
                 FilledRegionType frt = existing.TryGetValue(name, out FilledRegionType found)
                     ? found

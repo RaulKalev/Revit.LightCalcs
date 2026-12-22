@@ -54,6 +54,12 @@ namespace LightCalcs.Domain
         public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
         public double? MaintenanceFactor { get; set; }
 
+        /// <summary>What the run calculates, with the settings of normal lighting and of the grid.</summary>
+        public CalculationMode Mode { get; set; }
+        public NormalLighting Normal { get; set; } = new NormalLighting();
+        public double GridSpacingM { get; set; }
+        public double ReceiverHeightM { get; set; }
+
         /// <summary>Fields of the Grid page that currently hold a value out of range.</summary>
         public int InvalidFieldCount { get; set; }
 
@@ -101,7 +107,8 @@ namespace LightCalcs.Domain
                 double area = input.Boundary.Sum(r => r.Area);
                 if (input.WallLineStyleCount == 0)
                     items.Add(Warning("No walls",
-                        $"The boundary ({area:F0} m²) has no walls, so it is treated as one open area.", "Model"));
+                        $"The boundary ({area:F0} m²) has no walls, so it is treated as one open area." +
+                        (input.Mode == CalculationMode.Normal ? " Only the ceiling and the floor reflect light." : ""), "Model"));
                 else
                     items.Add(Ok("Room boundary",
                         $"{area:F0} m², {input.WallLineStyleCount} wall line style{Plural(input.WallLineStyleCount)}"));
@@ -186,16 +193,63 @@ namespace LightCalcs.Domain
                         "They are lower than the boundary floor. Check the boundary's level.", "Model"));
             }
 
-            CheckZones(input, items, hasBoundary);
+            if (input.Mode == CalculationMode.Normal) CheckNormal(input, items, hasBoundary, included);
+            else CheckZones(input, items, hasBoundary);
 
             if (input.InvalidFieldCount > 0)
                 items.Add(Blocker("Some values are not valid",
                     $"{input.InvalidFieldCount} field{Plural(input.InvalidFieldCount)} on the Grid page " +
                     $"need{(input.InvalidFieldCount == 1 ? "s" : "")} a value in range.", "Grid"));
             if (input.InvalidMaintenanceFactor)
-                items.Add(Blocker("The maintenance factor is not valid", "Enter a value from 0.01 to 1, or leave it empty.", "Zones"));
+                items.Add(Blocker("The maintenance factor is not valid", "Enter a value from 0.01 to 1, or leave it empty.",
+                    input.Mode == CalculationMode.Normal ? "Grid" : "Zones"));
 
             return items;
+        }
+
+        /// <summary>Normal lighting: settings that give a wrong or no answer to EN 12464-1.</summary>
+        static void CheckNormal(PreflightInput input, List<PreflightItem> items, bool hasBoundary, List<LuminaireInstance> included)
+        {
+            NormalLighting n = input.Normal ?? new NormalLighting();
+            int before = items.Count;
+            if (input.ReceiverHeightM < 0.005)
+                items.Add(Warning("Calculation points are on the floor",
+                    "Normal lighting is usually calculated at the height of the work, such as a desk. Check the calculation height.", "Grid"));
+
+            var rooms = (input.Boundary ?? new List<RoomPolygon>()).Where(r => r.Vertices.Count >= 3).ToList();
+            if (hasBoundary && input.GridSpacingM > 0)
+            {
+                double finest = rooms.Min(r => NormalLighting.LargestGridSpacingM(
+                    r.Vertices.Max(v => v.X) - r.Vertices.Min(v => v.X), r.Vertices.Max(v => v.Y) - r.Vertices.Min(v => v.Y)));
+                double largest = Math.Floor(finest * 100) / 100;
+                if (input.GridSpacingM > finest + 1e-9)
+                    items.Add(Warning("The grid is coarser than EN 12464-1 allows",
+                        $"Use at most {NumberInput.Format(largest)} m between points in a room this size. The lowest value can be missed with {NumberInput.Format(input.GridSpacingM)} m.", "Grid"));
+            }
+            if (hasBoundary && n.CeilingHeightM is double height)
+            {
+                double top = rooms[0].FloorElevationM + height + 0.02;
+                int above = included.Count(l => l.Position.Z > top);
+                if (above > 0)
+                    items.Add(Warning($"{above} luminaire{Plural(above)} above the ceiling",
+                        $"The ceiling height is {NumberInput.Format(height)} m. Check it, or leave it empty to use the height of the ceiling luminaires.", "Grid"));
+            }
+
+            if (!n.HasRequirements)
+                items.Add(Warning("No required values",
+                    "The average, uniformity and UGR are calculated, but the rooms are not judged. Enter the values from EN 12464-1 or the brief.", "Grid"));
+            else if (n.RequiredAverageLx != null && input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
+                items.Add(Warning("No maintenance factor",
+                    "The required average is a maintained value, so the rooms are not judged without the factor.", "Grid"));
+
+            int zones = input.Zones?.Count ?? 0;
+            if (zones > 0)
+                items.Add(Warning($"{zones} zone{Plural(zones)} left out",
+                    "Escape routes and open areas are calculated only with emergency lighting. Use a separate area for them.", "Grid"));
+            if (items.Count == before)
+                items.Add(Ok("Normal lighting", FormattableString.Invariant(
+                    $"Reflectances {n.CeilingReflectance * 100:0.#} / {n.WallReflectance * 100:0.#} / {n.FloorReflectance * 100:0.#} %") +
+                    (input.MaintenanceFactor is double f ? $", maintenance factor {NumberInput.Format(f)}" : "")));
         }
 
         /// <summary>Escape routes and open areas: what keeps one from being judged by EN 1838.</summary>

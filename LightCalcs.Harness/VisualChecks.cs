@@ -83,7 +83,7 @@ namespace LightCalcs.Harness
             var (min, max) = HeatmapMath.ComputeViewerRange(vals, mode);
             if (!(max > min)) { failures.Add($"{mode}: empty range"); return; }
 
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, min, max - min, spacing);
+            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, min, max - min, spacing, QuantityRegistry.Get(mode));
             int filled = grid.Filled.Count(f => f);
             int withValue = vals.Count(IsFinite);
             if (grid.Collisions > 0 || grid.OutOfBounds > 0 || filled != withValue)
@@ -97,26 +97,27 @@ namespace LightCalcs.Harness
                 if (!IsFinite(vals[i])) continue;
                 int col = (int)Math.Round((results[i].Position.X - grid.XMin) / grid.Spacing);
                 int row = (int)Math.Round((results[i].Position.Y - grid.YMin) / grid.Spacing);
-                Rgba expect = HeatmapMath.SampleGradient((vals[i] - min) / (max - min));
+                Rgba expect = HeatmapMath.SampleGradient((vals[i] - min) / (max - min), QuantityRegistry.Get(mode));
                 Rgba got = grid.Pixels[row * grid.Cols + col];
                 if (got.R != expect.R || got.G != expect.G || got.B != expect.B) wrong++;
             }
             if (wrong > 0 && grid.Collisions == 0)
                 failures.Add($"{mode}: {wrong} pixels in the wrong colour");
 
-            // Largest value is drawn at the green end, smallest at the red end
+            // Largest value is drawn at the green end, smallest at the red end; the other way round when lower is better (UGR)
+            bool up = QuantityRegistry.Get(mode).HigherIsBetter;
             double[] finite = vals.Where(IsFinite).ToArray();
             int iMax = Array.IndexOf(vals, finite.Max()), iMin = Array.IndexOf(vals, finite.Min());
-            Rgba top = HeatmapMath.ViewerGradientStops[HeatmapMath.ViewerGradientStops.Length - 1];
-            Rgba bottom = HeatmapMath.ViewerGradientStops[0];
-            Rgba cMax = HeatmapMath.SampleGradient((vals[iMax] - min) / (max - min));
-            Rgba cMin = HeatmapMath.SampleGradient((vals[iMin] - min) / (max - min));
+            Rgba green = HeatmapMath.ViewerGradientStops[HeatmapMath.ViewerGradientStops.Length - 1], red = HeatmapMath.ViewerGradientStops[0];
+            Rgba top = up ? green : red, bottom = up ? red : green;
+            Rgba cMax = HeatmapMath.SampleGradient((vals[iMax] - min) / (max - min), QuantityRegistry.Get(mode));
+            Rgba cMin = HeatmapMath.SampleGradient((vals[iMin] - min) / (max - min), QuantityRegistry.Get(mode));
             // Only when the extremes lie outside the displayed range (the usual case; not when
             // a near-flat field was widened around its midpoint)
             if (vals[iMax] >= max && (cMax.G != top.G || cMax.R != top.R))
-                failures.Add($"{mode}: largest value not drawn at the green end");
+                failures.Add($"{mode}: largest value not drawn at its end of the colours");
             if (vals[iMin] <= min && (cMin.R != bottom.R || cMin.G != bottom.G))
-                failures.Add($"{mode}: smallest value not drawn at the red end");
+                failures.Add($"{mode}: smallest value not drawn at its end of the colours");
         }
 
         static void CheckRevit(CalculationJobOutput output, double[] vals, ResultQuantity mode,

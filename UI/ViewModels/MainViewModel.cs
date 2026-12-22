@@ -73,6 +73,7 @@ namespace LightCalcs.UI.ViewModels
             InRange(nameof(BoundaryOffset), BoundaryOffset, 0, 10, "m");
             InRange(nameof(MinValueThreshold), MinValueThreshold, 0, 100000, "lx");
             InRange(nameof(MaintenanceFactorText), _maintenanceFactor ?? 1, 0.01, 1, "");
+            ValidateNormal();
         }
 
         // ========================= AUTOSAVE =========================
@@ -84,7 +85,8 @@ namespace LightCalcs.UI.ViewModels
         {
             nameof(SelectedLink), nameof(IfcFileOverride), nameof(GridSpacing), nameof(ReceiverHeight), nameof(BoundaryOffset),
             nameof(LuminaireCategoryName), nameof(UseMinValueThreshold), nameof(MinValueThreshold), nameof(GroupParameterName),
-            nameof(MaintenanceFactorText)
+            nameof(MaintenanceFactorText), nameof(IsNormalLighting), nameof(CeilingReflectanceText), nameof(WallReflectanceText), nameof(FloorReflectanceText),
+            nameof(CeilingHeightText), nameof(EyeHeightText), nameof(RequiredAverageText), nameof(RequiredUniformityText), nameof(HighestUgrText)
         };
 
         private void ScheduleSave()
@@ -348,7 +350,10 @@ namespace LightCalcs.UI.ViewModels
             {
                 Name = _project.NextAreaName(),
                 LinkSelection = SelectedLink != null ? (LinkSelection)SelectedLink.Clone() : new LinkSelection(),
-                Settings = BuildAreaSettings()
+                Settings = BuildAreaSettings(),
+                Mode = _mode,
+                Normal = _normal.Clone(),
+                MaintenanceFactor = IsNormalLighting ? _maintenanceFactor : null     // on the Grid page only then
             };
             _project.Areas.Add(area);
             SwitchArea(area.Id);
@@ -423,7 +428,8 @@ namespace LightCalcs.UI.ViewModels
             area.LuminairesProjectName = _luminairesProjectName;
             area.Zones = Zones.Select(z => z.GetZone().Clone()).ToList();
             area.MaintenanceFactor = _maintenanceFactor;
-            // area.Mode has no page yet: it stays as stored
+            area.Mode = _mode;
+            area.Normal = _normal.Clone();
         }
 
         /// <summary>Shows <paramref name="area"/> on the pages (a copy: editing never touches the stored area directly).</summary>
@@ -475,6 +481,7 @@ namespace LightCalcs.UI.ViewModels
                 foreach (RoomPolygon room in a.BoundaryRooms) DetectedRooms.Add(room);
                 _boundaryLineIds = a.BoundaryLineIds ?? new List<int>();
                 _wallsDetected = a.WallsDetected;
+                ApplyNormal(a);
                 ApplyZones(a);
 
                 // The area's last results, if their files are still there
@@ -620,6 +627,7 @@ namespace LightCalcs.UI.ViewModels
                     Output = output,
                     WallGroups = a.WallGroups,
                     LuminaireGroups = a.LuminaireGroups,
+                    Required = a.Normal,
                     Status = input == null || output == null ? AreaResultStatus.NotCalculated : a.ResultStatus
                 });
             }
@@ -801,6 +809,10 @@ namespace LightCalcs.UI.ViewModels
                     .Select(g => $"{g.DisplayName}: {g.PhotometryProblem}").ToList(),
                 Zones = Zones.Select(z => z.GetZone()).ToList(),
                 MaintenanceFactor = _maintenanceFactor,
+                Mode = _mode,
+                Normal = _normal,
+                GridSpacingM = GridSpacing,
+                ReceiverHeightM = ReceiverHeight,
                 InvalidFieldCount = _errors.Keys.Count(k => k != nameof(MaintenanceFactorText)),
                 InvalidMaintenanceFactor = _errors.ContainsKey(nameof(MaintenanceFactorText)),
                 EngineAvailable = _jobRunner.Engine.IsAvailable,
@@ -1721,14 +1733,14 @@ namespace LightCalcs.UI.ViewModels
         public double GridSpacing
         {
             get => _gridSpacing;
-            set { InRange(nameof(GridSpacing), value, 0.1, 10, "m"); _gridSpacing = value; OnPropertyChanged(nameof(GridSpacing)); }
+            set { InRange(nameof(GridSpacing), value, 0.1, 10, "m"); _gridSpacing = value; OnPropertyChanged(nameof(GridSpacing)); RefreshPreflight(); }
         }
 
         private double _receiverHeight = 0.0;
         public double ReceiverHeight
         {
             get => _receiverHeight;
-            set { InRange(nameof(ReceiverHeight), value, 0, 10, "m"); _receiverHeight = value; OnPropertyChanged(nameof(ReceiverHeight)); }
+            set { InRange(nameof(ReceiverHeight), value, 0, 10, "m"); _receiverHeight = value; OnPropertyChanged(nameof(ReceiverHeight)); RefreshPreflight(); }
         }
 
         private double _boundaryOffset = 0.5;

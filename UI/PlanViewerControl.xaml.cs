@@ -38,10 +38,6 @@ namespace LightCalcs.UI
         // ── Heatmap colours: red (low) → green (high) ──
         // Gradient stops and interpolation live in HeatmapMath so the headless
         // harness renders exactly the same colours.
-        // Legacy discrete palette used only for the legend swatches
-        static readonly SKColor[] HeatColors = HeatmapMath.ViewerLegendColors()
-            .Select(c => new SKColor(c.R, c.G, c.B))
-            .ToArray();
 
         static readonly SKColor LuminaireFill    = new SKColor(0x40, 0x90, 0xFF);
         static readonly SKColor LuminaireRing    = new SKColor(0x80, 0xB8, 0xFF);
@@ -627,11 +623,11 @@ namespace LightCalcs.UI
             canvas.DrawBitmap(_heatBitmap, _heatWorldRect, paint);
         }
 
-        static SKBitmap BuildHeatmapBitmap(
+        SKBitmap BuildHeatmapBitmap(
             List<ReceiverResult> results, double[] vals,
             double minVal, double range, double spacing, out SKRect worldRect)
         {
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, minVal, range, spacing);
+            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, minVal, range, spacing, QuantityRegistry.IsRegistered(Mode) ? QuantityRegistry.Get(Mode) : null);
             if (grid == null) { worldRect = SKRect.Empty; return null; }
 
             var bmp = new SKBitmap(grid.Cols, grid.Rows, SKColorType.Bgra8888, SKAlphaType.Premul);
@@ -890,9 +886,10 @@ namespace LightCalcs.UI
                 ? info.LegendTitle.Split(new[] { " – " }, StringSplitOptions.RemoveEmptyEntries)
                 : new[] { info.LegendTitle };
             float titleH  = 14f * title.Length;
+            Rgba[] heatColors = HeatmapMath.ViewerLegendColors(info);
             float panelW  = 108f;
             foreach (string line in title) panelW = Math.Max(panelW, header.MeasureText(line));
-            float totalH  = (swH + gap) * HeatColors.Length + pad + titleH - 14f;
+            float totalH  = (swH + gap) * heatColors.Length + pad + titleH - 14f;
             float ox      = cw - panelW - 6f;
             float oy      = 10f;
 
@@ -913,16 +910,16 @@ namespace LightCalcs.UI
 
             float rowStart = oy + titleH;
             // Draw bands from high (top) to low (bottom) so the legend reads max→min top-down
-            for (int i = HeatColors.Length - 1; i >= 0; i--)
+            for (int i = heatColors.Length - 1; i >= 0; i--)
             {
-                int row = HeatColors.Length - 1 - i;
+                int row = heatColors.Length - 1 - i;
                 float sy = rowStart + row * (swH + gap);
 
-                swatch.Color = HeatColors[i];
+                swatch.Color = new SKColor(heatColors[i].R, heatColors[i].G, heatColors[i].B);
                 canvas.DrawRect(ox, sy, swW, swH, swatch);
 
-                double lo = minVal + (maxVal - minVal) * i       / HeatColors.Length;
-                double hi = minVal + (maxVal - minVal) * (i + 1) / HeatColors.Length;
+                double lo = minVal + (maxVal - minVal) * i       / heatColors.Length;
+                double hi = minVal + (maxVal - minVal) * (i + 1) / heatColors.Length;
                 string label = HeatmapMath.ViewerLegendLabel(lo, hi, info);
                 canvas.DrawText(label, ox + txtX, sy + swH - 4f, tf);
             }

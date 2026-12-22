@@ -79,6 +79,10 @@ namespace LightCalcs.Harness
         public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
         public double? MaintenanceFactor { get; set; }
 
+        /// <summary>What the area calculates, and the settings of normal lighting.</summary>
+        public CalculationMode Mode { get; set; }
+        public NormalLighting Normal { get; set; } = new NormalLighting();
+
         public double LevelElevationM { get; set; }
         public double GridSpacingM { get; set; } = 0.5;
         public double ReceiverHeightM { get; set; } = 0.0;
@@ -197,7 +201,7 @@ namespace LightCalcs.Harness
                 Quality = Quality
             };
             // As MainViewModel.StartJob: the area's mode, maintenance factor and zones
-            JobInputBuilder.ApplyAreaState(input, new AnalysisArea { Name = Name, Zones = Zones, MaintenanceFactor = MaintenanceFactor });
+            JobInputBuilder.ApplyAreaState(input, new AnalysisArea { Name = Name, Zones = Zones, MaintenanceFactor = MaintenanceFactor, Mode = Mode, Normal = Normal });
             return input;
         }
 

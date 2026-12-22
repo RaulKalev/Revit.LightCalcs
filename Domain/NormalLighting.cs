@@ -49,6 +49,17 @@ namespace LightCalcs.Domain
             if (!(HighestUgr > 0)) HighestUgr = null;
         }
 
+        /// <summary>
+        /// Largest distance between calculation points in a room this size (EN 12464-1): 0.2 * 5^log10(d) metres, where d is the longer
+        /// side, or the shorter one when the room is at least twice as long as it is wide; never over 10 m.
+        /// </summary>
+        public static double LargestGridSpacingM(double lengthM, double widthM)
+        {
+            double longer = System.Math.Max(lengthM, widthM), shorter = System.Math.Min(lengthM, widthM);
+            double d = longer >= 2 * shorter ? shorter : longer;
+            return d > 0 ? System.Math.Min(10, 0.2 * System.Math.Pow(5, System.Math.Log10(d))) : 10;
+        }
+
         static bool IsReflectance(double v) => v >= 0 && v <= MaxReflectance;
     }
 }
