@@ -4,6 +4,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using LightCalcs.Commands;
+using LightCalcs.Compute;
 using LightCalcs.Domain;
 using LightCalcs.IO;
 using LightCalcs.Revit;
@@ -20,7 +21,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 1;
+        public static readonly int ApiVersion = 2;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -40,6 +41,9 @@ namespace LightCalcs.Automation
                 {
                     case OpListRooms: return ListRooms(app.ActiveUIDocument, request);
                     case OpListLuminaires: return ListLuminaires(app.ActiveUIDocument, request);
+                    case OpRun: return RunCalculation(app.ActiveUIDocument, request);
+                    case OpJob: return JobState(doc, request);
+                    case OpGetResults: return GetResults(doc, request);
                     default: return Status(doc);
                 }
             }
@@ -62,6 +66,7 @@ namespace LightCalcs.Automation
                 ["windowOpen"] = LightCalcsCommand.IsWindowOpen,
                 ["areas"] = new JArray((project?.Areas ?? new List<AnalysisArea>()).Select(AreaRow))
             };
+            if (AutomationJob.Last != null) data["lastJob"] = AutomationJob.Last.Row();
             return Done(ApiVersion, project == null ? "LightCalcs has no areas for this project yet." : $"{project.Areas.Count} area(s).", data);
         }
 
@@ -123,9 +128,172 @@ namespace LightCalcs.Automation
             return Done(ApiVersion, $"{typeOf.Count} luminaire(s) of {types.Count} type(s) in {rooms.Count} room(s).", data);
         }
 
+        /// <summary>
+        /// Starts the calculation of rooms (a new area) or of an area as the model is now. Everything is checked first: a
+        /// refused request leaves LightCalcs' files as they were.
+        /// </summary>
+        private static string RunCalculation(UIDocument ui, JObject request)
+        {
+            Document doc = ui.Document;
+            AutomationRunRequest run = AutomationRunRequest.Parse(request);
+            if (LightCalcsCommand.IsWindowOpen)
+                throw new AutomationRefusedException("The LightCalcs window is open and would write over the changes. Ask the user to close it.");
+            AutomationJob last = AutomationJob.Last;
+            if (last?.IsRunning == true)
+                throw new AutomationRefusedException($"Job {last.Input.JobId} is still running. Wait for it or cancel it.", new JObject { ["lastJob"] = last.Row() });
+            last?.TrySave();
+
+            string key = KeyOf(doc);
+            List<LuminaireTypeMapping> library = SettingsStore.Load().LuminaireMappings;
+            LightCalcsProject project = ProjectStore.LoadOrCreate(key, doc.Title, SettingsStore.Load().AnalysisSettings);
+            List<LuminaireTypeMapping> known = project.KnownMappings(library);
+            var reader = new AreaModelReader(doc);
+            var notes = new List<string>();
+            bool isNew = run.Area.Length == 0;
+
+            AnalysisArea area;
+            List<ModelRoom> rooms;
+            if (isNew)
+            {
+                string category = Category(doc, request);
+                List<ModelRoom> picked = PickRooms(RoomsOf(ui, run.Level.Length == 0 ? AllLevels : run.Level, out _).Rooms, run.Rooms);
+                rooms = Read(reader, picked.Select(r => r.Key).ToList(), k => picked.First(r => r.Key == k).Title);
+                var same = project.Areas.Where(a => a.BoundaryRooms.Count == rooms.Count && a.BoundaryRooms.All(b => rooms.Any(r => r.Key == b.ModelRoomKey))).ToList();
+                if (same.Count > 0)
+                    notes.Add($"The project already had an area of these rooms ({string.Join("; ", same.Select(a => a.Name))}). It was left as it is; give 'area' to calculate one again.");
+                area = AutomationAreas.AddNew(project, run.AreaName.Length > 0 ? run.AreaName : AutomationAreas.NameOf(rooms));
+                area.Settings.LuminaireCategoryName = category;
+                area.Settings.GroupParameterName = project.ActiveArea.Settings.GroupParameterName;
+            }
+            else
+            {
+                area = AutomationAreas.Find(project, run.Area);
+                foreach (string from in new[] { area.LayoutProjectKey, area.LuminairesProjectKey })
+                    if (!string.IsNullOrEmpty(from) && !string.Equals(from, key, StringComparison.OrdinalIgnoreCase))
+                        throw new AutomationRefusedException($"The area '{area.Name}' was read from another project ({from}). Give 'rooms' instead.");
+                var own = area.BoundaryRooms.Where(r => r.IsModelRoom).ToList();
+                rooms = Read(reader, own.Select(r => r.ModelRoomKey).ToList(), k => own.First(r => r.ModelRoomKey == k).Name);
+            }
+
+            List<MissingSetting> missing = run.ApplyTo(area, isNew);
+            List<RoomPolygon> before = area.BoundaryRooms.Where(r => r.IsModelRoom).ToList();
+            if (rooms.Count > 0) AutomationAreas.TakeRooms(area, rooms);
+            // An area drawn by hand has no rooms to follow: its luminaires are the ones picked
+            List<int> wanted = rooms.Count > 0 ? reader.LuminairesOfRooms(area, before, true)
+                : area.LuminaireGroups.SelectMany(g => g.Instances).Select(i => i.ElementId).Distinct().ToList();
+            LuminaireSyncResult read = reader.ReadLuminaires(area, wanted, true, known);
+            area.LuminaireGroups = read.Groups;
+            if (read.MissingIds.Count > 0) notes.Add($"{read.MissingIds.Count} luminaire(s) of the area are no longer in the model.");
+            area.LayoutProjectKey = area.LuminairesProjectKey = key;
+            area.LayoutProjectName = area.LuminairesProjectName = doc.Title;
+
+            var leftOutElsewhere = isNew && run.LeaveOutTypes == null
+                ? area.LuminaireGroups.Where(g => g.Mapping?.IsLeftOut == true).Select(g => g.TypeKey).ToList() : new List<string>();
+            run.LeaveOut(area, isNew);
+            if (leftOutElsewhere.Count > 0)
+                notes.Add($"These types take no part in another area but do in this one: {string.Join("; ", leftOutElsewhere)}. Give 'leaveOutTypes' to leave them out.");
+            AutomationRunRequest.RefuseIncomplete(missing, area);
+
+            PreflightInput check = RunPreflight.InputFor(area, key);
+            ICalculationEngine engine = JobRunner.DefaultEngine();
+            check.EngineAvailable = engine.IsAvailable;
+            check.EngineUnavailableReason = engine.UnavailableReason;
+            List<PreflightItem> items = RunPreflight.Check(check);
+            string blocked = RunPreflight.BlockReason(items);
+            if (blocked != null) throw new AutomationRefusedException("Nothing was calculated. " + blocked);
+            CalculationJobInput input = JobInputBuilder.FromArea(area, JobSerializer.NewJobId(), key, doc.Title, CalculationQuality.Full);
+            if (input.Receivers.Count == 0)
+                throw new AutomationRefusedException("No calculation points fit in the rooms. Use a smaller gridSpacingM or borderM.");
+
+            ProjectStore.Save(project);
+            JObject data = AutomationJob.Start(input, area, () => LightCalcsCommand.IsWindowOpen, engine).Row();
+            data["newArea"] = isNew;
+            data["settings"] = run.SettingsRow(area);
+            data["types"] = new JArray(area.LuminaireGroups.Select(g =>
+            {
+                JObject row = TypeRow(g, false);
+                row["leftOut"] = g.Mapping?.IsLeftOut == true;
+                return row;
+            }));
+            data["notes"] = new JArray(notes.Concat(items.Where(i => i.IsWarning).Select(i => i.Title + ". " + i.Detail)));
+            return Done(ApiVersion, $"Started '{area.Name}': {input.Sources.Count} luminaire(s), {input.Receivers.Count} calculation point(s).", data);
+        }
+
+        /// <summary>The rooms with these keys as they are now; refuses when one cannot be read, so no area is calculated in part.</summary>
+        private static List<ModelRoom> Read(AreaModelReader reader, List<string> keys, Func<string, string> nameOf)
+        {
+            if (keys.Count == 0) return new List<ModelRoom>();
+            List<ModelRoom> rooms = reader.ReadRooms(keys);
+            var lost = keys.Where(k => rooms.All(r => r.Key != k)).Select(nameOf).ToList();
+            if (lost.Count > 0)
+                throw new AutomationRefusedException($"These rooms are no longer in the model or have no closed outline: {string.Join("; ", lost)}.");
+            return rooms;
+        }
+
+        private static string JobState(Document doc, JObject request)
+        {
+            string id = JobId(request);
+            AutomationJob job = AutomationJob.Last;
+            bool cancel = Flag(request, "cancel");
+            if (job != null && (id.Length == 0 || id == job.Input.JobId))
+            {
+                RequireProject(doc, job.Input.ProjectKey);
+                if (cancel && job.IsRunning) job.Cancel();
+                job.TrySave();
+                JObject row = job.Row();
+                return Done(ApiVersion, $"Job {job.Input.JobId} is {row["state"]}.", row);
+            }
+            if (id.Length == 0) throw new AutomationRefusedException("No job was started in this Revit session.");
+            CalculationJobOutput output = JobSerializer.TryLoad(id).Output ?? throw new AutomationRefusedException($"There is no job {id} with results.");
+            RequireProject(doc, output.ProjectKey);
+            return Done(ApiVersion, $"Job {id} is {AutomationJob.StateOf(output)}.", AutomationJob.FileRow(output));
+        }
+
+        private static string GetResults(Document doc, JObject request)
+        {
+            string id = JobId(request), areaText = Text(request, "area");
+            CalculationMode? mode = AutomationRunRequest.ModeOf(request);
+            if (id.Length > 0 && (areaText.Length > 0 || mode != null)) throw new AutomationRefusedException("Give either 'jobId' or 'area' (with 'mode').");
+            AutomationJob last = AutomationJob.Last;
+            LightCalcsProject project = StoredProject(doc);
+            if (id.Length == 0)
+            {
+                if (areaText.Length == 0) throw new AutomationRefusedException("Give 'jobId' or 'area'.", new JObject { ["areas"] = new JArray((project?.Areas ?? new List<AnalysisArea>()).Select(AreaRow)) });
+                AnalysisArea named = AutomationAreas.Find(project, areaText);
+                var calculated = named.Lightings.Where(m => (mode == null || m == mode) && named.In(m).HasResults).ToList();
+                if (calculated.Count == 0) throw new AutomationRefusedException($"The area '{named.Name}' has no {(mode == null ? "" : mode + " ")}results. Calculate it first.");
+                if (calculated.Count > 1) throw new AutomationRefusedException($"The area '{named.Name}' has Emergency and Normal results. Give 'mode'.");
+                id = named.In(calculated[0]).LastJobId;
+            }
+
+            bool own = last != null && last.Input.JobId == id;
+            if (own && !last.HasResults) throw new AutomationRefusedException($"Job {id} has no results: it is {last.State}.", new JObject { ["lastJob"] = last.Row() });
+            (CalculationJobInput input, CalculationJobOutput output) = own ? (last.Input, last.Output) : JobSerializer.TryLoad(id);
+            if (output == null) throw new AutomationRefusedException($"The results of job {id} are not on this computer. Calculate the area again.");
+            RequireProject(doc, output.ProjectKey);
+
+            AnalysisArea area = project?.Find(output.AreaId);
+            area = area != null && area.Lightings.Contains(input.Mode) ? area.In(input.Mode) : null;
+            // Not in the area yet (the window is open): the area as it was calculated is the one to judge by
+            bool waiting = own && !last.IsSaved && last.NotSavedReason == null;
+            if (waiting) area = last.Area;
+            bool current = waiting || area != null && area.LastJobId == id && area.ResultStatus == AreaResultStatus.Current;
+            JObject data = AutomationResults.Row(input, output, area, current);
+            data["savedInArea"] = !waiting && area?.LastJobId == id;
+            return Done(ApiVersion, $"{((JArray)data["rooms"]).Count} room(s) of '{output.AreaName}'{(current ? "" : ", outdated: the area changed or was calculated again after this job")}.", data);
+        }
+
+        private static void RequireProject(Document doc, string projectKey)
+        {
+            if (!string.IsNullOrEmpty(projectKey) && !string.Equals(projectKey, KeyOf(doc), StringComparison.OrdinalIgnoreCase))
+                throw new AutomationRefusedException($"The job is of another project: {projectKey}.");
+        }
+
         /// <summary>The areas the window stored for the document, or null when it has none.</summary>
         private static LightCalcsProject StoredProject(Document doc) =>
-            ProjectStore.Load(string.IsNullOrEmpty(doc.PathName) ? doc.Title : doc.PathName);
+            ProjectStore.Load(KeyOf(doc));
+
+        private static string KeyOf(Document doc) => string.IsNullOrEmpty(doc.PathName) ? doc.Title : doc.PathName;
 
         /// <summary>The luminaire category asked for, else the one the window would use: the active area's, else the user's last.</summary>
         private static string Category(Document doc, JObject request)

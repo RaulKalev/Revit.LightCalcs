@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using LightCalcs.Domain;
 using LightCalcs.Photometry;
 using Newtonsoft.Json;
@@ -24,9 +25,10 @@ namespace LightCalcs.Automation
     /// </summary>
     public static class AutomationProtocol
     {
-        public const string OpStatus = "status", OpListRooms = "listRooms", OpListLuminaires = "listLuminaires";
+        public const string OpStatus = "status", OpListRooms = "listRooms", OpListLuminaires = "listLuminaires",
+            OpRun = "run", OpJob = "job", OpGetResults = "getResults";
 
-        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires };
+        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires, OpRun, OpJob, OpGetResults };
 
         /// <summary>The value of "level" that means every storey.</summary>
         public const string AllLevels = "*";
@@ -64,6 +66,13 @@ namespace LightCalcs.Automation
             if (!(t is JArray items) || items.Any(i => i is JContainer || i.Type == JTokenType.Null))
                 throw new AutomationRefusedException($"'{name}' must be a list of texts.");
             return items.Select(i => Convert.ToString(((JValue)i).Value, CultureInfo.InvariantCulture).Trim()).Where(s => s.Length > 0).Distinct().ToList();
+        }
+
+        /// <summary>A job's id; refused when it does not look like one, because it names a file.</summary>
+        public static string JobId(JObject request)
+        {
+            string id = Text(request, "jobId");
+            return id.Length == 0 || Regex.IsMatch(id, "^job_[0-9_]{1,40}$") ? id : throw new AutomationRefusedException($"'{id}' is no job id.");
         }
 
         public static bool Flag(JObject request, string name)

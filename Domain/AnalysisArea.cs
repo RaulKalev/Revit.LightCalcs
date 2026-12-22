@@ -144,6 +144,28 @@ namespace LightCalcs.Domain
 
         public const string NormalKeySuffix = "/normal";
 
+        /// <summary>
+        /// Notes a completed calculation of one of the area's lightings. <paramref name="fingerprint"/> is that of the inputs
+        /// it used (<see cref="AreaFingerprint"/>), so an area changed since then shows as outdated.
+        /// </summary>
+        public void RecordRun(CalculationMode mode, CalculationJobOutput output, string fingerprint)
+        {
+            if (mode == Mode)
+            {
+                LastJobId = output.JobId;
+                LastRunUtc = output.Timestamp;
+                LastRunQuality = output.Quality;
+                ResultFingerprint = fingerprint ?? "";
+            }
+            else if (Other?.Mode == mode)
+            {
+                Other.LastJobId = output.JobId;
+                Other.LastRunUtc = output.Timestamp;
+                Other.LastRunQuality = output.Quality;
+                Other.ResultFingerprint = fingerprint ?? "";
+            }
+        }
+
         public bool HasResults => !string.IsNullOrEmpty(LastJobId);
 
         /// <summary>Whether the last results still match the inputs (none, current or outdated).</summary>

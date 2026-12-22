@@ -9,6 +9,7 @@ using Xunit;
 
 namespace LightCalcs.Tests
 {
+    [Collection("ProjectStore")]
     public class ProjectStoreTests : IDisposable
     {
         readonly string _dir = Path.Combine(Path.GetTempPath(), "lc_projects_" + Guid.NewGuid().ToString("N"));
