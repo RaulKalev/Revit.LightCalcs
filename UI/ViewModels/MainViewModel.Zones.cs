@@ -163,6 +163,7 @@ namespace LightCalcs.UI.ViewModels
             if (error != null) { StatusMessage = error; return; }
             if (picked.Count < 2) { StatusMessage = "Selection cancelled."; return; }
             if (Vec2.Distance(picked[0], picked[1]) < 0.01) { StatusMessage = "The two points are the same. Click the equipment, then a point in front of it."; return; }
+            picked[1] = ZoneGeometry.SquareToWall(picked[0], picked[1], WallLineGroups.SelectMany(w => w.GetGroup().Segments));
             double height = Zones.Where(z => z.IsEquipment).Select(z => z.GetZone().HeightM).LastOrDefault();
             AddZone(new CalculationZone { Kind = ZoneKind.Equipment, CentreLine = picked, HeightM = height, Source = "Picked" }, "Equipment",
                 height > 0 ? $"Its height is {NumberInput.Format(height)} m, as the one before. Change it in the table if needed." : "Enter its height above the floor in the table.");

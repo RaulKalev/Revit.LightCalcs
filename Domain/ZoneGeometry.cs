@@ -52,6 +52,32 @@ namespace LightCalcs.Domain
                 : z.Kind == ZoneKind.EscapeRoute ? z.WidthM > 0 && Clean(z.CentreLine, false).Count >= 2
                 : Clean(z.Outline, true).Count >= 3);
 
+        /// <summary>
+        /// The point in front of equipment, moved so that it faces squarely away from the wall it hangs on: near the 5 lx limit a
+        /// click a few degrees off changes the result by 5 %. A wall counts within 0.3 m of it and 20° of the clicked direction;
+        /// without one <paramref name="front"/> stays as it is.
+        /// </summary>
+        public static Vec2 SquareToWall(Vec2 at, Vec2 front, IEnumerable<WallSegment2D> walls)
+        {
+            const double nearM = 0.3;
+            double cos = Math.Cos(20 * Math.PI / 180), length = Vec2.Distance(at, front), nearest = nearM;
+            Vec2 clicked = (front - at).Normalized(), best = front;
+            foreach (WallSegment2D w in walls ?? new List<WallSegment2D>())
+            {
+                Vec2 line = w.End - w.Start;
+                if (line.Length < Same) continue;
+                double t = Math.Max(0, Math.Min(1, Vec2.Dot(at - w.Start, line) / line.LengthSquared));
+                double d = Vec2.Distance(at, w.Start + line * t);
+                if (d > nearest) continue;
+                Vec2 across = new Vec2(-line.Y, line.X).Normalized();
+                double along = Vec2.Dot(across, clicked);
+                if (Math.Abs(along) < cos) continue;
+                nearest = d;
+                best = at + across * (Math.Sign(along) * length);
+            }
+            return best;
+        }
+
         /// <summary>Length of a route's centre line, metres.</summary>
         public static double Length(IList<Vec2> line)
         {

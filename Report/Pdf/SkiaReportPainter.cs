@@ -859,7 +859,7 @@ namespace LightCalcs.Report.Pdf
                 foreach (FigureZone z in fig.Zones.Where(z => z.MinAt.HasValue))
                 {
                     SKPoint at = P(z.MinAt.Value);
-                    string text = z.Name + ": " + z.MinText;
+                    string text = z.Label;
                     float tw = p.MeasureText(text);
                     occupied.Add(new SKRect(at.X - 3, at.Y - 3, at.X + 3, at.Y + 3));
                     // Right, left, above or below the marker, wherever there is room; else kept inside the plan

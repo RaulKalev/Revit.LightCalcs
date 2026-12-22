@@ -524,6 +524,27 @@ namespace LightCalcs.Tests
             Assert.Equal(2.8, Of(Equipment(1.5, 3, 4, 0, -1)).Luminaires.Single().HeightM, 6);  // above the floor, not above the point
         }
 
+        [Fact]
+        public void Equipment_FacesSquarelyAwayFromItsWall()
+        {
+            var walls = new[] { new WallSegment2D { Start = new Vec2(0, 4), End = new Vec2(6, 4) }, new WallSegment2D { Start = new Vec2(6, 4), End = new Vec2(6, 0) } };
+            Vec2 To(double x, double y, double fx, double fy) => ZoneGeometry.SquareToWall(new Vec2(x, y), new Vec2(fx, fy), walls) - new Vec2(x, y);
+            void Near(Vec2 want, Vec2 got) => Assert.True(Vec2.Distance(want, got) < 1e-6, $"{got.X}, {got.Y}");
+            Near(new Vec2(0, -Math.Sqrt(0.2504)), To(3, 4, 3.02, 3.5));              // 2.3 degrees off, same length
+            Near(new Vec2(0, Math.Sqrt(0.2504)), To(3, 4, 3.02, 4.5));               // the other side of the wall
+            Near(new Vec2(-0.5, 0), To(5.95, 3.95, 5.45, 3.95));                     // in the corner: the wall it faces away from
+            Near(new Vec2(0.5, -0.5), To(3, 4, 3.5, 3.5));                           // at an angle on purpose
+            Near(new Vec2(0.02, -0.5), To(3, 3, 3.02, 2.5));                         // no wall near
+        }
+
+        [Fact]
+        public void Places_AreMarkedInThePlanBeforeTheyAreCalculated()
+        {
+            FigureZone f = PlanFigureBuilder.Zones(new[] { Place(3, 5) }, new List<ZoneAssessment>()).Single();
+            Assert.Equal(new Vec2(3, 5), f.MinAt);
+            Assert.Equal("Exit", f.Label);
+        }
+
         [Theory]
         [InlineData(5.0, RoomOutcome.Pass)]
         [InlineData(4.99, RoomOutcome.Fail)]

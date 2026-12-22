@@ -276,9 +276,12 @@ namespace LightCalcs.Report
         public string Name { get; set; } = "";
         public RoomOutcome Outcome { get; set; } = RoomOutcome.NotAssessed;
 
-        /// <summary>Where the lowest value is, and the value; null without values.</summary>
+        /// <summary>Where the lowest value is, and the value; null and empty without values. A place or equipment always has its position.</summary>
         public Vec2? MinAt { get; set; }
         public string MinText { get; set; } = "";
+
+        /// <summary>The label beside the marker: the name, with the value when there is one.</summary>
+        public string Label => string.IsNullOrEmpty(MinText) ? Name : Name + ": " + MinText;
 
         /// <summary>Points of a judged route that are dark when their strongest luminaire fails.</summary>
         public List<Vec2> Dark { get; set; } = new List<Vec2>();

@@ -1093,13 +1093,13 @@
                                 Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn
-                                        Width="130"
+                                        Width="108"
                                         Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
                                         Header="Name" />
                                     <DataGridTextColumn
-                                        Width="76"
+                                        Width="72"
                                         Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
@@ -1108,7 +1108,7 @@
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
-                                        Width="76"
+                                        Width="80"
                                         Binding="{Binding EquipmentHeight, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
@@ -1116,7 +1116,7 @@
                                             <TextBlock Text="Height (m)" ToolTip="Height of equipment above the floor. The others have none." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="130" Header="Result">
+                                    <DataGridTemplateColumn Width="106" Header="Result">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">
@@ -1142,13 +1142,13 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn
-                                        Width="94"
+                                        Width="86"
                                         Binding="{Binding KindName, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="Type"
                                         IsReadOnly="True" />
                                     <DataGridTextColumn
-                                        Width="76"
+                                        Width="54"
                                         Binding="{Binding SizeText, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="Size"

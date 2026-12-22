@@ -125,6 +125,7 @@ namespace LightCalcs.Report
                 if (point && z.CentreLine.Count > 0) f.CentreLine.Add(z.CentreLine[0]);
                 if (z.Kind == ZoneKind.Equipment && z.CentreLine.Count > 1)
                     f.CentreLine.Add(z.CentreLine[0] + (z.CentreLine[1] - z.CentreLine[0]).Normalized() * 0.5);
+                if (point && z.CentreLine.Count > 0) f.MinAt = z.CentreLine[0];
                 if (a?.Zone.Summary?.Count > 0)
                 {
                     f.MinAt = new Vec2(a.Zone.MinAt.X, a.Zone.MinAt.Y);
