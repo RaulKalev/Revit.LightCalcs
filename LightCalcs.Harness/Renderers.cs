@@ -289,12 +289,7 @@ namespace LightCalcs.Harness
             {
                 var (ax, ay) = view.ToScreen(l.A.X, l.A.Y);
                 var (bx, by) = view.ToScreen(l.B.X, l.B.Y);
-                double len = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), step = l.IsCentre ? 12 : len;
-                for (double d = 0; d < len; d += step)
-                {
-                    double a = d / len, b = Math.Min(1, (d + (l.IsCentre ? 8 : len)) / len);
-                    img.Line(ax + (bx - ax) * a, ay + (by - ay) * a, ax + (bx - ax) * b, ay + (by - ay) * b, ZoneDrawing.Ink(l.Outcome), l.IsCentre ? 1.5 : 3);
-                }
+                img.Line(ax, ay, bx, by, ZoneDrawing.Ink(l.Outcome), l.IsCentre ? 1.5 : 3);
             }
             foreach (ZoneRing r in zonePlan.Rings)
             {

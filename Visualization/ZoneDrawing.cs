@@ -16,7 +16,7 @@ namespace LightCalcs.Visualization
         public Vec2 B { get; set; }
         public RoomOutcome Outcome { get; set; }
 
-        /// <summary>A centre line: thin and dashed.</summary>
+        /// <summary>A centre line: thin. Not dashed, because the line the route was picked from shows through the gaps.</summary>
         public bool IsCentre { get; set; }
     }
 
@@ -215,15 +215,15 @@ namespace LightCalcs.Visualization
         }
 
         /// <summary>The status line after drawing zones; says when verdicts are missing because the area changed.</summary>
-        public static string Summary(IReadOnlyCollection<FigureZone> zones, bool outdated)
+        public static string Summary(IReadOnlyCollection<FigureZone> zones, bool outdated, string viewName)
         {
             int n = zones?.Count ?? 0;
             if (n == 0) return "";
-            string s = $"{n} zone{(n == 1 ? "" : "s")} drawn";
-            if (outdated) return s + " without verdicts, because the area changed after the calculation";
+            string s = $"{n} zone{(n == 1 ? "" : "s")} drawn on '{viewName}'";
+            if (outdated) return s + " without verdicts, because the area changed after the calculation.";
             var parts = Outcomes.Select(o => (o, zones.Count(z => z.Outcome == o))).Where(p => p.Item2 > 0)
                 .Select(p => p.Item2 + (p.o == RoomOutcome.Pass ? " pass" : p.o == RoomOutcome.Fail ? " fail" : " not assessed"));
-            return s + " (" + string.Join(", ", parts) + ")";
+            return s + " (" + string.Join(", ", parts) + ").";
         }
     }
 }

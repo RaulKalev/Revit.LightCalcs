@@ -1093,7 +1093,7 @@
                                 Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn
-                                        Width="102"
+                                        Width="116"
                                         Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
@@ -1116,7 +1116,7 @@
                                             <TextBlock Text="Height" ToolTip="Height of equipment above the floor in metres. The others have none." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="114" Header="Result">
+                                    <DataGridTemplateColumn Width="100" Header="Result">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">

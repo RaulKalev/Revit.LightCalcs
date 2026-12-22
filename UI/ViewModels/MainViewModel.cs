@@ -2323,7 +2323,7 @@ namespace LightCalcs.UI.ViewModels
             StatusMessage = "Rendering heatmap...";
             CalculationJobOutput output = LastOutput;
             ResultQuantity quantity = _selectedVisualizationMode;
-            Func<View, ZoneDrawingPlan> planZones = ZonePlanner(true, out string zoneText);
+            Func<View, ZoneDrawingPlan> planZones = ZonePlanner(true, out Func<string, string> zoneText);
 
             _dispatcher.Enqueue(uiApp =>
             {
@@ -2342,8 +2342,7 @@ namespace LightCalcs.UI.ViewModels
                         UseMinValueThreshold ? MinValueThreshold : (double?)null,
                         planZones?.Invoke(view));
                     string modeLabel = QuantityRegistry.Get(quantity).RenderLabel;
-                    SetStatusFromRevitThread($"{modeLabel} heatmap rendered: {output.Results.Count} points on '{view.Name}'" +
-                        (zoneText.Length > 0 ? ". " + zoneText : ""));
+                    SetStatusFromRevitThread($"{modeLabel} heatmap rendered: {output.Results.Count} points on '{view.Name}'. {zoneText(view.Name)}".TrimEnd());
                     // Refresh legend so it shows the actual rendered min/max range
                     _uiDispatcher?.Invoke(
                         () => OnPropertyChanged(nameof(LegendItems)));

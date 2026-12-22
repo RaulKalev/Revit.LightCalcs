@@ -15,8 +15,6 @@ namespace LightCalcs.Visualization
     /// </summary>
     internal static class ZoneRenderer
     {
-        const string DashPatternName = HeatmapMath.RegionTypePrefix + "Dash";
-
         /// <summary>Whether a line was drawn by the plugin: its line style's name has the plugin's prefix.</summary>
         public static bool IsOwn(CurveElement line)
         {
@@ -121,23 +119,10 @@ namespace LightCalcs.Visualization
                 own = doc.Settings.Categories.NewSubcategory(lines, name);
                 own.LineColor = ToColor(ink);
                 own.SetLineWeight(centre ? 2 : 5, GraphicsStyleType.Projection);
-                own.SetLinePatternId(centre ? DashPattern(doc) : LinePatternElement.GetSolidPatternId(), GraphicsStyleType.Projection);
+                own.SetLinePatternId(LinePatternElement.GetSolidPatternId(), GraphicsStyleType.Projection);
                 doc.Regenerate();
             }
             return own.GetGraphicsStyle(GraphicsStyleType.Projection);
-        }
-
-        static ElementId DashPattern(Document doc)
-        {
-            LinePatternElement found = LinePatternElement.GetLinePatternElementByName(doc, DashPatternName);
-            if (found != null) return found.Id;
-            var pattern = new LinePattern(DashPatternName);
-            pattern.SetSegments(new List<LinePatternSegment>
-            {
-                new LinePatternSegment(LinePatternSegmentType.Dash, 3 / 304.8),
-                new LinePatternSegment(LinePatternSegmentType.Space, 1.5 / 304.8)
-            });
-            return LinePatternElement.Create(doc, pattern).Id;
         }
 
         static ElementId RegionType(Document doc, string name, Rgba ink)

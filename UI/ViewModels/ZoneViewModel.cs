@@ -80,7 +80,7 @@ namespace LightCalcs.UI.ViewModels
 
         public bool IsPassed => _assessment?.Outcome == RoomOutcome.Pass;
         public bool IsFailed => _assessment?.Outcome == RoomOutcome.Fail;
-        public string Verdict => _assessment == null ? "Not calculated" : IsPassed ? "Pass" : IsFailed ? "Fail" : "Not assessed";
+        public string Verdict => _assessment == null ? "No result" : IsPassed ? "Pass" : IsFailed ? "Fail" : "Not assessed";
 
         /// <summary>The numbers behind the verdict with their limits and clauses, or why there is none.</summary>
         public string VerdictDetail

@@ -123,14 +123,14 @@ namespace LightCalcs.Tests
         public void NoZones_NothingToDraw()
         {
             Assert.True(ZoneDrawing.Plan(null, 100, English).IsEmpty);
-            Assert.Equal("", ZoneDrawing.Summary(new List<FigureZone>(), false));
+            Assert.Equal("", ZoneDrawing.Summary(new List<FigureZone>(), false, "L1"));
         }
 
         [Fact]
         public void Summary_CountsVerdicts_OrSaysWhyThereAreNone()
         {
-            Assert.Equal("2 zones drawn (1 pass, 1 fail)", ZoneDrawing.Summary(new[] { Route(), Route(RoomOutcome.Fail) }, false));
-            Assert.Contains("without verdicts", ZoneDrawing.Summary(new[] { Route(RoomOutcome.NotAssessed) }, true));
+            Assert.Equal("2 zones drawn on 'L1' (1 pass, 1 fail).", ZoneDrawing.Summary(new[] { Route(), Route(RoomOutcome.Fail) }, false, "L1"));
+            Assert.Contains("without verdicts", ZoneDrawing.Summary(new[] { Route(RoomOutcome.NotAssessed) }, true, "L1"));
         }
     }
 }

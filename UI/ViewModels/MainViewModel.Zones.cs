@@ -57,15 +57,15 @@ namespace LightCalcs.UI.ViewModels
         private bool _drewZonesOnly;
 
         /// <summary>
-        /// The zone drawing for a view, from the zones as they are shown now; null without zones. <paramref name="text"/> is the
-        /// status line's part about them. The verdict's words are in the report's language.
+        /// The zone drawing for a view, from the zones as they are shown now; null without zones. <paramref name="text"/> gives the
+        /// status line's part about them for a view's name. The verdict's words are in the report's language.
         /// </summary>
-        private Func<View, ZoneDrawingPlan> ZonePlanner(bool onHeatmap, out string text)
+        private Func<View, ZoneDrawingPlan> ZonePlanner(bool onHeatmap, out Func<string, string> text)
         {
             _drewZonesOnly = false;
             List<FigureZone> zones = PlanZones;
             bool outdated = Zones.Count > 0 && Zones.All(z => z.Assessment == null) && LastOutput?.ZoneResults?.Count > 0;
-            text = ZoneDrawing.Summary(zones, outdated);
+            text = viewName => ZoneDrawing.Summary(zones, outdated, viewName);
             if (zones.Count == 0) return null;
             var words = new ReportText(_project?.ReportOptions?.Language ?? ReportLanguage.English);
             List<Vec2> luminaires = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Select(l => new Vec2(l.Position.X, l.Position.Y)).ToList();
@@ -75,7 +75,7 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>Draws the zones with their verdicts in the active plan view, without a heatmap.</summary>
         public void VisualizeZones()
         {
-            Func<View, ZoneDrawingPlan> planZones = ZonePlanner(false, out string text);
+            Func<View, ZoneDrawingPlan> planZones = ZonePlanner(false, out Func<string, string> text);
             if (planZones == null) { StatusMessage = "This area has no zones to draw."; return; }
             _drewZonesOnly = true;
             StatusMessage = "Drawing zones...";
@@ -87,7 +87,7 @@ namespace LightCalcs.UI.ViewModels
                     View view = doc?.ActiveView;
                     if (view == null) { SetStatusFromRevitThread("No active view found."); return; }
                     _renderer.RenderZones(doc, view, planZones(view));
-                    SetStatusFromRevitThread($"{text} on '{view.Name}'.");
+                    SetStatusFromRevitThread(text(view.Name));
                 }
                 catch (Exception ex)
                 {
