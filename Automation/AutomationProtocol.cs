@@ -124,7 +124,7 @@ namespace LightCalcs.Automation
             new JObject { ["name"] = l.Name, ["elevationM"] = Round(l.ElevationM), ["rooms"] = l.Rooms }));
 
         /// <summary>
-        /// The rooms named in a request: by key, number or "number name". Refuses names that fit no room or several, listing
+        /// The rooms named in a request: by key, number, "number name" or name. Refuses names that fit no room or several, listing
         /// them all at once. Each room comes once, in the order asked for.
         /// </summary>
         public static List<ModelRoom> PickRooms(IReadOnlyCollection<ModelRoom> rooms, IEnumerable<string> wanted)
@@ -137,6 +137,7 @@ namespace LightCalcs.Automation
                 var found = rooms.Where(r => r.Key == w).ToList();
                 if (found.Count == 0) found = rooms.Where(r => string.Equals(r.Number.Trim(), w, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (found.Count == 0) found = rooms.Where(r => string.Equals(r.Title, w, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (found.Count == 0) found = rooms.Where(r => string.Equals(r.Name.Trim(), w, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (found.Count == 1)
                 {
                     if (!picked.Contains(found[0])) picked.Add(found[0]);

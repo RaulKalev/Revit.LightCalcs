@@ -54,7 +54,7 @@ room has no usable outline). Rooms and luminaires are found by the same code as 
 
 | Field | |
 |---|---|
-| `rooms` | A list of keys, numbers or "number name". Missing: every room of the level. A name that fits no room or several is refused, with `candidates`. |
+| `rooms` | A list of keys, numbers, "number name" or names. Missing: every room of the level. A name that fits no room or several is refused, with `candidates`. |
 | `level` | As above; with `rooms` and no level, every level is searched. |
 | `category` | As above. |
 | `includeElementIds` | Adds `elementIds` to each type. |

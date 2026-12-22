@@ -76,6 +76,8 @@ namespace LightCalcs.Tests
         {
             var rooms = new[] { Room("204"), Room("205", "Corridor"), Room("101", "Hall", "|a"), Room("101", "Hall", "L|b") };
             Assert.Equal(new[] { "205", "204" }, AutomationProtocol.PickRooms(rooms, new[] { "205 corridor", "204", "|204" }).Select(r => r.Number));
+            Assert.Equal("205", AutomationProtocol.PickRooms(rooms, new[] { "corridor" }).Single().Number);
+            Assert.Contains("fits 2 rooms", Refused(() => AutomationProtocol.PickRooms(rooms, new[] { "Hall" })).Message);
             Assert.Equal("L|b", AutomationProtocol.PickRooms(rooms, new[] { "L|b" }).Single().Key);
             AutomationRefusedException ex = Refused(() => AutomationProtocol.PickRooms(rooms, new[] { "204", "101", "999" }));
             Assert.Contains("'101' fits 2 rooms", ex.Message);
