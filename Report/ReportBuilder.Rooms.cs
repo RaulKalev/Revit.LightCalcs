@@ -114,12 +114,7 @@ namespace LightCalcs.Report
             r.RoomIndex >= 0 && r.RoomIndex < (output.Rooms?.Count ?? 0) ? output.Rooms[r.RoomIndex] : null;
 
         /// <summary>Indices of the job's luminaires that stand in the room.</summary>
-        static List<int> SourcesIn(AreaAnalysis a, RoomStatistics r)
-        {
-            RoomPolygon room = PolygonOf(a.Area.Output, r);
-            List<ComputeSource> s = a.Area.Input.Sources;
-            return room == null ? new List<int>() : Enumerable.Range(0, s.Count).Where(i => room.ContainsLuminairePosition(s[i].Position)).ToList();
-        }
+        static List<int> SourcesIn(AreaAnalysis a, RoomStatistics r) => TabularGlare.SourcesIn(a.Area.Input, PolygonOf(a.Area.Output, r));
 
         static List<ComputeSource> SourcesOf(AreaAnalysis a) =>
             a.Rooms.SelectMany(r => SourcesIn(a, r)).Distinct().OrderBy(i => i).Select(i => a.Area.Input.Sources[i]).ToList();
@@ -159,7 +154,7 @@ namespace LightCalcs.Report
             };
             foreach (var (a, n) in types)
                 table.AddRow(n.ToString(Inv), Dash(a.Manufacturer), Dash(a.ArticleNumber), a.FluxLm == null ? a.Name + " (" + t.NoPhotometry + ")" : a.Name,
-                    glare(a) is double u ? En12464.Glare(u) : "–", Watts(a.PowerW), Lumens(a.FluxLm), PerWatt(a.Efficacy));
+                    glare(a) is double u ? En12464.Tabular(u) : "–", Watts(a.PowerW), Lumens(a.FluxLm), PerWatt(a.Efficacy));
             b.Add(table);
             if (anyGlare && glareNote.Length > 0) b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = glareNote });
             var noPower = types.Where(x => x.Article.FluxLm != null && x.Article.PowerW == null).Select(x => x.Article.Name).Distinct().ToList();
@@ -326,7 +321,8 @@ namespace LightCalcs.Report
                 if (own.Count > 0)
                 {
                     b.Heading(4, t.LuminaireList, false);
-                    AddLuminaireList(b, report, own.Select(i => input.Sources[i]).ToList(), x => ArticleGlare(x, a, own, room), "");
+                    List<ComputeSource> placed = own.Select(i => input.Sources[i]).ToList();
+                    AddLuminaireList(b, report, placed, x => a.IsNormal ? TabularGlare.OfType(x, placed, input.Normal, room) : null, "");
                 }
                 else b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.NoLuminaires });
             }
@@ -419,23 +415,6 @@ namespace LightCalcs.Report
 
         static string Metres3(double m) => m.ToString("0.000", Inv) + " m";
 
-        /// <summary>UGR of a type in this room by the tabular method; null when the room or the luminaire does not suit it.</summary>
-        static double? ArticleGlare(LuminaireArticle x, AreaAnalysis a, List<int> own, RoomPolygon room)
-        {
-            if (!a.IsNormal || room == null) return null;
-            NormalLighting n = a.Area.Input.Normal ?? new NormalLighting();
-            var heights = own.Select(i => a.Area.Input.Sources[i]).Where(s => LuminaireArticle.KeyOf(s) == x.TypeName + "\n" + x.FilePath)
-                .Select(s => s.Position.Z - room.FloorElevationM - n.EyeHeightM).Distinct().ToList();
-            double? max = null;
-            foreach (double h in heights)
-            {
-                double? u = x.RoomGlare(room.BoundsMax.X - room.BoundsMin.X, room.BoundsMax.Y - room.BoundsMin.Y, h, n);
-                if (u == null) return null;
-                if (max == null || u > max) max = u;
-            }
-            return max;
-        }
-
         static void AddRoomFacts(Blocks b, AreaAnalysis a, RoomStatistics r, RoomPolygon room, List<int> own, ReportText t)
         {
             CalculationJobInput input = a.Area.Input;
@@ -526,18 +505,13 @@ namespace LightCalcs.Report
                 notes.Add(string.Format(Inv, text, new object[] { notes.Count + 1 }.Concat(args).ToArray()));
                 return " (" + notes.Count.ToString(Inv) + ")";
             }
-            // The tabular value is the one the standard's limit is meant for
-            List<double?> tabular = types.Select(x => ArticleGlare(x.Article, a, own, room)).ToList();
-            if (a.IsNormal && tabular.Count > 0 && tabular.All(u => u != null))
-            {
-                double u = tabular.Max(x => x.Value);
-                bool? ok = need.HighestUgr is double limit && a.Area.Status != AreaResultStatus.Outdated ? u <= limit + 1e-9 : (bool?)null;
+            if (r.TabularUgr is double u)
                 Row(t.GlareTabular + Note(t.GlareTabularNote, room.BoundsMax.X - room.BoundsMin.X, room.BoundsMax.Y - room.BoundsMin.Y), "UGR",
-                    En12464.Glare(u, need.HighestUgr), Limit("≤", need.HighestUgr), ok);
-            }
+                    En12464.Tabular(u), Limit("≤", need.HighestUgr), Judged(t.CritUgr));
+            else if (a.IsNormal && need.HighestUgr != null) Row(t.GlareTabular, "UGR", "–", Limit("≤", need.HighestUgr));
             ModeStatistics g = r[ResultQuantity.Ugr];
             if (g != null && g.Count > 0)
-                Row(t.GlareAtPoints + Note(t.GlarePointsNote), "UGR max", En12464.Glare(g.Max, need.HighestUgr), Limit("≤", need.HighestUgr), Judged(t.CritUgr), glareIndex);
+                Row(t.GlareAtPoints + Note(t.GlarePointsNote), "UGR max", En12464.Glare(g.Max), mark: glareIndex);
             foreach (CriterionResult c in ra.Results.Where(c => c.Name != t.CritEm && c.Name != t.CritU0 && c.Name != t.CritUgr))
                 Row(c.Name, "", c.Value, c.Target, c.Passed);
             if (power != null && r.AreaM2 > 0)
@@ -639,14 +613,10 @@ namespace LightCalcs.Report
                 TextScale = 0.86f,
                 Columns =
                 {
-                    new TableColumn(t.Properties, 1.7f), new TableColumn(t.CritUgr, 1.4f, CellAlign.Right), new TableColumn(t.Required, 1.2f, CellAlign.Right),
-                    new TableColumn(t.Check, 1f), new TableColumn(t.Index, 0.7f)
+                    new TableColumn(t.Properties, 1.7f), new TableColumn(t.HighestGlare, 1.4f, CellAlign.Right), new TableColumn(t.Index, 0.7f)
                 }
             };
-            CriterionResult judged = ra.Results.FirstOrDefault(x => x.Name == t.CritUgr);
-            TableRow gr = ugr.AddRow(t.GlarePlane, En12464.Glare(g.Max, need.HighestUgr), need.HighestUgr is double l ? "≤ " + En12464.Number(l) : "–",
-                judged == null ? "" : judged.Passed ? t.Pass : t.Fail, glare);
-            if (judged != null) gr.Status = new[] { CellStatus.None, CellStatus.None, CellStatus.None, judged.Passed ? CellStatus.Pass : CellStatus.Fail, CellStatus.None };
+            ugr.AddRow(t.GlarePlane, En12464.Glare(g.Max), glare);
             b.Add(ugr);
             int k = output.IndexOf(ResultQuantity.Ugr);
             ReceiverResult worst = r.ResultIndices.Select(i => output.Results[i]).Where(x => !double.IsNaN(x.ValueAt(k))).OrderByDescending(x => x.ValueAt(k)).First();

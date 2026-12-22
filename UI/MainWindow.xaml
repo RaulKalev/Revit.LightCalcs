@@ -1553,7 +1553,7 @@
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=HighestUgrBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Checked at the points, so indicative. Empty = not checked" />
+                                            Text="Checked by the tabular method, rounded. Empty = not checked" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />

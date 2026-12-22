@@ -67,9 +67,9 @@ namespace LightCalcs.Report
         public string PowerDensity => L("Power density", "Erivõimsus");
         public string GlareAtPoints => L("Glare at the points", "Pimestus punktides");
         public string GlareTabular => L("Glare valuation", "Pimestuse hinnang");
-        public string GlareTabularNote => L("({0}) Tabular method for a rectangular room of {1:0.00} m × {2:0.00} m, luminaire spacing 0.25 H; the highest of the room's luminaire types.",
-            "({0}) Tabelimeetod ristkülikukujulises ruumis {1:0.00} m × {2:0.00} m, valgustite vahe 0,25 H; ruumi valgustitüüpidest suurim.");
-        public string GlarePointsNote => L("({0}) The highest value at the calculation points at eye height; indicative.", "({0}) Suurim väärtus arvutuspunktides silmade kõrgusel; soovituslik.");
+        public string GlareTabularNote => L("({0}) Tabular method for a rectangular room of {1:0.00} m × {2:0.00} m, luminaire spacing 0.25 H; the highest of the room's luminaire types, rounded to a whole number.",
+            "({0}) Tabelimeetod ristkülikukujulises ruumis {1:0.00} m × {2:0.00} m, valgustite vahe 0,25 H; ruumi valgustitüüpidest suurim, ümardatud täisarvuni.");
+        public string GlarePointsNote => L("({0}) The highest value at the calculation points at eye height; for information, not judged.", "({0}) Suurim väärtus arvutuspunktides silmade kõrgusel; teadmiseks, selle järgi ei hinnata.");
         public string Space => L("Space", "Ruum");
         public string Energy => L("Energy estimate", "Energiakulu hinnang");
         public string EnergyNote => L("({0}) Installed power × {1:0.#} h per year, the operating hours the author entered; no control or daylight is taken into account.",
@@ -94,6 +94,7 @@ namespace LightCalcs.Report
         public string CalculationObjects => L("Calculation objects", "Arvutuse objektid");
         public string Properties => L("Object", "Objekt");
         public string ObjectsCaption => L("Where the calculation objects lie.", "Arvutuse objektide asukohad.");
+        public string HighestGlare => L("Highest UGR", "Suurim UGR");
         public string GlarePlane => L("UGR surface", "UGR pind");
         public string GlareObjectNote => L("Eye height {0:0.0#} m, viewing directions along and across the longest wall (4, step 90°). Highest UGR at X {1:0.00} m, Y {2:0.00} m of the room.",
             "Silmade kõrgus {0:0.0#} m, vaatesuunad piki ja risti pikimat seina (4, samm 90°). Suurim UGR on ruumi punktis X {1:0.00} m, Y {2:0.00} m.");

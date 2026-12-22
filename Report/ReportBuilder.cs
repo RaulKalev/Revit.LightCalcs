@@ -209,7 +209,9 @@ namespace LightCalcs.Report
                 if (!o.InTables(m)) continue;
                 if (m == ResultQuantity.Ugr)
                 {
-                    // Its highest value counts, and only normal lighting has it
+                    // Only normal lighting has it: the tabular method's value, which is judged, and the highest at the points
+                    if (areas.Any(a => a.IsNormal))
+                        cols.Add(new SummaryColumn { Column = new TableColumn("UGR", 0.6f, CellAlign.Right), Cell = (r, a) => r.TabularUgr is double u ? En12464.Tabular(u) : "–" });
                     if (areas.Any(a => a.Area.Output.Has(m)))
                         cols.Add(new SummaryColumn { Column = new TableColumn("UGR max", 0.9f, CellAlign.Right), Cell = (r, a) => r[m] == null || r[m].Count == 0 ? "–" : En12464.Glare(r[m].Max) });
                     continue;
@@ -359,7 +361,7 @@ namespace LightCalcs.Report
             b.Add(kv);
         }
 
-        /// <summary>Average, uniformity and highest UGR of each room of a normal lighting area, with the values entered for it.</summary>
+        /// <summary>Average, uniformity and UGR of each room of a normal lighting area, with the values entered for it.</summary>
         static void AddRoomLighting(Blocks b, AreaAnalysis a, ReportText t)
         {
             NormalLighting n = a.Required;
@@ -371,7 +373,8 @@ namespace LightCalcs.Report
                 {
                     new TableColumn(t.Room, 2.4f), new TableColumn("Em lx", 1f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right),
                     new TableColumn("U0", 0.8f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right),
-                    new TableColumn("UGR max", 1f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right), new TableColumn(t.Result, 1.1f)
+                    new TableColumn("UGR", 0.7f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right), new TableColumn("UGR max", 1f, CellAlign.Right),
+                    new TableColumn(t.Result, 1.1f)
                 }
             };
             for (int i = 0; i < a.Rooms.Count; i++)
@@ -382,15 +385,16 @@ namespace LightCalcs.Report
                 TableRow row = table.AddRow(PlanFigureBuilder.RoomDisplayName(a.Rooms[i].Name),
                     e == null ? "–" : En12464.Lux(e.Mean, n.RequiredAverageLx), Limit("≥", n.RequiredAverageLx),
                     e == null ? "–" : En12464.Uniformity(e.UniformityMinToMean()), Limit("≥", n.RequiredUniformity),
-                    g == null || g.Count == 0 ? "–" : En12464.Glare(g.Max, n.HighestUgr), Limit("≤", n.HighestUgr), CriteriaEvaluator.OutcomeText(ra.Outcome, t));
-                row.Status = new[] { CellStatus.None, Of(t.CritEm), CellStatus.None, Of(t.CritU0), CellStatus.None, Of(t.CritUgr), CellStatus.None,
+                    a.Rooms[i].TabularUgr is double u ? En12464.Tabular(u) : "–", Limit("≤", n.HighestUgr),
+                    g == null || g.Count == 0 ? "–" : En12464.Glare(g.Max), CriteriaEvaluator.OutcomeText(ra.Outcome, t));
+                row.Status = new[] { CellStatus.None, Of(t.CritEm), CellStatus.None, Of(t.CritU0), CellStatus.None, Of(t.CritUgr), CellStatus.None, CellStatus.None,
                     CriteriaEvaluator.OutcomeStatus(ra.Outcome) };
             }
             b.Heading(2, t.RoomLightingHeading, false);
             b.Add(table);
             b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, t.RoomLightingNote, FactorText(a.Area.Output.MaintenanceFactor, t)) });
-            if (a.Area.Output.Has(ResultQuantity.Ugr)) b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.GlareNote });
-            else b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.RoomNotAssessedText(RoomNotAssessedReason.NoGlare) });
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.GlareNote });
+            if (a.Rooms.Any(r => r.TabularUgr == null)) b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.NoGlareReason });
             foreach (RoomNotAssessedReason r in a.Assessments.Select(x => x.Reason).Where(x => x != RoomNotAssessedReason.None && x != RoomNotAssessedReason.NoGlare).Distinct())
                 b.Add(new ParagraphBlock { Style = r == RoomNotAssessedReason.NoRequirements ? ParagraphStyle.Note : ParagraphStyle.Warning, Text = t.RoomNotAssessedText(r) });
         }

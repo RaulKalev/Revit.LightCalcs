@@ -51,6 +51,9 @@ namespace LightCalcs.Report
         /// <summary>Luminaires whose position lies in this room.</summary>
         public int LuminaireCount { get; set; }
 
+        /// <summary>UGR by the tabular method (<see cref="TabularGlare"/>), not rounded; null for emergency lighting and when it cannot be calculated.</summary>
+        public double? TabularUgr { get; set; }
+
         public Dictionary<ResultQuantity, ModeStatistics> Modes { get; set; } =
             new Dictionary<ResultQuantity, ModeStatistics>();
 
@@ -120,6 +123,7 @@ namespace LightCalcs.Report
                 };
                 if (room != null && input?.Sources != null)
                     s.LuminaireCount = input.Sources.Count(src => room.ContainsLuminairePosition(src.Position));
+                if (En12464.Applies(output)) s.TabularUgr = TabularGlare.OfRoom(input, room);
 
                 // Every quantity the job produced, in the job's order
                 var quantities = output?.Quantities ?? new List<ResultQuantity>();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using LightCalcs.Domain;
+using LightCalcs.IO;
 using LightCalcs.Report;
 
 namespace LightCalcs.UI.ViewModels
@@ -153,7 +154,7 @@ namespace LightCalcs.UI.ViewModels
         }
 
         private string _roomResultsNote = "";
-        /// <summary>Why the rooms are not judged, and what the UGR check is worth.</summary>
+        /// <summary>Why the rooms are not judged, and which UGR counts.</summary>
         public string RoomResultsNote
         {
             get => _roomResultsNote;
@@ -179,7 +180,7 @@ namespace LightCalcs.UI.ViewModels
             }
             if (_roomStatisticsOf != _lastOutput)
             {
-                _roomStatistics = RoomStatisticsCalculator.Compute(null, _lastOutput);
+                _roomStatistics = RoomStatisticsCalculator.Compute(JobSerializer.TryLoadInput(_lastOutput.JobId), _lastOutput);
                 _roomStatisticsOf = _lastOutput;
             }
             bool outdated = !current || !IsNormalLighting || _lastOutput.MaintenanceFactor != _maintenanceFactor ||
@@ -195,7 +196,7 @@ namespace LightCalcs.UI.ViewModels
                 IsFailed = a.Outcome == RoomOutcome.Fail
             }).ToList();
             IEnumerable<string> notes = rooms.Select(a => a.Reason).Distinct().Select(t.RoomNotAssessedText);
-            if (_lastOutput.Has(ResultQuantity.Ugr)) notes = notes.Concat(new[] { t.GlareNote });
+            notes = notes.Concat(new[] { t.GlareNote });
             RoomResultsNote = string.Join(" ", notes.Where(n => n.Length > 0));
         }
     }
