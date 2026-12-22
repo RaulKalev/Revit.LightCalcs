@@ -118,7 +118,7 @@ namespace LightCalcs.UI
                 case LightCalcsPage.Model: return "Linked model, room boundary and walls";
                 case LightCalcsPage.Luminaires: return "Picked luminaires and their type settings";
                 case LightCalcsPage.Zones: return "Escape routes and open areas (EN 1838)";
-                case LightCalcsPage.Grid: return "Calculation grid and display settings";
+                case LightCalcsPage.Grid: return "What is calculated, the grid and the display";
                 case LightCalcsPage.Run: return "Run the calculation";
                 default: return "Heatmaps, figures and the Revit view";
             }
@@ -258,8 +258,9 @@ namespace LightCalcs.UI
         {
             if (!(FocusManager.GetFocusedElement(this) is System.Windows.Controls.TextBox box)) return;
             BindingExpression binding = box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty);
+            string path = binding?.ParentBinding.Path?.Path;
             if (binding?.ParentBinding.Converter is NumberFieldConverter ||
-                binding?.ParentBinding.Path?.Path == nameof(MainViewModel.MaintenanceFactorText)) binding.UpdateSource();
+                path == nameof(MainViewModel.MaintenanceFactorText) || MainViewModel.IsNormalField(path)) binding.UpdateSource();
         }
 
         // ------------------------------------------------------------------ chrome

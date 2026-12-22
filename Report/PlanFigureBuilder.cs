@@ -153,7 +153,7 @@ namespace LightCalcs.Report
                 double[] vals = output.ValuesOf(mode);
                 double spacing = HeatmapMath.ViewerGridSpacing(output.Results);
                 // Two spare cells around the receivers, so room layers can grow out to the walls
-                f.Grid = HeatmapMath.Pad(HeatmapMath.BuildViewerGrid(output.Results, vals, range.Min, range.Max - range.Min, spacing), 2);
+                f.Grid = HeatmapMath.Pad(HeatmapMath.BuildViewerGrid(output.Results, vals, range.Min, range.Max - range.Min, spacing, QuantityRegistry.Get(mode)), 2);
             }
 
             foreach (ComputeWall w in input.Walls ?? new List<ComputeWall>())
@@ -175,7 +175,7 @@ namespace LightCalcs.Report
                 });
             }
 
-            Rgba[] colors = HeatmapMath.ViewerLegendColors();
+            Rgba[] colors = HeatmapMath.ViewerLegendColors(QuantityRegistry.Get(mode));
             int n = colors.Length;
             for (int i = n - 1; i >= 0; i--)
             {

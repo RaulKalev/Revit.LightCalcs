@@ -61,7 +61,6 @@ The Zones page adds escape routes (detail lines along the middle, plus a width) 
 
 - Trace routes from a linked DWG; draw and edit routes in the plan viewer; follow detail lines that move (Refresh does not read them again).
 - High-risk task areas (`ZoneKind.HighRiskTaskArea` has no page and no rule).
-- `AnalysisArea.Mode` to switch the pages and the job between emergency and normal.
 
 ## 7. Emergency-lighting evaluation and visualization (done for routes and open areas)
 
@@ -108,9 +107,31 @@ Still to do:
 - Shown as facts of the luminaires, not calculated: the level after 5 s and 60 s, 1 h duration, colour rendering of at least 40.
 - Limits reviewed by a lighting engineer.
 
-## Later: normal lighting
+## 8. Normal lighting, EN 12464-1 (calculation, results and report done)
 
-In this order, each as its own task: surface reflectances (walls, floor, ceiling, in the wall types and area settings); interreflection (a radiosity engine using `Surfaces`/`Rooms`, chosen by `CalculationMode.Normal`); uniformity and task-area criteria (EN 12464-1) as quantities and criteria; glare (UGR, with observer positions as new job input); optional 3D analysis display in Revit; daylight is out of scope unless decided otherwise.
+`Compute/RoomLightingEngine.cs`: the direct light of section 2 plus the light reflected by the room's surfaces (`RoomRadiosity`), and UGR (CIE 117) at every grid point in four directions. `Report/En12464.cs` compares each room's average, uniformity and highest UGR with the values the user entered. Checked against closed forms and a separate path tracer (`scripts/room_reference.py`). One room of 40 x 25 m with 130 luminaires and 3900 points takes about 5 s, 32 rooms of 6 x 4 m with 128 luminaires about 26 s (4 cores).
+
+Compared by hand with DIALux evo 13.2 (test model T1 to T6, Eaton emergency luminaire whose file is not in the repository, 70 / 50 / 20 %, factor 1, on the floor):
+
+- 24 points: within 0.8 %.
+- Room averages: within 0.9 %. The lowest : average ratios differ by up to 0.04 (0.63 in DIALux, 0.61 in LightCalcs in T1), because the two programs place their points differently.
+- UGR at eye height 1.2 m, four directions, DIALux / LightCalcs: T1 (5; 5) 28.0 / 28.1, T1 (3; 5) 21.4 / 21.3, T2 (4; 9) 27.1 / 27.2, T3 (5; 19.5) 29.7 / 29.6, T4 (19; 13.5) 15.8 / 15.7. DIALux shows "> 30" above 30; LightCalcs was above 30 at those four points too.
+- This needed one change. CIE 147 rates luminous areas under 0.005 m² by their intensity alone, and with that rule LightCalcs was 2 to 6 lower at these points. DIALux does not use it, so LightCalcs no longer does. Larger luminaires are not affected.
+
+Tried in Revit 2026 with one room (T4): entering the values, the checklist, calculating, the illuminance and UGR plans, drawing in a view, the report preview, and reopening the window.
+
+Choices to confirm: the starting reflectances 70 / 50 / 20 %; UGR is given for new luminaires, without the maintenance factor, and 10 stands for everything below; zones (EN 1838) are left out of a normal lighting area.
+
+Still to do, in this order:
+
+- Try in Revit: rooms read from Revit Rooms and several rooms in one normal lighting area, and saving the PDF.
+- Compare with DIALux in a normal office: large luminaires, higher light levels (the comparison below used one small emergency luminaire).
+- UGR by the table method, which the standard's limits are meant for. Until then the UGR check is indicative.
+- Task areas and their surroundings instead of the whole room.
+- Reflectance per wall type, ceiling heights read from Revit, illuminance on walls and ceiling, cylindrical illuminance.
+- Faster runs with many small rooms.
+
+Daylight is out of scope unless decided otherwise.
 
 ## Known gaps and follow-ups from the migration
 
@@ -121,7 +142,7 @@ In this order, each as its own task: surface reflectances (walls, floor, ceiling
 - **Filled-region types accumulate**: every render with a new value range creates new `LightCalcs_…` filled-region types (their names carry the range) and unused ones are never purged. Add a purge of plugin types no longer used by any region (in `Visualization/FilledRegionRenderer.cs`, inside the render or clear transaction).
 - **Build warnings**: four CS0618 warnings in `Revit/RevitCompat.cs` (obsolete Revit API use, present before the migration).
 - **Code signing**: the SoundCalcs README mentioned a signed DLL; no signing step is configured here.
-- **Report text**: the method section describes the direct calculation (`DirectMethodParagraphs`, keep it in step with the engine); the zone part names EN 1838:2024 (`ZonesNote`, `ZoneMethodParagraphs`).
+- **Report text**: the method section describes the calculation that ran (`Report/ReportText.cs`, keep it in step with the engines); the zone part names EN 1838:2024 (`ZonesNote`, `ZoneMethodParagraphs`).
 - **`AreaFingerprint` hashes `AnalysisArea.Mode` by its name**: renaming an enum member would mark every area outdated. Do not rename `CalculationMode` members.
 - **Defaults**: calculation height 0 m and boundary offset 0.5 m are working defaults of the room grid; zones do not use them.
 - **Experimental IFC wall rebuild** is carried over unchanged from SoundCalcs.

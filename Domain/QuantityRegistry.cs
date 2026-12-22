@@ -235,6 +235,32 @@ namespace LightCalcs.Domain
                 ContourLabelFormat = "0.#"
             });
 
+            Add(new QuantityInfo
+            {
+                Quantity = ResultQuantity.Ugr,
+                Key = "UGR",
+                Name = "Glare UGR",
+                NameEt = "Räigus UGR",
+                ShortName = "UGR",
+                Unit = "",
+                Decimals = 1,
+                DisplayName = "Glare (UGR)",
+                Title = "UGR — Unified glare rating",
+                Description = "Glare of the luminaires for an observer at each point who looks along or across the room; the highest " +
+                              "of the four directions. Lower is better: low values are drawn green, high values red. 10 means 10 or less.",
+                RenderLabel = "UGR",
+                SummaryStyle = QuantitySummaryStyle.Range,
+                SummaryLabel = "UGR",
+                ShowInProbe = true,
+                MinSpan = 2.0,
+                HalfSpanWhenFlat = 1.5,
+                MinValue = 0.0,
+                HigherIsBetter = false,
+                LegendTitle = "UGR",
+                FixedContourLevels = new[] { 13.0, 16.0, 19.0, 22.0, 25.0, 28.0 },
+                ContourLabelFormat = "0.#"
+            });
+
             // ── Test data ─────────────────────────────────────────────────────
             // Never produced by the plugin; filled in only by the harness and the unit tests to exercise the pipeline.
             Add(new QuantityInfo

@@ -235,6 +235,53 @@ namespace LightCalcs.Report
                 "Disability glare (clauses 5.1.3 and 5.2.3, table 3): for each luminaire that lights a zone, the highest intensity between 60° and 90° from the vertical in all directions is compared with the limit for its height above the floor. The maintenance factor is not applied here, because a new luminaire glares most. Escape routes are taken as level; on stairs the limit holds at every angle and has to be checked separately."
             };
 
+            LightingMode = et ? "Arvutuse liik" : "Lighting";
+            LightingEmergency = et ? "Avariivalgustus (EN 1838), ainult otsevalgus" : "Emergency (EN 1838), direct light only";
+            LightingNormal = et ? "Tavavalgustus (EN 12464-1), koos peegeldustega" : "Normal (EN 12464-1), with reflected light";
+            Reflectances = et ? "Peegeldustegurid (lagi / seinad / põrand)" : "Reflectances (ceiling / walls / floor)";
+            CeilingFromLuminaires = et ? "kõrgeima laevalgusti järgi" : "at the highest ceiling luminaire";
+            EyeHeight = et ? "Silmade kõrgus (UGR)" : "Eye height (UGR)";
+            PlanCaptionGlare = et ? "{0} silmade kõrgusel {1:0.0#} m, suurim neljast vaatesuunast. Värviskaala P2–P98." : "{0} at eye height {1:0.0#} m, the highest of four directions. Colour range P2–P98.";
+            CritEm = et ? "Keskmine valgustustihedus Em" : "Average illuminance Em";
+            CritU0 = et ? "Ühtlus U0 (min : keskmine)" : "Uniformity U0 (min : average)";
+            CritUgr = et ? "Suurim UGR" : "Highest UGR";
+            RoomLightingHeading = et ? "Ruumide valgustus (EN 12464-1)" : "Room lighting (EN 12464-1)";
+            RoomLightingNote = et
+                ? "Em on valgustustiheduse keskmine arvutuskõrgusel, U0 selle väikseima väärtuse ja keskmise suhe. Hooldetegur {0}. Nõutud väärtused on sisestanud koostaja; LightCalcs ei võta neid standardist."
+                : "Em is the average illuminance at the calculation height, U0 its lowest value divided by the average. Maintenance factor {0}. The required values were entered by the author; LightCalcs does not take them from the standard.";
+            GlareNote = et
+                ? "UGR on arvutatud arvutuspunktides ja on soovituslik: standardi UGR piirväärtused on mõeldud tabelimeetodile tüüpruumis, seega ei tõenda punktide väärtus nõude täitmist."
+                : "UGR is calculated at the grid points and is indicative: the standard's UGR limits are meant for the tabular method in a standard room, so values at points do not prove that the limit is met.";
+            RequiredIntro = et
+                ? "Tavavalgustuse alade ruume võrreldi väärtustega, mille koostaja sisestas (EN 12464-1 või lähteülesande järgi)."
+                : "The rooms of normal lighting areas are compared with the values the author entered (from EN 12464-1 or the project's brief).";
+            NoRequirementsReason = et ? "Ruume ei hinnatud, sest nõutud väärtusi pole sisestatud." : "Rooms were not assessed because no required values were entered.";
+            NoFactorRoomsReason = et
+                ? "Ruume ei hinnatud, sest hooldetegur on sisestamata. Nõutud keskmine on hooldeväärtus."
+                : "Rooms were not assessed because no maintenance factor was entered. The required average is a maintained value.";
+            NoRoomValuesReason = et ? "Ruumi ei hinnatud, sest kõigis punktides pole väärtust." : "A room was not assessed because not every point has a value.";
+            NoGlareReason = et
+                ? "UGR on arvutamata. Põhjus on tavaliselt see, et valgusti failis pole valgusava mõõte."
+                : "UGR was not calculated, usually because a photometric file gives no size for the luminous opening.";
+            OutdatedRoomsReason = et ? "Ruume ei hinnatud, sest ala sisendeid on pärast arvutust muudetud."
+                : "Rooms were not assessed because the area's inputs changed after it was calculated.";
+
+            // Compute/RoomLightingEngine: keep in step with what it does
+            RoomMethodParagraphs = et ? new[]
+            {
+                "Tavavalgustus: horisontaalne valgustustihedus on otsevalguse ja peegeldunud valguse summa. Iga valgusti valgustugevus on võetud selle IES- või LDT-failist ning valgusti on jagatud väikesteks osadeks üle valgusava. Peegeldunud valgus on arvutatud kiirgusvahetuse meetodil: lagi, seinad ja põrand on jagatud väikesteks pindadeks, mis hajutavad valgust ühtlaselt igas suunas, ja peegeldusi arvestatakse kuni valguse sumbumiseni.",
+                "Seinad varjavad valgust oma kõrguse ulatuses. Klaaspinnad, uksed ja ruumi servad, kus seina pole, valgust ei peegelda. Mööblit, päevavalgust ja läikivaid pindu ei arvestata. Teisel korrusel olevaid valgusteid ei arvestata.",
+                "UGR on arvutatud CIE 117 valemiga iga arvutuspunkti kohal silmade kõrgusel, vaatega piki ja risti ruumi pikimat seina, kokku neljas suunas; arvesse läheb suurim. Taustheledus on arvutatud peegeldunud valgusest. Hooldetegurit siin ei rakendata, sest uus valgusti pimestab kõige rohkem. Alla 10 väärtused on antud kujul „≤\u00a010”."
+            } : new[]
+            {
+                "Normal lighting: the horizontal illuminance is the sum of direct and reflected light. Each luminaire's intensity comes from its IES or LDT file, and the luminaire is split into small parts over its luminous opening. The reflected light is calculated by radiosity: the ceiling, walls and floor are divided into small patches that scatter light evenly in all directions, and reflections are followed until the light has died out.",
+                "Walls block light up to their height. Glazing, doors and room edges without a wall reflect no light. Furniture, daylight and glossy surfaces are not taken into account. Luminaires on another level are left out.",
+                "UGR is calculated with the formula of CIE 117 above each grid point at eye height, looking along and across the room's longest wall, four directions in all; the highest counts. The background luminance comes from the reflected light. The maintenance factor is not applied here, because a new luminaire glares most. Values below 10 are given as “≤\u00a010”."
+            };
+            RoomMethodWithFactor = et
+                ? "Tavavalgustuse valgustustihedused on korrutatud ala juures märgitud hooldeteguriga."
+                : "The illuminances of normal lighting are multiplied by the maintenance factor named with the area.";
+
             OutsideRooms = et ? "Väljaspool ruume" : "Outside rooms";
         }
 
@@ -255,6 +302,10 @@ namespace LightCalcs.Report
         public readonly string Method;
         public readonly string[] MethodParagraphs, DirectMethodParagraphs;
         public readonly string OutsideRooms;
+        public readonly string LightingMode, LightingEmergency, LightingNormal, Reflectances, CeilingFromLuminaires, EyeHeight, PlanCaptionGlare, CritEm, CritU0, CritUgr,
+            RoomLightingHeading, RoomLightingNote, GlareNote, RequiredIntro, NoRequirementsReason, NoFactorRoomsReason, NoRoomValuesReason, NoGlareReason,
+            OutdatedRoomsReason, RoomMethodWithFactor;
+        public readonly string[] RoomMethodParagraphs;
         public readonly string MethodWithFactor, MethodWithoutFactor, ZonesHeading, Zone, ZoneWidth, ZoneMinimum, EscapeRoute, OpenArea,
             OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesCaptionPlain, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason, OutdatedZonesReason,
             PlacesHeading, Place, PlaceKind, EquipmentKind, PlaceSurface, PlaceFloor, PlaceVertical, PlaceNearest, PlacesNote, PlacesCaption, PlaceMethod,
@@ -270,6 +321,13 @@ namespace LightCalcs.Report
             : reason == ZoneNotAssessedReason.NoValues ? NoValuesReason
             : reason == ZoneNotAssessedReason.Outdated ? OutdatedZonesReason
             : reason == ZoneNotAssessedReason.OlderResult ? OlderResultReason : NoRuleReason;
+
+        public string RoomNotAssessedText(RoomNotAssessedReason reason) =>
+            reason == RoomNotAssessedReason.NoRequirements ? NoRequirementsReason
+            : reason == RoomNotAssessedReason.NoMaintenanceFactor ? NoFactorRoomsReason
+            : reason == RoomNotAssessedReason.NoGlare ? NoGlareReason
+            : reason == RoomNotAssessedReason.Outdated ? OutdatedRoomsReason
+            : reason == RoomNotAssessedReason.NoValues ? NoRoomValuesReason : "";
 
         /// <summary>The notice on everything made from synthetic test data.</summary>
         public string SyntheticNotice => Language == ReportLanguage.Estonian

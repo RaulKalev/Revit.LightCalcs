@@ -1,0 +1,109 @@
+using System;
+using System.IO;
+using System.Linq;
+using LightCalcs.Compute;
+using LightCalcs.Domain;
+using LightCalcs.Report;
+
+namespace LightCalcs.Harness
+{
+    /// <summary>
+    /// Normal lighting (EN 12464-1) by the plugin's own engine: reflected light and UGR, with LC-TEST-C (1000 cd x cos(gamma), no real
+    /// luminaire). The expected values come from scripts/room_reference.py, a path tracer that shares no code with the plugin.
+    /// </summary>
+    public static class NormalScenarios
+    {
+        static LuminaireSpec Light(double x, double y, double height)
+        {
+            LuminaireTypeMapping m = ScenarioSpec.Ceiling();
+            m.TypeKey = "Test : LC-TEST-C";
+            m.PhotometricFilePath = Path.Combine(AppContext.BaseDirectory, "Data", "LC-TEST-C.ies");
+            return new LuminaireSpec { X = x, Y = y, HeightM = height, FacingX = 0, FacingY = 1, Mapping = m };
+        }
+
+        static void Points(ScenarioRun run, CheckContext ctx, double factor, params (double X, double Y, double Lux, double Ugr)[] expected)
+        {
+            ctx.Assert("the run completed with illuminance and UGR", run.Output.Status == CalculationStatus.Completed && run.Output.Engine == RoomLightingEngine.EngineId &&
+                run.Output.Quantities.SequenceEqual(new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr }), run.Output.Error ?? string.Join("; ", run.Output.Warnings));
+            foreach (var (x, y, lux, ugr) in expected)
+            {
+                ReceiverResult r = run.Nearest(x, y);
+                bool there = Math.Abs(r.Position.X - x) < 1e-6 && Math.Abs(r.Position.Y - y) < 1e-6;
+                double e = there ? r.Values[0] : double.NaN, g = there ? r.Values[1] : double.NaN;
+                ctx.Assert($"({x}, {y}) is {lux * factor:0.00} lx (±1 %)", Math.Abs(e / (lux * factor) - 1) <= 0.01, $"{e:0.000} lx");
+                ctx.Assert($"({x}, {y}): UGR is {ugr:0.0} (±0.1)", Math.Abs(g - ugr) <= 0.1, $"{g:0.00}");
+            }
+        }
+
+        static RoomAssessment[] Assess(ScenarioRun run) => RoomStatisticsCalculator.Compute(run.Input, run.Output)
+            .Select(r => En12464.Assess(r, run.Output, run.Input.Normal, false, new ReportText(ReportLanguage.English))).ToArray();
+
+        /// <summary>A small office with two luminaires in the ceiling that meets everything required.</summary>
+        public static Scenario Office() => new Scenario
+        {
+            Spec = new ScenarioSpec
+            {
+                Name = "normal_office",
+                Description = "The plugin's own calculation: normal lighting of a 6×4 m room with two test luminaires in the ceiling, reflectances 70 / 50 / 20 %, " +
+                              "maintenance factor 0.8. The required values are made up for the test.",
+                RealEngine = true,
+                Mode = CalculationMode.Normal,
+                Normal = new NormalLighting { RequiredAverageLx = 150, RequiredUniformity = 0.6, HighestUgr = 19 },
+                MaintenanceFactor = 0.8,
+                ReceiverHeightM = 0.8,
+                Walls = ScenarioSpec.RectangleWalls(0, 0, 6, 4),
+                Luminaires = { Light(1.5, 2, 3), Light(4.5, 2, 3) }
+            },
+            Checks = (run, ctx) =>
+            {
+                Points(run, ctx, 0.8, (0.5, 0.5, 129.13, 17.51), (1.5, 2, 270.84, 17.92), (3, 2, 233.46, 15.13), (5.5, 3.5, 129.12, 17.51));
+                RoomAssessment a = Assess(run).Single();
+                ctx.Assert("the room meets all three required values", a.Outcome == RoomOutcome.Pass && a.Results.Count == 3, string.Join(", ", a.Results.Select(r => r.Value)));
+                FieldSummary e = run.Output.SummaryOf(ResultQuantity.Illuminance);
+                ctx.Assert("the uniformity is the lowest value divided by the average", a.Results[1].Value == En12464.Uniformity(e.Min / e.Avg), a.Results[1].Value);
+            }
+        };
+
+        /// <summary>
+        /// Two Revit rooms joined by a room separation line: light passes and is reflected between them as in the L-shaped room they form together.
+        /// </summary>
+        public static Scenario JoinedRooms()
+        {
+            ModelRoom Room(string number, string name, int openEdge, params Vec2[] pts) => new ModelRoom
+            {
+                Key = "|" + number, Number = number, Name = name,
+                Loops = { pts.Select((p, i) => new ModelRoomEdge
+                {
+                    A = p, B = pts[(i + 1) % pts.Length], ElementName = i == openEdge ? ModelRooms.SeparationName : "Wall 200",
+                    Kind = i == openEdge ? WallKind.Open : WallKind.Solid
+                }).ToList() }
+            };
+            var spec = new ScenarioSpec
+            {
+                Name = "normal_joined_rooms",
+                Description = "The plugin's own calculation: normal lighting of two rooms read from Revit, joined by a room separation line. The " +
+                              "luminaire is in the first room and reaches the second mostly by reflection. The required values are made up for the test.",
+                RealEngine = true,
+                Mode = CalculationMode.Normal,
+                Normal = new NormalLighting { RequiredAverageLx = 80, HighestUgr = 25 },
+                MaintenanceFactor = 1,
+                ReceiverHeightM = 0.8,
+                Luminaires = { Light(6, 1.5, 2.8) }
+            };
+            spec.UseModelRooms(
+                Room("201", "Hall", 3, new Vec2(0, 0), new Vec2(8, 0), new Vec2(8, 3), new Vec2(3, 3), new Vec2(0, 3)),
+                Room("202", "Alcove", 0, new Vec2(0, 3), new Vec2(3, 3), new Vec2(3, 7), new Vec2(0, 7)));
+            return new Scenario
+            {
+                Spec = spec,
+                Checks = (run, ctx) =>
+                {
+                    Points(run, ctx, 1, (1.5, 1.5, 13.99, 21.39), (6, 1.5, 277.79, 10), (1.5, 6.5, 1.16, 10), (2.5, 3.5, 3.81, 10));
+                    RoomAssessment[] a = Assess(run);
+                    ctx.Assert("the hall passes and the alcove fails on its average", a.Length == 2 && a[0].Outcome == RoomOutcome.Pass && a[1].Outcome == RoomOutcome.Fail &&
+                        !a[1].Results[0].Passed && a[1].Results[1].Passed, string.Join(" | ", a.Select(x => x.Outcome + ": " + string.Join(", ", x.Results.Select(r => r.Value)))));
+                }
+            };
+        }
+    }
+}

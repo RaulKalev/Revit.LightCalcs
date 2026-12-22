@@ -7,7 +7,7 @@ namespace LightCalcs.Compute
     /// <summary>
     /// Turns a job input into a scalar field per quantity over the calculation grid. <see cref="JobRunner"/> owns
     /// threading, cancellation plumbing, timing and saving; the plugin chooses its engine in exactly one place,
-    /// <see cref="JobRunner.DefaultEngine"/> (today <see cref="DirectIlluminanceEngine"/>).
+    /// <see cref="JobRunner.DefaultEngine"/> (<see cref="LightingEngine"/>: <see cref="DirectIlluminanceEngine"/> for emergency and <see cref="RoomLightingEngine"/> for normal lighting).
     /// <para>
     /// Contract for a lighting engine (see <see cref="DirectIlluminanceEngine"/>):
     /// </para>

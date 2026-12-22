@@ -120,7 +120,9 @@ namespace LightCalcs.UI.ViewModels
                             (zone.Kind != ZoneKind.Equipment || a.Zone.HeightM == zone.HeightM);
                 z.Assessment = same ? a : null;
             }
-            PlanZones = PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
+            // Normal lighting does not calculate the zones
+            PlanZones = IsNormalLighting ? new List<FigureZone>() : PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
+            RefreshRoomResults(current);
         }
 
         private void ApplyZones(AnalysisArea area)

@@ -116,13 +116,26 @@ namespace LightCalcs.Visualization
                 ViewerHeatAlpha);
         }
 
+        /// <summary>
+        /// The colour of a value at <paramref name="t"/> (0 = lowest, 1 = highest) of <paramref name="info"/>'s range: green is
+        /// the good end, so a quantity where lower is better (UGR) is drawn the other way round.
+        /// </summary>
+        public static Rgba SampleGradient(double t, QuantityInfo info) => SampleGradient(info != null && !info.HigherIsBetter ? 1 - t : t);
+
+        /// <summary>The Revit colour of band <paramref name="band"/> (0 = lowest) of <paramref name="info"/>.</summary>
+        public static Rgba RevitBandColor(QuantityInfo info, int band)
+        {
+            var c = RevitBandColors[info != null && !info.HigherIsBetter ? RevitBandColors.Length - 1 - band : band];
+            return new Rgba(c.R, c.G, c.B);
+        }
+
         /// <summary>Opaque legend swatch colours, low → high.</summary>
-        public static Rgba[] ViewerLegendColors()
+        public static Rgba[] ViewerLegendColors(QuantityInfo info = null)
         {
             var colors = new Rgba[ViewerLegendBands];
             for (int i = 0; i < ViewerLegendBands; i++)
             {
-                Rgba c = SampleGradient(i / (double)(ViewerLegendBands - 1));
+                Rgba c = SampleGradient(i / (double)(ViewerLegendBands - 1), info);
                 colors[i] = new Rgba(c.R, c.G, c.B);
             }
             return colors;
@@ -285,7 +298,7 @@ namespace LightCalcs.Visualization
         /// </summary>
         public static HeatmapGrid BuildViewerGrid(
             List<ReceiverResult> results, double[] vals,
-            double minVal, double range, double spacing)
+            double minVal, double range, double spacing, QuantityInfo info = null)
         {
             if (results.Count == 0) return null;
             if (spacing <= 0) spacing = 1.0;
@@ -329,7 +342,7 @@ namespace LightCalcs.Visualization
                     if (grid.Filled[idx]) grid.Collisions++;
                     grid.Filled[idx] = true;
                     grid.Values[idx] = vals[i];
-                    grid.Pixels[idx] = SampleGradient((vals[i] - minVal) / range);
+                    grid.Pixels[idx] = SampleGradient((vals[i] - minVal) / range, info);
                 }
                 else
                 {
@@ -422,14 +435,14 @@ namespace LightCalcs.Visualization
             double minVal, double maxVal, QuantityInfo quantity) =>
             quantity.HasCategories
                 ? GetCategoryLegendBands(minVal, maxVal, quantity)
-                : GetLegendBands(minVal, maxVal, quantity.LegendSuffix);
+                : GetLegendBands(minVal, maxVal, quantity.LegendSuffix, quantity);
 
         /// <summary>
         /// Get the band info for building a UI legend.
         /// Returns (bandIndex, colorHex, labelText) for each band, highest band first.
         /// </summary>
         public static List<(int Band, string ColorHex, string Label)> GetLegendBands(
-            double minVal, double maxVal, string suffix)
+            double minVal, double maxVal, string suffix, QuantityInfo info = null)
         {
             int n = RevitBandColors.Length;
             double range = maxVal - minVal;
@@ -438,8 +451,8 @@ namespace LightCalcs.Visualization
             var items = new List<(int, string, string)>(n);
             for (int i = 0; i < n; i++)
             {
-                (string _, byte r, byte g, byte b) = RevitBandColors[i];
-                string hex = $"#{r:X2}{g:X2}{b:X2}";
+                Rgba c = RevitBandColor(info, i);
+                string hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
                 double lo = minVal + i * step;
                 // Last band always extends to maxVal exactly
                 double hi = (i == n - 1) ? maxVal : minVal + (i + 1) * step;
@@ -465,8 +478,8 @@ namespace LightCalcs.Visualization
             var items = new List<(int, string, string)>(n);
             for (int i = 0; i < n; i++)
             {
-                (string _, byte r, byte g, byte b) = RevitBandColors[i];
-                string hex = $"#{r:X2}{g:X2}{b:X2}";
+                Rgba c = RevitBandColor(quantity, i);
+                string hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
                 double lo = minVal + i * step;
                 // Last band always extends to maxVal exactly
                 double hi = (i == n - 1) ? maxVal : minVal + (i + 1) * step;
@@ -768,7 +781,8 @@ namespace LightCalcs.Visualization
 
         /// <summary>
         /// Contour levels for a value range: the quantity's fixed levels inside the range (e.g. the illuminance
-        /// levels 0.5, 1, 5, 10 lx), otherwise (no fixed levels, or none of them inside the range, e.g. 100–500 lx) round
+        /// levels 0.5, 1, 5, 10 lx), otherwise (no fixed levels, or none of them inside the range, or a range that goes far
+        /// beyond them, as in normal lighting) round
         /// steps (1, 2, 3, 5, 10 ... units) giving three to seven lines. Levels below the quantity's
         /// <see cref="QuantityInfo.MinValue"/> are never drawn.
         /// </summary>
@@ -780,7 +794,7 @@ namespace LightCalcs.Visualization
             var levels = new List<double>();
             if (info.MinValue.HasValue && min < info.MinValue.Value) min = info.MinValue.Value;
             if (!(max > min)) return levels;
-            if (info.FixedContourLevels != null)
+            if (info.FixedContourLevels != null && max <= 4 * info.FixedContourLevels.Last())
             {
                 foreach (double l in info.FixedContourLevels)
                     if (l > min && l < max) levels.Add(l);

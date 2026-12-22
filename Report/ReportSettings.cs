@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using LightCalcs.Domain;
 
 namespace LightCalcs.Report
@@ -99,8 +100,12 @@ namespace LightCalcs.Report
         /// </summary>
         public List<ResultQuantity> TableModes { get; set; } = new List<ResultQuantity> { ResultQuantity.Illuminance };
 
-        /// <summary>Whether the tables show <paramref name="mode"/>.</summary>
-        public bool InTables(ResultQuantity mode) => TableModes?.Contains(mode) ?? false;
+        /// <summary>Whether the tables show <paramref name="mode"/>. UGR goes with the illuminance.</summary>
+        public bool InTables(ResultQuantity mode) => WithGlare(TableModes).Contains(mode);
+
+        /// <summary>The chosen quantities, with UGR after the illuminance it belongs to (areas of emergency lighting have none).</summary>
+        public static List<ResultQuantity> WithGlare(IEnumerable<ResultQuantity> chosen) =>
+            (chosen ?? new ResultQuantity[0]).SelectMany(q => q == ResultQuantity.Illuminance ? new[] { q, ResultQuantity.Ugr } : new[] { q }).Distinct().ToList();
 
         /// <summary>Quantities drawn as plan figures for every area.</summary>
         public List<ResultQuantity> PlanModes { get; set; } = new List<ResultQuantity> { ResultQuantity.Illuminance };

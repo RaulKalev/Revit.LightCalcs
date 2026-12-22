@@ -22,6 +22,9 @@ namespace LightCalcs.Report
         public List<LuminaireTypeGroup> LuminaireGroups { get; set; } = new List<LuminaireTypeGroup>();
         public AreaResultStatus Status { get; set; } = AreaResultStatus.Current;
 
+        /// <summary>The values a normal lighting area has to reach, as they are entered now; null = those of the job's input.</summary>
+        public NormalLighting Required { get; set; }
+
         public bool HasResults => Input != null && Output != null && Output.Results != null && Output.Results.Count > 0;
     }
 
@@ -47,6 +50,10 @@ namespace LightCalcs.Report
 
         /// <summary>The EN 1838 verdicts on the area's escape routes and open areas.</summary>
         public List<ZoneAssessment> Zones { get; set; } = new List<ZoneAssessment>();
+
+        /// <summary>Whether the area is normal lighting (EN 12464-1), and the values its rooms have to reach.</summary>
+        public bool IsNormal => En12464.Applies(Area?.Output);
+        public NormalLighting Required => Area?.Required ?? Area?.Input?.Normal ?? new NormalLighting();
 
         /// <summary>Whether the area's job carries synthetic test data (harness and tests only).</summary>
         public bool IsSynthetic => QuantityRegistry.AnySynthetic(Area?.Output?.Quantities);
@@ -88,7 +95,9 @@ namespace LightCalcs.Report
                     if (req.Options.ExcludedRooms != null &&
                         req.Options.ExcludedRooms.Contains(ReportOptions.RoomKey(area.AreaId, room.Name))) continue;
                     a.Rooms.Add(room);
-                    a.Assessments.Add(CriteriaEvaluator.Assess(room, area.Output, req.Criteria, t));
+                    RoomAssessment criteria = CriteriaEvaluator.Assess(room, area.Output, req.Criteria, t);
+                    a.Assessments.Add(!a.IsNormal ? criteria
+                        : En12464.With(En12464.Assess(room, area.Output, a.Required, area.Status == AreaResultStatus.Outdated, t), criteria));
                 }
                 a.Zones = En1838.Assess(area.Output);
                 if (area.Status == AreaResultStatus.Outdated) a.Zones = En1838.WithoutVerdict(a.Zones);
@@ -133,7 +142,7 @@ namespace LightCalcs.Report
                 token.ThrowIfCancellationRequested();
                 AddArea(b, a, o, t);
             }
-            if (o.IncludeCriteria) AddCriteria(b, req.Criteria, t);
+            if (o.IncludeCriteria) AddCriteria(b, req.Criteria, t, areas);
             if (o.IncludeMethod) AddMethod(b, t, areas);
             return new ReportBuildResult { Document = doc, Areas = areas };
         }
@@ -175,7 +184,7 @@ namespace LightCalcs.Report
         }
 
         /// <summary>The summary's columns for the quantities the options put in the tables.</summary>
-        static List<SummaryColumn> SummaryColumns(ReportOptions o, ReportText t)
+        static List<SummaryColumn> SummaryColumns(ReportOptions o, ReportText t, List<AreaAnalysis> areas)
         {
             string mean = t.Mean.ToLowerInvariant();
             var cols = new List<SummaryColumn>
@@ -189,12 +198,21 @@ namespace LightCalcs.Report
             {
                 ResultQuantity m = info.Quantity;
                 if (!o.InTables(m)) continue;
+                if (m == ResultQuantity.Ugr)
+                {
+                    // Its highest value counts, and only normal lighting has it
+                    if (areas.Any(a => a.Area.Output.Has(m)))
+                        cols.Add(new SummaryColumn { Column = new TableColumn("UGR max", 0.9f, CellAlign.Right), Cell = (r, a) => r[m] == null || r[m].Count == 0 ? "–" : En12464.Glare(r[m].Max) });
+                    continue;
+                }
                 cols.Add(new SummaryColumn
                 {
                     Column = new TableColumn(info.ShortName + " " + mean + " (min–max)", 2.0f, CellAlign.Right),
                     Cell = (r, a) => r[m] == null || r[m].Count == 0 ? "–"
                         : info.Format(r[m].Mean) + " (" + info.Format(r[m].Min) + "–" + info.Format(r[m].Max) + ")"
                 });
+                if (m == ResultQuantity.Illuminance && areas.Any(a => a.IsNormal))
+                    cols.Add(new SummaryColumn { Column = new TableColumn("U0", 0.6f, CellAlign.Right), Cell = (r, a) => r[m] == null ? "–" : En12464.Uniformity(r[m].UniformityMinToMean()) });
             }
             cols.Add(new SummaryColumn { Column = new TableColumn(t.Result, 1.1f), Cell = (r, a) => CriteriaEvaluator.OutcomeText(a.Outcome, t), IsResult = true });
             return cols;
@@ -206,7 +224,7 @@ namespace LightCalcs.Report
             b.Add(new ParagraphBlock { Text = t.SummaryIntro, Style = ParagraphStyle.Note });
             foreach (AreaAnalysis a in areas.Where(a => a.Area.Status == AreaResultStatus.Outdated))
                 b.Add(new ParagraphBlock { Text = (areas.Count > 1 ? a.Area.AreaName + ": " : "") + t.Outdated, Style = ParagraphStyle.Warning });
-            List<SummaryColumn> cols = SummaryColumns(o, t);
+            List<SummaryColumn> cols = SummaryColumns(o, t, areas);
             var table = new TableBlock { TextScale = 0.86f };
             table.Columns.AddRange(cols.Select(c => c.Column));
             foreach (AreaAnalysis a in areas)
@@ -264,16 +282,19 @@ namespace LightCalcs.Report
                 b.Add(new ParagraphBlock { Text = t.Notes + ": " + area.Notes, Style = ParagraphStyle.Note });
 
             if (a.Zones.Count > 0) AddZones(b, a, t);
+            if (a.IsNormal) AddRoomLighting(b, a, t);
 
             double gridH = input.Settings?.ReceiverHeightM ?? (input.Receivers.Count > 0 ? input.Receivers[0].Position.Z : 0.0);
             var ranges = new Dictionary<ResultQuantity, (double, double)>();
-            foreach (ResultQuantity mode in (o.PlanModes ?? new List<ResultQuantity>()).Distinct())
+            foreach (ResultQuantity mode in ReportOptions.WithGlare(o.PlanModes))
             {
                 if (!output.Has(mode)) continue;
                 PlanFigure fig = PlanFigureBuilder.ForArea(input, output, mode, o.ShowIsolines, o.Language);
                 PlanFigureBuilder.AddZones(fig, input, a.Zones);
                 ranges[mode] = (fig.MinVal, fig.MaxVal);
-                string caption = string.Format(Inv, t.PlanCaption, t.ModeName(mode), gridH);
+                string caption = mode == ResultQuantity.Ugr
+                    ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(mode), input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM)
+                    : string.Format(Inv, t.PlanCaption, t.ModeName(mode), gridH);
                 if (fig.Isolines.Count > 0)
                     caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
                 if (fig.Zones.Count > 0) caption += " " + (fig.Zones.Any(z => z.Outcome != RoomOutcome.NotAssessed) ? t.ZonesCaption : t.ZonesCaptionPlain);
@@ -283,7 +304,7 @@ namespace LightCalcs.Report
                 b.Add(new FigureBlock { Figure = fig, Caption = caption });
             }
 
-            if (o.IncludeInputs) AddInputs(b, input, HeatmapMath.ViewerGridSpacing(output.Results), t);
+            if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
             if (o.IncludeWalls) AddWalls(b, area, t);
             if (o.IncludeLuminaires) AddLuminaires(b, area, o, t);
 
@@ -295,7 +316,7 @@ namespace LightCalcs.Report
             }
         }
 
-        static void AddInputs(Blocks b, CalculationJobInput input, double spacing, ReportText t)
+        static void AddInputs(Blocks b, CalculationJobInput input, bool normal, double spacing, ReportText t)
         {
             b.Heading(2, t.Inputs, false);
             AnalysisSettings s = input.Settings;
@@ -305,7 +326,51 @@ namespace LightCalcs.Report
             KV(t.ReceiverHeight, s != null ? s.ReceiverHeightM.ToString("0.0#", Inv) + " m" : "–");
             KV(t.BoundaryOffset, s != null ? s.BoundaryOffsetM.ToString("0.0#", Inv) + " m" : "–");
             KV(t.MaintenanceFactor, FactorText(input.MaintenanceFactor, t));
+            KV(t.LightingMode, normal ? t.LightingNormal : t.LightingEmergency);
+            if (normal)
+            {
+                NormalLighting n = input.Normal ?? new NormalLighting();
+                KV(t.Reflectances, string.Format(Inv, "{0:0.#} / {1:0.#} / {2:0.#} %", n.CeilingReflectance * 100, n.WallReflectance * 100, n.FloorReflectance * 100));
+                KV(t.Ceiling, n.CeilingHeightM is double h ? h.ToString("0.0#", Inv) + " m" : t.CeilingFromLuminaires);
+                KV(t.EyeHeight, n.EyeHeightM.ToString("0.0#", Inv) + " m");
+            }
             b.Add(kv);
+        }
+
+        /// <summary>Average, uniformity and highest UGR of each room of a normal lighting area, with the values entered for it.</summary>
+        static void AddRoomLighting(Blocks b, AreaAnalysis a, ReportText t)
+        {
+            NormalLighting n = a.Required;
+            string Limit(string sign, double? v) => v is double x ? sign + " " + En12464.Number(x) : "–";
+            var table = new TableBlock
+            {
+                TextScale = 0.86f,
+                Columns =
+                {
+                    new TableColumn(t.Room, 2.4f), new TableColumn("Em lx", 1f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right),
+                    new TableColumn("U0", 0.8f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right),
+                    new TableColumn("UGR max", 1f, CellAlign.Right), new TableColumn(t.Target, 1f, CellAlign.Right), new TableColumn(t.Result, 1.1f)
+                }
+            };
+            for (int i = 0; i < a.Rooms.Count; i++)
+            {
+                RoomAssessment ra = a.Assessments[i];
+                ModeStatistics e = a.Rooms[i][ResultQuantity.Illuminance], g = a.Rooms[i][ResultQuantity.Ugr];
+                CellStatus Of(string name) => ra.Results.Any(r => r.Name == name && !r.Passed) ? CellStatus.Fail : CellStatus.None;
+                TableRow row = table.AddRow(PlanFigureBuilder.RoomDisplayName(a.Rooms[i].Name),
+                    e == null ? "–" : En12464.Lux(e.Mean, n.RequiredAverageLx), Limit("≥", n.RequiredAverageLx),
+                    e == null ? "–" : En12464.Uniformity(e.UniformityMinToMean()), Limit("≥", n.RequiredUniformity),
+                    g == null || g.Count == 0 ? "–" : En12464.Glare(g.Max, n.HighestUgr), Limit("≤", n.HighestUgr), CriteriaEvaluator.OutcomeText(ra.Outcome, t));
+                row.Status = new[] { CellStatus.None, Of(t.CritEm), CellStatus.None, Of(t.CritU0), CellStatus.None, Of(t.CritUgr), CellStatus.None,
+                    CriteriaEvaluator.OutcomeStatus(ra.Outcome) };
+            }
+            b.Heading(2, t.RoomLightingHeading, false);
+            b.Add(table);
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, t.RoomLightingNote, FactorText(a.Area.Output.MaintenanceFactor, t)) });
+            if (a.Area.Output.Has(ResultQuantity.Ugr)) b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.GlareNote });
+            else b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.RoomNotAssessedText(RoomNotAssessedReason.NoGlare) });
+            foreach (RoomNotAssessedReason r in a.Assessments.Select(x => x.Reason).Where(x => x != RoomNotAssessedReason.None && x != RoomNotAssessedReason.NoGlare).Distinct())
+                b.Add(new ParagraphBlock { Style = r == RoomNotAssessedReason.NoRequirements ? ParagraphStyle.Note : ParagraphStyle.Warning, Text = t.RoomNotAssessedText(r) });
         }
 
         static string FactorText(double? factor, ReportText t) =>
@@ -611,9 +676,27 @@ namespace LightCalcs.Report
 
         // ------------------------------------------------------------------ criteria / method
 
-        static void AddCriteria(Blocks b, ReportCriteria c, ReportText t)
+        static void AddCriteria(Blocks b, ReportCriteria c, ReportText t, List<AreaAnalysis> areas)
         {
             b.Heading(1, t.Criteria, true);
+            var normal = areas.Where(a => a.IsNormal).ToList();
+            if (normal.Count > 0)
+            {
+                string Limit(string sign, double? v, string unit) => v is double x ? sign + " " + En12464.Number(x) + unit : "–";
+                b.Add(new ParagraphBlock { Text = t.RequiredIntro });
+                var required = new TableBlock
+                {
+                    Columns =
+                    {
+                        new TableColumn(t.Area, 2.4f), new TableColumn(t.CritEm, 1.8f, CellAlign.Right), new TableColumn(t.CritU0, 1.8f, CellAlign.Right),
+                        new TableColumn(t.CritUgr, 1.2f, CellAlign.Right)
+                    }
+                };
+                foreach (AreaAnalysis a in normal)
+                    required.AddRow(a.Area.AreaName, Limit("≥", a.Required.RequiredAverageLx, " lx"), Limit("≥", a.Required.RequiredUniformity, ""), Limit("≤", a.Required.HighestUgr, ""));
+                b.Add(required);
+                if (!c.AnyChecked && normal.Count == areas.Count) return;
+            }
             b.Add(new ParagraphBlock { Text = string.Format(Inv, t.CriteriaIntro,
                 QuantityRegistry.IsRegistered(c.Quantity) ? t.ModeName(c.Quantity) : c.Quantity.ToString()) });
             var table = new TableBlock
@@ -649,12 +732,20 @@ namespace LightCalcs.Report
             // [0] the inputs, always; [1] what "synthetic" means, only when an area holds such values
             b.Add(new ParagraphBlock { Text = t.MethodParagraphs[0] });
             if (areas.Any(a => a.IsSynthetic)) b.Add(new ParagraphBlock { Text = t.MethodParagraphs[1] });
-            if (areas.Any(a => a.Area?.Output?.Engine == Compute.DirectIlluminanceEngine.EngineId))
+            var direct = areas.Where(a => a.Area?.Output?.Engine == Compute.DirectIlluminanceEngine.EngineId).ToList();
+            if (direct.Count > 0)
             {
                 foreach (string text in t.DirectMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
                 // Factors entered for some areas only: each area's part of the report names its own
-                if (areas.Any(a => a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.MethodWithFactor });
-                if (areas.Any(a => !a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
+                if (direct.Any(a => a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.MethodWithFactor });
+                if (direct.Any(a => !a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
+            }
+            if (areas.Any(a => a.IsNormal))
+            {
+                foreach (string text in t.RoomMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
+                if (areas.Any(a => a.IsNormal && a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.RoomMethodWithFactor });
+                if (areas.Any(a => a.IsNormal && !a.Area.Output.MaintenanceFactor.HasValue) && !areas.Any(a => !a.IsNormal && !a.Area.Output.MaintenanceFactor.HasValue))
+                    b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
             }
             if (areas.Any(a => a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind))))
                 foreach (string text in t.ZoneMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
@@ -688,6 +779,9 @@ namespace LightCalcs.Report
                 cells.Add(r => r[m] == null ? "" : N(r[m].Mean, fmt));
                 cells.Add(r => r[m] == null ? "" : N(r[m].Min, fmt));
                 cells.Add(r => r[m] == null ? "" : N(r[m].Max, fmt));
+                if (m != ResultQuantity.Illuminance || !areas.Any(a => a.IsNormal)) continue;
+                head.Add("U0");
+                cells.Add(r => r[m] == null ? "" : N(r[m].UniformityMinToMean(), "0.00"));
             }
             head.Add(t.Result);
             AppendSyntheticNotice(sb, areas, t);

@@ -6,7 +6,13 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 
 ## Status
 
-**Early version: it calculates direct light and judges escape routes and open areas by EN 1838:2024.** Give each luminaire type its IES or LDT file, and a run gives the horizontal illuminance in lx at every grid point: direct light only, with walls as obstacles and each luminaire calculated in parts over its luminous opening. Checked against DIALux evo 13.2 in the project's test model (24 points with a real emergency luminaire, 16 with a uniform source): within 0.5 %. Escape routes and open areas get a pass or fail on their lowest value, their max : min ratio, the glare limits for each luminaire's height and, for routes, light from at least two luminaires everywhere, with the maintenance factor you enter. Equipment (first aid, fire fighting, call points) is judged by 5 lx on its vertical surface; exits, stairs and turns by a luminaire within 2 m and 1 lx on the floor. The limits were checked against the text of EVS-EN 1838:2025; its other requirements (such as glare on stairs and the time to reach the level) are not checked, so have a result reviewed before using it as proof of compliance. There are no reflections and no separate emergency-mode (battery) flux factor. Results are only as good as the photometric file, which must hold the flux in emergency operation. Loading, picking, calculating, drawing in a view, the Zones page and the PDF report were tried in Revit 2026 with a test model. The next steps are in [docs/roadmap.md](docs/roadmap.md).
+**Early version: it calculates emergency lighting (EN 1838:2024, direct light only) and normal room lighting (EN 12464-1, with reflections and UGR).** Each area is one or the other, chosen on the Grid page.
+
+**Emergency lighting.** Give each luminaire type its IES or LDT file, and a run gives the horizontal illuminance in lx at every grid point: direct light only, with walls as obstacles and each luminaire calculated in parts over its luminous opening. Checked against DIALux evo 13.2 in the project's test model (24 points with a real emergency luminaire, 16 with a uniform source): within 0.5 %. Escape routes and open areas get a pass or fail on their lowest value, their max : min ratio, the glare limits for each luminaire's height and, for routes, light from at least two luminaires everywhere, with the maintenance factor you enter. Equipment (first aid, fire fighting, call points) is judged by 5 lx on its vertical surface; exits, stairs and turns by a luminaire within 2 m and 1 lx on the floor. The limits were checked against the text of EVS-EN 1838:2025; its other requirements (such as glare on stairs and the time to reach the level) are not checked, so have a result reviewed before using it as proof of compliance. There is no separate emergency-mode (battery) flux factor. Results are only as good as the photometric file, which must hold the flux in emergency operation. Loading, picking, calculating, drawing in a view, the Zones page and the PDF report were tried in Revit 2026 with a test model.
+
+**Normal lighting.** A run adds the light reflected by ceiling, walls and floor and gives each room's average illuminance, its uniformity (lowest : average) and the highest UGR over the grid points in four viewing directions. The reflectances start at 70 / 50 / 20 % and can be changed. The required values depend on the task, so you enter them from EN 12464-1; an empty field is not checked. The average is judged only with a maintenance factor. UGR at points shows where it glares, but the standard's limits are meant for the table method, so that check is indicative. Checked against a separate path tracing script and, in the test model with a real emergency luminaire, against DIALux evo 13.2 with reflections: 24 points and the room averages within 1 %, UGR at five points within 0.1. Entering the values, calculating, drawing in a view and the report preview were tried in Revit 2026 with one room of the test model. Furniture, daylight and glossy surfaces are not modelled.
+
+The next steps are in [docs/roadmap.md](docs/roadmap.md).
 
 ## What is in it
 
@@ -31,7 +37,7 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 
 1. **Model**: read the rooms and tick the ones to calculate (or select the detail lines that outline the area), check the wall types.
 2. **Luminaires**: untick the types that do not belong to this lighting, choose each type's IES or LDT file and set its mounting.
-3. **Grid**: set spacing, calculation height and border, and the group parameter if any.
+3. **Grid**: choose emergency or normal lighting (and for normal lighting the reflectances and required values), set spacing, calculation height and border, and the group parameter if any.
 4. **Run**: the checklist shows what is missing or does not fit together.
 5. **Results**: heatmaps, the Revit view and the report.
 
@@ -67,7 +73,7 @@ See [TESTING.md](TESTING.md).
 
 ```
 Commands/          Revit IExternalCommand entry point (LightCalcsCommand)
-Compute/           Engine seam: ICalculationEngine, JobRunner, DirectIlluminanceEngine (direct light)
+Compute/           Engine seam: ICalculationEngine, JobRunner, DirectIlluminanceEngine (direct light), RoomLightingEngine (reflections, UGR)
 Domain/            Data models (CalculationJobInput/Output, ResultQuantity, QuantityRegistry, LuminaireInstance, AnalysisArea, CalculationZone, ...)
 Photometry/        IES and EULUMDAT readers, photometric data model, intensity lookup; Revit- and Skia-free
 IO/                JSON job serialisation, file logger, settings store, project files (areas)

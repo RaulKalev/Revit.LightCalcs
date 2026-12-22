@@ -9,8 +9,11 @@ namespace LightCalcs.Domain
     /// </summary>
     public enum ResultQuantity
     {
-        /// <summary>Horizontal illuminance E in lux. Registered for the lighting engine; nothing produces it yet.</summary>
+        /// <summary>Horizontal illuminance E in lux.</summary>
         Illuminance = 0,
+
+        /// <summary>Unified Glare Rating of the luminaires for an observer at the point (normal lighting only).</summary>
+        Ugr = 1,
 
         /// <summary>
         /// Made-up values for testing the pipeline (harness and unit tests only). The plugin never produces it, and

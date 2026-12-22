@@ -65,8 +65,9 @@ namespace LightCalcs.Harness
             return o;
         }
 
-        static ReportCriteria Criteria(ResultQuantity quantity)
+        static ReportCriteria Criteria(ResultQuantity quantity, bool normal)
         {
+            if (normal) return new ReportCriteria();     // these areas have required values of their own
             bool made = QuantityRegistry.Get(quantity).IsSyntheticTestData;
             return new ReportCriteria
             {
@@ -85,7 +86,7 @@ namespace LightCalcs.Harness
                 Author = "Harness", CheckedBy = "Reviewer", Revision = "A", Description = "Headless report built from the harness scenarios."
             },
             Options = Options(lang, Quantity(areas)),
-            Criteria = Criteria(Quantity(areas)),
+            Criteria = Criteria(Quantity(areas), areas.All(a => En12464.Applies(a.Output))),
             Areas = areas.ToList(),
             ModelName = "harness.rvt",
             PluginVersion = "harness",
@@ -132,6 +133,14 @@ namespace LightCalcs.Harness
             ctx.Assert("report: value charts list every point of their room, with one min and one max (none in a flat room)", bad == 0, $"{bad} chart(s) wrong");
 
             // Criteria: the generic mechanism judged every room with elements on the criteria's quantity
+            if (area.IsNormal)
+            {
+                ctx.Assert("report: every room is judged on its required values", area.Assessments.All(a => a.Outcome != RoomOutcome.NotAssessed), "");
+                ctx.Assert("report: a plan of the illuminance and one of UGR", doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count == 0)
+                    .Select(f => f.Figure.Mode).SequenceEqual(new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr }), "");
+            }
+            else
+            {
             int judged = area.Assessments.Count(a => a.Outcome != RoomOutcome.NotAssessed);
             int withElements = area.Rooms.Count(r => r.LuminaireCount > 0 && r.ReceiverCount > 0);
             ctx.Assert("report: criteria judge every room with elements, three criteria each", judged == withElements &&
@@ -139,12 +148,13 @@ namespace LightCalcs.Harness
                 $"{judged} judged, {withElements} with elements");
             ctx.Assert("report: rooms without elements are not assessed",
                 area.Assessments.Where(a => a.Room.LuminaireCount == 0).All(a => a.Outcome == RoomOutcome.NotAssessed), "");
+            }
 
             // Synthetic data: labelled on the cover, in every page header and on every plan legend; real results never are,
             // and their report describes the calculation
             string notice = new ReportText(lang).SyntheticNotice;
             bool made = QuantityRegistry.Get(run.Output.Quantities[0]).IsSyntheticTestData;
-            string method = new ReportText(lang).DirectMethodParagraphs[0];
+            string method = area.IsNormal ? new ReportText(lang).RoomMethodParagraphs[0] : new ReportText(lang).DirectMethodParagraphs[0];
             bool describes = doc.Blocks.OfType<ParagraphBlock>().Any(p => p.Text == method);
             ctx.Assert("report: the calculation method is described when the plugin's engine ran, and only then", describes == !made, "");
             if (!made)

@@ -110,11 +110,11 @@ namespace LightCalcs.Compute
         }
 
         /// <summary>
-        /// The engine new jobs run with: <see cref="DirectIlluminanceEngine"/>. This is
+        /// The engine new jobs run with: <see cref="LightingEngine"/>, which chooses by the job's mode. This is
         /// the only place the plugin chooses its engine (<c>MainViewModel</c> creates <c>new JobRunner()</c>), so
         /// including one is a change to this line; see <see cref="ICalculationEngine"/> for its contract.
         /// </summary>
-        public static ICalculationEngine DefaultEngine() => new DirectIlluminanceEngine();
+        public static ICalculationEngine DefaultEngine() => new LightingEngine();
 
         /// <summary>
         /// Run the job synchronously on the calling thread with the default engine.
