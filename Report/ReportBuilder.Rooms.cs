@@ -304,6 +304,11 @@ namespace LightCalcs.Report
             {
                 PlanFigure f = PlanFigureBuilder.ForRoom(input, output, r, q, ranges[q], false, isolines, o.Language);
                 Prepare(f, report, input, own, room);
+                if (q == ResultQuantity.Illuminance)
+                {
+                    var tasks = a.TaskAreas.Where(x => x.Result.RoomIndex == r.RoomIndex).ToList();
+                    f.Zones.AddRange(PlanFigureBuilder.TaskAreas(tasks.Select(x => x.Area), tasks));
+                }
                 return f;
             }
             // A plan without colours: its legend says nothing, unless it has to name synthetic data
@@ -375,6 +380,7 @@ namespace LightCalcs.Report
                     PlanFigure f = Plan(q, o.ShowIsolines);
                     string caption = q == ResultQuantity.Ugr ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(q), eyes) : string.Format(Inv, t.PlanCaption, t.ModeName(q), height);
                     if (f.Isolines.Count > 0) caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", f.Isolines.Select(l => l.Label)));
+                    if (f.Zones.Count > 0) caption += " " + t.TaskAreasCaption;
                     b.Add(new FigureBlock { Figure = f, Caption = caption, MaxHeightFraction = 0.39f });
                 }
                 if (o.IncludeValueCharts && (o.ValueChartModes ?? new List<ResultQuantity>()).Contains(q))
@@ -496,8 +502,9 @@ namespace LightCalcs.Report
             {
                 if (a.IsNormal)
                 {
-                    Row(surface, "Ē", En12464.Lux(e.Mean, need.RequiredAverageLx) + " lx", Limit("≥", need.RequiredAverageLx, " lx"), Judged(t.CritEm), plane);
-                    Row("", "Uo (g1)", En12464.Uniformity(e.UniformityMinToMean()), Limit("≥", need.RequiredUniformity), Judged(t.CritU0), plane);
+                    double? em = a.HasTaskAreas(r) ? null : need.RequiredAverageLx, u0 = a.HasTaskAreas(r) ? null : need.RequiredUniformity;
+                    Row(surface, "Ē", En12464.Lux(e.Mean, em) + " lx", Limit("≥", em, " lx"), Judged(t.CritEm), plane);
+                    Row("", "Uo (g1)", En12464.Uniformity(e.UniformityMinToMean()), Limit("≥", u0), Judged(t.CritU0), plane);
                 }
                 else
                 {
@@ -527,7 +534,19 @@ namespace LightCalcs.Report
             ModeStatistics g = r[ResultQuantity.Ugr];
             if (g != null && g.Count > 0)
                 Row(t.GlareAtPoints + Note(t.GlarePointsNote), "UGR max", En12464.Glare(g.Max), mark: glareIndex);
-            foreach (CriterionResult c in ra.Results.Where(c => c.Name != t.CritEm && c.Name != t.CritU0 && c.Name != t.CritUgr))
+            void Level(string name, string symbol, LightLevel level, double? limit)
+            {
+                if (level == null) return;
+                Row(name, symbol, En12464.Lux(level.AverageLx, limit) + " lx", Limit("≥", limit, " lx"), limit == null || Judged(name) == null ? (bool?)null : level.AverageLx >= limit - 1e-9);
+                Row("", "Uo", En12464.Uniformity(level.Uniformity), limit == null ? "–" : "≥ " + En12464.Number(En12464.SurfaceUniformity),
+                    limit == null || Judged(name) == null ? (bool?)null : level.Uniformity >= En12464.SurfaceUniformity - 1e-9);
+            }
+            Level(t.CritCylindrical, "Ēz", r.Light?.Cylindrical, need.RequiredCylindricalLx);
+            Level(t.CritWalls, "Ē", r.Light?.Walls, need.RequiredWallLx);
+            Level(t.CritCeiling, "Ē", r.Light?.Ceiling, need.RequiredCeilingLx);
+            var shown = new HashSet<string> { t.CritEm, t.CritU0, t.CritUgr, t.CritCylindrical, t.CritWalls, t.CritCeiling };
+            foreach (TaskAreaAssessment x in a.TaskAreas) shown.UnionWith(x.Results.Select(c => c.Name));      // in a table of their own
+            foreach (CriterionResult c in ra.Results.Where(c => !shown.Contains(c.Name)))
                 Row(c.Name, "", c.Value, c.Target, c.Passed);
             if (power != null && r.AreaM2 > 0)
             {
@@ -539,9 +558,13 @@ namespace LightCalcs.Report
             b.Add(table);
             foreach (string n in notes) b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = n });
             if (a.IsNormal && !string.IsNullOrWhiteSpace(need.UtilisationProfile))
-                b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.UtilisationProfile + ": " + need.UtilisationProfile });
+                b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.UtilisationProfile + ": " + RoomProfiles.Describe(need, t.Language == ReportLanguage.Estonian) });
             if (ra.Reason != RoomNotAssessedReason.None)
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.RoomNotAssessedText(ra.Reason) });
+            if (!a.HasTaskAreas(r)) return;
+            b.Heading(4, t.TaskAreasHeading, false);
+            b.Add(TaskAreaTable(a, a.TaskAreas.Where(x => x.Result.RoomIndex == r.RoomIndex), t, false));
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.TaskAreasNote });
         }
 
         // ------------------------------------------------------------------ layout plan
@@ -611,10 +634,12 @@ namespace LightCalcs.Report
                         new TableColumn("Uo (g1)", 1.3f, CellAlign.Right), new TableColumn("g2", 0.8f, CellAlign.Right), new TableColumn(t.Index, 0.7f)
                     }
                 };
+                // In a room with task areas these are judged there
+                double? least = a.HasTaskAreas(r) ? null : need.RequiredAverageLx, even = a.HasTaskAreas(r) ? null : need.RequiredUniformity;
                 TableRow row = table.AddRow(PlaneName(a, t),
-                    With((a.IsNormal ? En12464.Lux(e.Mean, need.RequiredAverageLx) : ReportText.Format(main, e.Mean)) + unit, need.RequiredAverageLx, " lx"),
+                    With((a.IsNormal ? En12464.Lux(e.Mean, least) : ReportText.Format(main, e.Mean)) + unit, least, " lx"),
                     ReportText.Format(main, e.Min) + unit, ReportText.Format(main, e.Max) + unit,
-                    With(En12464.Uniformity(e.UniformityMinToMean()), need.RequiredUniformity, ""), En12464.Uniformity(e.Max > 0 ? e.Min / e.Max : double.NaN), plane);
+                    With(En12464.Uniformity(e.UniformityMinToMean()), even, ""), En12464.Uniformity(e.Max > 0 ? e.Min / e.Max : double.NaN), plane);
                 row.Status = new[] { CellStatus.None, Of(t.CritEm), CellStatus.None, CellStatus.None, Of(t.CritU0), CellStatus.None, CellStatus.None };
                 b.Add(table);
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, t.ObjectNote, input.Settings?.ReceiverHeightM ?? 0, input.Settings?.BoundaryOffsetM ?? 0,

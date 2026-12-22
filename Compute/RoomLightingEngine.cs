@@ -19,6 +19,11 @@ namespace LightCalcs.Compute
     /// it (four directions, as in the CIE's method): the highest counts. It is for new luminaires, without the maintenance factor, because these glare most.
     /// </description></item>
     /// <item><description>
+    /// <b>Per room</b> (<see cref="RoomLight"/>): cylindrical illuminance at the same places and height as UGR, and the average
+    /// and lowest illuminance of the patches of the walls and the ceiling. <b>Task areas</b> (<see cref="TaskArea"/>) and the 0.5 m around them
+    /// get points of their own.
+    /// </description></item>
+    /// <item><description>
     /// <b>Not modelled:</b> furniture, daylight, glossy surfaces, light through glazing and doors, and the shadow and
     /// reflection of the luminaires themselves.
     /// </description></item>
@@ -98,11 +103,96 @@ namespace LightCalcs.Compute
                 output.Results[i].Values = !glare ? new[] { e }
                     : new[] { e, r.RoomIndex < 0 || r.RoomIndex >= rooms.Count ? double.NaN : HighestUgr(surfaces, emitters, walls, r, rooms[r.RoomIndex], along[r.RoomIndex], normal.EyeHeightM) };
                 int n = Interlocked.Increment(ref done);
-                if (n % step == 0) progress?.Report(0.7 + 0.3 * n / input.Receivers.Count);
+                if (n % step == 0) progress?.Report(0.7 + 0.25 * n / input.Receivers.Count);
             });
+            output.RoomLights = RoomLights(input, surfaces, emitters, walls, normal, factor, token);
+            output.TaskAreas = TaskAreas(input, surfaces, emitters, walls, normal, factor, token);
             output.Quantities = glare ? new List<ResultQuantity> { ResultQuantity.Illuminance, ResultQuantity.Ugr } : new List<ResultQuantity> { ResultQuantity.Illuminance };
             progress?.Report(1);
             return output;
+        }
+
+        static List<RoomLight> RoomLights(CalculationJobInput input, RoomRadiosity surfaces, List<DirectIlluminanceEngine.Emitter> emitters, List<ComputeWall> walls,
+            NormalLighting normal, double factor, CancellationToken token)
+        {
+            List<RoomPolygon> rooms = input.Rooms;
+            var cylindrical = new double[input.Receivers.Count];
+            Parallel.For(0, cylindrical.Length, new ParallelOptions { CancellationToken = token }, i =>
+            {
+                ReceiverPoint r = input.Receivers[i];
+                if (r.RoomIndex < 0 || r.RoomIndex >= rooms.Count) return;
+                var eye = new Vec3(r.Position.X, r.Position.Y, rooms[r.RoomIndex].FloorElevationM + normal.EyeHeightM);
+                double e = surfaces.GatherCylindrical(r.RoomIndex, eye);
+                foreach (DirectIlluminanceEngine.Emitter m in emitters)
+                    if (!m.IsOnOtherLevel(rooms[r.RoomIndex])) e += Cylindrical(m, eye, walls);
+                cylindrical[i] = e * factor;
+            });
+            var list = new List<RoomLight>();
+            foreach (int room in input.Receivers.Select(r => r.RoomIndex).Where(i => i >= 0 && i < rooms.Count).Distinct().OrderBy(i => i))
+            {
+                List<RoomRadiosity.Patch> own = surfaces.GroupOf(room)?.Patches.Where(p => p.Room == room).ToList() ?? new List<RoomRadiosity.Patch>();
+                list.Add(new RoomLight
+                {
+                    RoomIndex = room,
+                    Cylindrical = LightLevel.Of(Enumerable.Range(0, cylindrical.Length).Where(i => input.Receivers[i].RoomIndex == room).Select(i => cylindrical[i]).ToList()),
+                    Walls = OnPatches(own.Where(p => p.Kind == RoomRadiosity.SurfaceKind.Wall && p.Wall.Kind != WallKind.Glazing), factor),
+                    Ceiling = OnPatches(own.Where(p => p.Kind == RoomRadiosity.SurfaceKind.Ceiling), factor)
+                });
+            }
+            return list;
+        }
+
+        static LightLevel OnPatches(IEnumerable<RoomRadiosity.Patch> patches, double factor)
+        {
+            List<RoomRadiosity.Patch> p = patches.ToList();
+            double area = p.Sum(x => x.AreaM2);
+            return !(area > 0) ? null : new LightLevel { AverageLx = factor * p.Sum(x => x.AreaM2 * x.Total) / area, LowestLx = factor * p.Min(x => x.Total) };
+        }
+
+        /// <summary>Mean direct illuminance on vertical planes all around a point: I sin(gamma) / (pi d²) of each part of the opening.</summary>
+        static double Cylindrical(DirectIlluminanceEngine.Emitter m, Vec3 at, List<ComputeWall> walls)
+        {
+            double e = 0;
+            foreach (Vec3 part in m.Parts(Vec3.Distance(m.Centre, at), CoarsePart, out double share))
+            {
+                Vec3 ray = at - part;
+                double d = ray.Length;
+                if (d < 1e-6) continue;
+                double cd = DirectIlluminanceEngine.IntensityTowards(m, ray * (1 / d));
+                if (cd <= 0 || DirectIlluminanceEngine.IsBlocked(part + m.ShadowOffset, at, walls)) continue;
+                e += share * cd * Math.Sqrt(ray.X * ray.X + ray.Y * ray.Y) / (Math.PI * d * d * d);
+            }
+            return e;
+        }
+
+        static List<TaskAreaResult> TaskAreas(CalculationJobInput input, RoomRadiosity surfaces, List<DirectIlluminanceEngine.Emitter> emitters, List<ComputeWall> walls,
+            NormalLighting normal, double factor, CancellationToken token)
+        {
+            var list = new List<TaskAreaResult>();
+            foreach (TaskArea area in normal.TaskAreas ?? new List<TaskArea>())
+            {
+                TaskAreaPoints points = TaskAreaGeometry.Points(area, normal.TaskAreas, input.Rooms);
+                if (points.Task.Count == 0) continue;
+                RoomPolygon room = input.Rooms[points.RoomIndex];
+                double height = area.HeightM ?? input.Settings?.ReceiverHeightM ?? 0;
+                Vec2[] plan = points.Task.Concat(points.Surrounding).ToArray();
+                var lux = new double[plan.Length];
+                Parallel.For(0, plan.Length, new ParallelOptions { CancellationToken = token }, i =>
+                {
+                    var at = new Vec3(plan[i].X, plan[i].Y, room.FloorElevationM + height);
+                    double e = surfaces.Gather(points.RoomIndex, at, Vec3.UnitZ)[0];
+                    foreach (DirectIlluminanceEngine.Emitter m in emitters)
+                        if (!m.IsOnOtherLevel(room)) e += DirectIlluminanceEngine.Illuminance(m, at, Vec3.UnitZ, walls);
+                    lux[i] = e * factor;
+                });
+                double[] task = lux.Take(points.Task.Count).ToArray();
+                list.Add(new TaskAreaResult
+                {
+                    TaskAreaId = area.Id, RoomIndex = points.RoomIndex, HeightM = height, PointCount = task.Length, SurroundingPointCount = points.Surrounding.Count,
+                    Task = LightLevel.Of(task), Surrounding = LightLevel.Of(lux.Skip(task.Length).ToArray()), LowestAt = plan[Array.IndexOf(task, task.Min())]
+                });
+            }
+            return list;
         }
 
         /// <summary>The light on every patch: direct, and with <paramref name="reflected"/> all that the surfaces reflect.</summary>

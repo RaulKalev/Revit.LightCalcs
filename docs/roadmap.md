@@ -122,12 +122,25 @@ Tried in Revit 2026 with one room (T4): entering the values, the checklist, calc
 
 Choices to confirm: the starting reflectances 70 / 50 / 20 %; UGR is given for new luminaires, without the maintenance factor, and 10 stands for everything below; zones (EN 1838) are left out of a normal lighting area.
 
+**Room types** (`Domain/RoomProfiles.cs`): 28 rows with Em, U0, UGR and the cylindrical, wall and ceiling values, filled in only when the user picks one. The standard itself was not at hand; the values were read on 2026-12-22 from public copies of the tables of the 2021 edition, and the user is told to check them:
+
+- [Aura Title, tables of EN 12464-1:2021](https://www.aurataitle.com/wp-content/uploads/2023/05/Normative-interne-1.pdf): all rows.
+- [Performance in Lighting](https://performanceinlighting.com/ww/en/en-12464-1): the office rows agree. The other rows have one source.
+- [Sonel](https://sonel.pl/en/knowledge-centre/press-articles/illuminance-measurements/en-12464-12021-key-lighting-requirements-for-indoor-work-places): the steps and uniformity of the surroundings, the background area, and the heights and uniformity of the cylindrical illuminance.
+
+Boards, bookshelves and loading ramps are left out, because their values are not horizontal ones over a room. The higher values for demanding work, and the lower wall value for small offices, are not offered: type them in.
+
+**Task areas** (`Domain/TaskArea.cs`, Zones page): an outline with points in the middle of cells of at most 0.25 m, at its own height, and the 0.5 m around it. In a room with task areas Em and U0 are judged there and not over the whole room. The surroundings need one step less light than the task (750 to 500, 500 to 300, 300 to 200, 200 to 150 lx, else the same) and a uniformity of 0.4; between two steps the lower one counts. The background area farther out (a third of the surroundings over 3 m) is **not judged**, and the report says so.
+
+**Cylindrical illuminance** is taken at the grid points at eye height, **walls** and **ceiling** as averages over their patches, each with a uniformity of at least 0.1 where a value is required. All walls of a room count together. Checked against `scripts/room_reference.py areas`: walls and ceiling within 0.9 %, cylindrical within 0.6 %, a desk and its surroundings within 0.1 %.
+
 Still to do, in this order:
 
+- Try in Revit: picking task areas, the room types, and drawing them in a view.
+- The background area around the surroundings.
 - Try in Revit: rooms read from Revit Rooms and several rooms in one normal lighting area, and saving the PDF.
 - Compare with DIALux in a normal office: large luminaires, higher light levels (the comparison below used one small emergency luminaire).
-- Task areas and their surroundings instead of the whole room.
-- Reflectance per wall type, ceiling heights read from Revit, illuminance on walls and ceiling, cylindrical illuminance.
+- Reflectance per wall type, ceiling heights read from Revit.
 - Faster runs with many small rooms.
 
 Daylight is out of scope unless decided otherwise.

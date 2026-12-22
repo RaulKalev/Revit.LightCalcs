@@ -66,6 +66,10 @@ namespace LightCalcs.Report
         /// <summary>The EN 1838 verdicts on the area's escape routes and open areas.</summary>
         public List<ZoneAssessment> Zones { get; set; } = new List<ZoneAssessment>();
 
+        /// <summary>The verdicts on the task areas of normal lighting.</summary>
+        public List<TaskAreaAssessment> TaskAreas { get; set; } = new List<TaskAreaAssessment>();
+        public bool HasTaskAreas(RoomStatistics r) => TaskAreas.Any(x => x.Result.RoomIndex == r.RoomIndex);
+
         /// <summary>Whether the area is normal lighting (EN 12464-1), and the values its rooms have to reach.</summary>
         public bool IsNormal => En12464.Applies(Area?.Output);
         public NormalLighting Required => Area?.Required ?? Area?.Input?.Normal ?? new NormalLighting();
@@ -114,6 +118,7 @@ namespace LightCalcs.Report
                     a.Assessments.Add(!a.IsNormal ? criteria
                         : En12464.With(En12464.Assess(room, area.Output, a.Required, area.Status == AreaResultStatus.Outdated, t), criteria));
                 }
+                if (a.IsNormal) a.TaskAreas = En12464.TaskAreas(area.Output, a.Required, null, area.Status != AreaResultStatus.Outdated, t).Where(x => a.Rooms.Any(r => r.RoomIndex == x.Result.RoomIndex)).ToList();
                 a.Zones = En1838.Assess(area.Output);
                 if (area.Status == AreaResultStatus.Outdated) a.Zones = En1838.WithoutVerdict(a.Zones);
                 list.Add(a);
@@ -347,6 +352,7 @@ namespace LightCalcs.Report
                 if (!plans || !output.Has(mode)) continue;
                 PlanFigure fig = PlanFigureBuilder.ForArea(input, output, mode, o.ShowIsolines, o.Language);
                 PlanFigureBuilder.AddZones(fig, input, a.Zones);
+                bool tasks = mode == ResultQuantity.Illuminance && a.TaskAreas.Count > 0;
                 ranges[mode] = PlanFigureBuilder.Range(output, mode);
                 string caption = mode == ResultQuantity.Ugr
                     ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(mode), input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM)
@@ -354,6 +360,11 @@ namespace LightCalcs.Report
                 if (fig.Isolines.Count > 0)
                     caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
                 if (fig.Zones.Count > 0) caption += " " + (fig.Zones.Any(z => z.Outcome != RoomOutcome.NotAssessed) ? t.ZonesCaption : t.ZonesCaptionPlain);
+                if (tasks)
+                {
+                    fig.Zones.AddRange(PlanFigureBuilder.TaskAreas(a.TaskAreas.Select(x => x.Area), a.TaskAreas));
+                    caption += " " + t.TaskAreasCaption;
+                }
                 if (a.Zones.Any(z => ZoneResult.IsPoint(z.Zone.Kind))) caption += " " + t.PlacesCaption;
                 if (fig.Zones.Any(z => z.Dark.Count > 0)) caption += " " + t.ZonesCaptionDark;
                 if (fig.Zones.Any(z => z.Glaring.Count > 0)) caption += " " + t.ZonesCaptionGlare;
@@ -404,9 +415,10 @@ namespace LightCalcs.Report
                 RoomAssessment ra = a.Assessments[i];
                 ModeStatistics e = a.Rooms[i][ResultQuantity.Illuminance], g = a.Rooms[i][ResultQuantity.Ugr];
                 CellStatus Of(string name) => ra.Results.Any(r => r.Name == name && !r.Passed) ? CellStatus.Fail : CellStatus.None;
+                bool byTask = a.HasTaskAreas(a.Rooms[i]);
                 TableRow row = table.AddRow(PlanFigureBuilder.RoomDisplayName(a.Rooms[i].Name),
-                    e == null ? "–" : En12464.Lux(e.Mean, n.RequiredAverageLx), Limit("≥", n.RequiredAverageLx),
-                    e == null ? "–" : En12464.Uniformity(e.UniformityMinToMean()), Limit("≥", n.RequiredUniformity),
+                    e == null ? "–" : En12464.Lux(e.Mean, byTask ? null : n.RequiredAverageLx), Limit("≥", byTask ? null : n.RequiredAverageLx),
+                    e == null ? "–" : En12464.Uniformity(e.UniformityMinToMean()), Limit("≥", byTask ? null : n.RequiredUniformity),
                     a.Rooms[i].TabularUgr is double u ? En12464.Tabular(u) : "–", Limit("≤", n.HighestUgr),
                     g == null || g.Count == 0 ? "–" : En12464.Glare(g.Max), CriteriaEvaluator.OutcomeText(ra.Outcome, t));
                 row.Status = new[] { CellStatus.None, Of(t.CritEm), CellStatus.None, Of(t.CritU0), CellStatus.None, Of(t.CritUgr), CellStatus.None, CellStatus.None,
@@ -419,6 +431,73 @@ namespace LightCalcs.Report
             if (a.Rooms.Any(r => r.TabularUgr == null)) b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.NoGlareReason });
             foreach (RoomNotAssessedReason r in a.Assessments.Select(x => x.Reason).Where(x => x != RoomNotAssessedReason.None && x != RoomNotAssessedReason.NoGlare).Distinct())
                 b.Add(new ParagraphBlock { Style = r == RoomNotAssessedReason.NoRequirements ? ParagraphStyle.Note : ParagraphStyle.Warning, Text = t.RoomNotAssessedText(r) });
+            if (!string.IsNullOrWhiteSpace(n.UtilisationProfile)) b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.UtilisationProfile + ": " + RoomProfiles.Describe(n, t.Language == ReportLanguage.Estonian) });
+            if (a.Rooms.Any(r => r.Light != null)) AddSurfaces(b, a, t);
+            if (a.TaskAreas.Count == 0) return;
+            b.Heading(2, t.TaskAreasHeading, false);
+            b.Add(TaskAreaTable(a, a.TaskAreas, t, a.Rooms.Count > 1));
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.TaskAreasNote });
+        }
+
+        /// <summary>Cylindrical illuminance and the averages of the walls and the ceiling of each room.</summary>
+        static void AddSurfaces(Blocks b, AreaAnalysis a, ReportText t)
+        {
+            NormalLighting n = a.Required;
+            var table = new TableBlock
+            {
+                TextScale = 0.86f,
+                Columns =
+                {
+                    new TableColumn(t.Room, 2.4f), new TableColumn("Em,z lx", 1.3f, CellAlign.Right), new TableColumn(t.Target, 0.9f, CellAlign.Right),
+                    new TableColumn(t.WallsShort, 1.3f, CellAlign.Right), new TableColumn(t.Target, 0.9f, CellAlign.Right),
+                    new TableColumn(t.CeilingShort, 1.3f, CellAlign.Right), new TableColumn(t.Target, 0.9f, CellAlign.Right)
+                }
+            };
+            string Limit(double? v) => v is double x ? "≥ " + En12464.Number(x) : "–";
+            string Value(LightLevel l, double? limit) => l == null ? "–" : En12464.Lux(l.AverageLx, limit) + " (" + En12464.Uniformity(l.Uniformity) + ")";
+            for (int i = 0; i < a.Rooms.Count; i++)
+            {
+                RoomLight l = a.Rooms[i].Light;
+                CellStatus Of(string name) => a.Assessments[i].Results.Any(r => r.Name == name && !r.Passed) ? CellStatus.Fail : CellStatus.None;
+                TableRow row = table.AddRow(PlanFigureBuilder.RoomDisplayName(a.Rooms[i].Name), Value(l?.Cylindrical, n.RequiredCylindricalLx), Limit(n.RequiredCylindricalLx),
+                    Value(l?.Walls, n.RequiredWallLx), Limit(n.RequiredWallLx), Value(l?.Ceiling, n.RequiredCeilingLx), Limit(n.RequiredCeilingLx));
+                row.Status = new[] { CellStatus.None, Of(t.CritCylindrical), CellStatus.None, Of(t.CritWalls), CellStatus.None, Of(t.CritCeiling), CellStatus.None };
+            }
+            b.Heading(2, t.SurfacesHeading, false);
+            b.Add(table);
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, t.SurfacesNote, a.Area.Input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM) });
+        }
+
+        /// <summary>One row per task area: its average and uniformity, those around it, what is required and the verdict.</summary>
+        static TableBlock TaskAreaTable(AreaAnalysis a, IEnumerable<TaskAreaAssessment> areas, ReportText t, bool rooms)
+        {
+            var table = new TableBlock
+            {
+                TextScale = 0.86f,
+                Columns =
+                {
+                    new TableColumn(t.TaskAreaTitle, 2.2f), new TableColumn("Em lx", 0.9f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right),
+                    new TableColumn("U0", 0.7f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn(t.SurroundingTitle, 1.1f, CellAlign.Right),
+                    new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn("U0", 0.7f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn(t.Result, 1.1f)
+                }
+            };
+            string Limit(double? v) => v is double x ? "≥ " + En12464.Number(x) : "–";
+            foreach (TaskAreaAssessment x in areas)
+            {
+                LightLevel own = x.Result.Task, around = x.Result.Surrounding;
+                string room = rooms ? PlanFigureBuilder.RoomDisplayName(a.Rooms.First(r => r.RoomIndex == x.Result.RoomIndex).Name) + ": " : "";
+                TableRow row = table.AddRow(room + x.Area.Name, En12464.Lux(own.AverageLx, x.RequiredLx), Limit(x.RequiredLx), En12464.Uniformity(own.Uniformity), Limit(x.RequiredUniformity),
+                    around == null ? "–" : En12464.Lux(around.AverageLx, x.SurroundingLx), Limit(x.SurroundingLx), around == null ? "–" : En12464.Uniformity(around.Uniformity), Limit(x.SurroundingUniformity),
+                    CriteriaEvaluator.OutcomeText(x.Outcome, t));
+                bool judged = x.Results.Count > 0;
+                CellStatus Low(double? value, double? limit) => judged && value < limit - 1e-9 ? CellStatus.Fail : CellStatus.None;
+                row.Status = new[]
+                {
+                    CellStatus.None, Low(own.AverageLx, x.RequiredLx), CellStatus.None, Low(own.Uniformity, x.RequiredUniformity), CellStatus.None,
+                    Low(around?.AverageLx, x.SurroundingLx), CellStatus.None, Low(around?.Uniformity, x.SurroundingUniformity), CellStatus.None, CriteriaEvaluator.OutcomeStatus(x.Outcome)
+                };
+            }
+            return table;
         }
 
         static string FactorText(double? factor, ReportText t) =>
@@ -736,12 +815,13 @@ namespace LightCalcs.Report
                 {
                     Columns =
                     {
-                        new TableColumn(t.Area, 2.4f), new TableColumn(t.CritEm, 1.8f, CellAlign.Right), new TableColumn(t.CritU0, 1.8f, CellAlign.Right),
-                        new TableColumn(t.CritUgr, 1.2f, CellAlign.Right)
+                        new TableColumn(t.Area, 2.2f), new TableColumn("Em", 1f, CellAlign.Right), new TableColumn("U0", 0.8f, CellAlign.Right), new TableColumn("UGR", 0.8f, CellAlign.Right),
+                        new TableColumn("Em,z", 1f, CellAlign.Right), new TableColumn(t.CritWalls, 1.2f, CellAlign.Right), new TableColumn(t.CritCeiling, 1.2f, CellAlign.Right)
                     }
                 };
                 foreach (AreaAnalysis a in normal)
-                    required.AddRow(a.Area.Label(t), Limit("≥", a.Required.RequiredAverageLx, " lx"), Limit("≥", a.Required.RequiredUniformity, ""), Limit("≤", a.Required.HighestUgr, ""));
+                    required.AddRow(a.Area.Label(t), Limit("≥", a.Required.RequiredAverageLx, " lx"), Limit("≥", a.Required.RequiredUniformity, ""), Limit("≤", a.Required.HighestUgr, ""),
+                        Limit("≥", a.Required.RequiredCylindricalLx, " lx"), Limit("≥", a.Required.RequiredWallLx, " lx"), Limit("≥", a.Required.RequiredCeilingLx, " lx"));
                 b.Add(required);
                 if (!c.AnyChecked && normal.Count == areas.Count) return;
             }
@@ -791,6 +871,7 @@ namespace LightCalcs.Report
             if (areas.Any(a => a.IsNormal))
             {
                 foreach (string text in t.RoomMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
+                if (areas.Any(a => a.Rooms.Any(r => r.Light != null))) b.Add(new ParagraphBlock { Text = t.SurfaceMethod });
                 if (areas.Any(a => a.IsNormal && a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.RoomMethodWithFactor });
                 if (areas.Any(a => a.IsNormal && !a.Area.Output.MaintenanceFactor.HasValue) && !areas.Any(a => !a.IsNormal && !a.Area.Output.MaintenanceFactor.HasValue))
                     b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
@@ -830,6 +911,17 @@ namespace LightCalcs.Report
                 if (m != ResultQuantity.Illuminance || !areas.Any(a => a.IsNormal)) continue;
                 head.Add("U0");
                 cells.Add(r => r[m] == null ? "" : N(En12464.ShownUniformity(r[m].UniformityMinToMean()), "0.00"));
+            }
+            if (areas.Any(a => a.Rooms.Any(r => r.Light != null)))
+            {
+                void Level(string name, Func<RoomLight, LightLevel> of)
+                {
+                    head.Add(name);
+                    cells.Add(r => r.Light == null || of(r.Light) == null ? "" : N(of(r.Light).AverageLx, "0.0"));
+                }
+                Level("Em,z lx", l => l.Cylindrical);
+                Level(t.WallsShort, l => l.Walls);
+                Level(t.CeilingShort, l => l.Ceiling);
             }
             head.Add(t.Result);
             AppendSyntheticNotice(sb, areas, t);

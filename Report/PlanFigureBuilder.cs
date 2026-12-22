@@ -123,6 +123,21 @@ namespace LightCalcs.Report
             return list;
         }
 
+        /// <summary>Task areas as drawn on plans: the outline in the verdict's colour, the average and the place of the lowest value.</summary>
+        public static List<FigureZone> TaskAreas(IEnumerable<TaskArea> areas, IEnumerable<TaskAreaAssessment> assessed)
+        {
+            List<TaskAreaAssessment> known = (assessed ?? new List<TaskAreaAssessment>()).ToList();
+            return (areas ?? new List<TaskArea>()).Where(x => x.Outline.Count >= 3).Select(x =>
+            {
+                TaskAreaAssessment a = known.FirstOrDefault(k => k.Area.Id == x.Id);
+                var f = new FigureZone { Name = x.Name, Outcome = a?.Outcome ?? RoomOutcome.NotAssessed, Evaluated = { new List<Vec2>(x.Outline) } };
+                if (a == null) return f;
+                f.MinAt = a.Result.LowestAt;
+                f.MinText = "Ē " + En12464.Lux(a.Result.Task.AverageLx, a.RequiredLx) + " lx";
+                return f;
+            }).ToList();
+        }
+
         /// <summary>Adds the job's zones to an area figure.</summary>
         public static void AddZones(PlanFigure f, CalculationJobInput input, List<ZoneAssessment> assessed) =>
             f.Zones.AddRange(Zones(input.Zones, assessed).Where(z => assessed.Count > 0));

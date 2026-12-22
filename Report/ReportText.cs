@@ -247,14 +247,14 @@ namespace LightCalcs.Report
             CritUgr = et ? "UGR (tabelimeetod)" : "UGR (tabular method)";
             RoomLightingHeading = et ? "Ruumide valgustus (EN 12464-1)" : "Room lighting (EN 12464-1)";
             RoomLightingNote = et
-                ? "Em on valgustustiheduse keskmine arvutuskõrgusel, U0 selle väikseima väärtuse ja keskmise suhe. Hooldetegur {0}. Nõutud väärtused on sisestanud koostaja; LightCalcs ei võta neid standardist."
-                : "Em is the average illuminance at the calculation height, U0 its lowest value divided by the average. Maintenance factor {0}. The required values were entered by the author; LightCalcs does not take them from the standard.";
+                ? "Em on valgustustiheduse keskmine arvutuskõrgusel, U0 selle väikseima väärtuse ja keskmise suhe. Hooldetegur {0}. Nõutud väärtused valis või sisestas koostaja."
+                : "Em is the average illuminance at the calculation height, U0 its lowest value divided by the average. Maintenance factor {0}. The required values were chosen or entered by the author.";
             GlareNote = et
                 ? "UGR on arvutatud tabelimeetodiga, milleks standardi piirväärtused on mõeldud, ja ümardatud täisarvuni; hinnang tehakse selle järgi. UGR max on suurim väärtus arvutuspunktides ja on antud teadmiseks."
                 : "UGR is calculated by the tabular method, which the standard's limits are meant for, and rounded to a whole number; the rooms are judged by it. UGR max is the highest value at the grid points and is given for information.";
             RequiredIntro = et
-                ? "Tavavalgustuse alade ruume võrreldi väärtustega, mille koostaja sisestas (EN 12464-1 või lähteülesande järgi)."
-                : "The rooms of normal lighting areas are compared with the values the author entered (from EN 12464-1 or the project's brief).";
+                ? "Tavavalgustuse alade ruume võrreldi väärtustega, mille koostaja valis või sisestas (EN 12464-1 või lähteülesande järgi)."
+                : "The rooms of normal lighting areas are compared with the values the author chose or entered (from EN 12464-1 or the project's brief).";
             NoRequirementsReason = et ? "Ruume ei hinnatud, sest nõutud väärtusi pole sisestatud." : "Rooms were not assessed because no required values were entered.";
             NoFactorRoomsReason = et
                 ? "Ruume ei hinnatud, sest hooldetegur on sisestamata. Nõutud keskmine on hooldeväärtus."
@@ -334,6 +334,7 @@ namespace LightCalcs.Report
             : reason == RoomNotAssessedReason.NoMaintenanceFactor ? NoFactorRoomsReason
             : reason == RoomNotAssessedReason.NoGlare ? NoGlareReason
             : reason == RoomNotAssessedReason.Outdated ? OutdatedRoomsReason
+            : reason == RoomNotAssessedReason.OlderResult ? OlderRoomsReason
             : reason == RoomNotAssessedReason.NoValues ? NoRoomValuesReason : "";
 
         /// <summary>The notice on everything made from synthetic test data.</summary>

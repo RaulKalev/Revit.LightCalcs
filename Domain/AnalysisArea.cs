@@ -372,6 +372,12 @@ namespace LightCalcs.Domain
                 NormalLighting n = a.Normal ?? new NormalLighting();
                 sb.Append("N:"); N(n.CeilingReflectance); N(n.WallReflectance); N(n.FloorReflectance); N(n.EyeHeightM);
                 if (n.CeilingHeightM is double height) { sb.Append('h'); N(height); }
+                foreach (TaskArea t in n.TaskAreas ?? new List<TaskArea>())
+                {
+                    sb.Append("T:"); S(t.Id);
+                    if (t.HeightM is double at) { sb.Append('h'); N(at); }
+                    foreach (Vec2 v in t.Outline) P(v);
+                }
             }
             if (a.MaintenanceFactor is double mf) { sb.Append("M:"); N(mf); }
             // Normal lighting does not calculate the zones

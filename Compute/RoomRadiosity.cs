@@ -180,6 +180,34 @@ namespace LightCalcs.Compute
             return e;
         }
 
+        /// <summary>
+        /// Reflected cylindrical illuminance (lx) at a point of a room: the mean on vertical planes in all directions. A patch at
+        /// a distance counts as a point, whose mean is I sin(gamma) / (pi d²); a near one is taken exactly in 16 directions.
+        /// </summary>
+        public double GatherCylindrical(int room, Vec3 at)
+        {
+            Group g = GroupOf(room);
+            if (g == null) return 0;
+            double e = 0;
+            foreach (Patch p in g.Patches)
+            {
+                double exitance = p.Reflectance * p.Total;
+                if (exitance <= 0) continue;
+                Vec3 ray = at - p.Centre;
+                double front = Vec3.Dot(p.Normal, ray);
+                if (front <= 1e-9) continue;
+                double d = ray.Length, share = 0;
+                if (d > 3 * p.SizeM)
+                    share = p.AreaM2 * front * Math.Sqrt(ray.X * ray.X + ray.Y * ray.Y) / (Math.PI * Math.PI * d * d * d * d);
+                else
+                    foreach (Vec3 n in Around) share += Share(at, n, p) / Around.Length;
+                if (share > 0) e += share * Open(at, p, g.Screens) * exitance;
+            }
+            return e;
+        }
+
+        static readonly Vec3[] Around = Enumerable.Range(0, 16).Select(i => new Vec3(Math.Cos((i + 0.5) * Math.PI / 8), Math.Sin((i + 0.5) * Math.PI / 8), 0)).ToArray();
+
         // ------------------------------------------------------------------ what a point sees
 
         static double View(Vec3 at, Vec3 normal, Patch p, List<ComputeWall> screens)

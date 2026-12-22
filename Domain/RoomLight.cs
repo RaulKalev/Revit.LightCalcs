@@ -1,0 +1,53 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LightCalcs.Domain
+{
+    /// <summary>Average and lowest illuminance of a surface or a set of points, lx.</summary>
+    public class LightLevel
+    {
+        public double AverageLx { get; set; }
+        public double LowestLx { get; set; }
+
+        /// <summary>Lowest : average; NaN in the dark.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public double Uniformity => AverageLx > 0 ? LowestLx / AverageLx : double.NaN;
+
+        /// <summary>Null when there are no points.</summary>
+        public static LightLevel Of(IReadOnlyCollection<double> lux) =>
+            lux.Count == 0 ? null : new LightLevel { AverageLx = lux.Average(), LowestLx = lux.Min() };
+    }
+
+    /// <summary>
+    /// What normal lighting gives a room besides the values at the grid's points. All with the job's maintenance factor; null
+    /// where the room has no such surface.
+    /// </summary>
+    public class RoomLight
+    {
+        public int RoomIndex { get; set; }
+
+        /// <summary>Cylindrical illuminance: the mean on vertical planes all around, at the grid's places and the observers' eye height.</summary>
+        public LightLevel Cylindrical { get; set; }
+
+        /// <summary>All the room's walls together, without glazing; the lowest is of a piece of about 0.25 m.</summary>
+        public LightLevel Walls { get; set; }
+        public LightLevel Ceiling { get; set; }
+    }
+
+    /// <summary>The illuminance on one <see cref="TaskArea"/> and on the 0.5 m around it.</summary>
+    public class TaskAreaResult
+    {
+        public string TaskAreaId { get; set; } = "";
+        public int RoomIndex { get; set; } = -1;
+        public double HeightM { get; set; }
+        public int PointCount { get; set; }
+        public int SurroundingPointCount { get; set; }
+        public LightLevel Task { get; set; }
+
+        /// <summary>Null when nothing of the room is left around it.</summary>
+        public LightLevel Surrounding { get; set; }
+
+        /// <summary>Where the lowest value of the task area is.</summary>
+        public Vec2 LowestAt { get; set; }
+    }
+}

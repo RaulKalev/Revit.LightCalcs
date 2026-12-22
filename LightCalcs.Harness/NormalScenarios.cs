@@ -64,6 +64,51 @@ namespace LightCalcs.Harness
             }
         };
 
+        /// <summary>The same office judged on two desks, and on its faces (cylindrical), walls and ceiling. One desk stands in a dark corner and fails.</summary>
+        public static Scenario TaskAreas()
+        {
+            TaskArea Desk(string name, double x1, double y1, double x2, double y2, double? lux = null) => new TaskArea
+            {
+                Name = name, HeightM = 0.75, RequiredAverageLx = lux, Outline = { new Vec2(x1, y1), new Vec2(x2, y1), new Vec2(x2, y2), new Vec2(x1, y2) }
+            };
+            return new Scenario
+            {
+                Spec = new ScenarioSpec
+                {
+                    Name = "normal_task_areas",
+                    Description = "The plugin's own calculation: the room of normal_office judged on two desks and the 0.5 m around them, on the cylindrical illuminance, the walls and " +
+                                  "the ceiling. The second desk stands in a corner and needs more light than it gets. The required values are made up for the test.",
+                    RealEngine = true,
+                    Mode = CalculationMode.Normal,
+                    Normal = new NormalLighting
+                    {
+                        RequiredAverageLx = 150, RequiredUniformity = 0.6, HighestUgr = 19, RequiredCylindricalLx = 50, RequiredWallLx = 75, RequiredCeilingLx = 30,
+                        TaskAreas = { Desk("Desk 1", 2.2, 1.3, 3.8, 2.1), Desk("Desk 2", 0.1, 3.1, 1.7, 3.9, 200) }
+                    },
+                    MaintenanceFactor = 0.8,
+                    ReceiverHeightM = 0.8,
+                    Walls = ScenarioSpec.RectangleWalls(0, 0, 6, 4),
+                    Luminaires = { Light(1.5, 2, 3), Light(4.5, 2, 3) }
+                },
+                Checks = (run, ctx) =>
+                {
+                    Points(run, ctx, 0.8, (1.5, 2, 270.84, 17.92), (3, 2, 233.46, 15.13));
+                    void Near(string what, double lux, double expected) =>
+                        ctx.Assert($"{what}: {expected * 0.8:0.00} lx (±1.5 %)", Math.Abs(lux / (expected * 0.8) - 1) <= 0.015, $"{lux:0.00} lx");
+                    RoomLight l = run.Output.RoomLights.Single();
+                    Near("average on the walls", l.Walls.AverageLx, 103.51);
+                    Near("average on the ceiling", l.Ceiling.AverageLx, 44.34);
+                    TaskAreaResult desk = run.Output.TaskAreas.First();
+                    Near("average on desk 1", desk.Task.AverageLx, 230.84);
+                    Near("average on the 0.5 m around it", desk.Surrounding.AverageLx, 227.10);
+                    RoomAssessment a = Assess(run).Single();
+                    ctx.Assert("the room fails on desk 2 and its surroundings only", a.Outcome == RoomOutcome.Fail && a.Results.Count(r => !r.Passed) == 2 && a.Results.All(r => r.Passed != r.Name.Contains("Desk 2")),
+                        string.Join(" | ", a.Results.Select(r => r.Name + ": " + r.Value + (r.Passed ? "" : " (fails)"))));
+                    ctx.Assert("the average and the uniformity are judged on the desks, not over the room", a.Results.Count == 8, a.Results.Count.ToString());
+                }
+            };
+        }
+
         /// <summary>
         /// Two Revit rooms joined by a room separation line: light passes and is reflected between them as in the L-shaped room they form together.
         /// </summary>

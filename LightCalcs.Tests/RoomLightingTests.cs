@@ -175,6 +175,66 @@ namespace LightCalcs.Tests
             Assert.InRange(o.Results[0].Values[1], ugr - 0.1, ugr + 0.1);
         }
 
+        static TaskArea Desk(string name, double x1, double y1, double x2, double y2, double? height = null) =>
+            new TaskArea { Name = name, Outline = { new Vec2(x1, y1), new Vec2(x2, y1), new Vec2(x2, y2), new Vec2(x1, y2) }, HeightM = height };
+
+        /// <summary>Averages on the walls and the ceiling and the cylindrical illuminance at a point (lx), by "room_reference.py areas"; its random error is below 0.3 %.</summary>
+        [Theory]
+        [InlineData("rectangle", 1.5, 2, 103.51, 44.34, 70.27)]
+        [InlineData("rectangle", 3, 2, 103.51, 44.34, 102.06)]
+        [InlineData("suspended", 3, 2, 48.34, 20.05, 53.97)]
+        [InlineData("suspended", 5.5, 3.5, 48.34, 20.05, 15.21)]
+        [InlineData("lshape", 6, 1.5, 37.06, 15.11, 53.06)]
+        [InlineData("lshape", 1.5, 6.5, 37.06, 15.11, 1.30)]
+        public void WallsCeilingAndCylindrical_MatchThePathTracer(string scene, double x, double y, double walls, double ceiling, double cylindrical)
+        {
+            RoomLight l = Assert.Single(Run(Scene(scene, x, y)).RoomLights);
+            _output.WriteLine($"{scene} ({x}, {y}): walls {l.Walls.AverageLx:0.00} ({(l.Walls.AverageLx / walls - 1) * 100:+0.00;-0.00} %), ceiling {l.Ceiling.AverageLx:0.00} ({(l.Ceiling.AverageLx / ceiling - 1) * 100:+0.00;-0.00} %), " +
+                              $"cylindrical {l.Cylindrical.AverageLx:0.00} ({(l.Cylindrical.AverageLx / cylindrical - 1) * 100:+0.00;-0.00} %)");
+            Assert.InRange(l.Walls.AverageLx / walls, 0.985, 1.015);
+            Assert.InRange(l.Ceiling.AverageLx / ceiling, 0.98, 1.02);
+            Assert.InRange(l.Cylindrical.AverageLx / cylindrical, 0.98, 1.02);
+            Assert.InRange(l.Walls.LowestLx, 0, l.Walls.AverageLx);
+        }
+
+        [Fact]
+        public void TaskArea_MatchesThePathTracer_AndTheGridAtTheSamePlaces()
+        {
+            CalculationJobInput input = Scene("rectangle", 3, 2);
+            input.MaintenanceFactor = 0.8;
+            input.Normal.TaskAreas.Add(Desk("Desk", 2.2, 1.3, 3.8, 2.1, 0.75));
+            CalculationJobOutput o = Run(input);
+            TaskAreaResult r = Assert.Single(o.TaskAreas);
+            _output.WriteLine($"task {r.Task.AverageLx / 0.8:0.00} lx ({r.PointCount} points), around {r.Surrounding.AverageLx / 0.8:0.00} lx ({r.SurroundingPointCount} points)");
+            Assert.Equal((0, 0.75), (r.RoomIndex, r.HeightM));
+            Assert.InRange(r.Task.AverageLx / (0.8 * 230.84), 0.99, 1.01);
+            Assert.InRange(r.Surrounding.AverageLx / (0.8 * 227.10), 0.99, 1.01);
+
+            // The same points as an ordinary grid get the same values
+            List<Vec2> at = TaskAreaGeometry.Points(input.Normal.TaskAreas[0], input.Normal.TaskAreas, input.Rooms).Task;
+            CalculationJobInput grid = Job(input.Rooms[0], input.Walls, input.Sources, 0.75, at.Select(p => (p.X, p.Y)).ToArray());
+            grid.MaintenanceFactor = 0.8;
+            double[] lux = Run(grid).ValuesOf(ResultQuantity.Illuminance);
+            Assert.Equal(lux.Average(), r.Task.AverageLx, 6);
+            Assert.Equal(lux.Min(), r.Task.LowestLx, 6);
+            Assert.Equal(1.38, r.LowestAt.Y, 6);          // farthest from the luminaires; the room is symmetric, so x can be either of two
+
+            input.Mode = CalculationMode.Emergency;
+            CalculationJobOutput emergency = JobRunner.Compute(input, CancellationToken.None, null);
+            Assert.Empty(emergency.TaskAreas);
+            Assert.Empty(emergency.RoomLights);
+        }
+
+        [Fact]
+        public void Cylindrical_OfABlackRoomIsTheIntensityTowardsThePoint()
+        {
+            // I sin(gamma) / (pi d²) with I = 1000 cos(gamma), 1.5 m beside a small luminaire 1.8 m higher
+            CalculationJobInput input = Job(Room(3, Rectangle), Walls(Rectangle), new[] { Source(Lambert("0.01 0.01 0"), 2, 2, 3) }, 0.8, (3.5, 2));
+            input.Normal = Grey(0);
+            double d = Math.Sqrt(1.5 * 1.5 + 1.8 * 1.8);
+            Assert.Equal(1000 * (1.8 / d) * (1.5 / d) / (Math.PI * d * d), Run(input).RoomLights[0].Cylindrical.AverageLx, 2);
+        }
+
         CalculationJobInput Scene(string scene, params double[] at)
         {
             string f = Lambert();

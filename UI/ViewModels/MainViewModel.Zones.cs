@@ -64,7 +64,8 @@ namespace LightCalcs.UI.ViewModels
         {
             _drewZonesOnly = false;
             List<FigureZone> zones = PlanZones;
-            bool outdated = Zones.Count > 0 && Zones.All(z => z.Assessment == null) && LastOutput?.ZoneResults?.Count > 0;
+            bool outdated = IsNormalLighting ? TaskAreas.Count > 0 && TaskAreas.All(t => t.Assessment == null) && LastOutput?.TaskAreas?.Count > 0
+                : Zones.Count > 0 && Zones.All(z => z.Assessment == null) && LastOutput?.ZoneResults?.Count > 0;
             text = viewName => ZoneDrawing.Summary(zones, outdated, viewName);
             if (zones.Count == 0) return null;
             var words = new ReportText(_project?.ReportOptions?.Language ?? ReportLanguage.English);
@@ -120,9 +121,9 @@ namespace LightCalcs.UI.ViewModels
                             (zone.Kind != ZoneKind.Equipment || a.Zone.HeightM == zone.HeightM);
                 z.Assessment = same ? a : null;
             }
-            // Normal lighting does not calculate the zones
-            PlanZones = IsNormalLighting ? new List<FigureZone>() : PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
             RefreshRoomResults(current);
+            // Normal lighting does not calculate the zones; it has task areas instead
+            PlanZones = IsNormalLighting ? PlanFigureBuilder.TaskAreas(_normal.TaskAreas, TaskAreas.Where(x => x.Assessment != null).Select(x => x.Assessment)) : PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
         }
 
         private void ApplyZones(AnalysisArea area)

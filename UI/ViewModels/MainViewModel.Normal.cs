@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using LightCalcs.Domain;
 using LightCalcs.IO;
@@ -42,8 +43,14 @@ namespace LightCalcs.UI.ViewModels
             [nameof(EyeHeightText)] = new NormalField { Min = 0.5, Max = 3, Unit = "m", Get = n => n.EyeHeightM, Set = (n, v) => n.EyeHeightM = v.Value },
             [nameof(RequiredAverageText)] = new NormalField { Min = 1, Max = 100000, Unit = "lx", IsOptional = true, Get = n => n.RequiredAverageLx, Set = (n, v) => n.RequiredAverageLx = v },
             [nameof(RequiredUniformityText)] = new NormalField { Min = 0.01, Max = 1, IsOptional = true, Get = n => n.RequiredUniformity, Set = (n, v) => n.RequiredUniformity = v },
-            [nameof(HighestUgrText)] = new NormalField { Min = 10, Max = 40, IsOptional = true, Get = n => n.HighestUgr, Set = (n, v) => n.HighestUgr = v }
+            [nameof(HighestUgrText)] = new NormalField { Min = 10, Max = 40, IsOptional = true, Get = n => n.HighestUgr, Set = (n, v) => n.HighestUgr = v },
+            [nameof(RequiredCylindricalText)] = Lux(n => n.RequiredCylindricalLx, (n, v) => n.RequiredCylindricalLx = v),
+            [nameof(RequiredWallText)] = Lux(n => n.RequiredWallLx, (n, v) => n.RequiredWallLx = v),
+            [nameof(RequiredCeilingText)] = Lux(n => n.RequiredCeilingLx, (n, v) => n.RequiredCeilingLx = v)
         };
+
+        private static NormalField Lux(Func<NormalLighting, double?> get, Action<NormalLighting, double?> set) =>
+            new NormalField { Min = 1, Max = 100000, Unit = "lx", IsOptional = true, Get = get, Set = set };
 
         private static NormalField Percent(Func<NormalLighting, double> get, Action<NormalLighting, double> set) => new NormalField
         {
@@ -74,6 +81,7 @@ namespace LightCalcs.UI.ViewModels
             }
             else _normalTexts[property] = text;
             OnPropertyChanged(property);
+            OnPropertyChanged(nameof(SelectedRoomProfile));
             RefreshZones();
             RefreshPreflight();
         }
@@ -86,6 +94,26 @@ namespace LightCalcs.UI.ViewModels
         public string RequiredAverageText { get => NormalText(nameof(RequiredAverageText)); set => SetNormal(nameof(RequiredAverageText), value); }
         public string RequiredUniformityText { get => NormalText(nameof(RequiredUniformityText)); set => SetNormal(nameof(RequiredUniformityText), value); }
         public string HighestUgrText { get => NormalText(nameof(HighestUgrText)); set => SetNormal(nameof(HighestUgrText), value); }
+        public string RequiredCylindricalText { get => NormalText(nameof(RequiredCylindricalText)); set => SetNormal(nameof(RequiredCylindricalText), value); }
+        public string RequiredWallText { get => NormalText(nameof(RequiredWallText)); set => SetNormal(nameof(RequiredWallText), value); }
+        public string RequiredCeilingText { get => NormalText(nameof(RequiredCeilingText)); set => SetNormal(nameof(RequiredCeilingText), value); }
+
+        public IReadOnlyList<RoomProfile> RoomProfileOptions => RoomProfiles.All;
+
+        /// <summary>The row whose values the fields have now. Choosing one fills them in; editing a field afterwards leaves none chosen.</summary>
+        public RoomProfile SelectedRoomProfile
+        {
+            get => RoomProfiles.Of(_normal) is RoomProfile p && p.Matches(_normal) && _normalTexts.Count == 0 ? p : null;
+            set
+            {
+                if (value == null || value == SelectedRoomProfile) return;
+                value.ApplyTo(_normal);
+                ShowNormal();
+                RefreshZones();
+                RefreshPreflight();
+                StatusMessage = $"{value.Name}: required values filled in from public summaries of {RoomProfiles.Edition}, row {value.Key}. Check them against the standard.";
+            }
+        }
 
         /// <summary>What the room is used for, as the author names it; only printed in the report.</summary>
         public string UtilisationProfileText
@@ -95,6 +123,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 _normal.UtilisationProfile = (value ?? "").Trim();
                 OnPropertyChanged(nameof(UtilisationProfileText));
+                OnPropertyChanged(nameof(SelectedRoomProfile));
             }
         }
 
@@ -135,7 +164,70 @@ namespace LightCalcs.UI.ViewModels
         {
             _mode = area.Mode;
             _normal = area.Normal ?? new NormalLighting();
+            foreach (TaskAreaViewModel t in TaskAreas) t.PropertyChanged -= OnRowChanged;     // Clear() does not report the old rows
+            TaskAreas.Clear();
+            foreach (TaskArea t in _normal.TaskAreas) TaskAreas.Add(new TaskAreaViewModel(t));
+            SelectedTaskArea = null;
             ShowNormal();
+        }
+
+        // ---- Task areas (Zones page) ----
+
+        /// <summary>The task areas of <see cref="_normal"/>, which holds the same objects.</summary>
+        public ObservableCollection<TaskAreaViewModel> TaskAreas { get; } = new ObservableCollection<TaskAreaViewModel>();
+
+        private TaskAreaViewModel _selectedTaskArea;
+        public TaskAreaViewModel SelectedTaskArea
+        {
+            get => _selectedTaskArea;
+            set { _selectedTaskArea = value; OnPropertyChanged(nameof(SelectedTaskArea)); OnPropertyChanged(nameof(HasSelectedTaskArea)); }
+        }
+
+        public bool HasSelectedTaskArea => _selectedTaskArea != null;
+
+        private void StoreTaskAreas()
+        {
+            _normal.TaskAreas = TaskAreas.Select(t => t.GetArea()).ToList();
+            SaveSettingsCore();
+            RefreshZones();
+            RefreshPreflight();
+        }
+
+        /// <summary>Lets the user pick the lines around one or more task areas, such as desks.</summary>
+        public void AddTaskAreas(Action hideWindow, Action showWindow)
+        {
+            List<WallSegment2D> lines = PickLines("Select the detail lines around the desks or other task areas, several at once if you like. Press Finish when done.", hideWindow, showWindow);
+            if (lines == null) return;
+            List<List<Vec2>> outlines = TaskAreaGeometry.Outlines(lines, out int open);
+            if (outlines.Count == 0) { StatusMessage = "The lines do not enclose an area. Pick lines that join end to end all the way around."; return; }
+            int n = 1;
+            foreach (List<Vec2> outline in outlines)
+            {
+                while (TaskAreas.Any(t => string.Equals(t.TaskName, "Task area " + n, StringComparison.OrdinalIgnoreCase))) n++;
+                TaskAreas.Add(new TaskAreaViewModel(new TaskArea { Name = "Task area " + n, Outline = outline }));
+            }
+            SelectedTaskArea = TaskAreas.Last();
+            StoreTaskAreas();
+            StatusMessage = (outlines.Count == 1 ? $"{SelectedTaskArea.TaskName}: {SelectedTaskArea.SizeText}." : $"{outlines.Count} task areas added.") +
+                            (open > 0 ? $" {open} group{(open == 1 ? "" : "s")} of lines did not enclose an area and {(open == 1 ? "was" : "were")} left out." : " Empty cells take the room's values.");
+        }
+
+        public void DeleteSelectedTaskArea()
+        {
+            TaskAreaViewModel row = SelectedTaskArea;
+            if (row == null) return;
+            int index = TaskAreas.IndexOf(row);
+            string areaId = _project?.ActiveArea?.Id;
+            TaskAreas.Remove(row);
+            SelectedTaskArea = null;
+            StoreTaskAreas();
+            OfferUndo($"'{row.TaskName}' removed.", "Undo", () =>
+            {
+                if (_project?.ActiveArea?.Id != areaId) { StatusMessage = $"'{row.TaskName}' belongs to another area and was not restored."; return; }
+                TaskAreas.Insert(Math.Min(index, TaskAreas.Count), row);
+                StoreTaskAreas();
+                StatusMessage = $"'{row.TaskName}' restored.";
+            });
         }
 
         /// <summary>Shows the stored values in every field again.</summary>
@@ -145,6 +237,7 @@ namespace LightCalcs.UI.ViewModels
             ValidateNormal();
             foreach (string property in NormalFields.Keys) OnPropertyChanged(property);
             OnPropertyChanged(nameof(UtilisationProfileText));
+            OnPropertyChanged(nameof(SelectedRoomProfile));
             OnPropertyChanged(nameof(IsEmergencyLighting));
             OnPropertyChanged(nameof(IsNormalLighting));
         }
@@ -176,6 +269,9 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>Whether the page shows the zones' verdicts.</summary>
         public bool ShowZoneResults => IsEmergencyLighting && Zones.Count > 0;
 
+        /// <summary>Whether there is something to draw in the Revit view besides the heatmap.</summary>
+        public bool CanDrawZones => ShowZoneResults || (IsNormalLighting && TaskAreas.Count > 0);
+
         private CalculationJobOutput _roomStatisticsOf;
         private List<RoomStatistics> _roomStatistics = new List<RoomStatistics>();
 
@@ -183,11 +279,13 @@ namespace LightCalcs.UI.ViewModels
         private void RefreshRoomResults(bool current)
         {
             OnPropertyChanged(nameof(ShowZoneResults));
+            OnPropertyChanged(nameof(CanDrawZones));
             if (!En12464.Applies(_lastOutput))
             {
                 _roomStatisticsOf = null;
                 if (_roomResults.Count > 0) RoomResults = new List<RoomResultRow>();
                 RoomResultsNote = "";
+                foreach (TaskAreaViewModel row in TaskAreas) row.Assessment = null;
                 return;
             }
             if (_roomStatisticsOf != _lastOutput)
@@ -199,13 +297,21 @@ namespace LightCalcs.UI.ViewModels
                             _errors.ContainsKey(nameof(MaintenanceFactorText)) || _normalTexts.Count > 0;
             var t = new ReportText(ReportLanguage.English);
             List<RoomAssessment> rooms = _roomStatistics.Select(r => En12464.Assess(r, _lastOutput, _normal, outdated, t)).ToList();
-            RoomResults = rooms.Select(a => new RoomResultRow
+            // The height follows a change after the delayed save, so it is compared here as well
+            List<TaskAreaAssessment> tasks = En12464.TaskAreas(_lastOutput, _normal, null, !outdated, t)
+                .Where(a => a.Result.HeightM == (a.Area.HeightM ?? ReceiverHeight)).ToList();
+            foreach (TaskAreaViewModel row in TaskAreas)
+                row.Assessment = outdated ? null : tasks.FirstOrDefault(a => a.Area.Id == row.GetArea().Id);
+            RoomResultRow Row(string name, string detail, RoomOutcome outcome) => new RoomResultRow
             {
-                RoomName = PlanFigureBuilder.RoomDisplayName(a.Room.Name),
-                Detail = En12464.Line(a.Room, _normal),
-                Verdict = CriteriaEvaluator.OutcomeText(a.Outcome, t),
-                IsPassed = a.Outcome == RoomOutcome.Pass,
-                IsFailed = a.Outcome == RoomOutcome.Fail
+                RoomName = name, Detail = detail, Verdict = CriteriaEvaluator.OutcomeText(outcome, t),
+                IsPassed = outcome == RoomOutcome.Pass, IsFailed = outcome == RoomOutcome.Fail
+            };
+            RoomResults = rooms.SelectMany(a =>
+            {
+                List<TaskAreaAssessment> own = tasks.Where(x => x.Result.RoomIndex == a.Room.RoomIndex).ToList();
+                string room = PlanFigureBuilder.RoomDisplayName(a.Room.Name);
+                return new[] { Row(room, En12464.Line(a.Room, _normal, own.Count > 0), a.Outcome) }.Concat(own.Select(x => Row(room + ": " + x.Area.Name, En12464.Line(x), x.Outcome)));
             }).ToList();
             IEnumerable<string> notes = rooms.Select(a => a.Reason).Distinct().Select(t.RoomNotAssessedText);
             notes = notes.Concat(new[] { t.GlareNote });

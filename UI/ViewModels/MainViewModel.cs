@@ -56,6 +56,7 @@ namespace LightCalcs.UI.ViewModels
             _detectedRooms.CollectionChanged += OnInputCollectionChanged;
             _detectedRooms.CollectionChanged += OnRoomsChanged;
             Zones.CollectionChanged += OnZonesChanged;
+            TaskAreas.CollectionChanged += OnInputCollectionChanged;
 
             LoadProjectForCurrentDocument();
 
@@ -87,7 +88,7 @@ namespace LightCalcs.UI.ViewModels
             nameof(LuminaireCategoryName), nameof(UseMinValueThreshold), nameof(MinValueThreshold), nameof(GroupParameterName),
             nameof(MaintenanceFactorText), nameof(IsNormalLighting), nameof(CeilingReflectanceText), nameof(WallReflectanceText), nameof(FloorReflectanceText),
             nameof(CeilingHeightText), nameof(EyeHeightText), nameof(RequiredAverageText), nameof(RequiredUniformityText), nameof(HighestUgrText),
-            nameof(UtilisationProfileText)
+            nameof(RequiredCylindricalText), nameof(RequiredWallText), nameof(RequiredCeilingText), nameof(UtilisationProfileText)
         };
 
         private void ScheduleSave()
@@ -131,11 +132,12 @@ namespace LightCalcs.UI.ViewModels
         private void OnRowChanged(object sender, PropertyChangedEventArgs e)
         {
             if (sender is ZoneViewModel && !ZoneViewModel.IsEdit(e.PropertyName)) return;
+            if (sender is TaskAreaViewModel && !TaskAreaViewModel.IsEdit(e.PropertyName)) return;
             ScheduleSave();
             if (sender is LuminaireGroupViewModel type && (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.PhotometryTurnDeg)))
                 ShareLightFile(type);
             if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.IsUsed)) RefreshPreflight();
-            if (sender is ZoneViewModel)
+            if (sender is ZoneViewModel || sender is TaskAreaViewModel)
             {
                 RefreshZones();
                 RefreshPreflight();

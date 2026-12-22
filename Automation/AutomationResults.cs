@@ -41,7 +41,8 @@ namespace LightCalcs.Automation
                 row["required"] = new JObject
                 {
                     ["averageLx"] = area.Normal.RequiredAverageLx, ["uniformity"] = area.Normal.RequiredUniformity, ["highestUgr"] = area.Normal.HighestUgr,
-                    ["utilisationProfile"] = area.Normal.UtilisationProfile
+                    ["utilisationProfile"] = area.Normal.UtilisationProfile,
+                    ["cylindricalLx"] = area.Normal.RequiredCylindricalLx, ["wallLx"] = area.Normal.RequiredWallLx, ["ceilingLx"] = area.Normal.RequiredCeilingLx
                 };
             if (!normal)
             {
@@ -74,6 +75,11 @@ namespace LightCalcs.Automation
             ModeStatistics ugr = r[ResultQuantity.Ugr];
             row["ugr"] = r.TabularUgr is double u ? En12464.Tabular(u) : null;
             row["ugrAtPointsUpTo"] = ugr != null && ugr.Count > 0 ? En12464.Glare(ugr.Max) : null;
+            row["cylindricalLx"] = Average(r.Light?.Cylindrical, required?.RequiredCylindricalLx);
+            row["wallLx"] = Average(r.Light?.Walls, required?.RequiredWallLx);
+            row["ceilingLx"] = Average(r.Light?.Ceiling, required?.RequiredCeilingLx);
+            List<TaskAreaAssessment> tasks = En12464.TaskAreas(output, required, r.RoomIndex, !outdated, t);
+            if (tasks.Count > 0) row["taskAreas"] = new JArray(tasks.Select(TaskAreaRow));
             row["verdict"] = a.Outcome.ToString();
             string why = t.RoomNotAssessedText(a.Reason);
             if (why.Length > 0) row["reason"] = why;
@@ -81,6 +87,18 @@ namespace LightCalcs.Automation
                 new JObject { ["name"] = c.Name, ["required"] = c.Target, ["value"] = c.Value, ["passed"] = c.Passed }));
             return row;
         }
+
+        private static double? Average(LightLevel level, double? required) => level == null ? null : Shown(En12464.Lux(level.AverageLx, required));
+
+        private static JObject TaskAreaRow(TaskAreaAssessment a) => new JObject
+        {
+            ["name"] = a.Area.Name, ["heightM"] = a.Result.HeightM, ["points"] = a.Result.PointCount,
+            ["averageLx"] = Average(a.Result.Task, a.RequiredLx), ["uniformity"] = Shown(En12464.Uniformity(a.Result.Task.Uniformity)),
+            ["requiredAverageLx"] = a.RequiredLx, ["requiredUniformity"] = a.RequiredUniformity,
+            ["surroundingAverageLx"] = Average(a.Result.Surrounding, a.SurroundingLx),
+            ["surroundingUniformity"] = a.Result.Surrounding == null ? null : Shown(En12464.Uniformity(a.Result.Surrounding.Uniformity)),
+            ["requiredSurroundingLx"] = a.SurroundingLx, ["requiredSurroundingUniformity"] = a.SurroundingUniformity, ["verdict"] = a.Outcome.ToString()
+        };
 
         private static JObject Zone(ZoneAssessment z, ReportText t)
         {

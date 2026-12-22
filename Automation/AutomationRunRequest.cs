@@ -16,7 +16,8 @@ namespace LightCalcs.Automation
         private static readonly string[] NormalOnly =
         {
             "ceilingReflectance", "wallReflectance", "floorReflectance", "ceilingHeightM", "eyeHeightM",
-            "requiredAverageLx", "requiredUniformity", "highestUgr", "utilisationProfile"
+            "requiredAverageLx", "requiredUniformity", "highestUgr", "utilisationProfile",
+            "profile", "requiredCylindricalLx", "requiredWallLx", "requiredCeilingLx", "taskAreas"
         };
 
         private static readonly string[] Fields = new[]
@@ -46,6 +47,15 @@ namespace LightCalcs.Automation
         public double? RequiredUniformity { get; private set; }
         public double? HighestUgr { get; private set; }
         public string UtilisationProfile { get; private set; }
+        public double? RequiredCylindricalLx { get; private set; }
+        public double? RequiredWallLx { get; private set; }
+        public double? RequiredCeilingLx { get; private set; }
+
+        /// <summary>The room type whose required values are taken; a value given beside it wins.</summary>
+        public RoomProfile Profile { get; private set; }
+
+        /// <summary>The area's task areas from now on; null = not given, so they stay.</summary>
+        public List<TaskArea> TaskAreas { get; private set; }
 
         /// <summary>Luminaire types that take no part; null = not given.</summary>
         public List<string> LeaveOutTypes { get; private set; }
@@ -77,6 +87,11 @@ namespace LightCalcs.Automation
                 RequiredUniformity = Number(json, "requiredUniformity", 0.01, 1),
                 HighestUgr = Number(json, "highestUgr", 10, 40),
                 UtilisationProfile = Text(json, "utilisationProfile"),
+                RequiredCylindricalLx = Number(json, "requiredCylindricalLx", 1, 100000),
+                RequiredWallLx = Number(json, "requiredWallLx", 1, 100000),
+                RequiredCeilingLx = Number(json, "requiredCeilingLx", 1, 100000),
+                Profile = AutomationTaskAreas.Profile(Text(json, "profile")),
+                TaskAreas = AutomationTaskAreas.ParseList(json["taskAreas"]),
                 LeaveOutTypes = IsGiven(json, "leaveOutTypes") ? Texts(json, "leaveOutTypes") : null,
                 WithoutVerdict = Flag(json, "withoutVerdict"),
                 Zones = AutomationZones.ParseList(json["zones"])
@@ -130,9 +145,9 @@ namespace LightCalcs.Automation
             bool isNewLighting = isNewArea || !area.Lightings.Contains(mode);
             if (isNewArea) area.Mode = mode;
             else area.SwitchTo(mode);
-            if (mode == CalculationMode.Emergency && (RequiredAverageLx ?? RequiredUniformity ?? HighestUgr ?? CeilingReflectance ?? WallReflectance ??
-                                                      FloorReflectance ?? CeilingHeightM ?? EyeHeightM) != null)
-                throw new AutomationRefusedException("The area has Emergency lighting; reflectances, ceiling and eye height and required values belong to Normal lighting. Give mode Normal to calculate that.");
+            if (mode == CalculationMode.Emergency && (Profile != null || TaskAreas != null || (RequiredCylindricalLx ?? RequiredWallLx ?? RequiredCeilingLx ?? RequiredAverageLx ?? RequiredUniformity ?? HighestUgr ?? CeilingReflectance ?? WallReflectance ??
+                                                      FloorReflectance ?? CeilingHeightM ?? EyeHeightM) != null))
+                throw new AutomationRefusedException("The area has Emergency lighting; reflectances, ceiling and eye height required values and task areas belong to Normal lighting. Give mode Normal to calculate that.");
             if (mode == CalculationMode.Normal && Zones?.Changes == true)
                 throw new AutomationRefusedException("Escape routes and open areas are judged for Emergency lighting only. Give mode Emergency, or leave 'zones' out.");
 
@@ -154,12 +169,17 @@ namespace LightCalcs.Automation
             n.FloorReflectance = FloorReflectance ?? n.FloorReflectance;
             n.CeilingHeightM = CeilingHeightM ?? n.CeilingHeightM;
             n.EyeHeightM = EyeHeightM ?? n.EyeHeightM;
+            Profile?.ApplyTo(n);
             n.RequiredAverageLx = RequiredAverageLx ?? n.RequiredAverageLx;
             n.RequiredUniformity = RequiredUniformity ?? n.RequiredUniformity;
             n.HighestUgr = HighestUgr ?? n.HighestUgr;
+            n.RequiredCylindricalLx = RequiredCylindricalLx ?? n.RequiredCylindricalLx;
+            n.RequiredWallLx = RequiredWallLx ?? n.RequiredWallLx;
+            n.RequiredCeilingLx = RequiredCeilingLx ?? n.RequiredCeilingLx;
+            if (TaskAreas != null) n.TaskAreas = TaskAreas.Select(t => t.Clone()).ToList();
             if (UtilisationProfile.Length > 0) n.UtilisationProfile = UtilisationProfile;
             if (!n.HasRequirements && !WithoutVerdict)
-                Need("requiredAverageLx, requiredUniformity, highestUgr", "What the rooms have to reach (at least one), from EN 12464-1 or the brief.");
+                Need("requiredAverageLx, requiredUniformity, highestUgr", "What the rooms have to reach (at least one), from EN 12464-1 or the brief. Or 'profile': the room type, see 'listProfiles'.");
             return missing;
         }
 
@@ -208,8 +228,10 @@ namespace LightCalcs.Automation
             {
                 ["gridSpacingM"] = GridSpacingM != null, ["heightM"] = HeightM != null, ["borderM"] = BorderM != null, ["maintenanceFactor"] = MaintenanceFactor != null,
                 ["ceilingReflectance"] = CeilingReflectance != null, ["wallReflectance"] = WallReflectance != null, ["floorReflectance"] = FloorReflectance != null,
-                ["ceilingHeightM"] = CeilingHeightM != null, ["eyeHeightM"] = EyeHeightM != null, ["requiredAverageLx"] = RequiredAverageLx != null,
-                ["requiredUniformity"] = RequiredUniformity != null, ["highestUgr"] = HighestUgr != null
+                ["ceilingHeightM"] = CeilingHeightM != null, ["eyeHeightM"] = EyeHeightM != null, ["requiredAverageLx"] = (RequiredAverageLx ?? Profile?.AverageLx) != null,
+                ["requiredUniformity"] = (RequiredUniformity ?? Profile?.Uniformity) != null, ["highestUgr"] = (HighestUgr ?? Profile?.HighestUgr) != null,
+                ["requiredCylindricalLx"] = (RequiredCylindricalLx ?? Profile?.CylindricalLx) != null, ["requiredWallLx"] = (RequiredWallLx ?? Profile?.WallLx) != null,
+                ["requiredCeilingLx"] = (RequiredCeilingLx ?? Profile?.CeilingLx) != null, ["taskAreas"] = TaskAreas != null
             };
             row["notGiven"] = new JArray(row.Properties().Select(p => p.Name).Where(n => given.TryGetValue(n, out bool g) && !g).ToList());
             return row;
@@ -234,6 +256,10 @@ namespace LightCalcs.Automation
             row["requiredUniformity"] = n.RequiredUniformity;
             row["highestUgr"] = n.HighestUgr;
             row["utilisationProfile"] = n.UtilisationProfile;
+            row["requiredCylindricalLx"] = n.RequiredCylindricalLx;
+            row["requiredWallLx"] = n.RequiredWallLx;
+            row["requiredCeilingLx"] = n.RequiredCeilingLx;
+            row["taskAreas"] = AutomationTaskAreas.Rows(n.TaskAreas);
             return row;
         }
     }

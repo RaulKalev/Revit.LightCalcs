@@ -8,6 +8,32 @@ namespace LightCalcs.Report
     {
         string L(string english, string estonian) => Language == ReportLanguage.Estonian ? estonian : english;
 
+        // ---- What EN 12464-1 asks besides Em, U0 and UGR ----
+        public string CritCylindrical => L("Cylindrical illuminance Em,z", "Silindriline valgustustihedus Em,z");
+        public string CritWalls => L("Average on the walls", "Seinte keskmine");
+        public string CritCeiling => L("Average on the ceiling", "Lae keskmine");
+        public string TaskAreaNamed => L("Task area “{0}”", "Tööala „{0}”");
+        public string SurroundingNamed => L("Around “{0}” (0.5 m)", "„{0}” ümbrus (0,5 m)");
+        public string SurfacesHeading => L("Faces, walls and ceiling", "Näod, seinad ja lagi");
+        public string TaskAreasHeading => L("Task areas", "Tööalad");
+        public string TaskAreaTitle => L("Task area", "Tööala");
+        public string SurroundingTitle => L("Around it lx", "Ümbrus lx");
+        public string WallsShort => L("Walls lx", "Seinad lx");
+        public string CeilingShort => L("Ceiling lx", "Lagi lx");
+        public string SurfacesNote => L(
+            "Em,z is the average cylindrical illuminance {0:0.0#} m above the floor, which decides how well faces are seen. Walls are all walls of the room without glazing. Where a value is required, the uniformity (lowest : average) has to be at least 0.1 as well; it is in brackets.",
+            "Em,z on keskmine silindriline valgustustihedus {0:0.0#} m kõrgusel põrandast, sellest sõltub, kui hästi on näod näha. Seinad on ruumi kõik seinad ilma klaaspindadeta. Kui väärtus on nõutud, peab ka ühtlus (min : keskmine) olema vähemalt 0,1; see on sulgudes.");
+        public string TaskAreasNote => L(
+            "In a room with task areas the average and the uniformity are judged on these, not over the whole room. The 0.5 m around a task area needs one step less light than the task and a uniformity of 0.4 (EN 12464-1). The background area farther out was not judged.",
+            "Tööaladega ruumis hinnatakse keskmist ja ühtlust tööaladel, mitte kogu ruumis. Tööala ümber olev 0,5 m vajab ühe astme võrra vähem valgust kui tööala ja ühtlust 0,4 (EN 12464-1). Kaugemat taustaala ei hinnatud.");
+        public string TaskAreasCaption => L("Task areas are outlined with their average; the square marks the lowest value.", "Tööalad on piiritletud ja nende juures on keskmine; ruut näitab väikseima väärtuse kohta.");
+        public string OlderRoomsReason => L(
+            "Rooms were not fully assessed, because the result is from a version that did not calculate the cylindrical illuminance, walls and ceiling. Calculate again.",
+            "Ruume ei hinnatud täielikult, sest tulemus on versioonist, mis ei arvutanud silindrilist valgustustihedust, seinu ega lage. Arvuta uuesti.");
+        public string SurfaceMethod => L(
+            "The cylindrical illuminance is the average on vertical planes in all directions at each grid point's place, at eye height, from direct and reflected light. The averages of the walls and the ceiling are taken over their small patches by area. Task areas and their surroundings have calculation points of their own, at most 0.25 m apart.",
+            "Silindriline valgustustihedus on iga arvutuspunkti kohal silmade kõrgusel igas suunas vaatavate vertikaalpindade keskmine otse- ja peegeldunud valgusest. Seinte ja lae keskmine on võetud nende väikeste pindade järgi, pindalaga kaalutult. Tööaladel ja nende ümbruses on oma arvutuspunktid, kõige rohkem 0,25 m vahega.");
+
         public string Contacts => L("Contacts", "Kontaktid");
         public string Designer => L("Lighting design", "Valgustusprojekt");
         public string Address => L("Address", "Aadress");

@@ -25,7 +25,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 6;
+        public static readonly int ApiVersion = 7;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -53,6 +53,7 @@ namespace LightCalcs.Automation
                     case OpReport: return WriteReport(doc, request);
                     case OpDraw: return Draw(app.ActiveUIDocument, request);
                     case OpSetZones: return SetZones(doc, request);
+                    case OpListProfiles: return ListProfiles(request);
                     default: return Status(doc);
                 }
             }
@@ -78,6 +79,13 @@ namespace LightCalcs.Automation
             JObject last = ReportIsLast ? AutomationReport.Last.Row() : TrialIsLast ? AutomationTrial.Last.Row(true) : AutomationJob.Last?.Row();
             if (last != null) data["lastJob"] = last;
             return Done(ApiVersion, project == null ? "LightCalcs has no areas for this project yet." : $"{project.Areas.Count} area(s).", data);
+        }
+
+        private static string ListProfiles(JObject request)
+        {
+            RefuseUnknown(request, new[] { "operation" });
+            return Done(ApiVersion, $"{RoomProfiles.All.Count} room types of {RoomProfiles.Edition}, from public summaries: the user picks one and checks it against the standard.",
+                new JObject { ["edition"] = RoomProfiles.Edition, ["profiles"] = AutomationTaskAreas.Profiles() });
         }
 
         private static string ListRooms(UIDocument ui, JObject request)

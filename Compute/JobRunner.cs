@@ -162,6 +162,8 @@ namespace LightCalcs.Compute
             if (output.Warnings == null) output.Warnings = new List<string>();
             if (output.Rooms == null) output.Rooms = input.Rooms ?? new List<RoomPolygon>();
             if (output.ZoneResults == null) output.ZoneResults = new List<ZoneResult>();
+            if (output.RoomLights == null) output.RoomLights = new List<RoomLight>();
+            if (output.TaskAreas == null) output.TaskAreas = new List<TaskAreaResult>();
 
             // An engine that says it could not run (or failed) carries no values, whatever it filled in
             if (output.Status != CalculationStatus.Completed)
@@ -170,6 +172,8 @@ namespace LightCalcs.Compute
                 output.Quantities = new List<ResultQuantity>();
                 output.Summaries = new List<FieldSummary>();
                 output.ZoneResults = new List<ZoneResult>();
+                output.RoomLights = new List<RoomLight>();
+                output.TaskAreas = new List<TaskAreaResult>();
                 output.ReceiverCount = 0;
                 if (output.Status == CalculationStatus.Failed && string.IsNullOrEmpty(output.Error))
                     output.Error = $"The calculation engine '{output.Engine}' failed without a message.";
