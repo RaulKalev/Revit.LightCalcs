@@ -30,7 +30,7 @@ namespace LightCalcs.UI.ViewModels
 
         public bool IsEquipment => _zone.Kind == ZoneKind.Equipment;
 
-        public string KindName => IsRoute ? "Escape route" : _zone.Kind == ZoneKind.OpenArea ? "Open area"
+        public string KindName => IsRoute ? "Route" : _zone.Kind == ZoneKind.OpenArea ? "Open area"
             : _zone.Kind == ZoneKind.Place ? "Place" : IsEquipment ? "Equipment" : "Other";
 
         /// <summary>Height of equipment above the floor in metres; null (an empty cell) for the others and until it is entered.</summary>

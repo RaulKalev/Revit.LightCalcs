@@ -1093,30 +1093,30 @@
                                 Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn
-                                        Width="108"
+                                        Width="106"
                                         Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
                                         Header="Name" />
                                     <DataGridTextColumn
-                                        Width="72"
+                                        Width="60"
                                         Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="Width (m)" ToolTip="Width of the escape route. Open areas have none." />
+                                            <TextBlock Text="Width" ToolTip="Width of the escape route in metres. Open areas have none." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
-                                        Width="80"
+                                        Width="64"
                                         Binding="{Binding EquipmentHeight, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="Height (m)" ToolTip="Height of equipment above the floor. The others have none." />
+                                            <TextBlock Text="Height" ToolTip="Height of equipment above the floor in metres. The others have none." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="106" Header="Result">
+                                    <DataGridTemplateColumn Width="118" Header="Result">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">
@@ -1142,13 +1142,13 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn
-                                        Width="86"
+                                        Width="80"
                                         Binding="{Binding KindName, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="Type"
                                         IsReadOnly="True" />
                                     <DataGridTextColumn
-                                        Width="54"
+                                        Width="78"
                                         Binding="{Binding SizeText, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="Size"

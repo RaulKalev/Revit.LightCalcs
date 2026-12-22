@@ -533,7 +533,8 @@ namespace LightCalcs.Tests
             Near(new Vec2(0, -Math.Sqrt(0.2504)), To(3, 4, 3.02, 3.5));              // 2.3 degrees off, same length
             Near(new Vec2(0, Math.Sqrt(0.2504)), To(3, 4, 3.02, 4.5));               // the other side of the wall
             Near(new Vec2(-0.5, 0), To(5.95, 3.95, 5.45, 3.95));                     // in the corner: the wall it faces away from
-            Near(new Vec2(0.5, -0.5), To(3, 4, 3.5, 3.5));                           // at an angle on purpose
+            Near(new Vec2(0, -Math.Sqrt(0.5)), To(3, 4, 3.5, 3.5));                  // 45 degrees off, turned by a snap
+            Near(new Vec2(0.5, 0), To(3, 4, 3.5, 4));                                // along the wall: no side chosen
             Near(new Vec2(0.02, -0.5), To(3, 3, 3.02, 2.5));                         // no wall near
         }
 
