@@ -2262,10 +2262,7 @@ namespace LightCalcs.UI.ViewModels
             AnalysisArea area = _project?.Find(string.IsNullOrEmpty(output.AreaId) ? _runningAreaId : output.AreaId);
             if (area != null)
             {
-                area.LastJobId = output.JobId;
-                area.LastRunUtc = output.Timestamp;
-                area.LastRunQuality = output.Quality;
-                area.ResultFingerprint = _runningFingerprint ?? "";
+                area.RecordRun(area.Mode, output, _runningFingerprint);
                 ProjectStore.Save(_project);
             }
             if (area == null || area.Id == _project.ActiveArea.Id)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using LightCalcs.Domain;
 using LightCalcs.Photometry;
 using Newtonsoft.Json;
@@ -24,9 +25,10 @@ namespace LightCalcs.Automation
     /// </summary>
     public static class AutomationProtocol
     {
-        public const string OpStatus = "status", OpListRooms = "listRooms", OpListLuminaires = "listLuminaires";
+        public const string OpStatus = "status", OpListRooms = "listRooms", OpListLuminaires = "listLuminaires",
+            OpRun = "run", OpJob = "job", OpGetResults = "getResults";
 
-        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires };
+        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires, OpRun, OpJob, OpGetResults };
 
         /// <summary>The value of "level" that means every storey.</summary>
         public const string AllLevels = "*";
@@ -64,6 +66,13 @@ namespace LightCalcs.Automation
             if (!(t is JArray items) || items.Any(i => i is JContainer || i.Type == JTokenType.Null))
                 throw new AutomationRefusedException($"'{name}' must be a list of texts.");
             return items.Select(i => Convert.ToString(((JValue)i).Value, CultureInfo.InvariantCulture).Trim()).Where(s => s.Length > 0).Distinct().ToList();
+        }
+
+        /// <summary>A job's id; refused when it does not look like one, because it names a file.</summary>
+        public static string JobId(JObject request)
+        {
+            string id = Text(request, "jobId");
+            return id.Length == 0 || Regex.IsMatch(id, "^job_[0-9_]{1,40}$") ? id : throw new AutomationRefusedException($"'{id}' is no job id.");
         }
 
         public static bool Flag(JObject request, string name)
@@ -115,7 +124,7 @@ namespace LightCalcs.Automation
             new JObject { ["name"] = l.Name, ["elevationM"] = Round(l.ElevationM), ["rooms"] = l.Rooms }));
 
         /// <summary>
-        /// The rooms named in a request: by key, number or "number name". Refuses names that fit no room or several, listing
+        /// The rooms named in a request: by key, number, "number name" or name. Refuses names that fit no room or several, listing
         /// them all at once. Each room comes once, in the order asked for.
         /// </summary>
         public static List<ModelRoom> PickRooms(IReadOnlyCollection<ModelRoom> rooms, IEnumerable<string> wanted)
@@ -128,6 +137,7 @@ namespace LightCalcs.Automation
                 var found = rooms.Where(r => r.Key == w).ToList();
                 if (found.Count == 0) found = rooms.Where(r => string.Equals(r.Number.Trim(), w, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (found.Count == 0) found = rooms.Where(r => string.Equals(r.Title, w, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (found.Count == 0) found = rooms.Where(r => string.Equals(r.Name.Trim(), w, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (found.Count == 1)
                 {
                     if (!picked.Contains(found[0])) picked.Add(found[0]);

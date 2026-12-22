@@ -1,8 +1,9 @@
 # Automation API
 
 Drives LightCalcs without its window, for an AI agent through the revit_mcp connector (repo `RaulKalev/EULE_MCP`, tools
-`revit_lightcalcs_*`). The code is in `Automation/`: `LightCalcsAutomation` talks to Revit, `AutomationProtocol` reads
-requests and writes answers (Revit-free, unit tested).
+`revit_lightcalcs_*`). The code is in `Automation/`: `LightCalcsAutomation` talks to Revit; the rest is Revit-free and unit
+tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a run's settings and its area),
+`AutomationJob` (the running calculation) and `AutomationResults` (values and verdicts).
 
 ## Calling it
 
@@ -10,7 +11,7 @@ requests and writes answers (Revit-free, unit tested).
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 1
+    public static readonly int ApiVersion;                          // 2
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -27,13 +28,14 @@ Every answer has `ok`, `status` (`done`, `refused` = the request must change, `f
 
 ## Operations
 
-All of them only read: neither the model nor LightCalcs' files change.
+None changes the model. `run` changes the project's LightCalcs areas and `job` can cancel and save; the others only read. Version 2 added `run`, `job` and
+`getResults`, and `lastJob` in `status`.
 
 ### `status`
 
 `document`, `version`, `operations`, `windowOpen`, and `areas`: `id`, `name`, `rooms`, `luminaires` and `lightings`
 (`mode` Emergency or Normal, `results` NotCalculated, Current or Outdated, `lastRunUtc`, `maintenanceFactor` or null when
-the user entered none).
+the user entered none). `lastJob`, when one was started this way in this Revit session, is what `job` returns.
 
 ### `listRooms`
 
@@ -52,7 +54,7 @@ room has no usable outline). Rooms and luminaires are found by the same code as 
 
 | Field | |
 |---|---|
-| `rooms` | A list of keys, numbers or "number name". Missing: every room of the level. A name that fits no room or several is refused, with `candidates`. |
+| `rooms` | A list of keys, numbers, "number name" or names. Missing: every room of the level. A name that fits no room or several is refused, with `candidates`. |
 | `level` | As above; with `rooms` and no level, every level is searched. |
 | `category` | As above. |
 | `includeElementIds` | Adds `elementIds` to each type. |
@@ -60,5 +62,54 @@ room has no usable outline). Rooms and luminaires are found by the same code as 
 Returns `types`: `type` ("Family : Type"), `count`, `mounting` and `lightFile` (null when none is chosen; else `path`,
 `usable`, `problem` or `format` and `fluxLm`, and `turnDeg`); `typesWithoutUsableLightFile`; and `rooms` with the count of
 each type in them. A luminaire on the edge two rooms share is counted in both rooms but once in `types`.
+
+### `run`
+
+Starts a calculation and answers at once; follow it with `job`. The model is read as it is now, the job is built and
+calculated by the window's code, and the area is saved, so the window shows it as its own.
+
+| Field | |
+|---|---|
+| `rooms` | Rooms as in `listLuminaires`: a new area is made of them (`level`, `category` as above; `areaName`, else the rooms' names). Existing areas stay as they are. |
+| `area` | Instead of `rooms`: an area's id or name. Its rooms and luminaires are read again, and what the request does not give stays as the area has it. An area drawn from lines keeps its outline and its picked luminaires. |
+| `mode` | `Emergency` or `Normal`. Required for a new area and for one with both lightings. The area then shows this lighting. |
+| `gridSpacingM`, `heightM` | Point spacing 0.1-10 and height above the floor 0-10. Required the first time a lighting is calculated. |
+| `borderM` | Strip along the walls without points, 0-10. |
+| `maintenanceFactor` | 0.01-1. Required unless the area has one or `withoutVerdict` is set. |
+| `ceilingReflectance`, `wallReflectance`, `floorReflectance` | 0-0.95, Normal only. |
+| `ceilingHeightM`, `eyeHeightM` | 1-50 and 0.5-3, Normal only. Without a ceiling height each room's highest ceiling luminaire gives it. |
+| `requiredAverageLx`, `requiredUniformity`, `highestUgr`, `utilisationProfile` | Normal only. At least one value is required unless the area has one or `withoutVerdict` is set. |
+| `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. |
+| `withoutVerdict` | The user agreed to values without a pass or fail. |
+
+Refused, with nothing saved: an open window, a job still running, an unknown field, a value out of the window's range, a
+room that is gone, and whatever would stop the run in the window. What only the user can decide comes back in one answer:
+`missing` (`field`, `why`), `typesWithoutUsableLightFile` and `types`.
+
+Returns the job as `job` does, and `newArea`, `settings` (all that is used, with `notGiven`: those that come from the area
+or from the window's starting values, to be shown to the user), `types` with `leftOut`, and `notes` (the Run page's warnings
+and what else the user should know).
+
+### `job`
+
+`jobId` (missing: the last one started) and `cancel`. Returns `jobId`, `state` (`running`, `canceling`, `completed`,
+`canceled`, `failed`), `areaId`, `areaName`, `mode`, `luminaires`, `points`, `startedUtc`; while it runs `progressPercent`
+and `elapsedSeconds`, afterwards `calculationSeconds`, `warnings`, `error` and `savedInArea` with `notSavedReason`. While the
+window is open the results wait: it would write its own copy of the area over them. The next `job` or `run` after it closes saves
+them. A job of an earlier session is found by its files when it completed.
+
+### `getResults`
+
+`jobId`, or `area` with `mode` when both lightings have results. Returns `results` (`Current` or `Outdated`), `calculatedUtc`,
+`calculatedWith`, `warnings`, `savedInArea` and:
+
+- `rooms`: `room`, `key`, `areaM2`, `luminaires`, `points`, `averageLx`, `minimumLx`, `maximumLx`, `uniformity`; for normal
+  lighting also `ugr` (tabular method, the judged one), `ugrAtPointsUpTo`, `verdict` (`Pass`, `Fail`, `NotAssessed`), `reason`
+  and `checks` (`name`, `required`, `value`, `passed`), with the area's `required` values beside them;
+- `zones` (emergency lighting): `zone`, `kind`, `points`, the lx values, `verdict`, `reason` and `checks` with their `clause` of EN 1838.
+
+Values are rounded as in the window and the report: a lowest value and a uniformity are cut off, so none reads as reaching a
+limit it misses. Outdated results are not judged. `Current` compares with the area's stored inputs, not with the model:
+calculate the area again to take in model changes.
 
 A missing light file, maintenance factor or required value is reported, never filled in: the caller must ask the user.
