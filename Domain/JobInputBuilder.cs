@@ -37,6 +37,23 @@ namespace LightCalcs.Domain
         }
 
         /// <summary>
+        /// A luminaire that reaches further than this below its insertion point hangs from it (metres). One in or on the
+        /// ceiling reaches less, and its light stays at the insertion point.
+        /// </summary>
+        public const double PendantFromM = 0.2;
+
+        /// <summary>How far the light is below the insertion point: down to the lower edge of a pendant, else 0. On a wall the insertion point counts.</summary>
+        public static double PendantDropM(LuminaireInstance instance, MountingType mounting) =>
+            mounting != MountingType.WallMounted && instance.BodyBelowM is double below && below > PendantFromM ? below : 0;
+
+        /// <summary>Where the light of a luminaire comes from.</summary>
+        public static Vec3 LightPosition(LuminaireInstance instance, MountingType mounting)
+        {
+            double drop = PendantDropM(instance, mounting);
+            return drop > 0 ? instance.Position - Vec3.UnitZ * drop : instance.Position;
+        }
+
+        /// <summary>
         /// A picked luminaire as the calculation engine sees it: position, facing (see <see cref="ResolveFacing"/>),
         /// horizontal rotation, level, group and its type's mapping (mounting, photometry reference). Shared by
         /// <see cref="FromArea"/> and the harness.
@@ -46,7 +63,7 @@ namespace LightCalcs.Domain
             mapping = mapping ?? new LuminaireTypeMapping();
             return new ComputeSource
             {
-                Position = instance.Position,
+                Position = LightPosition(instance, mapping.Mounting),
                 FacingDirection = ResolveFacing(mapping.Mounting, instance.FacingDirection),
                 // A family that faces straight down has no front in plan: its right-hand side is a quarter turn before it
                 RotationDeg = LuminaireAim.HorizontalAngleDeg(instance.FacingDirection)
@@ -75,7 +92,7 @@ namespace LightCalcs.Domain
                     // Wall-mounted: horizontal direction from per-instance drag line. Ceiling: straight down.
                     sources.Add(BuildSource(inst, g.Mapping, g.DisplayName));
                     FileLogger.Log($"Source: Id={inst.ElementId}, Pos={inst.Position}, Level='{inst.LevelName}', " +
-                        $"LevelElev={inst.LevelElevationM:F3}m, HeightAboveLevel={inst.ElevationFromLevelM:F3}m");
+                        $"LevelElev={inst.LevelElevationM:F3}m, HeightAboveLevel={inst.ElevationFromLevelM:F3}m, LightZ={sources[sources.Count - 1].Position.Z:F3}m");
                 }
 
             // Openings ("Open (No Wall)") and low screens don't enclose a room.
@@ -295,7 +312,7 @@ namespace LightCalcs.Domain
                 {
                     if (!room.ContainsLuminairePosition(inst.Position)) continue;
                     // Only luminaires on this room's level: one on the floor above stands over it in plan too
-                    if (!string.IsNullOrEmpty(inst.LevelName) && Math.Abs(inst.LevelElevationM - room.FloorElevationM) > 0.5)
+                    if (!string.IsNullOrEmpty(inst.LevelName) && !room.IsOfLevel(inst.LevelElevationM))
                         continue;
                     double h = inst.Position.Z - room.FloorElevationM;
                     if (h > maxElevation) maxElevation = h;

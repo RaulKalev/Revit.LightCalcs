@@ -14,7 +14,7 @@ Ordered next tasks. Each has first steps, the files involved and an acceptance c
 
 ## 2. Direct illuminance calculation engine (done)
 
-`Compute/DirectIlluminanceEngine.cs`: E = sum of I(C, gamma) cos(theta) / d^2 on the horizontal plane, each luminaire split into parts over its luminous opening (needed to match DIALux right under a luminaire), walls as opaque obstacles up to their height. Values are multiplied by the area's maintenance factor. Still open: luminous flux scaling and an emergency (battery) factor per luminaire type; glazing lets no light through; the light centre is the family's insertion point.
+`Compute/DirectIlluminanceEngine.cs`: E = sum of I(C, gamma) cos(theta) / d^2 on the horizontal plane, each luminaire split into parts over its luminous opening (needed to match DIALux right under a luminaire), walls as opaque obstacles up to their height. Values are multiplied by the area's maintenance factor. Still open: luminous flux scaling and an emergency (battery) factor per luminaire type; glazing lets no light through; the light centre is the family's insertion point, or the lower edge of the body of a pendant (a luminaire not on a wall that reaches more than 0.2 m below its insertion point: `JobInputBuilder.LightPosition`, body read in `RevitDataCollector.BodyBelowM`). The insertion point still gives the ceiling height.
 
 ## 3. Automated mathematical validation (done)
 
@@ -177,6 +177,6 @@ The camera button of the 3D view makes a picture from where one stands, with the
 - Program folder: `cycles` beside the plugin DLL or in `%LocalAppData%\RK Tools\LightCalcs\`. It is built from the v5.3.0 tag with Visual Studio 2022, `WITH_CYCLES_DEVICE_CUDA` and the `sm_86` kernel (tried on an RTX 3080), without OSL, USD, Hydra, Alembic, OpenVDB and the window; it is not in this repository. Without a card that works the processor does it, more slowly.
 - Check: `--cycles <cycles.exe>` in the harness compares the picture's light with the calculation pixel by pixel in bare rooms (TESTING.md).
 - Tried in Revit 2026 on the test model and on a furnished flat of Autodesk's Snowdon sample (kitchen, doors, windows, links): 21 to 32 s on an RTX 3080, both models unchanged afterwards.
-- A pendant whose insertion point is on the ceiling shines from there, in the picture and in the calculation, not from its shade.
+- A pendant shines from the lower edge of its body, in the picture and in the calculation.
 - Open: kernels for other cards, OptiX, the licence texts of the libraries beside Cycles, an installer for the folder, daylight.
 

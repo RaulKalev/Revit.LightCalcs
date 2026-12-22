@@ -36,6 +36,13 @@ namespace LightCalcs.Domain
         /// <summary>The luminaires the run will use (ticked types, after the group filter).</summary>
         public List<LuminaireInstance> IncludedLuminaires { get; set; } = new List<LuminaireInstance>();
 
+        /// <summary>How many of <see cref="IncludedLuminaires"/> hang below their insertion point, and the longest drop in metres.</summary>
+        public int PendantCount { get; set; }
+        public double LongestDropM { get; set; }
+
+        /// <summary>How many of <see cref="IncludedLuminaires"/> were read before pendants were recognised.</summary>
+        public int HeightNotReadCount { get; set; }
+
         /// <summary>"group A" / "group B" when the group filter is on, else null.</summary>
         public string GroupFilterName { get; set; }
 
@@ -83,7 +90,7 @@ namespace LightCalcs.Domain
     /// </summary>
     public static class RunPreflight
     {
-        /// <summary>A luminaire's level may differ from the boundary floor by this much before it is reported.</summary>
+        /// <summary>A luminaire's level may differ from the room's level or floor by this much before it is reported.</summary>
         public const double LevelToleranceM = 0.5;
 
         /// <summary>Luminaires this close to the boundary outline count as inside (wall-mounted luminaires sit on it).</summary>
@@ -99,6 +106,8 @@ namespace LightCalcs.Domain
             var all = area.LuminaireGroups.SelectMany(g => g.Instances).ToList();
             var used = area.LuminaireGroups.Where(JobInputBuilder.IsUsed).ToList();
             bool Included(LuminaireInstance i) => JobInputBuilder.IsIncluded(i, area.GroupFilter);
+            var hanging = used.Where(g => g.Mapping?.Mounting != MountingType.WallMounted).SelectMany(g => g.Instances).Where(Included).ToList();
+            var drops = hanging.Select(i => JobInputBuilder.PendantDropM(i, MountingType.Ceiling)).Where(d => d > 0).ToList();
             return new PreflightInput
             {
                 Boundary = area.BoundaryRooms.ToList(),
@@ -106,6 +115,9 @@ namespace LightCalcs.Domain
                 Luminaires = all,
                 LeftOutCount = all.Count - used.Sum(g => g.Instances.Count),
                 IncludedLuminaires = used.SelectMany(g => g.Instances).Where(Included).ToList(),
+                PendantCount = drops.Count,
+                LongestDropM = drops.DefaultIfEmpty(0).Max(),
+                HeightNotReadCount = hanging.Count(i => i.BodyBelowM == null),
                 GroupFilterName = letter == null ? null : "group " + letter,
                 ProjectKey = projectKey,
                 LayoutProjectKey = area.LayoutProjectKey,
@@ -152,7 +164,7 @@ namespace LightCalcs.Domain
                     items.Add(Ok("Room boundary",
                         $"{area:F0} m², {input.WallLineStyleCount} wall line style{Plural(input.WallLineStyleCount)}"));
 
-                var floors = input.Boundary.Where(r => r.Vertices.Count >= 3).Select(r => r.FloorElevationM).ToList();
+                var floors = input.Boundary.Where(r => r.Vertices.Count >= 3).Select(r => r.LevelElevationM ?? r.FloorElevationM).ToList();
                 if (floors.Max() - floors.Min() > ModelRooms.FloorToleranceM)
                     items.Add(Warning("The rooms are on different floors",
                         "Rooms above each other cannot be told apart in the plan. Use a separate area for each floor.", "Model"));
@@ -185,6 +197,12 @@ namespace LightCalcs.Domain
                     : $"{included.Count} luminaire{Plural(included.Count)}";
                 if (input.LeftOutCount > 0) detail += $", {input.LeftOutCount} left out (type not ticked)";
                 items.Add(Ok("Luminaires", detail));
+                if (input.PendantCount > 0)
+                    items.Add(Ok("Pendants", $"{input.PendantCount} luminaire{Plural(input.PendantCount)}: the light is calculated from the lower edge, " +
+                        $"up to {NumberInput.Format(Math.Round(input.LongestDropM, 2))} m below the insertion point"));
+                if (input.HeightNotReadCount > 0)
+                    items.Add(Warning("The luminaires have to be read again",
+                        $"{input.HeightNotReadCount} luminaire{Plural(input.HeightNotReadCount)} came from an earlier version, which did not tell how low a pendant hangs. Press Refresh on the Luminaires page.", "Luminaires"));
 
                 if (Differs(input.LuminairesProjectKey, input.ProjectKey))
                     items.Add(Warning("Luminaires are from another project",
@@ -212,8 +230,9 @@ namespace LightCalcs.Domain
                         "They are still included, but values are only calculated inside the boundary.", null));
 
                 double floor = input.Boundary[0].FloorElevationM;
+                var closed = input.Boundary.Where(r => r.Vertices.Count >= 3).ToList();
                 var otherLevel = included
-                    .Where(s => !string.IsNullOrEmpty(s.LevelName) && Math.Abs(s.LevelElevationM - floor) > LevelToleranceM)
+                    .Where(s => !string.IsNullOrEmpty(s.LevelName) && !closed.Any(r => r.IsOfLevel(s.LevelElevationM)))
                     .ToList();
                 if (otherLevel.Count > 0)
                 {
@@ -222,11 +241,16 @@ namespace LightCalcs.Domain
                     items.Add(Warning(
                         $"{otherLevel.Count} luminaire{Plural(otherLevel.Count)} on another level",
                         $"Level '{top.Key}' is {delta:+0.00;-0.00} m from the boundary floor. Calculation points are placed above the " +
-                        "boundary floor, so heights would be wrong. Select the boundary in a plan of the luminaires' level.",
+                        "boundary floor, so heights would be wrong. Refresh the boundary, or select it in a plan of the luminaires' level.",
                         "Model"));
                 }
 
-                int below = included.Count(s => s.Position.Z < floor - 0.1);
+                // Rooms can have their floors at different heights: the one the luminaire is over counts
+                int below = included.Count(s =>
+                {
+                    var under = closed.Where(r => r.ContainsLuminairePosition(s.Position)).ToList();
+                    return (under.Count > 0 ? under : closed).All(r => s.Position.Z < r.FloorElevationM - 0.1);
+                });
                 if (below > 0)
                     items.Add(Warning($"{below} luminaire{Plural(below)} below the floor",
                         "They are lower than the boundary floor. Check the boundary's level.", "Model"));
@@ -267,8 +291,11 @@ namespace LightCalcs.Domain
             }
             if (hasBoundary && n.CeilingHeightM is double height)
             {
-                double top = rooms[0].FloorElevationM + height + 0.02;
-                int above = included.Count(l => l.Position.Z > top);
+                int above = included.Count(l =>
+                {
+                    var under = rooms.Where(r => r.ContainsLuminairePosition(l.Position)).ToList();
+                    return (under.Count > 0 ? under : rooms).All(r => l.Position.Z > r.FloorElevationM + height + 0.02);
+                });
                 if (above > 0)
                     items.Add(Warning($"{above} luminaire{Plural(above)} above the ceiling",
                         $"The ceiling height is {NumberInput.Format(height)} m. Check it, or leave it empty to use the height of the ceiling luminaires.", "Grid"));

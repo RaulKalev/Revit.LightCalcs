@@ -101,6 +101,7 @@ namespace LightCalcs.Revit
                 ElementId = RevitCompat.GetIdValue(fi.Id),
                 TypeKey = $"{familyName} : {typeName}",
                 Position = posM,
+                BodyBelowM = BodyBelowM(fi, position.Z),
                 FacingDirection = facing,
                 LevelName = levelName,
                 LevelElevationM = levelElevM,
@@ -121,6 +122,57 @@ namespace LightCalcs.Revit
             }
             return luminaire;
         }
+
+        /// <summary>
+        /// How far the visible body of a luminaire and its nested parts reaches below its insertion point, metres (0 when it does
+        /// not). The light source symbol of the family is left out: its size says nothing about the luminaire.
+        /// </summary>
+        private double BodyBelowM(FamilyInstance fi, double insertionFt)
+        {
+            var parts = new List<Element> { fi };
+            for (int i = 0; i < parts.Count; i++)
+                if (parts[i] is FamilyInstance part)
+                    parts.AddRange(part.GetSubComponentIds().Select(id => _doc.GetElement(id)).Where(e => e != null));
+
+            // The box holds all the family draws, so when even that is short there is nothing to look for in the geometry
+            var boxes = parts.Select(e => e.get_BoundingBox(null)).Where(b => b != null).ToList();
+            if (boxes.Count == 0) return 0;
+            double box = UnitConversion.FtToM(insertionFt - boxes.Min(b => b.Min.Z));
+            if (box <= JobInputBuilder.PendantFromM) return Math.Max(0, box);
+
+            double lowest = double.PositiveInfinity;
+            var options = new Options { DetailLevel = ViewDetailLevel.Fine };
+            foreach (Element e in parts) lowest = Math.Min(lowest, LowestZ(e.get_Geometry(options), Transform.Identity));
+            return double.IsInfinity(lowest) ? 0 : Math.Max(0, UnitConversion.FtToM(insertionFt - lowest));
+        }
+
+        private double LowestZ(GeometryElement geometry, Transform at)
+        {
+            double lowest = double.PositiveInfinity;
+            if (geometry == null) return lowest;
+            void Add(Mesh mesh)
+            {
+                if (mesh == null) return;
+                foreach (XYZ v in mesh.Vertices) lowest = Math.Min(lowest, at.OfPoint(v).Z);
+            }
+            foreach (GeometryObject o in geometry)
+            {
+                if (o is GeometryInstance nested)
+                {
+                    lowest = Math.Min(lowest, LowestZ(nested.GetSymbolGeometry(), at.Multiply(nested.Transform)));
+                    continue;
+                }
+                if (IsLightSource(o)) continue;
+                if (o is Solid solid)
+                    foreach (Face face in solid.Faces) Add(face.Triangulate());
+                else Add(o as Mesh);
+            }
+            return lowest;
+        }
+
+        private bool IsLightSource(GeometryObject o) =>
+            o.GraphicsStyleId is ElementId id && id != ElementId.InvalidElementId && _doc.GetElement(id) is GraphicsStyle style &&
+            style.GraphicsStyleCategory is Category c && RevitCompat.GetIdValue(c.Id) == (int)BuiltInCategory.OST_LightingFixtureSource;
 
         /// <summary>
         /// The level a family instance belongs to: its LevelId, else its schedule /
