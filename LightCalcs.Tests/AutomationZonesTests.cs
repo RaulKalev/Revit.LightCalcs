@@ -84,6 +84,9 @@ namespace LightCalcs.Tests
             AutomationZones again = Parse("'zones':[{'kind':'OpenArea','room':'3'}]");
             again.ApplyTo(area, null!, new List<MissingSetting>());
             Assert.Equal((3, "Third"), (area.Zones.Count, Assert.Single(again.Changed)));
+            string refusal = Assert.Throws<AutomationRefusedException>(() => Apply(area, "'zones':[{'kind':'OpenArea','room':'3','name':'Second'}]")).Message;
+            Assert.Contains("already the open area 'Third'", refusal);
+            Assert.Equal(3, area.Zones.Count);
         }
 
         [Fact]

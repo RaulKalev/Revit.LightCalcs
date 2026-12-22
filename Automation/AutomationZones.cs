@@ -119,9 +119,10 @@ namespace LightCalcs.Automation
         private void Apply(Wanted w, AnalysisArea area, Func<List<int>, List<WallSegment2D>> readLines, List<MissingSetting> missing)
         {
             RoomPolygon room = w.Room.Length > 0 ? Room(area, w.Room) : null;
-            CalculationZone zone = w.Name.Length > 0 ? Named(area, w.Name)
-                // A room is one open area, whatever it is called
-                : room != null ? area.Zones.FirstOrDefault(z => z.Kind == ZoneKind.OpenArea && (room.IsModelRoom ? z.RoomKey == room.ModelRoomKey : z.Outline.SequenceEqual(room.Vertices))) : null;
+            // A room is one open area, whatever it is called
+            CalculationZone ofRoom = room == null ? null
+                : area.Zones.FirstOrDefault(z => z.Kind == ZoneKind.OpenArea && (room.IsModelRoom ? z.RoomKey == room.ModelRoomKey : z.Outline.SequenceEqual(room.Vertices)));
+            CalculationZone zone = w.Name.Length > 0 ? Named(area, w.Name) : ofRoom;
             bool isNew = zone == null;
             string label = w.Name.Length > 0 ? $"'{w.Name}'" : "The zone";
             AutomationRefusedException Wrong(string why) => new AutomationRefusedException($"{label}: {why}", Rooms(area));
@@ -131,6 +132,7 @@ namespace LightCalcs.Automation
             if (!isNew && zone.Kind != kind) throw Wrong($"it is of kind {zone.Kind}. Remove it first, or use another name.");
             bool route = kind == ZoneKind.EscapeRoute;
             if (route && room != null) throw Wrong("an escape route is a line: give 'points' or 'lineIds' along its middle.");
+            if (ofRoom != null && ofRoom != zone) throw Wrong($"the room is already the open area '{ofRoom.Name}'. Leave it as it is, or remove it first.");
             if (!route && w.WidthM != null) throw Wrong("only an escape route has 'widthM'.");
             if (isNew && room == null && w.Points == null && w.LineIds == null) throw Wrong("give its shape: " + (route ? "'points' or 'lineIds' along its middle." : "'room', 'points' or 'lineIds' around it."));
 

@@ -150,7 +150,7 @@ rooms with their zones in one step, give `zones` to `run`.
 |---|---|
 | `name` | A zone of this name in the area is changed and keeps what is not given; another name adds a zone. Missing: the room's name, else "Escape route 1" and so on. |
 | `kind` | `EscapeRoute` or `OpenArea`. Required for a new zone. Places and equipment are added in the window; they can be read and removed here. |
-| `room` | An open area that covers one of the area's rooms (key, number, "number name" or name) and follows it. |
+| `room` | An open area that covers one of the area's rooms (key, number, "number name" or name) and follows it. A room is one open area: a second one under another name is refused. |
 | `points` | Instead: `[{"x": 1.5, "y": 2}]`, along the middle of a route (2 or more) or around an open area (3 or more). In m, in the model's internal coordinates, as `rooms` gives the outlines. |
 | `lineIds` | Instead: element ids of detail or model lines along the middle of a route, joined end to end, or closed around an open area. The shape is copied, so the lines can go afterwards. |
 | `widthM` | The route's width, 0.1-100. Required for a route, never assumed: how much of it is judged depends on it. |
