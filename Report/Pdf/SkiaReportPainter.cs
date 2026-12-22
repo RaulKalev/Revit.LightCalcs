@@ -46,6 +46,7 @@ namespace LightCalcs.Report.Pdf
         readonly Dictionary<string, int> _anchorPages = new Dictionary<string, int>();
         readonly List<HeadingBlock> _contentsEntries = new List<HeadingBlock>();
         readonly Dictionary<string, SKImage> _pictures = new Dictionary<string, SKImage>();
+        readonly Dictionary<SceneBlock, SKImage> _scenes = new Dictionary<SceneBlock, SKImage>();
         bool _laidOut;
 
         // Flow state while laying out
@@ -105,7 +106,7 @@ namespace LightCalcs.Report.Pdf
             _bold?.Dispose();
             lock (_pictures)
             {
-                foreach (SKImage b in _pictures.Values) b?.Dispose();
+                foreach (SKImage b in _pictures.Values.Concat(_scenes.Values)) b?.Dispose();
                 _pictures.Clear();
             }
         }
@@ -225,6 +226,7 @@ namespace LightCalcs.Report.Pdf
                     case TableBlock t: LayoutTable(t); break;
                     case DistributionBlock d: LayoutDistribution(d); break;
                     case FigureBlock f: LayoutFigure(f); break;
+                    case SceneBlock sc: LayoutScene(sc); break;
                     case ImageBlock im: LayoutImage(im); break;
                     case LuminaireBlock l: LayoutLuminaire(l); break;
                 }
@@ -449,6 +451,7 @@ namespace LightCalcs.Report.Pdf
                 case KeyValueBlock kv: return After(kv) is TableBlock kt ? (kv.Items.Count + 1) / 2 * 18 + MinHeight(kt) + 12 + FirstRowExtra(kt) : 30;
                 case TableBlock t: return TableHeaderHeight(t) + 18 * t.TextScale + (string.IsNullOrEmpty(t.Caption) ? 0 : 16);
                 case FigureBlock f: return FigureHeight(f, out _, out _, out _, out _);
+                case SceneBlock sc: return SceneHeight(sc, out _, out _, out _);
                 case DistributionBlock d: return DistributionHeight(d);
                 case HeadingBlock h: return HeadingHeight(h) + 30;
                 case ImageBlock im: return Math.Min(ContentH * 0.6f, ImageHeight(im, out _));
@@ -777,10 +780,10 @@ namespace LightCalcs.Report.Pdf
         const float LegendW = 96f, LegendGap = 10f, ScaleBarH = 20f, LegendTitleLineH = 10f;
 
         /// <summary>Offset of the first legend swatch below the figure top: under the (wrapped) legend title.</summary>
-        float LegendTop(PlanFigure fig)
+        float LegendTop(string title)
         {
             using (SKPaint head = Text(_bold, 8f, Ink))
-                return 16 + (Wrap(fig.LegendTitle ?? "", head, LegendW).Count - 1) * LegendTitleLineH;
+                return 16 + (Wrap(title ?? "", head, LegendW).Count - 1) * LegendTitleLineH;
         }
 
         /// <summary>Height of a figure block and where its plan goes (scale in points per metre).</summary>
@@ -795,7 +798,7 @@ namespace LightCalcs.Report.Pdf
             scale = (float)Math.Min(maxW / wm, maxH / hm);
             planW = (float)(wm * scale);
             planH = (float)(hm * scale);
-            float legendH = legend ? LegendTop(fig) + fig.Legend.Count * 14 + 6 : 0;
+            float legendH = legend ? LegendTop(fig.LegendTitle) + fig.Legend.Count * 14 + 6 : 0;
             string text = f.Caption;
             if (!string.IsNullOrEmpty(f.CaptionWhenThinned) && fig.Values.Count > 0)
             {
@@ -1110,28 +1113,7 @@ namespace LightCalcs.Report.Pdf
             using (var border = new SKPaint { Color = RuleStrong, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f })
                 c.DrawRect(planRect, border);
 
-            // Legend (a title wider than the legend wraps onto more lines)
-            float lx = x0 + planW + LegendGap, ly = y0;
-            using (SKPaint head = Text(_bold, 8f, Ink))
-            {
-                List<string> title = Wrap(fig.LegendTitle ?? "", head, LegendW);
-                for (int i = 0; i < title.Count; i++)
-                    c.DrawText(title[i], lx, ly + 8 + i * LegendTitleLineH, head);
-            }
-            using (SKPaint p = Text(_regular, 7.2f, Ink))
-            using (var sw = new SKPaint())
-            using (var swb = new SKPaint { Color = Rule, Style = SKPaintStyle.Stroke, StrokeWidth = 0.4f })
-            {
-                float sy = ly + LegendTop(fig);
-                foreach (LegendEntry e in fig.Legend)
-                {
-                    sw.Color = Sk(e.Color);
-                    c.DrawRect(lx, sy, 11, 11, sw);
-                    c.DrawRect(lx, sy, 11, 11, swb);
-                    c.DrawText(Fit(e.Label, p, LegendW - 16), lx + 15, sy + 8.4f, p);
-                    sy += 14;
-                }
-            }
+            PaintLegend(c, fig.LegendTitle, fig.Legend, x0 + planW + LegendGap, y0);
 
             // Scale bar
             double[] nice = { 0.5, 1, 2, 5, 10, 20, 50, 100, 200 };
@@ -1154,11 +1136,88 @@ namespace LightCalcs.Report.Pdf
             // Caption
             using (SKPaint p = Text(_regular, CaptionSize, Muted))
             {
-                float cy = y0 + Math.Max(planH, LegendTop(fig) + fig.Legend.Count * 14 + 6) + ScaleBarH;
+                float cy = y0 + Math.Max(planH, LegendTop(fig.LegendTitle) + fig.Legend.Count * 14 + 6) + ScaleBarH;
                 foreach (string line in caption)
                 {
                     cy += CaptionSize * 1.38f;
                     c.DrawText(line, x0, cy - CaptionSize * 0.35f, p);
+                }
+            }
+        }
+
+        /// <summary>The colours and their values; a title wider than the legend wraps onto more lines.</summary>
+        void PaintLegend(SKCanvas c, string text, List<LegendEntry> entries, float lx, float ly)
+        {
+            using (SKPaint head = Text(_bold, 8f, Ink))
+            {
+                List<string> title = Wrap(text ?? "", head, LegendW);
+                for (int i = 0; i < title.Count; i++)
+                    c.DrawText(title[i], lx, ly + 8 + i * LegendTitleLineH, head);
+            }
+            using (SKPaint p = Text(_regular, 7.2f, Ink))
+            using (var sw = new SKPaint())
+            using (var swb = new SKPaint { Color = Rule, Style = SKPaintStyle.Stroke, StrokeWidth = 0.4f })
+            {
+                float sy = ly + LegendTop(text);
+                foreach (LegendEntry e in entries)
+                {
+                    sw.Color = Sk(e.Color);
+                    c.DrawRect(lx, sy, 11, 11, sw);
+                    c.DrawRect(lx, sy, 11, 11, swb);
+                    c.DrawText(Fit(e.Label, p, LegendW - 16), lx + 15, sy + 8.4f, p);
+                    sy += 14;
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ rooms in three dimensions
+
+        float SceneHeight(SceneBlock s, out float w, out float h, out List<string> caption)
+        {
+            // The same width with and without a legend, so the pictures of a room line up
+            w = ContentW - LegendW - LegendGap;
+            h = (float)(w / s.Aspect);
+            float most = ContentH * s.MaxHeightFraction;
+            if (h > most) { h = most; w = (float)(h * s.Aspect); }
+            using (SKPaint p = Text(_regular, CaptionSize, Muted)) caption = Wrap(s.Caption, p, ContentW);
+            return h + 6 + caption.Count * CaptionSize * 1.38f + 12;
+        }
+
+        void LayoutScene(SceneBlock s)
+        {
+            float all = SceneHeight(s, out float w, out float h, out List<string> caption);
+            EnsureSpace(all);
+            float y0 = _y;
+            Emit(c =>
+            {
+                SKRect box = SKRect.Create(Margin, y0, w, h);
+                using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true }) c.DrawImage(Scene(s, w, h), box, paint);
+                using (var border = new SKPaint { Color = RuleStrong, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f }) c.DrawRect(box, border);
+                if (s.Legend.Count > 0) PaintLegend(c, s.LegendTitle, s.Legend, Margin + w + LegendGap, y0);
+                using (SKPaint p = Text(_regular, CaptionSize, Muted))
+                {
+                    float y = y0 + h + 6;
+                    foreach (string line in caption) { y += CaptionSize * 1.38f; c.DrawText(line, Margin, y - 3, p); }
+                }
+            });
+            _y += all;
+        }
+
+        /// <summary>The picture, drawn once at about 216 dpi.</summary>
+        SKImage Scene(SceneBlock s, float w, float h)
+        {
+            lock (_scenes)
+            {
+                if (_scenes.TryGetValue(s, out SKImage known)) return known;
+                s.Style.Background = new Rgba(0xFA, 0xFB, 0xFC);
+                SceneImage image = SceneRenderer.Render(s.Scene, s.Camera, (int)(w * 3), (int)(h * 3), s.Style);
+                using (var bmp = new SKBitmap(new SKImageInfo(image.Width, image.Height, SKColorType.Bgra8888, SKAlphaType.Opaque)))
+                {
+                    Marshal.Copy(image.Bgra, 0, bmp.GetPixels(), image.Bgra.Length);
+                    bmp.NotifyPixelsChanged();
+                    using (SKImage plain = SKImage.FromBitmap(bmp))
+                    using (SKData jpeg = plain.Encode(SKEncodedImageFormat.Jpeg, 90))
+                        return _scenes[s] = SKImage.FromEncodedData(jpeg);
                 }
             }
         }

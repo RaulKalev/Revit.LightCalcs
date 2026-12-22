@@ -154,5 +154,15 @@ The default report layout (`ReportLayout.RoomByRoom`) has the pages a DIALux evo
 - A room is given UGR by its bounding rectangle, one luminaire type at a time (the highest counts). Rounded to a whole number, this value decides the room's verdict, as in DIALux (`Report/TabularGlare.cs`, decided 2026-12-22); UGR at the grid points is shown for information. A room without a luminaire of its own, or with one that cannot be rated (on a wall, not above the eyes, no luminous opening in its file), gets no UGR verdict.
 - **Energy** is installed power × the hours the user types. No control, daylight or EN 15193 calculation.
 - A luminaire's picture is shown when a PNG or JPEG with the photometric file's name lies beside it.
-- Not there: rendered 3D views (the user adds own pictures), light scenes and control groups, task areas with surrounding and background areas, daylight.
+- **3D views** (`ReportOptions.IncludeScenes`, on by default): two pictures per room, the look and the illuminance in colours. See *3D view* below.
+- Not there: photorealistic pictures (the user adds own pictures), light scenes and control groups, task areas with surrounding and background areas, daylight.
+
+### 3D view
+
+The plan pane has a *Plan / 3D* switch (`UI/SceneViewerControl`): the rooms with the calculated light on every surface, as they look or in false colours; turn, move, zoom, stand on a floor, read the lux under the cursor, add the view to the report's pictures.
+
+- `Compute/SurfaceSceneBuilder.cs` calculates the light on floors, walls and ceilings from a job's saved input when a view is first asked for, with the same emitters, screens and radiosity as the engines. Job files and results do not change, and old jobs work. It stays an illustration: verdicts use the engine's grid.
+- `Visualization/SceneRenderer.cs` draws on the processor (no graphics card, no extra library), so the window, the report and the harness show the same picture. A surface is drawn only from its lit side, so a room is open to a view from outside.
+- The look is indicative: surfaces are grey by their reflectance with a slight tint, brightness is set per picture. False colours use the P2–P98 range.
+- Not there: Revit materials, furniture, door leaves and window views, mirror-like surfaces.
 

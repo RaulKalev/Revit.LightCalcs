@@ -32,7 +32,7 @@ namespace LightCalcs.Compute
         public const string EngineId = "room-lighting";
 
         /// <summary>Largest part of a luminous opening relative to its distance, for the light on patches and for UGR.</summary>
-        const double CoarsePart = 0.1;
+        internal const double CoarsePart = 0.1;
 
         readonly double _patchM;
 
@@ -82,19 +82,7 @@ namespace LightCalcs.Compute
             double[] heights = Heights(rooms, normal);
             var surfaces = radiosity = new RoomRadiosity(rooms, walls, normal, i => heights[i], _patchM);
             Warn(output.Warnings, radiosity, rooms, heights, normal, emitters);
-
-            // ── Light on the surfaces ──
-            RoomRadiosity.Patch[] patches = radiosity.Groups.SelectMany(g => g.Patches).ToArray();
-            Parallel.For(0, patches.Length, new ParallelOptions { CancellationToken = token }, i =>
-            {
-                RoomRadiosity.Patch p = patches[i];
-                double floor = rooms[p.Room].FloorElevationM, e = 0;
-                foreach (DirectIlluminanceEngine.Emitter m in emitters)
-                    if (!m.IsOnOtherLevel(floor)) e += OnPatch(m, p, walls);
-                p.Direct = e;
-            });
-            progress?.Report(0.3);
-            radiosity.Solve(token, s => progress?.Report(0.3 + 0.4 * s));
+            LightSurfaces(radiosity, rooms, walls, emitters, true, token, s => progress?.Report(0.2 + 0.5 * s));
 
             // ── At the points ──
             List<string> noSize = emitters.Where(m => m.ProjectedM2(m.Axis) <= 0).Select(m => m.Name).Distinct().ToList();
@@ -117,6 +105,23 @@ namespace LightCalcs.Compute
             return output;
         }
 
+        /// <summary>The light on every patch: direct, and with <paramref name="reflected"/> all that the surfaces reflect.</summary>
+        internal static void LightSurfaces(RoomRadiosity radiosity, List<RoomPolygon> rooms, List<ComputeWall> walls,
+            List<DirectIlluminanceEngine.Emitter> emitters, bool reflected, CancellationToken token, Action<double> step)
+        {
+            RoomRadiosity.Patch[] patches = radiosity.Groups.SelectMany(g => g.Patches).ToArray();
+            Parallel.For(0, patches.Length, new ParallelOptions { CancellationToken = token }, i =>
+            {
+                RoomRadiosity.Patch p = patches[i];
+                double floor = rooms[p.Room].FloorElevationM, e = 0;
+                foreach (DirectIlluminanceEngine.Emitter m in emitters)
+                    if (!m.IsOnOtherLevel(floor)) e += OnPatch(m, p, walls);
+                p.Direct = e;
+            });
+            step?.Invoke(0.2);
+            if (reflected) radiosity.Solve(token, s => step?.Invoke(0.2 + 0.8 * s));
+        }
+
         static CalculationJobOutput Fail(CalculationJobOutput output, string error)
         {
             output.Status = CalculationStatus.Failed;
@@ -135,7 +140,7 @@ namespace LightCalcs.Compute
         }
 
         /// <summary>Ceiling height of each room, metres: as entered, else its highest ceiling luminaire, else that of the other rooms.</summary>
-        static double[] Heights(List<RoomPolygon> rooms, NormalLighting normal)
+        internal static double[] Heights(List<RoomPolygon> rooms, NormalLighting normal)
         {
             double others = rooms.Max(r => r.CeilingHeightM);
             if (!(others > 0.5)) others = RoomPolygon.DefaultCeilingHeightM;

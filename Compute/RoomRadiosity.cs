@@ -40,6 +40,10 @@ namespace LightCalcs.Compute
             public Vec3[][] Rings;
             public double[] Signs;
             public Vec3 Normal, Centre;
+            /// <summary>The cell the patch was cut from: one corner and its two sides. The patch fills it unless the outline cuts it.</summary>
+            public Vec3 CellAt, CellU, CellV;
+            /// <summary>The wall a wall patch belongs to; null for floors and ceilings.</summary>
+            public ComputeWall Wall;
             /// <summary>Points for the direct light and for the test of what hides the patch, just in front of the surface.</summary>
             public Vec3[] Samples;
             public double AreaM2, SizeM, Reflectance;
@@ -281,6 +285,7 @@ namespace LightCalcs.Compute
                         signs.Add(r == 0 ? 1 : -1);
                     }
                     if (area < 1e-6 || signs.Count == 0 || signs[0] < 0) continue;
+                    Vec2 corner = Back(a, b), alongU = u * du, alongV = v * dv;
                     var inside = new List<Vec2>();
                     foreach (double fa in new[] { 0.25, 0.75 })
                         foreach (double fb in new[] { 0.25, 0.75 })
@@ -299,7 +304,8 @@ namespace LightCalcs.Compute
                     {
                         Rings = pieces.ToArray(), Signs = signs.ToArray(), Normal = normal, AreaM2 = area, SizeM = Math.Max(du, dv),
                         Centre = new Vec3(centre.X, centre.Y, z), Samples = inside.Select(q => new Vec3(q.X, q.Y, z) + normal * SkinM).ToArray(),
-                        Reflectance = reflectance, Room = index, Kind = kind
+                        Reflectance = reflectance, Room = index, Kind = kind,
+                        CellAt = new Vec3(corner.X, corner.Y, z), CellU = new Vec3(alongU.X, alongU.Y, 0), CellV = new Vec3(alongV.X, alongV.Y, 0)
                     });
                 }
         }
@@ -430,7 +436,8 @@ namespace LightCalcs.Compute
                         Normal = normal, Centre = At(s + du / 2, z + dz / 2), AreaM2 = du * dz, SizeM = Math.Max(du, dz),
                         Samples = new[] { (0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75) }
                             .Select(q => At(s + q.Item1 * du, z + q.Item2 * dz) + normal * SkinM).ToArray(),
-                        Reflectance = reflectance, Room = f.Room, Kind = SurfaceKind.Wall
+                        Reflectance = reflectance, Room = f.Room, Kind = SurfaceKind.Wall, Wall = f.Wall,
+                        CellAt = At(s, z), CellU = At(s + du, z) - At(s, z), CellV = new Vec3(0, 0, dz)
                     });
                 }
         }

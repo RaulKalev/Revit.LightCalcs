@@ -1,0 +1,92 @@
+<UserControl x:Class="LightCalcs.UI.SceneViewerControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
+             KeyDown="Viewer_KeyDown">
+    <!--  Styles and palette come from the window (LightCalcsStyles + the active theme).  -->
+    <Grid Background="{DynamicResource Viewer.CanvasBrush}">
+
+        <skia:SKElement x:Name="SkCanvas"
+                        AutomationProperties.Name="3D view"
+                        PaintSurface="OnPaintSurface"
+                        MouseWheel="Canvas_MouseWheel"
+                        MouseDown="Canvas_MouseDown"
+                        MouseMove="Canvas_MouseMove"
+                        MouseUp="Canvas_MouseUp"
+                        MouseLeave="Canvas_MouseLeave"
+                        Cursor="Hand"
+                        Focusable="True"/>
+
+        <Border Margin="10"
+                Padding="3"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Style="{DynamicResource Floating}">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="OverviewBtn"
+                        AutomationProperties.Name="Overview"
+                        Click="Overview_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Overview: all rooms from above, at an angle">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="CubeOutline" />
+                </Button>
+                <Button x:Name="TopBtn"
+                        AutomationProperties.Name="From above"
+                        Click="Top_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Straight from above">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="ArrowCollapseDown" />
+                </Button>
+                <Button x:Name="InsideBtn"
+                        AutomationProperties.Name="Inside a room"
+                        Click="Inside_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Stand in a room, again for the next room. Or double-click a floor to stand there">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="Human" />
+                </Button>
+                <Button x:Name="ColoursBtn"
+                        AutomationProperties.Name="False colours"
+                        Click="Colours_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="False colours: the illuminance on every surface">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="PaletteOutline" />
+                </Button>
+                <Button x:Name="PictureBtn"
+                        AutomationProperties.Name="Add this view to the report"
+                        Click="Picture_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Add this view to the report's pictures">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="ImagePlusOutline" />
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!--  Why there is no picture, or how far it is  -->
+        <TextBlock x:Name="MessageText"
+                   MaxWidth="360"
+                   Margin="20"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite"
+                   IsHitTestVisible="False"
+                   Style="{DynamicResource Type.Secondary}"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap" />
+
+        <!--  The value under the cursor, and what the picture shows  -->
+        <Border Margin="10"
+                Padding="8,4"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                IsHitTestVisible="False"
+                Style="{DynamicResource Floating}">
+            <TextBlock x:Name="ReadingText" Style="{DynamicResource Type.Caption}" TextWrapping="Wrap" />
+        </Border>
+    </Grid>
+</UserControl>

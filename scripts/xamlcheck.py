@@ -27,6 +27,7 @@ THEMES = os.path.join(UI, 'Themes')
 STYLES = os.path.join(THEMES, 'LightCalcsStyles.xaml')
 VIEWS = [(os.path.join(UI, 'MainWindow.xaml'), os.path.join(UI, 'MainWindow.xaml.cs')),
          (os.path.join(UI, 'PlanViewerControl.xaml'), os.path.join(UI, 'PlanViewerControl.xaml.cs')),
+         (os.path.join(UI, 'SceneViewerControl.xaml'), os.path.join(UI, 'SceneViewerControl.xaml.cs')),
          (os.path.join(UI, 'ReportWindow.xaml'), os.path.join(UI, 'ReportWindow.xaml.cs'))]
 STUBS = os.path.join(ROOT, 'LightCalcs.CompileCheck', 'XamlStubs.cs')
 ICONS_OUT = os.path.join(ROOT, 'LightCalcs.CompileCheck', 'XamlIcons.g.cs')

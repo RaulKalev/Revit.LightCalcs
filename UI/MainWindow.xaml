@@ -2229,25 +2229,65 @@
                     Grid.RowSpan="2"
                     Grid.Column="2"
                     Style="{StaticResource Surface}">
-                    <ui:PlanViewerControl
-                        x:Name="PlanViewer"
-                        GridSpacing="{Binding GridSpacing}"
-                        JobOutput="{Binding LastOutput}"
-                        Mode="{Binding SelectedVisualizationMode}"
-                        LuminaireGroupsSource="{Binding LuminaireGroups}"
-                        WallGroupsSource="{Binding WallLineGroups}"
-                        Zones="{Binding PlanZones}">
-                        <ui:PlanViewerControl.Clip>
-                            <RectangleGeometry RadiusX="9" RadiusY="9">
-                                <RectangleGeometry.Rect>
-                                    <MultiBinding Converter="{x:Static conv:SizeToRectConverter.Instance}">
-                                        <Binding ElementName="PlanViewer" Path="ActualWidth" />
-                                        <Binding ElementName="PlanViewer" Path="ActualHeight" />
-                                    </MultiBinding>
-                                </RectangleGeometry.Rect>
-                            </RectangleGeometry>
-                        </ui:PlanViewerControl.Clip>
-                    </ui:PlanViewerControl>
+                    <Grid>
+                        <ui:PlanViewerControl
+                            x:Name="PlanViewer"
+                            GridSpacing="{Binding GridSpacing}"
+                            JobOutput="{Binding LastOutput}"
+                            Mode="{Binding SelectedVisualizationMode}"
+                            LuminaireGroupsSource="{Binding LuminaireGroups}"
+                            WallGroupsSource="{Binding WallLineGroups}"
+                            Zones="{Binding PlanZones}">
+                            <ui:PlanViewerControl.Clip>
+                                <RectangleGeometry RadiusX="9" RadiusY="9">
+                                    <RectangleGeometry.Rect>
+                                        <MultiBinding Converter="{x:Static conv:SizeToRectConverter.Instance}">
+                                            <Binding ElementName="PlanViewer" Path="ActualWidth" />
+                                            <Binding ElementName="PlanViewer" Path="ActualHeight" />
+                                        </MultiBinding>
+                                    </RectangleGeometry.Rect>
+                                </RectangleGeometry>
+                            </ui:PlanViewerControl.Clip>
+                        </ui:PlanViewerControl>
+                        <ui:SceneViewerControl
+                            x:Name="SceneViewer"
+                            JobOutput="{Binding LastOutput}"
+                            Visibility="Collapsed">
+                            <ui:SceneViewerControl.Clip>
+                                <RectangleGeometry RadiusX="9" RadiusY="9">
+                                    <RectangleGeometry.Rect>
+                                        <MultiBinding Converter="{x:Static conv:SizeToRectConverter.Instance}">
+                                            <Binding ElementName="SceneViewer" Path="ActualWidth" />
+                                            <Binding ElementName="SceneViewer" Path="ActualHeight" />
+                                        </MultiBinding>
+                                    </RectangleGeometry.Rect>
+                                </RectangleGeometry>
+                            </ui:SceneViewerControl.Clip>
+                        </ui:SceneViewerControl>
+                        <Border
+                            Margin="10"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            AutomationProperties.Name="Plan or 3D view"
+                            Style="{StaticResource Segmented}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton
+                                    x:Name="PlanTab"
+                                    Checked="ViewTab_Checked"
+                                    Content="Plan"
+                                    GroupName="Viewer"
+                                    IsChecked="True"
+                                    Style="{StaticResource Segment}" />
+                                <RadioButton
+                                    x:Name="SceneTab"
+                                    Checked="ViewTab_Checked"
+                                    Content="3D"
+                                    GroupName="Viewer"
+                                    Style="{StaticResource Segment}"
+                                    ToolTip="The rooms in 3D with the calculated light on every surface" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Border>
             </Grid>
 

@@ -24,6 +24,7 @@ For every scenario it writes, under `harness-output/`:
 - `report.md` has a summary table plus per-scenario checks (✅ pass, ⚠️ warn, ❌ fail) and the images inline. `summary.json` has the same data in machine-readable form.
 - `<scenario>/viewer_SyntheticTest.png` shows what the in-panel viewer draws. It uses the same P2–P98 colour range, one-pixel-per-cell bitmap, gradient, bilinear upscaling, wall/element symbols and legend.
 - `<scenario>/revit_SyntheticTest.png` shows what `FilledRegionRenderer` creates in the plan view: the merged rectangles per colour band, with the panel legend and the zones on top. `revit_zones.png` (scenarios with zones) is *Draw zones only*. Letter widths are estimated, so look at the labels in Revit too.
+- `<scenario>/scene_*.png` (scenarios of the plugin's own engine) are the 3D view: from above and inside, as it looks and in false colours, drawn by the plugin's `SceneRenderer`.
 - `<scenario>/input.json` and `output.json` hold the exact job input and (synthetic) results.
 - With `--report` (or `--report-lang et` for Estonian, `--report-quantities TEST` to choose the table and CSV quantities): `<scenario>/report.pdf` and `<scenario>/report_pNN.png` (every page at 110 dpi, to look at), plus `report_all.pdf` and `report_all_summary.csv` with every scenario as an area of one project.
 
@@ -38,6 +39,8 @@ Generic checks run on every scenario with results:
 - One result per receiver, in order; one value per quantity; values finite or missing (NaN), never infinite; summaries count only the finite values; synthetic data labelled in every legend.
 - **Viewer:** every receiver with a value gets its own bitmap pixel with no collisions or out-of-bounds, and each pixel has exactly the gradient colour of its value. The largest value is drawn green and the smallest red. Points without a value stay empty.
 - **Revit:** filled-region strips tile every drawn receiver cell exactly once (the total area equals N·spacing²), and each strip has the band of the receivers under it. Legend bands are contiguous, highest first, and span the rendered min/max.
+
+- **3D view** (real engine): the floor's values against the engine run on other floor points, no gaps in closed rooms, the rooms fill the picture and are not cut off, the point under the cursor is the one drawn there.
 
 Built-in scenarios (`--list`):
 

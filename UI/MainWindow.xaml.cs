@@ -60,6 +60,8 @@ namespace LightCalcs.UI
             PlanViewer.OnLuminaireRotated = (elementId, angleDeg) =>
                 _vm.SetLuminaireAimAngle(elementId, angleDeg);
 
+            SceneViewer.OnPicture = _vm.AddReportPicture;
+
             ApplyTextScale();
 
             LightCalcsPage page;
@@ -209,6 +211,16 @@ namespace LightCalcs.UI
             System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, maximized ? "Restore down" : "Maximize");
         }
 
+        /// <summary>Shows the plan or the 3D view.</summary>
+        private void ViewTab_Checked(object sender, RoutedEventArgs e)
+        {
+            // Checked fires while InitializeComponent is still creating the views
+            if (SceneTab == null || SceneViewer == null) return;
+            bool scene = SceneTab.IsChecked == true;
+            PlanViewer.Visibility = scene ? Visibility.Collapsed : Visibility.Visible;
+            SceneViewer.Visibility = scene ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private void Splitter_DragCompleted(object sender, DragCompletedEventArgs e)
             => _theme.Preferences.PanelWidth = PageColumn.ActualWidth;
 
@@ -218,6 +230,7 @@ namespace LightCalcs.UI
         {
             UpdateThemeButton();
             PlanViewer.ApplyAppearance();
+            SceneViewer.ApplyAppearance();
         }
 
         private void UpdateThemeButton()

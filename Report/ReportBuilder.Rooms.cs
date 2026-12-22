@@ -259,18 +259,21 @@ namespace LightCalcs.Report
                 AddAreaResults(b, a, o, t, a.Rooms.Count != 1 || a.Zones.Count > 0);
                 if (o.IncludeInputs) AddInputs(b, a.Area.Input, a.IsNormal, HeatmapMath.ViewerGridSpacing(a.Area.Output.Results), t);
                 if (o.IncludeWalls) AddWalls(b, a.Area, t);
+                string problem = "";
+                SurfaceScene scene = o.IncludeScenes ? SceneOf(a, t, token, out problem) : null;
+                if (problem.Length > 0) b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = problem });
                 b.LevelShift = 0;
                 for (int i = 0; i < a.Rooms.Count; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    AddRoomPages(b, report, name, a, i);
+                    AddRoomPages(b, report, name, a, i, scene);
                 }
             }
         }
 
         // ------------------------------------------------------------------ one room
 
-        static void AddRoomPages(Blocks b, RoomReport report, string storey, AreaAnalysis a, int index)
+        static void AddRoomPages(Blocks b, RoomReport report, string storey, AreaAnalysis a, int index, SurfaceScene scene)
         {
             ReportOptions o = report.Options;
             ReportText t = report.Text;
@@ -282,7 +285,7 @@ namespace LightCalcs.Report
             // A room of a drawn boundary is called after the boundary: name the area as well
             string where = Join(" · ", storey.Length > 0 ? storey : a.Area.AreaName, name);
             bool planes = o.IncludeFalseColours || o.IncludeValueCharts;
-            if (!o.IncludeRoomSummary && !o.IncludeRoomLayoutPlan && !o.IncludeCalculationObjects && !planes) return;
+            if (!o.IncludeRoomSummary && !o.IncludeRoomLayoutPlan && !o.IncludeCalculationObjects && !planes && scene == null) return;
 
             List<int> own = SourcesIn(a, r);
             ResultQuantity main = output.Quantities[0];
@@ -340,6 +343,12 @@ namespace LightCalcs.Report
                 f.LegendTitle = "";
                 b.Add(new FigureBlock { Figure = f, Caption = t.LayoutCaption, MaxHeightFraction = 0.42f });
                 AddLayout(b, report, input, own, room);
+            }
+
+            if (scene != null && room != null)
+            {
+                Section(t.Scenes);
+                AddScene(b, scene, r.RoomIndex, t);
             }
 
             if (o.IncludeCalculationObjects)

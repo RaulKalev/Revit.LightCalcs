@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using LightCalcs.Compute;
 using LightCalcs.Domain;
 using LightCalcs.Visualization;
 
@@ -160,7 +161,7 @@ namespace LightCalcs.Report
             foreach (AreaAnalysis a in areas)
             {
                 token.ThrowIfCancellationRequested();
-                AddArea(b, a, o, t);
+                AddArea(b, a, o, t, token);
             }
             if (o.IncludeCriteria) AddCriteria(b, req.Criteria, t, areas);
             if (o.IncludeMethod) AddMethod(b, t, areas);
@@ -281,13 +282,20 @@ namespace LightCalcs.Report
 
         // ------------------------------------------------------------------ area
 
-        static void AddArea(Blocks b, AreaAnalysis a, ReportOptions o, ReportText t)
+        static void AddArea(Blocks b, AreaAnalysis a, ReportOptions o, ReportText t, CancellationToken token)
         {
             ReportAreaData area = a.Area;
             CalculationJobInput input = area.Input;
             CalculationJobOutput output = area.Output;
             b.Heading(1, string.Format(t.AreaHeading, area.Label(t)), true);
             Dictionary<ResultQuantity, (double, double)> ranges = AddAreaResults(b, a, o, t, true);
+            if (o.IncludeScenes)
+            {
+                SurfaceScene scene = SceneOf(a, t, token, out string problem);
+                if (scene != null || problem.Length > 0) b.Heading(2, t.Scenes, false);
+                if (scene != null) AddScene(b, scene, -1, t);
+                else if (problem.Length > 0) b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = problem });
+            }
 
             if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
             if (o.IncludeWalls) AddWalls(b, area, t);

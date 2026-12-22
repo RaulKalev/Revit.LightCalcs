@@ -250,6 +250,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                             report.Images.Add(Rel(outDir, file));
                         }
                     }
+                    if (sc.Spec.RealEngine) SceneChecks.Run(run, dir, images, ctx, f => report.Images.Add(Rel(outDir, f)));
                     if (_report)
                     {
                         ReportChecks.WriteReport(run, dir, _reportLang, ctx, report.Images, outDir);
