@@ -26,9 +26,10 @@ namespace LightCalcs.Automation
     public static class AutomationProtocol
     {
         public const string OpStatus = "status", OpListRooms = "listRooms", OpListLuminaires = "listLuminaires",
-            OpRun = "run", OpJob = "job", OpGetResults = "getResults", OpSetLightFile = "setLightFile", OpTryLayout = "tryLayout";
+            OpRun = "run", OpJob = "job", OpGetResults = "getResults", OpSetLightFile = "setLightFile", OpTryLayout = "tryLayout",
+            OpReport = "report", OpDraw = "draw";
 
-        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires, OpRun, OpJob, OpGetResults, OpSetLightFile, OpTryLayout };
+        public static readonly string[] Operations = { OpStatus, OpListRooms, OpListLuminaires, OpRun, OpJob, OpGetResults, OpSetLightFile, OpTryLayout, OpReport, OpDraw };
 
         /// <summary>The value of "level" that means every storey.</summary>
         public const string AllLevels = "*";
@@ -73,6 +74,14 @@ namespace LightCalcs.Automation
         {
             string id = Text(request, "jobId");
             return id.Length == 0 || Regex.IsMatch(id, "^job_[0-9_]{1,40}$") ? id : throw new AutomationRefusedException($"'{id}' is no job id.");
+        }
+
+        /// <summary>Refuses a request with a field the operation does not know, so that a wrong one is not silently left out.</summary>
+        public static void RefuseUnknown(JObject request, IReadOnlyCollection<string> fields)
+        {
+            var unknown = request.Properties().Select(p => p.Name).Where(n => !fields.Contains(n)).ToList();
+            if (unknown.Count > 0)
+                throw new AutomationRefusedException($"Unknown field(s): {string.Join(", ", unknown)}. Fields: {string.Join(", ", fields.Where(f => f != "operation"))}.");
         }
 
         public static bool Flag(JObject request, string name)

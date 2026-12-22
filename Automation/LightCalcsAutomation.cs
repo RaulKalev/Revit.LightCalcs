@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -7,7 +8,10 @@ using LightCalcs.Commands;
 using LightCalcs.Compute;
 using LightCalcs.Domain;
 using LightCalcs.IO;
+using LightCalcs.Report;
+using LightCalcs.Report.Pdf;
 using LightCalcs.Revit;
+using LightCalcs.Visualization;
 using Newtonsoft.Json.Linq;
 using static LightCalcs.Automation.AutomationProtocol;
 
@@ -21,7 +25,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 4;
+        public static readonly int ApiVersion = 5;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -46,6 +50,8 @@ namespace LightCalcs.Automation
                     case OpGetResults: return GetResults(doc, request);
                     case OpSetLightFile: return SetLightFile(doc, request);
                     case OpTryLayout: return TryLayout(app.ActiveUIDocument, request);
+                    case OpReport: return WriteReport(doc, request);
+                    case OpDraw: return Draw(app.ActiveUIDocument, request);
                     default: return Status(doc);
                 }
             }
@@ -68,8 +74,8 @@ namespace LightCalcs.Automation
                 ["windowOpen"] = LightCalcsCommand.IsWindowOpen,
                 ["areas"] = new JArray((project?.Areas ?? new List<AnalysisArea>()).Select(AreaRow))
             };
-            if (TrialIsLast) data["lastJob"] = AutomationTrial.Last.Row(true);
-            else if (AutomationJob.Last != null) data["lastJob"] = AutomationJob.Last.Row();
+            JObject last = ReportIsLast ? AutomationReport.Last.Row() : TrialIsLast ? AutomationTrial.Last.Row(true) : AutomationJob.Last?.Row();
+            if (last != null) data["lastJob"] = last;
             return Done(ApiVersion, project == null ? "LightCalcs has no areas for this project yet." : $"{project.Areas.Count} area(s).", data);
         }
 
@@ -236,6 +242,10 @@ namespace LightCalcs.Automation
         /// <summary>Whether the last thing started was a trial of layouts.</summary>
         private static bool TrialIsLast => AutomationTrial.Last != null && !(AutomationJob.Last?.StartedUtc > AutomationTrial.Last.StartedUtc);
 
+        /// <summary>Whether the last thing started was a report.</summary>
+        private static bool ReportIsLast => AutomationReport.Last != null &&
+            !(AutomationJob.Last?.StartedUtc > AutomationReport.Last.StartedUtc) && !(AutomationTrial.Last?.StartedUtc > AutomationReport.Last.StartedUtc);
+
         /// <summary>
         /// Starts calculating layouts of a luminaire type in a room without placing them. It writes nothing: no area, no
         /// element. The caller places the layout the user chose, and a run of the room then gives the results to keep.
@@ -372,6 +382,14 @@ namespace LightCalcs.Automation
             string id = JobId(request);
             AutomationJob job = AutomationJob.Last;
             bool cancel = Flag(request, "cancel");
+            AutomationReport report = AutomationReport.Last;
+            if (report != null && (id == report.JobId || id.Length == 0 && ReportIsLast))
+            {
+                RequireProject(doc, report.ProjectKey);
+                if (cancel && report.IsRunning) report.Cancel();
+                JObject state = report.Row();
+                return Done(ApiVersion, $"Report {report.JobId} is {state["state"]}.", state);
+            }
             AutomationTrial trial = AutomationTrial.Last;
             if (trial != null && (id == trial.JobId || id.Length == 0 && TrialIsLast))
             {
@@ -403,16 +421,12 @@ namespace LightCalcs.Automation
             LightCalcsProject project = StoredProject(doc);
             if (id.Length == 0)
             {
-                if (areaText.Length == 0) throw new AutomationRefusedException("Give 'jobId' or 'area'.", new JObject { ["areas"] = new JArray((project?.Areas ?? new List<AnalysisArea>()).Select(AreaRow)) });
-                AnalysisArea named = AutomationAreas.Find(project, areaText);
-                var calculated = named.Lightings.Where(m => (mode == null || m == mode) && named.In(m).HasResults).ToList();
-                if (calculated.Count == 0) throw new AutomationRefusedException($"The area '{named.Name}' has no {(mode == null ? "" : mode + " ")}results. Calculate it first.");
-                if (calculated.Count > 1) throw new AutomationRefusedException($"The area '{named.Name}' has Emergency and Normal results. Give 'mode'.");
-                id = named.In(calculated[0]).LastJobId;
+                id = AutomationAreas.Calculated(project, areaText, mode, "Give 'jobId' or 'area'.").LastJobId;
             }
 
             if (AutomationTrial.Last?.JobId == id)
                 throw new AutomationRefusedException($"Job {id} is a trial of layouts: the 'job' operation gives its values. They are not saved as results.");
+            if (AutomationReport.Last?.JobId == id) throw new AutomationRefusedException($"Job {id} is a report, not a calculation.");
             bool own = last != null && last.Input.JobId == id;
             if (own && !last.HasResults) throw new AutomationRefusedException($"Job {id} has no results: it is {last.State}.", new JObject { ["lastJob"] = last.Row() });
             (CalculationJobInput input, CalculationJobOutput output) = own ? (last.Input, last.Output) : JobSerializer.TryLoad(id);
@@ -429,6 +443,117 @@ namespace LightCalcs.Automation
             data["savedInArea"] = !waiting && area?.LastJobId == id;
             return Done(ApiVersion, $"{((JArray)data["rooms"]).Count} room(s) of '{output.AreaName}'{(current ? "" : ", outdated: the area changed or was calculated again after this job")}.", data);
         }
+
+        /// <summary>
+        /// Starts writing the PDF report the report dialog would write, of the areas wanted. It changes no area and none of the
+        /// dialog's settings; the only thing written is the file.
+        /// </summary>
+        private static string WriteReport(Document doc, JObject request)
+        {
+            AutomationReportRequest wanted = AutomationReportRequest.Parse(request);
+            if (AutomationReport.Last?.IsRunning == true)
+                throw new AutomationRefusedException($"Report {AutomationReport.Last.JobId} is still being written. Wait for it.", new JObject { ["lastJob"] = AutomationReport.Last.Row() });
+            if (AutomationJob.Last?.IsRunning == true)
+                throw new AutomationRefusedException($"Job {AutomationJob.Last.Input.JobId} is still running. Wait for it, so that its results are in the report.", new JObject { ["lastJob"] = AutomationJob.Last.Row() });
+            AutomationJob.Last?.TrySave();
+
+            LightCalcsProject project = StoredProject(doc) ?? throw new AutomationRefusedException("LightCalcs has no areas for this project yet. Calculate one first.");
+            ReportRequest report = wanted.Choose(project, ProjectReport.AreasOf(project));
+            string path = wanted.FileFor(project, report.Options.Language);
+            JObject contents = wanted.Contents(report);
+            CultureInfo culture = CultureInfo.CurrentCulture;
+
+            JObject data = AutomationReport.Start(JobSerializer.NewJobId(), KeyOf(doc), path, wanted.Csv, token => PdfReportWriter.Export(report, path, wanted.Csv, culture, token)).Row();
+            data.Merge(contents);
+            data["windowOpen"] = LightCalcsCommand.IsWindowOpen;
+            return Done(ApiVersion, $"Writing the report of {((JArray)contents["areas"]).Count} calculation(s) to {path}.", data);
+        }
+
+        /// <summary>Draws an area's results into a plan view, as the window's "Draw in Revit view", or removes what was drawn there.</summary>
+        private static string Draw(UIDocument ui, JObject request)
+        {
+            Document doc = ui.Document;
+            AutomationDrawing wanted = AutomationDrawing.Parse(request);
+            if (!wanted.Preview && (doc.IsReadOnly || doc.IsModifiable))
+                throw new AutomationRefusedException(doc.IsReadOnly ? "The model is read-only." : "Something is being edited in Revit. Ask the user to finish it.");
+
+            if (wanted.Remove)
+            {
+                ViewPlan from = PlanView(ui, wanted.View, null);
+                int drawn = FilledRegionRenderer.DrawnIn(doc, from).Count;
+                JObject gone = ViewRow(from);
+                gone["elements"] = drawn;
+                if (drawn == 0)
+                    throw new AutomationRefusedException($"LightCalcs has drawn nothing in '{from.Name}'. See 'views' for where it has.",
+                        new JObject { ["views"] = new JArray(FilledRegionRenderer.ViewsDrawnIn(doc).Select(ViewRow)) });
+                if (wanted.Preview) return Done(ApiVersion, $"{drawn} element(s) of LightCalcs would be removed from '{from.Name}'.", gone);
+                new FilledRegionRenderer().Clear(doc, from);
+                // Clear only logs a failure
+                int left = FilledRegionRenderer.DrawnIn(doc, from).Count;
+                if (left > 0) throw new InvalidOperationException($"{left} of {drawn} element(s) could not be removed from '{from.Name}'.");
+                return Done(ApiVersion, $"Removed the drawing from '{from.Name}' ({drawn} element(s)).", gone);
+            }
+
+            AutomationJob.Last?.TrySave();
+            LightCalcsProject project = StoredProject(doc);
+            AnalysisArea area = AutomationAreas.Calculated(project, wanted.Area, wanted.Mode, "Give 'area'.");
+            CalculationJobOutput output = JobSerializer.TryLoad(area.LastJobId).Output
+                ?? throw new AutomationRefusedException($"The results of '{area.Name}' are not on this computer. Calculate the area again.");
+            DrawnResults results = wanted.Results(area, output);
+            var floors = area.BoundaryRooms.Where(r => r.IsModelRoom).Select(r => r.LevelElevationM ?? r.FloorElevationM).ToList();
+            ViewPlan view = PlanView(ui, wanted.View, floors);
+
+            var notes = new List<string>();
+            if (RevitDataCollector.TryGetPlanCut(view, out string level, out double levelM, out _) && floors.Count > 0 && !floors.Any(f => ModelRooms.IsOnFloor(f, levelM)))
+                notes.Add($"'{view.Name}' is a plan of level '{level}', but the area's rooms are on another level.");
+            JObject data = ViewRow(view);
+            data["area"] = area.Name;
+            data["mode"] = area.Mode.ToString();
+            data.Merge(results.Row());
+            data["replacedElements"] = FilledRegionRenderer.DrawnIn(doc, view).Count;
+            data["notes"] = new JArray(notes);
+            data["windowOpen"] = LightCalcsCommand.IsWindowOpen;
+            if (wanted.Preview) return Done(ApiVersion, $"'{area.Name}' would be drawn in '{view.Name}'. Nothing is changed yet.", data);
+
+            ZoneDrawingPlan zones = results.ZonesAt(view.Scale, new Vec2(view.RightDirection.X, view.RightDirection.Y), project.ReportOptions.Language);
+            var renderer = new FilledRegionRenderer();
+            if (results.Heatmap == null) renderer.RenderZones(doc, view, zones);
+            else renderer.Render(doc, view, output, results.Heatmap.Quantity, results.Threshold, zones);
+            int elements = FilledRegionRenderer.DrawnIn(doc, view).Count;
+            data["elements"] = elements;
+            if (elements == 0) { notes.Add("The drawing is in the view but not visible there: check its crop region and the visibility of detail items."); data["notes"] = new JArray(notes); }
+            return Done(ApiVersion, $"Drew '{area.Name}' in '{view.Name}'.", data);
+        }
+
+        /// <summary>
+        /// The plan view with this id or name, else the active one. A refusal lists the plans to choose from: those on the
+        /// <paramref name="floorsM"/> of the area's rooms when these are known.
+        /// </summary>
+        private static ViewPlan PlanView(UIDocument ui, string wanted, List<double> floorsM)
+        {
+            if (wanted.Length == 0 && ui.ActiveView is ViewPlan active && !active.IsTemplate) return active;
+            List<ViewPlan> plans;
+            using (var views = new FilteredElementCollector(ui.Document))
+                plans = views.OfClass(typeof(ViewPlan)).Cast<ViewPlan>().Where(v => !v.IsTemplate).OrderBy(v => v.Name).ToList();
+            var found = wanted.Length == 0 ? new List<ViewPlan>() : plans.Where(v => RevitCompat.GetIdValue(v.Id).ToString(CultureInfo.InvariantCulture) == wanted).ToList();
+            if (found.Count == 0 && wanted.Length > 0) found = plans.Where(v => string.Equals(v.Name, wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (found.Count == 1) return found[0];
+
+            List<ViewPlan> offered = found;
+            if (offered.Count == 0 && floorsM?.Count > 0)
+                offered = plans.Where(v => RevitDataCollector.TryGetPlanCut(v, out _, out double m, out _) && floorsM.Any(f => ModelRooms.IsOnFloor(f, m))).ToList();
+            if (offered.Count == 0) offered = plans;
+            const int most = 40;
+            string why = found.Count > 1 ? $"{found.Count} views are called '{wanted}': give the id." : wanted.Length > 0 ? $"There is no plan view '{wanted}'."
+                : "The active view is no plan view. Give 'view'.";
+            throw new AutomationRefusedException($"{why} See 'views'{(offered.Count > most ? $" (the first {most} of {offered.Count})" : "")}.",
+                new JObject { ["views"] = new JArray(offered.Take(most).Select(ViewRow)) });
+        }
+
+        private static JObject ViewRow(View view) => new JObject
+        {
+            ["view"] = view.Name, ["viewId"] = RevitCompat.GetIdValue(view.Id), ["viewType"] = view.ViewType.ToString(), ["level"] = view.GenLevel?.Name
+        };
 
         private static void RequireProject(Document doc, string projectKey)
         {

@@ -22,8 +22,8 @@ namespace LightCalcs.Visualization
             catch { return false; }
         }
 
-        /// <summary>Deletes the plugin's zone lines and labels of this view (the caller deletes its filled regions).</summary>
-        public static void Clear(Document doc, View view)
+        /// <summary>The plugin's zone lines and labels in this view (its filled regions are the caller's).</summary>
+        public static List<ElementId> DrawnIn(Document doc, View view)
         {
             var ids = new List<ElementId>();
             using (var lines = new FilteredElementCollector(doc, view.Id))
@@ -32,7 +32,13 @@ namespace LightCalcs.Visualization
             using (var notes = new FilteredElementCollector(doc, view.Id))
                 ids.AddRange(notes.OfClass(typeof(TextNote)).Cast<TextNote>()
                     .Where(t => t.OwnerViewId == view.Id && HeatmapMath.IsPluginRegionType(doc.GetElement(t.GetTypeId())?.Name)).Select(t => t.Id));
-            foreach (ElementId id in ids)
+            return ids;
+        }
+
+        /// <summary>Deletes the plugin's zone lines and labels of this view (the caller deletes its filled regions).</summary>
+        public static void Clear(Document doc, View view)
+        {
+            foreach (ElementId id in DrawnIn(doc, view))
             {
                 try { doc.Delete(id); }
                 catch (Exception ex) { IO.FileLogger.Log($"Zone element {id} not deleted: {ex.Message}"); }
