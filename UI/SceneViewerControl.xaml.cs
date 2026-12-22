@@ -56,7 +56,7 @@ namespace LightCalcs.UI
         CancellationTokenSource _loading;
 
         readonly Direct3DView _card = new Direct3DView { Visibility = Visibility.Hidden };
-        bool _hasModels;
+        bool _hasModels, _isClosed;
         int _version;                        // counts what changes the triangles
 
         bool _withFurniture = true;
@@ -138,6 +138,30 @@ namespace LightCalcs.UI
             if (_shading == SceneShading.FalseColours) MakeModels();
         }
 
+        /// <summary>
+        /// The window closes for good: stops what is under way and gives the graphics card back. Without this each closed window would
+        /// keep its place on the card until Revit ends.
+        /// </summary>
+        public void Close()
+        {
+            if (_isClosed) return;
+            _isClosed = true;
+            StopCounting();
+            _loading?.Cancel();
+            _loading = null;
+            _photoWork?.Cancel();
+            _reading++;                                          // what is still being read or made is not shown
+            _version++;
+            _hasModels = false;
+            int frames = _card.Frames;
+            _card.Dispose();
+            _scene = _bare = null;
+            _plane = null;
+            _input = null;
+            _model = null;
+            if (frames > 0) FileLogger.Log($"3D view closed after {frames} frames");
+        }
+
         /// <summary>In a narrow view the tools go under the window's Plan / 3D switch, which is in the middle at the top.</summary>
         void PlaceTools()
         {
@@ -153,6 +177,7 @@ namespace LightCalcs.UI
         /// <summary>Calculates the scene of the shown job when the view is visible and does not have it yet.</summary>
         async void Load()
         {
+            if (_isClosed) return;
             CalculationJobOutput output = JobOutput;
             string job = output != null && output.IsCompleted() && output.Has(ResultQuantity.Illuminance) ? output.JobId ?? "" : "";
             if (job == _sceneJob && (_scene != null || _loading != null || job.Length == 0 && MessageText.Text.Length > 0)) return;
@@ -268,6 +293,7 @@ namespace LightCalcs.UI
         /// <summary>Makes the triangles of the shown scene in the shown colours; the old ones stay until then.</summary>
         async void MakeModels()
         {
+            if (_isClosed) return;
             int version = ++_version;
             SurfaceScene scene = _scene;
             if (scene == null) { _hasModels = false; _card.Show(null); ShowCard(); return; }

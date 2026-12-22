@@ -79,7 +79,8 @@ namespace LightCalcs.UI
             StateChanged += (s, e) => UpdateMaximizedState();
             PreviewKeyDown += OnPreviewKeyDown;
             Closing += OnClosing;
-            Closed += (s, e) => _vm.StopSaving();
+            // Also when Revit itself ends the window, without asking first
+            Closed += (s, e) => { SceneViewer.Close(); _vm.StopSaving(); };
         }
 
         private void UpdateDocumentTitle()
@@ -312,6 +313,7 @@ namespace LightCalcs.UI
             {
                 System.Diagnostics.Debug.WriteLine("LightCalcs: saving window preferences failed: " + ex);
             }
+            SceneViewer.Close();                                 // while its window is still there
         }
 
         // ============ Luminaires page ============

@@ -23,7 +23,8 @@ namespace LightCalcs.UI
     /// <summary>
     /// The triangles of a scene drawn by the graphics card, straight into a window of its own inside ours. Revit runs WPF without
     /// the graphics card (<c>RenderOptions.ProcessRenderMode</c>), so WPF's own 3D is drawn by the processor there. Nothing of
-    /// WPF can be drawn over this: hide it to show something in its place. Only on the window's thread.
+    /// WPF can be drawn over this: hide it to show something in its place. Only on the window's thread. Dispose it before the window
+    /// closes: WPF keeps the window of an HwndHost, and with it the card's memory, until Revit ends.
     /// </summary>
     public sealed class Direct3DView : HwndHost
     {
@@ -48,7 +49,7 @@ namespace LightCalcs.UI
         System.Windows.Media.Color _back = Colors.Black;
 
         IntPtr _window;
-        bool _isTracking, _hasFailed;
+        bool _isTracking, _hasFailed, _isBusy;
 
         // ------------------------------------------------------------------ what is shown
 
@@ -79,8 +80,8 @@ namespace LightCalcs.UI
 
         protected override void DestroyWindowCore(HandleRef window)
         {
+            _window = IntPtr.Zero;                               // nothing is drawn from here on
             Free();
-            _window = IntPtr.Zero;
             DestroyWindow(window.Handle);
         }
 
@@ -249,7 +250,7 @@ float4 ColourPS(Corner c) : SV_TARGET
 
         void FreeSurfaces()
         {
-            _context?.OutputMerger.ResetTargets();
+            if (_context != null && _context.NativePointer != IntPtr.Zero) _context.OutputMerger.ResetTargets();
             Utilities.Dispose(ref _targetView); Utilities.Dispose(ref _target);
             Utilities.Dispose(ref _depthView); Utilities.Dispose(ref _depth);
         }
@@ -299,17 +300,28 @@ float4 ColourPS(Corner c) : SV_TARGET
             }
         }
 
+        /// <summary>
+        /// Gives everything back. A view that nobody disposed comes here after the garbage collector took its parts, in any order: each
+        /// step stands alone, so the device goes in every case and nothing is thrown into Revit's message loop.
+        /// </summary>
         void Free()
         {
-            FreeSurfaces();
-            FreeMeshes();
-            foreach (IDisposable d in _made) d.Dispose();
+            void Step(Action work)
+            {
+                try { work(); }
+                catch (Exception e) { FileLogger.Log($"3D view, giving back: {e.Message}"); }
+            }
+            bool isThere = _context != null && _context.NativePointer != IntPtr.Zero;
+            if (isThere) Step(() => _context.ClearState());
+            Step(FreeSurfaces);
+            Step(FreeMeshes);
+            foreach (IDisposable d in _made) Step(d.Dispose);
             _made.Clear();
-            Utilities.Dispose(ref _chain);
-            _context?.ClearState();
-            _context?.Flush();
+            Step(() => Utilities.Dispose(ref _chain));
+            if (isThere) Step(() => _context.Flush());           // the window's surface goes only now
             _context = null;                                     // goes with its device
-            Utilities.Dispose(ref _device);
+            Step(() => Utilities.Dispose(ref _device));
+            _device = null;
         }
 
         // ------------------------------------------------------------------ drawing
@@ -334,15 +346,26 @@ float4 ColourPS(Corner c) : SV_TARGET
             });
         }
 
-        /// <summary>When the card was taken away (new driver, sleep) all is made again, once.</summary>
+        /// <summary>
+        /// When the card was taken away (new driver, sleep) all is made again, once. Making or freeing the surface can send this window
+        /// messages that ask for a picture: those are left out while something is under way.
+        /// </summary>
         void Try(Action work)
+        {
+            if (_isBusy) return;
+            _isBusy = true;
+            try { TryTwice(work); }
+            finally { _isBusy = false; }
+        }
+
+        void TryTwice(Action work)
         {
             for (int again = 0; ; again++)
                 try { work(); return; }
                 catch (Exception e)
                 {
                     FileLogger.Log($"3D view on {Card}: {e}");
-                    try { Free(); } catch (Exception f) { FileLogger.Log($"3D view: {f.Message}"); _device = null; _context = null; }
+                    Free();
                     if (again == 0 && e is SharpDXException) { work = () => { if (PixelWidth > 0) { Start(); Paint(); } }; continue; }
                     _hasFailed = true;
                     Failed?.Invoke("The graphics card could not draw the 3D view: " + e.Message.Trim());
