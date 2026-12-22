@@ -784,6 +784,33 @@ namespace LightCalcs.UI.ViewModels
             return "Added to the report's pictures" + (_project.ReportOptions.Layout == Report.ReportLayout.RoomByRoom ? "." : " (shown in the room-by-room report).");
         }
 
+        /// <summary>
+        /// Reads the building between two corners (metres) from the open model for a photorealistic picture, when Revit gets to it.
+        /// The task fails with a sentence for the user when the calculation's project is not the open one.
+        /// </summary>
+        public System.Threading.Tasks.Task<Rendering.PhotoModel> ReadModelForPicture(CalculationJobInput input, Vec3 min, Vec3 max)
+        {
+            var done = new System.Threading.Tasks.TaskCompletionSource<Rendering.PhotoModel>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+            _dispatcher.Enqueue(app =>
+            {
+                try
+                {
+                    CurrentProject(out string key, out _);
+                    if (key.Length == 0) throw new InvalidOperationException("No model is open in Revit.");
+                    if (!string.IsNullOrEmpty(input.ProjectKey) && !string.Equals(input.ProjectKey, key, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Open the calculation's project in Revit first.");
+                    UIDocument ui = app.ActiveUIDocument;
+                    done.SetResult(new ModelGeometryReader(ui.Document).Read(min, max, input.Sources.Select(s => s.ElementId).Where(i => i != 0).ToList(), ui.ActiveView));
+                }
+                catch (Exception e)
+                {
+                    FileLogger.Log($"Reading the model for a picture failed: {e}");
+                    done.SetException(e is InvalidOperationException ? e : new InvalidOperationException("The model could not be read: " + e.Message, e));
+                }
+            });
+            return done.Task;
+        }
+
         // ========================= PROJECT ORIGIN =========================
 
         private string _layoutProjectKey, _layoutProjectName, _luminairesProjectKey, _luminairesProjectName;

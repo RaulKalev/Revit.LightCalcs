@@ -37,6 +37,7 @@ Options:
                           combined report of all scenarios as areas (report_all.pdf)
   --report-lang <en|et>   Report language (implies --report)
   --report-quantities <l> Quantities in the report tables and CSV, e.g. TEST (implies --report)
+  --cycles <program>      Also make a picture with Cycles (cycles.exe) and check its light
   --list                  List built-in scenarios and exit
   --example-spec <file>   Write an example ScenarioSpec JSON and exit
   --help                  Show this help
@@ -79,6 +80,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                                 .Select(m => QuantityRegistry.TryGetByKey(m, out ResultQuantity q) ? q
                                     : throw new ArgumentException($"Unknown quantity '{m}'")).ToArray();
                             break;
+                        case "--cycles": CyclesChecks.Program = Path.GetFullPath(args[++i]); break;
                         case "--no-images": images = false; break;
                         case "--report": report = true; break;
                         case "--report-quantities":
@@ -251,6 +253,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                         }
                     }
                     if (sc.Spec.RealEngine) SceneChecks.Run(run, dir, images, ctx, f => report.Images.Add(Rel(outDir, f)));
+                    if (sc.Spec.RealEngine && CyclesChecks.Program != null) CyclesChecks.Run(run, dir, ctx);
                     if (_report)
                     {
                         ReportChecks.WriteReport(run, dir, _reportLang, ctx, report.Images, outDir);
