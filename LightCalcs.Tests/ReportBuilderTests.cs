@@ -87,7 +87,7 @@ namespace LightCalcs.Tests
             int at = doc.Blocks.FindIndex(b => b is HeadingBlock h && h.Text == "Criteria");
             var table = doc.Blocks.Skip(at).OfType<TableBlock>().First();
             Assert.Equal("No criteria", table.Rows.Single().Cells[0]);
-            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains("does not supply the requirements of any standard"));
+            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains("not the requirements of a standard"));
         }
 
         [Fact]
@@ -152,6 +152,17 @@ namespace LightCalcs.Tests
             var a = ReportBuilder.Analyse(req).Single();
             Assert.Equal("2", a.Area.AreaId);
             Assert.Equal(new[] { "Boundary – A" }, a.Rooms.Select(r => r.Name));
+        }
+
+        [Fact]
+        public void OutdatedArea_IsMarkedInTheSummaryToo()
+        {
+            ReportAreaData old = Area("2");
+            old.Status = AreaResultStatus.Outdated;
+            string outdated = new ReportText(ReportLanguage.English).Outdated;
+            var warnings = ReportBuilder.Build(Request(Area("1"), old)).Document.Blocks.OfType<ParagraphBlock>()
+                .Where(b => b.Style == ParagraphStyle.Warning && b.Text.EndsWith(outdated)).Select(b => b.Text).ToList();
+            Assert.Equal(new[] { old.AreaName + ": " + outdated, outdated }, warnings);
         }
 
         [Fact]

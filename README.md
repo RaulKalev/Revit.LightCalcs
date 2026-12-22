@@ -6,7 +6,7 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 
 ## Status
 
-**Early version: it calculates direct light, and does not judge emergency lighting yet.** Give each luminaire type its IES or LDT file, and a run gives the horizontal illuminance in lx at every grid point: direct light only, with walls as obstacles and each luminaire calculated in parts over its luminous opening. Checked against DIALux evo 13.2 in the project's test model (24 points with a real emergency luminaire, 16 with a uniform source): within 0.5 %. There are no reflections, no maintenance factor, no emergency-mode (battery) flux factor, no escape routes and no EN 1838 evaluation, so a result is not a compliance statement. Results are only as good as the photometric file, which must hold the flux in emergency operation. **Nothing has been tested inside Revit yet** (loading the add-in, the window, picking elements, how real families are turned, drawing in a view). The next steps are in [docs/roadmap.md](docs/roadmap.md).
+**Early version: it calculates direct light and judges escape routes and open areas by EN 1838:2024.** Give each luminaire type its IES or LDT file, and a run gives the horizontal illuminance in lx at every grid point: direct light only, with walls as obstacles and each luminaire calculated in parts over its luminous opening. Checked against DIALux evo 13.2 in the project's test model (24 points with a real emergency luminaire, 16 with a uniform source): within 0.5 %. Escape routes and open areas get a pass or fail on their lowest value and max : min ratio, with the maintenance factor you enter. The limits come from published summaries of the standard, not its own text, and other requirements of it (such as glare and the time to reach the level) are not checked, so have a result reviewed before using it as proof of compliance. There are no reflections and no separate emergency-mode (battery) flux factor. Results are only as good as the photometric file, which must hold the flux in emergency operation. Loading, picking, calculating, drawing in a view, the Zones page and the PDF report were tried in Revit 2026 with a test model. The next steps are in [docs/roadmap.md](docs/roadmap.md).
 
 ## What is in it
 
@@ -17,7 +17,7 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 - **Calculation grid**: spacing, height above the floor (default 0 m, the floor) and a border kept free of points (default 0.5 m).
 - **Viewer, heatmap, report**: the plan viewer, the filled-region heatmap in a Revit plan view and the PDF/CSV report (English or Estonian; plans, room statistics, criteria, value charts) are driven by a quantity registry (illuminance in lx is registered).
 - **Areas in the model**: a project's areas can be stored in the Revit model so a colleague can load them.
-- **Seams for the next steps**, stored but not used for calculation: calculation zones and a calculation mode per area.
+- **Seams for the next steps**, stored but not used for calculation: a calculation mode per area.
 
 ## Revit compatibility
 

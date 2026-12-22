@@ -15,7 +15,7 @@ using LightCalcs.Visualization;
 
 namespace LightCalcs.UI.ViewModels
 {
-    public class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
+    public partial class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
     {
         private readonly UIApplication _uiApp;
 
@@ -54,6 +54,7 @@ namespace LightCalcs.UI.ViewModels
             _luminaireGroups.CollectionChanged += OnInputCollectionChanged;
             _wallLineGroups.CollectionChanged += OnInputCollectionChanged;
             _detectedRooms.CollectionChanged += OnInputCollectionChanged;
+            Zones.CollectionChanged += OnZonesChanged;
 
             LoadProjectForCurrentDocument();
 
@@ -70,6 +71,7 @@ namespace LightCalcs.UI.ViewModels
             InRange(nameof(ReceiverHeight), ReceiverHeight, 0, 10, "m");
             InRange(nameof(BoundaryOffset), BoundaryOffset, 0, 10, "m");
             InRange(nameof(MinValueThreshold), MinValueThreshold, 0, 100000, "lx");
+            InRange(nameof(MaintenanceFactorText), _maintenanceFactor ?? 1, 0.01, 1, "");
         }
 
         // ========================= AUTOSAVE =========================
@@ -80,14 +82,24 @@ namespace LightCalcs.UI.ViewModels
         private static readonly HashSet<string> PersistedProperties = new HashSet<string>
         {
             nameof(SelectedLink), nameof(IfcFileOverride), nameof(GridSpacing), nameof(ReceiverHeight), nameof(BoundaryOffset),
-            nameof(LuminaireCategoryName), nameof(UseMinValueThreshold), nameof(MinValueThreshold), nameof(GroupParameterName)
+            nameof(LuminaireCategoryName), nameof(UseMinValueThreshold), nameof(MinValueThreshold), nameof(GroupParameterName),
+            nameof(MaintenanceFactorText)
         };
 
         private void ScheduleSave()
         {
-            if (_loading) return;
+            if (_loading || _closed) return;
             _saveTimer.Stop();
             _saveTimer.Start();
+        }
+
+        private bool _closed;
+
+        /// <summary>The window has closed: from now on nothing is saved, so this copy cannot overwrite what a newer window saved.</summary>
+        public void StopSaving()
+        {
+            _closed = true;
+            _saveTimer.Stop();
         }
 
         /// <summary>Writes a pending change now (the window is closing).</summary>
@@ -111,11 +123,17 @@ namespace LightCalcs.UI.ViewModels
             RefreshPreflight();
         }
 
-        // A luminaire or wall row was edited in a table.
+        // A luminaire, wall or zone row was edited in a table.
         private void OnRowChanged(object sender, PropertyChangedEventArgs e)
         {
+            if (sender is ZoneViewModel && !ZoneViewModel.IsEdit(e.PropertyName)) return;
             ScheduleSave();
             if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath)) RefreshPreflight();
+            if (sender is ZoneViewModel)
+            {
+                RefreshZones();
+                RefreshPreflight();
+            }
         }
 
         // ========================= PROJECT AND AREAS =========================
@@ -277,6 +295,7 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
             OnPropertyChanged(nameof(ActiveAreaStatus));
+            RefreshZones();
         }
 
         /// <summary>One line about the active area's results, for the Run and Results pages.</summary>
@@ -389,8 +408,9 @@ namespace LightCalcs.UI.ViewModels
             area.LayoutProjectName = _layoutProjectName;
             area.LuminairesProjectKey = _luminairesProjectKey;
             area.LuminairesProjectName = _luminairesProjectName;
-            // area.Mode and area.Zones have no page yet: they stay as stored (a page that edits them writes them here
-            // and reads them in ApplyArea)
+            area.Zones = Zones.Select(z => z.GetZone().Clone()).ToList();
+            area.MaintenanceFactor = _maintenanceFactor;
+            // area.Mode has no page yet: it stays as stored
         }
 
         /// <summary>Shows <paramref name="area"/> on the pages (a copy: editing never touches the stored area directly).</summary>
@@ -440,6 +460,7 @@ namespace LightCalcs.UI.ViewModels
                 foreach (RoomPolygon room in a.BoundaryRooms) DetectedRooms.Add(room);
                 _boundaryLineIds = a.BoundaryLineIds ?? new List<int>();
                 _wallsDetected = a.WallsDetected;
+                ApplyZones(a);
 
                 // The area's last results, if their files are still there
                 var (_, output) = JobSerializer.TryLoad(area.LastJobId);
@@ -462,7 +483,7 @@ namespace LightCalcs.UI.ViewModels
 
         private static string RunSummary(CalculationJobOutput output) =>
             $"{output.ReceiverCount} points | " + QuantitySummaryText(output) +
-            $"Time: {output.ComputeTimeSeconds:F1}s";
+            "Time: " + (output.ComputeTimeSeconds < 0.01 ? "under 0.01 s" : $"{output.ComputeTimeSeconds:F2} s");
 
         /// <summary>
         /// "E lx: 0.5–12.0 lx | " — one part per quantity the registry summarises,
@@ -560,6 +581,12 @@ namespace LightCalcs.UI.ViewModels
             foreach (AnalysisArea a in _project.Areas)
             {
                 var (input, output) = JobSerializer.TryLoad(a.LastJobId);
+                // A zone renamed after the run keeps its results: the report names it as it is called now
+                foreach (CalculationZone z in a.Zones)
+                {
+                    foreach (CalculationZone old in input?.Zones?.Where(x => x.Id == z.Id) ?? new CalculationZone[0]) old.Name = z.Name;
+                    foreach (ZoneResult r in output?.ZoneResults?.Where(x => x.ZoneId == z.Id) ?? new ZoneResult[0]) r.Name = z.Name;
+                }
                 list.Add(new Report.ReportAreaData
                 {
                     AreaId = a.Id,
@@ -747,7 +774,10 @@ namespace LightCalcs.UI.ViewModels
                 PhotometryProblems = LuminaireGroups
                     .Where(g => g.PhotometryProblem != null && g.GetGroup().Instances.Any(included.Contains))
                     .Select(g => $"{g.DisplayName}: {g.PhotometryProblem}").ToList(),
-                InvalidFieldCount = _errors.Count,
+                Zones = Zones.Select(z => z.GetZone()).ToList(),
+                MaintenanceFactor = _maintenanceFactor,
+                InvalidFieldCount = _errors.Keys.Count(k => k != nameof(MaintenanceFactorText)),
+                InvalidMaintenanceFactor = _errors.ContainsKey(nameof(MaintenanceFactorText)),
                 EngineAvailable = _jobRunner.Engine.IsAvailable,
                 EngineUnavailableReason = _jobRunner.Engine.UnavailableReason
             });
@@ -833,7 +863,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 // Numbers as the field reads them (WPF bindings parse with a '.' decimal point)
                 string message = string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                    "Enter a value from {0:0.##} to {1:0.##} {2}.", min, max, unit);
+                    "Enter a value from {0:0.##} to {1:0.##}{2}.", min, max, unit.Length > 0 ? " " + unit : "");
                 changed = !_errors.TryGetValue(property, out string old) || old != message;
                 _errors[property] = message;
             }
@@ -1760,6 +1790,7 @@ namespace LightCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(ResultSummaryRows));
                 CoerceSelectedQuantity();
                 OnPropertyChanged(nameof(LegendItems));
+                RefreshZones();
             }
         }
 
@@ -1888,6 +1919,7 @@ namespace LightCalcs.UI.ViewModels
 
         void SaveSettingsCore(bool updateStatus = false)
         {
+            if (_closed) return;
             // The active area (layout, luminaires, Grid page values) goes to the project file
             if (_project != null)
             {
@@ -2098,6 +2130,9 @@ namespace LightCalcs.UI.ViewModels
                     $"(groups: {WallLineGroups.Count})");
 
                 CurrentProject(out string projectKey, out string projectName);
+                // Save settings before running (silently: the status line shows the run), so the job sees the latest edits
+                _saveTimer.Stop();
+                SaveSettingsCore();
                 AnalysisArea runArea = _project?.ActiveArea;
                 AnalysisSettings snapshot = BuildAreaSettings();
                 var input = new CalculationJobInput
@@ -2130,10 +2165,7 @@ namespace LightCalcs.UI.ViewModels
                         $"Grid point Z=[{rcvMinZ:F3}..{rcvMaxZ:F3}]m");
                 }
 
-                // Save settings before running (silently: the status line shows the run); the fingerprint of the
-                // area's inputs tells later whether these results still match them
-                _saveTimer.Stop();
-                SaveSettingsCore();
+                // The fingerprint of the area's inputs tells later whether these results still match them
                 _runningAreaId = runArea?.Id;
                 _runningFingerprint = runArea != null ? AreaFingerprint.Compute(runArea) : "";
 
@@ -2148,6 +2180,7 @@ namespace LightCalcs.UI.ViewModels
                 {
                     if (dispatcher.CheckAccess())
                     {
+                        if (!IsRunning) return;   // reported before the end, delivered after it
                         Progress = p;
                         StatusMessage = $"Computing... {p * 100:F0}%";
                     }
@@ -2155,6 +2188,7 @@ namespace LightCalcs.UI.ViewModels
                     {
                         dispatcher.BeginInvoke(new Action(() =>
                         {
+                            if (!IsRunning) return;
                             Progress = p;
                             StatusMessage = $"Computing... {p * 100:F0}%";
                         }));

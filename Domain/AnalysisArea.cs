@@ -38,11 +38,15 @@ namespace LightCalcs.Domain
         public CalculationMode Mode { get; set; } = CalculationMode.Emergency;
 
         /// <summary>
-        /// Calculation zones of the area (escape routes, open areas, task areas); empty by default. No UI and no
-        /// behaviour yet: the pages do not show them, so <c>CaptureArea</c> leaves them on the stored area, and the
-        /// job ignores them.
+        /// Calculation zones of the area (escape routes, open areas), edited on the Zones page; empty by default.
         /// </summary>
         public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
+
+        /// <summary>
+        /// Share of the light left at the end of the maintenance interval and the battery's rated duration (0..1), entered
+        /// by the user; null = not entered. The calculated values are multiplied by it.
+        /// </summary>
+        public double? MaintenanceFactor { get; set; }
 
         // Where the layout and the luminaires were read from (document path, else title)
         public string LayoutProjectKey { get; set; }
@@ -145,6 +149,7 @@ namespace LightCalcs.Domain
                     if (g.Mapping != null && g.Mapping.PhotometricFilePath == null) g.Mapping.PhotometricFilePath = "";
                 a.Zones = (a.Zones ?? new List<CalculationZone>()).Where(z => z != null).ToList();
                 foreach (CalculationZone z in a.Zones) z.Normalise();
+                if (!(a.MaintenanceFactor > 0 && a.MaintenanceFactor <= 1)) a.MaintenanceFactor = null;
                 foreach (WallLineGroup g in a.WallGroups)
                     g.WallType = WallTypeCatalog.FindByKey(g.WallType?.Key ?? "");
             }
@@ -162,7 +167,7 @@ namespace LightCalcs.Domain
 
     /// <summary>
     /// A hash of everything in an area that changes its results (geometry, walls, grid settings, picked luminaires and
-    /// their type settings including the photometric file and its content, the calculation mode and the zones' kind and geometry), so
+    /// their type settings including the photometric file and its content, the calculation mode, the maintenance factor and the zones' kind and geometry), so
     /// a report can tell when an area's results no longer match its inputs. Names, notes, zone names and sources, and
     /// display settings are left out.
     /// </summary>
@@ -205,6 +210,7 @@ namespace LightCalcs.Domain
                 }
             }
             S(a.Mode.ToString());
+            if (a.MaintenanceFactor is double mf) { sb.Append("M:"); N(mf); }
             foreach (CalculationZone z in a.Zones ?? new List<CalculationZone>())
             {
                 if (z == null) continue;

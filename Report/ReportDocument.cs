@@ -222,6 +222,7 @@ namespace LightCalcs.Report
         public List<FigureWall> Walls { get; set; } = new List<FigureWall>();
         public List<FigureRoom> Rooms { get; set; } = new List<FigureRoom>();
         public List<FigureLuminaire> Luminaires { get; set; } = new List<FigureLuminaire>();
+        public List<FigureZone> Zones { get; set; } = new List<FigureZone>();
         public List<FigureIsoline> Isolines { get; set; } = new List<FigureIsoline>();
         public List<FigureValue> Values { get; set; } = new List<FigureValue>();
 
@@ -262,6 +263,22 @@ namespace LightCalcs.Report
 
         /// <summary>The room a room figure is about (drawn stronger; other rooms are context).</summary>
         public bool Highlight { get; set; }
+    }
+
+    /// <summary>An escape route or open area with its EN 1838 verdict.</summary>
+    public class FigureZone
+    {
+        /// <summary>Outlines of the evaluated part.</summary>
+        public List<List<Vec2>> Evaluated { get; set; } = new List<List<Vec2>>();
+
+        /// <summary>Centre line of an escape route; empty for areas.</summary>
+        public List<Vec2> CentreLine { get; set; } = new List<Vec2>();
+        public string Name { get; set; } = "";
+        public RoomOutcome Outcome { get; set; } = RoomOutcome.NotAssessed;
+
+        /// <summary>Where the lowest value is, and the value; null without values.</summary>
+        public Vec2? MinAt { get; set; }
+        public string MinText { get; set; } = "";
     }
 
     public class FigureLuminaire

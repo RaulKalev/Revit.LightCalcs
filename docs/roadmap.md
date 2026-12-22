@@ -14,7 +14,7 @@ Ordered next tasks. Each has first steps, the files involved and an acceptance c
 
 ## 2. Direct illuminance calculation engine (done)
 
-`Compute/DirectIlluminanceEngine.cs`: E = sum of I(C, gamma) cos(theta) / d^2 on the horizontal plane, each luminaire split into parts over its luminous opening (needed to match DIALux right under a luminaire), walls as opaque obstacles up to their height. Still open: luminous flux scaling, the maintenance factor and the emergency (battery) factor need new `LuminaireTypeMapping` fields (append-only); glazing lets no light through; the light centre is the family's insertion point.
+`Compute/DirectIlluminanceEngine.cs`: E = sum of I(C, gamma) cos(theta) / d^2 on the horizontal plane, each luminaire split into parts over its luminous opening (needed to match DIALux right under a luminaire), walls as opaque obstacles up to their height. Values are multiplied by the area's maintenance factor. Still open: luminous flux scaling and an emergency (battery) factor per luminaire type; glazing lets no light through; the light centre is the family's insertion point.
 
 ## 3. Automated mathematical validation (done)
 
@@ -22,7 +22,7 @@ Ordered next tasks. Each has first steps, the files involved and an acceptance c
 
 ## 4. DIALux reference-case comparisons (first set done)
 
-Done with DIALux evo 13.2, direct light only: 16 points of a uniform 1000 cd source are in `DirectIlluminanceTests` (within 0.5 %, the rounding of DIALux's display); 24 points of a real emergency luminaire agree within 0.3 % but are checked by hand, because the manufacturer's file is not in the repository. Still to do: an asymmetric luminaire, a wall-mounted one, and the EN 1838 surfaces. The steps below are for those.
+Done with DIALux evo 13.2, direct light only: 16 points of a uniform 1000 cd source are in `DirectIlluminanceTests` (within 0.5 %, the rounding of DIALux's display); 24 points of a real emergency luminaire agree within 0.3 % but are checked by hand, because the manufacturer's file is not in the repository. Still to do: an asymmetric luminaire, and a wall-mounted one (the EN 1838 surfaces are under 7). The steps below are for those.
 
 First steps:
 
@@ -44,30 +44,47 @@ First steps:
 
 Acceptance: a Revit session with real families: every picked type shows its photometry or a clear problem; the Run checklist lists missing photometry; the job input carries it. This needs Revit; it cannot be fully tested headless.
 
-## 6. Emergency-lighting routes and calculation areas
+## 6. Emergency-lighting routes and calculation areas (done for routes and open areas)
 
-First steps:
+The Zones page adds escape routes (detail lines along the middle, plus a width) and open areas (the whole boundary, or detail lines around it). `Domain/ZoneGeometry.cs` places the points on the floor, at most 0.25 m apart and on the edges of the evaluated part. Still to do:
 
-- Zones page (or section): create `CalculationZone` items (`EscapeRoute` centre line and width, `OpenArea`, `HighRiskTaskArea`); draw and edit them in the plan viewer.
-- Trace routes from detail lines or from a linked DWG (`Revit/RevitDataCollector`: read DWG polylines on the Revit thread, convert to project coordinates, store as a copy with `Source`).
-- Receiver generation for zones in `Domain/`: points along a route centre line and across its width (EN 1838 route rules), polygon grids for open and task areas; `JobInputBuilder` adds them to the job, tagged by zone.
-- Use `AnalysisArea.Mode` to switch the pages and the job between emergency and normal.
+- Trace routes from a linked DWG; draw and edit routes in the plan viewer; follow detail lines that move (Refresh does not read them again).
+- High-risk task areas (`ZoneKind.HighRiskTaskArea` has no page and no rule).
+- `AnalysisArea.Mode` to switch the pages and the job between emergency and normal.
 
-Acceptance: unit tests for point generation (counts, spacing, edge strips, bends); harness scenarios with a route through two rooms; the zones survive save/load, copy, "Store in model" and the fingerprint changes when a zone changes.
+## 7. Emergency-lighting evaluation and visualization (done for routes and open areas)
 
-## 7. Emergency-lighting evaluation and visualization
+`Report/En1838.cs` judges by EN 1838:2024 (EVS-EN 1838:2025):
 
-First steps:
+| | Evaluated part | Minimum | Max : min |
+|---|---|---|---|
+| Escape route | without 1/4 of the width on each side up to 2 m wide, without 0.5 m on each side when wider | 1 lx (5.1.1) | 40 : 1 (5.1.2) |
+| Open area | without a 0.5 m border | 0.5 lx (5.2.1) | 40 : 1 (5.2.2) |
 
-- Evaluation: per-zone criteria on `Illuminance` in `Report/CriteriaEvaluator.cs` (minimum on the route centre line, uniformity max:min, open-area minimum, time-to-level data if modelled), with the clause of EN 1838 named next to each limit.
-- Visualization: tune the `Illuminance` registry entry (contour levels, colour range, legend bands) for escape routes; lux spans orders of magnitude (0.5 lx on a route next to 500 lx under a luminaire), so consider non-linear (logarithmic or fixed-step) legend bands and colour mapping for lux (today both are linear between P2 and P98; the range already never goes below `QuantityInfo.MinValue` = 0 lx); show zone outlines and pass/fail in the viewer, in the Revit filled regions and in the report figures.
-- Report: a compliance summary per route and area, the luminaire list with photometry source, and the standard and version used.
+**The standard's own text was not at hand.** The rules and clause numbers come from published summaries (the iTeh catalogue page of EN 1838:2024 and two lighting testers' guides, read in December 2026). Check them against the purchased standard before a report is used as proof of compliance. The 2013 edition differs: 1 lx on the centre line and 0.5 lx over the middle half.
 
-Acceptance: harness scenarios with synthetic-free real engine output and known pass and fail cases; report pages checked visually as PNGs; limits reviewed by a lighting engineer.
+No verdict without a maintenance factor, which has to cover the light lost at the end of the battery's duration too. The engine multiplies every value by it.
+
+Compared by hand with DIALux evo 13.2 (Eaton file, not in the repository, factor 1; lx):
+
+| | LightCalcs, evaluated part | DIALux | LightCalcs, centre line | DIALux |
+|---|---|---|---|---|
+| 16 m corridor, route | 1.92 | 1.87 | 1.95 | 1.96 |
+| L-shaped corridor, route | 1.42 | 1.19 | 1.47 | 1.55 |
+| 10 x 8 m room, open area | 2.35 | 2.41 | | |
+
+DIALux 13.2's "middle area" fits the full 2 m width better than the 2024 band, and its points stop short of the ends, so these are not expected to agree closely. The same values from a separate script on a 0.05 m grid agree within 1 %.
+
+Still to do:
+
+- Zone outlines and verdicts in the Revit view (the viewer and the report have them).
+- A colour scale for lux that is not linear (0.5 lx on a route next to much brighter spots).
+- The rest of the standard: the level reached after 5 s and 60 s, disability glare, vertical illuminance at first aid and fire-fighting equipment, colour rendering.
+- Limits reviewed by a lighting engineer.
 
 ## Later: normal lighting
 
-In this order, each as its own task: surface reflectances (walls, floor, ceiling, in the wall types and area settings); maintenance factor; interreflection (a radiosity engine using `Surfaces`/`Rooms`, chosen by `CalculationMode.Normal`); uniformity and task-area criteria (EN 12464-1) as quantities and criteria; glare (UGR, with observer positions as new job input); optional 3D analysis display in Revit; daylight is out of scope unless decided otherwise.
+In this order, each as its own task: surface reflectances (walls, floor, ceiling, in the wall types and area settings); interreflection (a radiosity engine using `Surfaces`/`Rooms`, chosen by `CalculationMode.Normal`); uniformity and task-area criteria (EN 12464-1) as quantities and criteria; glare (UGR, with observer positions as new job input); optional 3D analysis display in Revit; daylight is out of scope unless decided otherwise.
 
 ## Known gaps and follow-ups from the migration
 
@@ -78,7 +95,7 @@ In this order, each as its own task: surface reflectances (walls, floor, ceiling
 - **Filled-region types accumulate**: every render with a new value range creates new `LightCalcs_…` filled-region types (their names carry the range) and unused ones are never purged. Add a purge of plugin types no longer used by any region (in `Visualization/FilledRegionRenderer.cs`, inside the render or clear transaction).
 - **Build warnings**: four CS0618 warnings in `Revit/RevitCompat.cs` (obsolete Revit API use, present before the migration).
 - **Code signing**: the SoundCalcs README mentioned a signed DLL; no signing step is configured here.
-- **Report text**: the method section describes the direct calculation (`DirectMethodParagraphs`, keep it in step with the engine); the standard is still to be named once EN 1838 is evaluated.
+- **Report text**: the method section describes the direct calculation (`DirectMethodParagraphs`, keep it in step with the engine); the zone part names EN 1838:2024 (`ZonesNote`, `ZoneMethodParagraphs`).
 - **`AreaFingerprint` hashes `AnalysisArea.Mode` by its name**: renaming an enum member would mark every area outdated. Do not rename `CalculationMode` members.
-- **Defaults**: calculation height 0 m and boundary offset 0.5 m are working defaults, to be confirmed against EN 1838 use when routes are implemented.
+- **Defaults**: calculation height 0 m and boundary offset 0.5 m are working defaults of the room grid; zones do not use them.
 - **Experimental IFC wall rebuild** is carried over unchanged from SoundCalcs.

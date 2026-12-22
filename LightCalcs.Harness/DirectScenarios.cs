@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using LightCalcs.Domain;
+using LightCalcs.Report;
 
 namespace LightCalcs.Harness
 {
@@ -65,6 +66,48 @@ namespace LightCalcs.Harness
                 },
                 Checks = (run, ctx) => Check(run, ctx, 69, 0.603, 4.060, (24, 9, 4.060), (19, 9, 1.111), (21.5, 9.5, 1.214), (19, 12, 4.060))
             };
+        }
+
+        /// <summary>
+        /// The same corridor judged by EN 1838: a short route that passes, the whole route round the bend that fails and the
+        /// floor as an open area that just passes. The expected values come from a separate script on a 0.05 m grid, with the edge of a shadow as shaded.
+        /// </summary>
+        public static Scenario EscapeRoute()
+        {
+            const double factor = 0.99;
+            Scenario s = Corridor();
+            s.Spec.Name = "direct_escape_route";
+            s.Spec.Description = "The L-shaped corridor as escape routes and as an open area, judged by EN 1838, with a maintenance factor of 0.99.";
+            s.Spec.MaintenanceFactor = factor;
+            s.Spec.Zones.Add(new CalculationZone
+            {
+                Id = "short", Name = "Route at L1", Kind = ZoneKind.EscapeRoute, WidthM = 2,
+                CentreLine = { new Vec2(23, 9), new Vec2(25, 9) }
+            });
+            s.Spec.Zones.Add(new CalculationZone
+            {
+                Id = "long", Name = "Whole route", Kind = ZoneKind.EscapeRoute, WidthM = 2,
+                CentreLine = { new Vec2(26, 9), new Vec2(19, 9), new Vec2(19, 14) }
+            });
+            s.Spec.Zones.Add(new CalculationZone { Id = "open", Name = "Corridor floor", Kind = ZoneKind.OpenArea, Outline = s.Spec.Boundary.ToList() });
+            s.Checks = (run, ctx) =>
+            {
+                void Zone(string id, double min, double max, double centre, RoomOutcome outcome)
+                {
+                    ZoneAssessment a = En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == id);
+                    void Lux(string name, double value, double want) =>
+                        ctx.Assert($"zone '{a.Zone.Name}': {name} is {want * factor:0.000} lx (±1 %)", Math.Abs(value / (want * factor) - 1) <= 0.01, $"{value:0.0000} lx");
+                    Lux("lowest value", a.Zone.Summary.Min, min);
+                    Lux("highest value", a.Zone.Summary.Max, max);
+                    if (centre > 0) Lux("lowest value on the centre line", a.Zone.CentreLineMin, centre);
+                    ctx.Assert($"zone '{a.Zone.Name}': the verdict is {outcome}", a.Outcome == outcome, $"{a.Outcome} ({a.Reason})");
+                }
+                ctx.Assert("three zones were calculated", run.Output.ZoneResults.Count == 3, $"{run.Output.ZoneResults.Count}");
+                Zone("short", 3.0201, 4.0601, 0, RoomOutcome.Pass);
+                Zone("long", 0.5085, 4.0601, 0.6184, RoomOutcome.Fail);
+                Zone("open", 0.5085, 4.0601, 0, RoomOutcome.Pass);
+            };
+            return s;
         }
 
         /// <summary>An asymmetric luminaire: strongest to the family's right (C0), weakest to its left.</summary>

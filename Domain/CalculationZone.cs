@@ -20,7 +20,7 @@ namespace LightCalcs.Domain
 
     /// <summary>
     /// Which kind of lighting an area is calculated for. Persisted as an integer: append-only. Stored on
-    /// <see cref="AnalysisArea.Mode"/>; nothing reads it yet.
+    /// <see cref="AnalysisArea.Mode"/>; nothing acts on it yet.
     /// </summary>
     public enum CalculationMode
     {
@@ -40,8 +40,8 @@ namespace LightCalcs.Domain
     /// changes or is unloaded; <see cref="Source"/> only records where it came from.
     /// </para>
     /// <para>
-    /// Nothing uses zones yet: there is no UI, no grid generation along routes and no criteria, and
-    /// <see cref="JobInputBuilder"/> ignores them.
+    /// <see cref="ZoneGeometry"/> places its calculation points and <c>Report.En1838</c> judges escape routes and open
+    /// areas. High-risk task areas have no page and no rule yet.
     /// </para>
     /// </summary>
     public class CalculationZone

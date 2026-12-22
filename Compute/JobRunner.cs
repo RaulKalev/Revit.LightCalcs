@@ -149,6 +149,7 @@ namespace LightCalcs.Compute
         /// <item><description>not completed (unavailable, failed, canceled) → no values, whatever the engine filled in;</description></item>
         /// <item><description>a quantity not in the registry, or listed twice → Failed;</description></item>
         /// <item><description>results not one per receiver in receiver order, or a result without one value per quantity → Failed;</description></item>
+        /// <item><description>a zone result that is not for a zone of the job, or without one value per point → Failed;</description></item>
         /// <item><description>infinite values become NaN (no value); the summaries are recomputed here.</description></item>
         /// </list>
         /// Warnings are kept (a run with warnings is still completed).
@@ -160,6 +161,7 @@ namespace LightCalcs.Compute
             if (string.IsNullOrEmpty(output.Engine)) output.Engine = id;
             if (output.Warnings == null) output.Warnings = new List<string>();
             if (output.Rooms == null) output.Rooms = input.Rooms ?? new List<RoomPolygon>();
+            if (output.ZoneResults == null) output.ZoneResults = new List<ZoneResult>();
 
             // An engine that says it could not run (or failed) carries no values, whatever it filled in
             if (output.Status != CalculationStatus.Completed)
@@ -167,6 +169,7 @@ namespace LightCalcs.Compute
                 output.Results = new List<ReceiverResult>();
                 output.Quantities = new List<ResultQuantity>();
                 output.Summaries = new List<FieldSummary>();
+                output.ZoneResults = new List<ZoneResult>();
                 output.ReceiverCount = 0;
                 if (output.Status == CalculationStatus.Failed && string.IsNullOrEmpty(output.Error))
                     output.Error = $"The calculation engine '{output.Engine}' failed without a message.";
@@ -181,6 +184,9 @@ namespace LightCalcs.Compute
                     if (double.IsInfinity(r.Values[k])) r.Values[k] = double.NaN;
             output.ReceiverCount = output.Results.Count;
             output.ComputeSummaries();
+            output.MaintenanceFactor = input?.MaintenanceFactor;
+            foreach (ZoneResult z in output.ZoneResults)
+                z.Complete(input.Zones.First(x => x.Id == z.ZoneId), input.ZonePoints.First(x => x.ZoneId == z.ZoneId));
             return output;
         }
 
@@ -201,6 +207,15 @@ namespace LightCalcs.Compute
                     return $"result {i} is not for calculation point {receivers[i].Index} (results must follow the points' order).";
                 if (r.Values == null || r.Values.Length != output.Quantities.Count)
                     return $"result {i} has {r.Values?.Length ?? 0} values for {output.Quantities.Count} quantities.";
+            }
+            // Zones are optional for an engine, but the ones it returns must be the job's, with a value at each point
+            if (output.ZoneResults.Select(z => z?.ZoneId).Distinct().Count() != output.ZoneResults.Count) return "a zone is listed twice.";
+            foreach (ZoneResult z in output.ZoneResults)
+            {
+                ZonePointSet set = input?.ZonePoints?.FirstOrDefault(s => s.ZoneId == z?.ZoneId);
+                if (set == null || input.Zones?.Any(x => x.Id == z.ZoneId) != true) return "a zone result is not for a zone of the job.";
+                if (z.Values == null || z.Values.Length != set.Points.Count)
+                    return $"a zone has {z.Values?.Length ?? 0} values for {set.Points.Count} points.";
             }
             return null;
         }

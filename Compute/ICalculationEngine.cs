@@ -18,8 +18,8 @@ namespace LightCalcs.Compute
     /// (<see cref="ComputeSource"/>: position, resolved facing, horizontal <c>RotationDeg</c>, level, group, and the
     /// type's <see cref="LuminaireTypeMapping"/> with its mounting and <c>PhotometricFilePath</c>); <c>Walls</c> and
     /// <c>Rooms</c> for obstruction; <c>Settings</c> for the grid values; <c>Mode</c> (emergency / normal) and
-    /// <c>Zones</c> (escape routes, open areas, task areas: copies of the area's, no grid along them yet) for what the
-    /// area is calculated for. Photometric files are read with
+    /// <c>Zones</c> (escape routes, open areas) for what the area is calculated for; <c>ZonePoints</c> (the zones' own
+    /// points, on the floor); <c>MaintenanceFactor</c>, which every value must be multiplied by (null = 1). Photometric files are read with
     /// <c>LightCalcs.Photometry.PhotometryLibrary</c> and looked up with <c>LightDistribution</c>; a source without usable
     /// photometry must be reported, never replaced by an assumed distribution.
     /// </description></item>
@@ -32,7 +32,8 @@ namespace LightCalcs.Compute
     /// <b>Output.</b> Return a <see cref="CalculationJobOutput"/> with <c>Quantities</c> containing
     /// <see cref="ResultQuantity.Illuminance"/> (lx), one <c>ReceiverResult</c> per receiver in receiver order
     /// (<c>ReceiverIndex</c> = the receiver's <c>Index</c>) with one value per quantity (NaN where a point has no
-    /// value), <c>Rooms</c> passed through, <c>Engine</c> = <see cref="Id"/> and <c>Status</c> =
+    /// value), one <c>ZoneResult</c> per entry of <c>ZonePoints</c> with its <c>ZoneId</c> and illuminance <c>Values</c>
+    /// in point order (JobRunner fills the rest of it), <c>Rooms</c> passed through, <c>Engine</c> = <see cref="Id"/> and <c>Status</c> =
     /// <see cref="CalculationStatus"/>.Completed. Non-fatal problems (e.g. "luminaire type X has no photometric data")
     /// go in <c>Warnings</c>; the job is still completed. When it cannot calculate (missing photometry, bad input),
     /// return <c>Status</c> <see cref="CalculationStatus"/>.EngineUnavailable or Failed with <c>Error</c>, or throw:

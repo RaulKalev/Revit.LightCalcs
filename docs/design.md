@@ -23,7 +23,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 
 ## Layout
 
-- **Sidebar** in workflow order: *Set up* (Model, Luminaires, Grid) then *Analysis* (Run, Results). Ctrl+1…5 switch
+- **Sidebar** in workflow order: *Set up* (Model, Luminaires, Zones, Grid) then *Calculation* (Run, Results). Ctrl+1…6 switch
   pages. The Luminaires item counts the luminaire types; Run shows the progress while an analysis runs. Below 1240 px
   the sidebar is icon-only. The appearance toggle sits at the bottom.
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
@@ -50,6 +50,10 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   its label with what to enter (`FieldHint`). The typed value stays as typed, and the Run checklist blocks until it is fixed.
 - The Luminaires table shows one row per family type with its count, level and mounting (*Ceiling* / *Wall*). The
   category list uses Revit's names (*Lighting Fixtures*, …).
+- The Zones page lists the area's escape routes and open areas with their width, size and EN 1838 verdict (*Pass*,
+  *Fail*, *Not assessed*, *Not calculated*; the numbers and clauses are in the tooltip and on the Results page). The
+  maintenance factor above the table starts empty; without it nothing is judged. A verdict disappears when
+  any input of the area changes (luminaires, walls, zones, the factor), until the next run. The plan outlines each zone's evaluated part in the verdict's colour and marks its lowest value.
 - The Run page opens with **Before you run**. While the calculation engine is unavailable (the case in this version) it
   starts with a notice, *Calculation not available*, with the reason, and Run stays disabled. It then shows: the boundary and luminaires the run will use, and warnings when they
   do not belong together (luminaires outside the boundary, on another level, or picked in another project; boundary

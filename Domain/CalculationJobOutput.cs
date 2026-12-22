@@ -152,6 +152,12 @@ namespace LightCalcs.Domain
         /// </summary>
         public List<ReceiverResult> Results { get; set; } = new List<ReceiverResult>();
 
+        /// <summary>One result per zone that had points (escape routes, open areas); empty without zones.</summary>
+        public List<ZoneResult> ZoneResults { get; set; } = new List<ZoneResult>();
+
+        /// <summary>The maintenance factor all values include; null = none was entered.</summary>
+        public double? MaintenanceFactor { get; set; }
+
         /// <summary>
         /// The room polygons used for this analysis.
         /// Passed through for visualization purposes.

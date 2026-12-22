@@ -60,15 +60,17 @@ namespace LightCalcs.Domain
         }
 
         /// <summary>
-        /// Copies the area state that has no page yet into the job, so an engine can see it: the calculation mode and
-        /// deep copies of the zones (the job never shares lists with the area). A null area leaves the defaults
-        /// (emergency, no zones). Called wherever a job input is built (<c>MainViewModel.StartJob</c>, the harness).
+        /// Copies the area's calculation mode, maintenance factor and zones into the job (deep copies: the job never
+        /// shares lists with the area) and places the zones' points on the job's rooms, so set the rooms first. A null
+        /// area leaves the defaults (emergency, no factor, no zones). Called wherever a job input is built (<c>MainViewModel.StartJob</c>, the harness).
         /// </summary>
         public static void ApplyAreaState(CalculationJobInput input, AnalysisArea area)
         {
             if (input == null) return;
             input.Mode = area?.Mode ?? CalculationMode.Emergency;
+            input.MaintenanceFactor = area?.MaintenanceFactor;
             input.Zones = (area?.Zones ?? new List<CalculationZone>()).Where(z => z != null).Select(z => z.Clone()).ToList();
+            input.ZonePoints = input.Zones.Select(z => ZoneGeometry.Points(z, input.Rooms)).Where(s => s.Points.Count > 0).ToList();
         }
 
         /// <summary>

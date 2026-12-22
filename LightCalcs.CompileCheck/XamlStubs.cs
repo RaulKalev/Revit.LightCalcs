@@ -21,12 +21,12 @@ namespace LightCalcs.UI
         internal ListBox LinksListBox = null;
         internal ComboBox CategoryCombo = null, AreaCombo = null;
         internal TextBox AreaNameBox = null;
-        internal Grid RootGrid = null, LuminairesPage = null;
+        internal Grid RootGrid = null, LuminairesPage = null, ZonesPage = null;
         internal ColumnDefinition SidebarColumn = null, PageColumn = null;
         internal TextBlock DocumentTitleText = null, ThemeText = null, PageTitleText = null, PageSubtitleText = null;
         internal PackIcon ThemeIcon = null, MaximizeIcon = null;
         internal Button ThemeButton = null, MaximizeButton = null;
-        internal RadioButton NavModel = null, NavLuminaires = null, NavGrid = null, NavRun = null, NavResults = null;
+        internal RadioButton NavModel = null, NavLuminaires = null, NavZones = null, NavGrid = null, NavRun = null, NavResults = null;
         internal ScrollViewer ModelPage = null, GridPage = null, RunPage = null, ResultsPage = null;
         internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null;
         internal DockPanel TitleArea = null, StatusLine = null;

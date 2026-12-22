@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using Autodesk.Revit.DB;
+using LightCalcs.Domain;
+using LightCalcs.Report;
+using LightCalcs.Revit;
+
+namespace LightCalcs.UI.ViewModels
+{
+    /// <summary>The Zones page: escape routes, open areas and the maintenance factor of the active area.</summary>
+    public partial class MainViewModel
+    {
+        public ObservableCollection<ZoneViewModel> Zones { get; } = new ObservableCollection<ZoneViewModel>();
+
+        private ZoneViewModel _selectedZone;
+        public ZoneViewModel SelectedZone
+        {
+            get => _selectedZone;
+            set { _selectedZone = value; OnPropertyChanged(nameof(SelectedZone)); OnPropertyChanged(nameof(HasSelectedZone)); }
+        }
+
+        public bool HasSelectedZone => _selectedZone != null;
+
+        private double? _maintenanceFactor;
+        private string _maintenanceFactorText = "";
+
+        /// <summary>The maintenance factor as typed; empty = not entered.</summary>
+        public string MaintenanceFactorText
+        {
+            get => _maintenanceFactorText;
+            set
+            {
+                string text = (value ?? "").Trim();
+                bool number = NumberInput.TryParse(text, out double v);
+                bool ok = InRange(nameof(MaintenanceFactorText), text.Length == 0 ? 1 : number ? v : double.NaN, 0.01, 1, "");
+                _maintenanceFactor = ok && number ? v : (double?)null;
+                _maintenanceFactorText = ok && number ? NumberInput.Format(v) : text;
+                OnPropertyChanged(nameof(MaintenanceFactorText));
+                RefreshZones();
+                RefreshPreflight();
+            }
+        }
+
+        private List<FigureZone> _planZones = new List<FigureZone>();
+        /// <summary>The zones as the plan viewer draws them.</summary>
+        public List<FigureZone> PlanZones
+        {
+            get => _planZones;
+            private set { _planZones = value; OnPropertyChanged(nameof(PlanZones)); }
+        }
+
+        private void OnZonesChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            RefreshZones();
+            OnInputCollectionChanged(sender, e);
+        }
+
+        /// <summary>
+        /// Gives each zone its verdict from the shown results, unless any input of the area (luminaires, walls, zones, the factor)
+        /// changed since. The area's status follows a change after the delayed save, so the width and the factor are compared here as well.
+        /// </summary>
+        private void RefreshZones()
+        {
+            bool current = Areas.FirstOrDefault(i => i.Id == _project?.ActiveArea?.Id)?.IsCurrent == true;
+            var results = En1838.Assess(_lastOutput).ToDictionary(a => a.Zone.ZoneId);
+            foreach (ZoneViewModel z in Zones)
+            {
+                CalculationZone zone = z.GetZone();
+                results.TryGetValue(zone.Id, out ZoneAssessment a);
+                bool same = a != null && current && _lastOutput.MaintenanceFactor == _maintenanceFactor && a.Zone.Kind == zone.Kind &&
+                            (zone.Kind != ZoneKind.EscapeRoute || a.Zone.WidthM == zone.WidthM);
+                z.Assessment = same ? a : null;
+            }
+            PlanZones = PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
+        }
+
+        private void ApplyZones(AnalysisArea area)
+        {
+            _maintenanceFactor = area.MaintenanceFactor;
+            _maintenanceFactorText = area.MaintenanceFactor is double f ? NumberInput.Format(f) : "";
+            OnPropertyChanged(nameof(MaintenanceFactorText));
+            foreach (ZoneViewModel z in Zones) z.PropertyChanged -= OnRowChanged;     // Clear() does not report the old rows
+            Zones.Clear();
+            foreach (CalculationZone z in area.Zones) Zones.Add(new ZoneViewModel(z));
+            SelectedZone = null;
+        }
+
+        private void AddZone(CalculationZone zone, string stem, string message)
+        {
+            int n = 1;
+            while (Zones.Any(z => string.Equals(z.ZoneName, stem + " " + n, StringComparison.OrdinalIgnoreCase))) n++;
+            zone.Name = stem + " " + n;
+            var row = new ZoneViewModel(zone);
+            Zones.Add(row);
+            SelectedZone = row;
+            SaveSettingsCore();
+            StatusMessage = $"{zone.Name}: {row.SizeText}. {message}";
+        }
+
+        /// <summary>Lets the user pick the detail lines of an escape route's centre line.</summary>
+        public void AddEscapeRoute(Action hideWindow, Action showWindow)
+        {
+            List<WallSegment2D> lines = PickLines("Select the detail lines along the middle of the escape route. Press Finish when done.", hideWindow, showWindow);
+            if (lines == null) return;
+            List<Vec2> centre = ZoneGeometry.Chain(lines);
+            if (centre == null)
+            {
+                StatusMessage = "The lines do not form one route. Pick lines that join end to end, without branches or gaps. Add a branch as its own route.";
+                return;
+            }
+            // The next route in an area is usually as wide as the last one; the first has to be entered
+            double width = Zones.Where(z => z.IsRoute).Select(z => z.GetZone().WidthM).LastOrDefault();
+            AddZone(new CalculationZone { Kind = ZoneKind.EscapeRoute, CentreLine = centre, WidthM = width, Source = "Detail lines" }, "Escape route",
+                width > 0 ? $"Its width is {NumberInput.Format(width)} m, as the route before. Change it in the table if needed." : "Enter its width in the table.");
+        }
+
+        /// <summary>Makes the area's whole boundary an open area.</summary>
+        public void AddOpenAreaFromBoundary()
+        {
+            RoomPolygon boundary = DetectedRooms.FirstOrDefault(r => r.Vertices.Count >= 3);
+            if (boundary == null) { StatusMessage = "Select the room boundary on the Model page first."; return; }
+            AddZone(new CalculationZone { Kind = ZoneKind.OpenArea, Outline = new List<Vec2>(boundary.Vertices), Source = "Boundary" }, "Open area", "The whole boundary.");
+        }
+
+        /// <summary>Lets the user pick the detail lines around an open area.</summary>
+        public void AddOpenAreaFromLines(Action hideWindow, Action showWindow)
+        {
+            List<WallSegment2D> lines = PickLines("Select the detail lines around the open area. Press Finish when done.", hideWindow, showWindow);
+            if (lines == null) return;
+            if (lines.Count < 3) { StatusMessage = "Pick at least 3 lines around the open area."; return; }
+            List<Vec2> outline = JobInputBuilder.BoundaryFromWalls(lines);
+            if (outline == null || outline.Count < 3) { StatusMessage = "The lines do not enclose an area."; return; }
+            AddZone(new CalculationZone { Kind = ZoneKind.OpenArea, Outline = outline, Source = "Detail lines" }, "Open area", "Check its outline in the plan.");
+        }
+
+        public void DeleteSelectedZone()
+        {
+            ZoneViewModel row = SelectedZone;
+            if (row == null) return;
+            int index = Zones.IndexOf(row);
+            string areaId = _project?.ActiveArea?.Id;
+            Zones.Remove(row);
+            SelectedZone = null;
+            SaveSettingsCore();
+            OfferUndo($"'{row.ZoneName}' removed.", "Undo", () =>
+            {
+                if (_project?.ActiveArea?.Id != areaId) { StatusMessage = $"'{row.ZoneName}' belongs to another area and was not restored."; return; }
+                Zones.Insert(Math.Min(index, Zones.Count), row);
+                SaveSettingsCore();
+                StatusMessage = $"'{row.ZoneName}' restored.";
+            });
+        }
+
+        /// <summary>The segments of the detail lines the user picks; null (with a status message) when there are none.</summary>
+        private List<WallSegment2D> PickLines(string prompt, Action hideWindow, Action showWindow)
+        {
+            Document doc = _uiApp.ActiveUIDocument?.Document;
+            if (doc == null) { StatusMessage = "No active document."; return null; }
+            IList<Autodesk.Revit.DB.Reference> picked;
+            try
+            {
+                hideWindow();
+                picked = _uiApp.ActiveUIDocument.Selection.PickObjects(
+                    Autodesk.Revit.UI.Selection.ObjectType.Element, new DetailLineSelectionFilter(), prompt);
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+            {
+                StatusMessage = "Selection cancelled.";
+                return null;
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Pick failed: {ex.Message}";
+                return null;
+            }
+            finally
+            {
+                showWindow();
+            }
+            var ids = picked.Select(r => RevitCompat.GetIdValue(r.ElementId)).ToList();
+            var segments = new RevitDataCollector(doc).ReadBoundaryLines(ids, out _, out _).SelectMany(g => g.Segments).ToList();
+            if (segments.Count > 0) return segments;
+            StatusMessage = "No lines were picked.";
+            return null;
+        }
+    }
+}

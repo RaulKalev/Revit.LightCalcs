@@ -13,7 +13,7 @@ namespace LightCalcs.Domain
         public string Title { get; set; }
         public string Detail { get; set; }
 
-        /// <summary>Page that fixes it ("Model", "Luminaires", "Grid"; names of <c>LightCalcsPage</c> members), or null when it is fixed where it is shown.</summary>
+        /// <summary>Page that fixes it ("Model", "Luminaires", "Zones", "Grid"; names of <c>LightCalcsPage</c> members), or null when it is fixed where it is shown.</summary>
         public string FixPage { get; set; }
 
         public bool IsOk => Severity == PreflightSeverity.Ok;
@@ -47,8 +47,15 @@ namespace LightCalcs.Domain
         /// </summary>
         public List<string> PhotometryProblems { get; set; } = new List<string>();
 
-        /// <summary>Settings fields that currently hold a value out of range.</summary>
+        /// <summary>The area's escape routes and open areas, and its maintenance factor (null = not entered).</summary>
+        public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
+        public double? MaintenanceFactor { get; set; }
+
+        /// <summary>Fields of the Grid page that currently hold a value out of range.</summary>
         public int InvalidFieldCount { get; set; }
+
+        /// <summary>Whether the maintenance factor on the Zones page is not a number or out of range.</summary>
+        public bool InvalidMaintenanceFactor { get; set; }
 
         /// <summary>Whether the calculation engine can run (<c>ICalculationEngine.IsAvailable</c>).</summary>
         public bool EngineAvailable { get; set; } = true;
@@ -111,7 +118,7 @@ namespace LightCalcs.Domain
             else if (included.Count == 0)
             {
                 items.Add(Blocker($"No luminaires in {input.GroupFilterName ?? "the selected group"}",
-                    "Choose All groups below, or check the group parameter on the Grid page.", null));
+                    "Choose All groups on this page, or check the group parameter on the Grid page.", null));
             }
             else
             {
@@ -166,12 +173,47 @@ namespace LightCalcs.Domain
                         "They are lower than the boundary floor. Check the boundary's level.", "Model"));
             }
 
+            CheckZones(input, items, hasBoundary);
+
             if (input.InvalidFieldCount > 0)
                 items.Add(Blocker("Some values are not valid",
                     $"{input.InvalidFieldCount} field{Plural(input.InvalidFieldCount)} on the Grid page " +
                     $"need{(input.InvalidFieldCount == 1 ? "s" : "")} a value in range.", "Grid"));
+            if (input.InvalidMaintenanceFactor)
+                items.Add(Blocker("The maintenance factor is not valid", "Enter a value from 0.01 to 1, or leave it empty.", "Zones"));
 
             return items;
+        }
+
+        /// <summary>Escape routes and open areas: what keeps one from being judged by EN 1838.</summary>
+        static void CheckZones(PreflightInput input, List<PreflightItem> items, bool hasBoundary)
+        {
+            var zones = input.Zones ?? new List<CalculationZone>();
+            if (zones.Count == 0) return;
+            int before = items.Count;
+
+            string Names(IEnumerable<CalculationZone> z) => string.Join(", ", z.Select(x => $"'{x.Name}'"));
+            var noWidth = zones.Where(z => z.Kind == ZoneKind.EscapeRoute && !(z.WidthM > 0)).ToList();
+            if (noWidth.Count > 0)
+                items.Add(Warning($"{noWidth.Count} escape route{Plural(noWidth.Count)} without a width",
+                    $"Enter the width of {Names(noWidth)}. Without it the route is not judged.", "Zones"));
+
+            var sets = zones.Except(noWidth).Select(z => (Zone: z, Set: ZoneGeometry.Points(z, input.Boundary))).ToList();
+            var empty = sets.Where(x => x.Set.Points.Count == 0).Select(x => x.Zone).ToList();
+            if (empty.Count > 0)
+                items.Add(Warning($"{empty.Count} zone{Plural(empty.Count)} without calculation points",
+                    $"{Names(empty)}: nothing is left inside the {ZoneGeometry.BorderM:0.0} m border. Check the outline.", "Zones"));
+            var outside = sets.Where(x => x.Set.OutsideCount > 0).Select(x => x.Zone).ToList();
+            if (hasBoundary && outside.Count > 0)
+                items.Add(Warning($"{outside.Count} zone{Plural(outside.Count)} partly outside the boundary",
+                    $"{Names(outside)}: walls and luminaires outside the boundary may be missing there.", "Zones"));
+
+            if (input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
+                items.Add(Warning("No maintenance factor",
+                    "The illuminance is calculated, but escape routes and open areas are not judged by EN 1838 without it.", "Zones"));
+            if (items.Count == before && input.MaintenanceFactor != null)
+                items.Add(Ok("Escape routes and open areas",
+                    $"{zones.Count} zone{Plural(zones.Count)}, maintenance factor {NumberInput.Format(input.MaintenanceFactor.Value)}"));
         }
 
         /// <summary>Title of the blocker shown when the calculation engine is not available.</summary>
