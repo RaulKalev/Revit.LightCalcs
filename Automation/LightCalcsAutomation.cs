@@ -321,7 +321,9 @@ namespace LightCalcs.Automation
             JObject data = AutomationTrial.Start(jobId, key, room.Title, cases, engine).Row();
             data["settings"] = wanted.Run.SettingsRow(area);
             data["mountingHeightM"] = wanted.MountingHeightM;
-            data["type"] = TypeRow(type, false);
+            JObject typeRow = TypeRow(type, false);
+            typeRow.Remove("count");
+            data["type"] = typeRow;
             data["keptLuminaires"] = area.LuminaireGroups.Sum(g => g.Count);
             data["notes"] = new JArray(notes);
             return Done(ApiVersion, $"Started a trial of {cases.Count} layout(s) in '{room.Title}'. Nothing is placed in the model.", data);

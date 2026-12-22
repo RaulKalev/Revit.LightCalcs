@@ -145,7 +145,7 @@ chosen layout and `run` the room.
 | `layouts` | 1 to 12 of `{"columns": 3, "rows": 2}` or `{"points": [{"x": 1.5, "y": 2}]}` (m, the model's internal coordinates). Columns run along the room's longest wall, rows across it, evenly, half a step from the walls; places outside the room are left out. At most 500 luminaires each. |
 | `rotationDeg` | Turn of every luminaire in plan, counter-clockwise from the way the family is drawn. Missing: 0. |
 | `keepTypes` | Types already in the room that stay and give light; `[]` = none. Required when the room has luminaires. |
-| settings | As in `run`, for `Normal` only: `mode`, `gridSpacingM`, `heightM`, `borderM`, `maintenanceFactor`, reflectances, ceiling and eye height, required values, `withoutVerdict`. |
+| settings | As in `run`, always for `Normal` lighting (`mode` may be missing): `gridSpacingM`, `heightM`, `borderM`, `maintenanceFactor`, reflectances, ceiling and eye height, required values, `withoutVerdict`. |
 
 What only the user can decide comes back as in `run`, with `loadedTypes` when the type is missing. Refused while a job or another
 trial runs; the window may be open. A pendant's light is taken as far below the insertion point as that of the luminaires of its

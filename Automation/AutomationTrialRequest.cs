@@ -77,6 +77,7 @@ namespace LightCalcs.Automation
                 // The first of equally long walls, whatever the last digits say
                 if (d.Length > length + 1e-3) { length = d.Length; best = d * (1.0 / d.Length); }
             }
+            if (Math.Abs(best.Y) <= 1e-9) return new Vec2(1, 0);
             return best.X < -1e-9 || Math.Abs(best.X) <= 1e-9 && best.Y < 0 ? best * -1.0 : best;
         }
     }
@@ -132,7 +133,10 @@ namespace LightCalcs.Automation
             if (!(json["layouts"] is JArray layouts) || layouts.Count == 0 || layouts.Count > MaxLayouts)
                 throw new AutomationRefusedException($"Give 'layouts': a list of 1 to {MaxLayouts} layouts such as {{\"columns\": 3, \"rows\": 2}}.");
 
-            var settings = new JObject(json.Properties().Where(p => !OwnFields.Contains(p.Name))) { ["rooms"] = new JArray(room) };
+            if (AutomationRunRequest.ModeOf(json) == CalculationMode.Emergency)
+                throw new AutomationRefusedException("Trial layouts are for Normal lighting: emergency lighting is judged on zones, which a trial does not have.");
+            // There is only one mode to choose, so a missing one is not asked for
+            var settings = new JObject(json.Properties().Where(p => !OwnFields.Contains(p.Name))) { ["rooms"] = new JArray(room), ["mode"] = CalculationMode.Normal.ToString() };
             var r = new AutomationTrialRequest
             {
                 Run = AutomationRunRequest.Parse(settings),
@@ -142,8 +146,6 @@ namespace LightCalcs.Automation
                 KeepTypes = json["keepTypes"] == null || json["keepTypes"].Type == JTokenType.Null ? null : Texts(json, "keepTypes"),
                 Layouts = layouts.Select((l, i) => TrialLayout.Parse(l, i + 1)).ToList()
             };
-            if (r.Run.Mode == CalculationMode.Emergency)
-                throw new AutomationRefusedException("Trial layouts are for Normal lighting: emergency lighting is judged on zones, which a trial does not have.");
             return r;
         }
 

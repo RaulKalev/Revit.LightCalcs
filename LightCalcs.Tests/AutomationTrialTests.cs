@@ -79,14 +79,14 @@ namespace LightCalcs.Tests
 
         [Fact]
         public void EmergencyLighting_IsNotTried() =>
-            Assert.Contains("Normal lighting", Refused(() => Parse(settings: "'mode':'Emergency','gridSpacingM':1,'heightM':0,'maintenanceFactor':0.8")).Message);
+            Assert.Contains("Normal lighting", Refused(() => Parse(settings: "'mode':'Emergency','gridSpacingM':1,'heightM':0,'maintenanceFactor':0.8,'requiredAverageLx':1")).Message);
 
         [Fact]
         public void NothingIsFilledInForTheUser()
         {
             string[] Missing(string json, params LuminaireTypeGroup[] inRoom) =>
                 AutomationTrialRequest.Parse(Json(json)).ApplyTo(Area(Room6x4(), inRoom)).Select(m => m.Field).ToArray();
-            Assert.Equal(new[] { "mode", "type", "mountingHeightM" }, Missing("{'room':'204','layouts':[{'columns':1,'rows':1}]}"));
+            Assert.Equal(new[] { "gridSpacingM", "heightM", "maintenanceFactor", "requiredAverageLx, requiredUniformity, highestUgr", "type", "mountingHeightM" }, Missing("{'room':'204','layouts':[{'columns':1,'rows':1}]}"));
             Assert.Equal(new[] { "gridSpacingM", "heightM", "maintenanceFactor", "requiredAverageLx, requiredUniformity, highestUgr" },
                 Missing("{'room':'204','mode':'Normal','type':'F : A','mountingHeightM':3,'layouts':[{'columns':1,'rows':1}]}"));
             Assert.Empty(Parse().ApplyTo(Area(Room6x4())));
