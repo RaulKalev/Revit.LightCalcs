@@ -28,7 +28,21 @@ namespace LightCalcs.UI.ViewModels
             }
         }
 
-        public string KindName => IsRoute ? "Escape route" : _zone.Kind == ZoneKind.OpenArea ? "Open area" : "Other";
+        public bool IsEquipment => _zone.Kind == ZoneKind.Equipment;
+
+        public string KindName => IsRoute ? "Escape route" : _zone.Kind == ZoneKind.OpenArea ? "Open area"
+            : _zone.Kind == ZoneKind.Place ? "Place" : IsEquipment ? "Equipment" : "Other";
+
+        /// <summary>Height of equipment above the floor in metres; null (an empty cell) for the others and until it is entered.</summary>
+        public double? EquipmentHeight
+        {
+            get => IsEquipment && _zone.HeightM > 0 ? _zone.HeightM : (double?)null;
+            set
+            {
+                if (IsEquipment && value > 0 && value <= 10) _zone.HeightM = value.Value;
+                Changed(nameof(EquipmentHeight));
+            }
+        }
 
         /// <summary>Width of an escape route in metres; null (an empty cell) for areas and until it is entered.</summary>
         public double? RouteWidth
@@ -42,7 +56,7 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>Length of a route, floor area of an open area.</summary>
-        public string SizeText => IsRoute
+        public string SizeText => ZoneResult.IsPoint(_zone.Kind) ? "–" : IsRoute
             ? ZoneGeometry.Length(_zone.CentreLine).ToString("0.0", CultureInfo.InvariantCulture) + " m"
             : new RoomPolygon { Vertices = _zone.Outline }.Area.ToString("0.0", CultureInfo.InvariantCulture) + " m²";
 
@@ -50,7 +64,7 @@ namespace LightCalcs.UI.ViewModels
         /// Whether a change of this property is an edit to save. A verdict is not: it is refreshed after every save, so saving
         /// again because of it would never end.
         /// </summary>
-        public static bool IsEdit(string propertyName) => propertyName == nameof(ZoneName) || propertyName == nameof(RouteWidth);
+        public static bool IsEdit(string propertyName) => propertyName == nameof(ZoneName) || propertyName == nameof(RouteWidth) || propertyName == nameof(EquipmentHeight);
 
         /// <summary>The verdict of the shown results on this zone; null when they do not have it.</summary>
         public ZoneAssessment Assessment
@@ -74,9 +88,10 @@ namespace LightCalcs.UI.ViewModels
             get
             {
                 if (_assessment == null)
-                    return IsRoute && !(_zone.WidthM > 0) ? "Enter the route's width and run the calculation" : "Run the calculation to judge it";
+                    return IsEquipment && !(_zone.HeightM > 0) ? "Enter its height above the floor and run the calculation" : IsRoute && !(_zone.WidthM > 0) ? "Enter the route's width and run the calculation" : "Run the calculation to judge it";
                 FieldSummary s = _assessment.Zone.Summary;
-                string values = s == null || s.Count == 0 ? "" : $"Lowest {En1838.Lux(s.Min)} lx, max : min {En1838.Ratio(_assessment.Zone.MaxToMinRatio())}";
+                bool point = ZoneResult.IsPoint(_zone.Kind);
+                string values = s == null || s.Count == 0 ? "" : point ? $"{En1838.Lux(s.Min)} lx {(IsEquipment ? "on its vertical surface" : "on the floor")}" : $"Lowest {En1838.Lux(s.Min)} lx, max : min {En1838.Ratio(_assessment.Zone.MaxToMinRatio())}";
                 switch (_assessment.Reason)
                 {
                     case ZoneNotAssessedReason.NoMaintenanceFactor: return values + ". Enter the maintenance factor and run again";
@@ -84,6 +99,13 @@ namespace LightCalcs.UI.ViewModels
                     case ZoneNotAssessedReason.OlderResult: return values + ". Calculated by an older version. Run again to judge it";
                     case ZoneNotAssessedReason.NoRule: return values + ". No rule for this kind of zone";
                 }
+                if (IsEquipment)
+                    return string.Format(CultureInfo.InvariantCulture, "{0} (at least {1:0.0}, cl. {2})", values, _assessment.Minimum.Limit, _assessment.Minimum.Clause);
+                if (point)
+                    return (_assessment.Zone.Nearest == null ? "No luminaire lights it"
+                               : $"Nearest luminaire that lights it is {En1838.Metres(_assessment.Zone.NearestM)} m away")
+                           + string.Format(CultureInfo.InvariantCulture, " (at most {0:0.0} m, cl. {1}). {2} (at least {3:0.0}, as on a route)",
+                               _assessment.Nearest.Limit, _assessment.Nearest.Clause, values, _assessment.Minimum.Limit);
                 string line = double.IsNaN(_assessment.Zone.CentreLineMin) ? "" : $". Lowest on the centre line {En1838.Lux(_assessment.Zone.CentreLineMin)} lx";
                 string second = "", glare = "";
                 if (_assessment.SecondLuminaire is ZoneCheck two)

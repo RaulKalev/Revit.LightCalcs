@@ -394,6 +394,10 @@ namespace LightCalcs.UI
         private void AddOpenAreaLines_Click(object sender, RoutedEventArgs e) =>
             _vm.AddOpenAreaFromLines(() => Hide(), () => { Show(); Activate(); });
 
+        private void AddPlaces_Click(object sender, RoutedEventArgs e) => _vm.AddPlaces(() => Hide(), () => { Show(); Activate(); });
+
+        private void AddEquipment_Click(object sender, RoutedEventArgs e) => _vm.AddEquipment(() => Hide(), () => { Show(); Activate(); });
+
         private void DeleteZone_Click(object sender, RoutedEventArgs e) => _vm.DeleteSelectedZone();
 
         // ============ Status line ============

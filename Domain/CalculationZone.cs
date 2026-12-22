@@ -15,7 +15,11 @@ namespace LightCalcs.Domain
         /// <summary>An open (anti-panic) area: a polygon (<see cref="CalculationZone.Outline"/>).</summary>
         OpenArea = 2,
         /// <summary>A high-risk task area: a polygon (<see cref="CalculationZone.Outline"/>).</summary>
-        HighRiskTaskArea = 3
+        HighRiskTaskArea = 3,
+        /// <summary>A place that has to be lit, such as an exit, stairs or a turn: one point on the floor.</summary>
+        Place = 4,
+        /// <summary>First-aid or fire-fighting equipment, a call point or the like: one point on a vertical surface.</summary>
+        Equipment = 5
     }
 
     /// <summary>
@@ -34,14 +38,16 @@ namespace LightCalcs.Domain
     /// A part of an area that is judged on its own, such as an escape route or an open area. Plain data, stored with
     /// the area (<see cref="AnalysisArea.Zones"/>) and hashed in <see cref="AreaFingerprint"/>.
     /// <para>
-    /// Two shapes: a polygon (<see cref="Outline"/>) for open and task areas, and a centre line with a width
+    /// Places and equipment (EN 1838, 4.2) are points: <see cref="CentreLine"/> holds the point and, for equipment, a second
+    /// point in front of it that gives the direction its surface faces; <see cref="HeightM"/> is its height.
+    /// The others have two shapes: a polygon (<see cref="Outline"/>) for open and task areas, and a centre line with a width
     /// (<see cref="CentreLine"/>, <see cref="WidthM"/>) for escape routes. The geometry is a copy in project
     /// coordinates (metres): a route traced by hand or taken from linked DWG geometry stays valid when the DWG
     /// changes or is unloaded; <see cref="Source"/> only records where it came from.
     /// </para>
     /// <para>
     /// <see cref="ZoneGeometry"/> places its calculation points and <c>Report.En1838</c> judges escape routes and open
-    /// areas. High-risk task areas have no page and no rule yet.
+    /// areas, places and equipment. High-risk task areas have no page and no rule yet.
     /// </para>
     /// </summary>
     public class CalculationZone
@@ -58,6 +64,9 @@ namespace LightCalcs.Domain
 
         /// <summary>Width of an escape route across its centre line, metres; 0 = not set.</summary>
         public double WidthM { get; set; }
+
+        /// <summary>Height of equipment above the floor, metres; 0 = not set.</summary>
+        public double HeightM { get; set; }
 
         /// <summary>Where the geometry came from, for information only (e.g. "Traced", or a DWG link's name).</summary>
         public string Source { get; set; } = "";
@@ -80,6 +89,7 @@ namespace LightCalcs.Domain
             if (Outline == null) Outline = new List<Vec2>();
             if (CentreLine == null) CentreLine = new List<Vec2>();
             if (double.IsNaN(WidthM) || double.IsInfinity(WidthM) || WidthM < 0) WidthM = 0;
+            if (double.IsNaN(HeightM) || double.IsInfinity(HeightM) || HeightM < 0) HeightM = 0;
         }
     }
 }

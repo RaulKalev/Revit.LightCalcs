@@ -13,6 +13,9 @@ namespace LightCalcs.Domain
         /// <summary>Indices into <see cref="Points"/> of the points on an escape route's centre line; empty for areas.</summary>
         public List<int> CentreLine { get; set; } = new List<int>();
 
+        /// <summary>Direction the points' surface faces; null for the floor.</summary>
+        public Vec3? Normal { get; set; }
+
         /// <summary>How many points lie outside the area's boundary (they are calculated all the same).</summary>
         public int OutsideCount { get; set; }
     }
@@ -44,7 +47,9 @@ namespace LightCalcs.Domain
 
         /// <summary>Whether the zone has what it needs to be evaluated (a route: a line and a width; an area: an outline).</summary>
         public static bool IsComplete(CalculationZone z) =>
-            z != null && (z.Kind == ZoneKind.EscapeRoute ? z.WidthM > 0 && Clean(z.CentreLine, false).Count >= 2
+            z != null && (z.Kind == ZoneKind.Place ? z.CentreLine?.Count > 0
+                : z.Kind == ZoneKind.Equipment ? z.HeightM > 0 && Clean(z.CentreLine, false).Count >= 2
+                : z.Kind == ZoneKind.EscapeRoute ? z.WidthM > 0 && Clean(z.CentreLine, false).Count >= 2
                 : Clean(z.Outline, true).Count >= 3);
 
         /// <summary>Length of a route's centre line, metres.</summary>
@@ -61,6 +66,20 @@ namespace LightCalcs.Domain
             var set = new ZonePointSet { ZoneId = zone?.Id ?? "" };
             if (!IsComplete(zone)) return set;
             rooms = rooms ?? new List<RoomPolygon>();
+            if (zone.Kind == ZoneKind.Place || zone.Kind == ZoneKind.Equipment)
+            {
+                Vec2 at = zone.CentreLine[0];
+                int under = RoomAt(rooms, at, out bool away);
+                double z = (under >= 0 ? rooms[under].FloorElevationM : 0) + (zone.Kind == ZoneKind.Equipment ? zone.HeightM : 0);
+                set.Points.Add(new ReceiverPoint(new Vec3(at.X, at.Y, z), 0) { RoomIndex = under });
+                set.OutsideCount = away ? 1 : 0;
+                if (zone.Kind == ZoneKind.Equipment)
+                {
+                    Vec2 front = (Clean(zone.CentreLine, false)[1] - at).Normalized();
+                    set.Normal = new Vec3(front.X, front.Y, 0);
+                }
+                return set;
+            }
 
             var plan = new List<Vec2>();
             var seen = new HashSet<(long, long)>();

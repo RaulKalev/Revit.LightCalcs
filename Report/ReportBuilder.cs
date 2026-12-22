@@ -233,8 +233,7 @@ namespace LightCalcs.Report
 
             var judged = areas.Where(a => a.Zones.Count > 0).ToList();
             if (judged.Count == 0) return;
-            b.Heading(2, t.ZonesHeading, false);
-            b.Add(ZoneTable(judged, areas.Count > 1, t));
+            ZoneTables(b, judged, areas.Count > 1, t);
         }
 
         // ------------------------------------------------------------------ area
@@ -278,6 +277,7 @@ namespace LightCalcs.Report
                 if (fig.Isolines.Count > 0)
                     caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
                 if (fig.Zones.Count > 0) caption += " " + (fig.Zones.Any(z => z.Outcome != RoomOutcome.NotAssessed) ? t.ZonesCaption : t.ZonesCaptionPlain);
+                if (a.Zones.Any(z => ZoneResult.IsPoint(z.Zone.Kind))) caption += " " + t.PlacesCaption;
                 if (fig.Zones.Any(z => z.Dark.Count > 0)) caption += " " + t.ZonesCaptionDark;
                 if (fig.Zones.Any(z => z.Glaring.Count > 0)) caption += " " + t.ZonesCaptionGlare;
                 b.Add(new FigureBlock { Figure = fig, Caption = caption });
@@ -314,13 +314,9 @@ namespace LightCalcs.Report
         /// <summary>The EN 1838 table of one area and what it depends on.</summary>
         static void AddZones(Blocks b, AreaAnalysis a, ReportText t)
         {
-            b.Heading(2, t.ZonesHeading, false);
-            b.Add(ZoneTable(new[] { a }, false, t));
-            b.Add(new ParagraphBlock
-            {
-                Style = ParagraphStyle.Caption,
-                Text = string.Format(Inv, t.ZonesNote, FactorText(a.Area.Output.MaintenanceFactor, t))
-            });
+            string factor = FactorText(a.Area.Output.MaintenanceFactor, t);
+            void Note(string text) => b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, text, factor) });
+            ZoneTables(b, new List<AreaAnalysis> { a }, false, t, () => Note(t.ZonesNote), () => Note(t.PlacesNote));
             foreach (ZoneNotAssessedReason r in a.Zones.Where(z => z.Outcome == RoomOutcome.NotAssessed).Select(z => z.Reason).Distinct())
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.NotAssessedReason(r) });
             var outside = a.Zones.Where(z => z.Zone.OutsideCount > 0).Select(z => z.Zone.Name).ToList();
@@ -342,6 +338,57 @@ namespace LightCalcs.Report
                 });
         }
 
+        /// <summary>The routes and open areas, then the places and equipment, each under its heading when there are any.</summary>
+        static void ZoneTables(Blocks b, List<AreaAnalysis> areas, bool groups, ReportText t, Action afterZones = null, Action afterPlaces = null)
+        {
+            if (areas.Any(a => a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind))))
+            {
+                b.Heading(2, t.ZonesHeading, false);
+                b.Add(ZoneTable(areas, groups, t));
+                afterZones?.Invoke();
+            }
+            if (areas.Any(a => a.Zones.Any(z => ZoneResult.IsPoint(z.Zone.Kind))))
+            {
+                b.Heading(2, t.PlacesHeading, false);
+                b.Add(PlaceTable(areas, groups, t));
+                afterPlaces?.Invoke();
+            }
+        }
+
+        static CellStatus FailedCell(ZoneCheck c) => c == null || c.Passed ? CellStatus.None : CellStatus.Fail;
+
+        /// <summary>One row per place or equipment (EN 1838, 4.2): its illuminance, the nearest luminaire, the limits and the verdict.</summary>
+        static TableBlock PlaceTable(IEnumerable<AreaAnalysis> areas, bool groups, ReportText t)
+        {
+            var table = new TableBlock
+            {
+                TextScale = 0.86f,
+                Columns =
+                {
+                    new TableColumn(t.Place, 2.6f), new TableColumn(t.Type, 1.6f), new TableColumn(t.PlaceSurface, 1.8f),
+                    new TableColumn("E lx", 0.9f, CellAlign.Right), new TableColumn(t.Target, 1.0f, CellAlign.Right),
+                    new TableColumn(t.PlaceNearest, 1.4f, CellAlign.Right), new TableColumn(t.Target, 1.0f, CellAlign.Right), new TableColumn(t.Result, 1.1f)
+                }
+            };
+            foreach (AreaAnalysis a in areas)
+            {
+                var places = a.Zones.Where(z => ZoneResult.IsPoint(z.Zone.Kind)).ToList();
+                if (places.Count == 0) continue;
+                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.AreaName }.Concat(Enumerable.Repeat("", 7)).ToArray()) { IsGroup = true });
+                foreach (ZoneAssessment z in places)
+                {
+                    var row = table.AddRow(z.Zone.Name, t.ZoneKindName(z.Zone.Kind),
+                        z.Zone.Kind == ZoneKind.Equipment ? string.Format(Inv, t.PlaceVertical, z.Zone.HeightM) : t.PlaceFloor,
+                        En1838.Lux(z.Zone.Summary.Min), z.Minimum == null ? "–" : "≥ " + z.Minimum.Limit.ToString("0.0", Inv),
+                        En1838.Metres(z.Zone.NearestM), z.Nearest == null ? "–" : "≤ " + z.Nearest.Limit.ToString("0.0", Inv),
+                        CriteriaEvaluator.OutcomeText(z.Outcome, t));
+                    row.Status = new[] { CellStatus.None, CellStatus.None, CellStatus.None, FailedCell(z.Minimum), CellStatus.None, FailedCell(z.Nearest), CellStatus.None,
+                        CriteriaEvaluator.OutcomeStatus(z.Outcome) };
+                }
+            }
+            return table;
+        }
+
         /// <summary>One row per zone: what it is, its lowest value and max : min ratio with the limits, what is left without a luminaire, the highest intensity, and the verdict.</summary>
         static TableBlock ZoneTable(IEnumerable<AreaAnalysis> areas, bool groups, ReportText t)
         {
@@ -359,10 +406,12 @@ namespace LightCalcs.Report
             };
             foreach (AreaAnalysis a in areas)
             {
+                var zones = a.Zones.Where(z => !ZoneResult.IsPoint(z.Zone.Kind)).ToList();
+                if (zones.Count == 0) continue;
                 if (groups) table.Rows.Add(new TableRow(new[] { a.Area.AreaName }.Concat(Enumerable.Repeat("", 9)).ToArray()) { IsGroup = true });
-                foreach (ZoneAssessment z in a.Zones)
+                foreach (ZoneAssessment z in zones)
                 {
-                    CellStatus Of(ZoneCheck c) => c == null ? CellStatus.None : c.Passed ? CellStatus.None : CellStatus.Fail;
+                    CellStatus Of(ZoneCheck c) => FailedCell(c);
                     var row = table.AddRow(z.Zone.Name, t.ZoneKindName(z.Zone.Kind),
                         z.Zone.WidthM > 0 ? z.Zone.WidthM.ToString("0.0#", Inv) : "–",
                         En1838.Lux(z.Zone.Summary.Min), z.Minimum == null ? "–" : "≥ " + z.Minimum.Limit.ToString("0.0", Inv),
@@ -607,8 +656,9 @@ namespace LightCalcs.Report
                 if (areas.Any(a => a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.MethodWithFactor });
                 if (areas.Any(a => !a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
             }
-            if (areas.Any(a => a.Zones.Count > 0))
+            if (areas.Any(a => a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind))))
                 foreach (string text in t.ZoneMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
+            if (areas.Any(a => a.Zones.Any(z => ZoneResult.IsPoint(z.Zone.Kind)))) b.Add(new ParagraphBlock { Text = t.PlaceMethod });
         }
 
         // ------------------------------------------------------------------ CSV

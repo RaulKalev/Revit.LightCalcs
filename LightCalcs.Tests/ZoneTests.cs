@@ -498,6 +498,111 @@ namespace LightCalcs.Tests
             Assert.Contains("can go dark", row.VerdictDetail);
         }
 
+        // ---- places and equipment (4.2) ----------------------------------------------------------------------------
+
+        static CalculationZone Place(double x, double y) => new CalculationZone { Name = "Exit", Kind = ZoneKind.Place, CentreLine = L((x, y)) };
+
+        static CalculationZone Equipment(double height, double x, double y, double dx, double dy) =>
+            new CalculationZone { Name = "Call point", Kind = ZoneKind.Equipment, HeightM = height, CentreLine = L((x, y), (x + dx, y + dy)) };
+
+        [Fact]
+        public void Equipment_IsCalculatedOnItsVerticalSurface_InTheDirectionItFaces()
+        {
+            // Light at (3, 3), 2.8 m above the floor; equipment 1 m away at 1.5 m: E = 31.831 x 1.3 x 1 / (1 + 1.69)^2
+            ZoneResult Of(CalculationZone z, params ComputeWall[] walls)
+            {
+                CalculationJobInput input = Job(1, z);
+                input.Walls.AddRange(walls);
+                return Run(input).ZoneResults.Single();
+            }
+            ComputeWall wall = new ComputeWall { Start = new Vec2(0, 4), End = new Vec2(6, 4), BaseElevationM = 3, HalfThicknessM = 0.05 };
+            Assert.Equal(5.7187, Of(Equipment(1.5, 3, 4, 0, -1)).Summary.Min, 0.01);
+            Assert.Equal(0, Of(Equipment(1.5, 3, 4, 0, 1)).Summary.Min);              // faces away
+            Assert.Equal(5.7187, Of(Equipment(1.5, 3, 4, 0, -0.2), wall).Summary.Min, 0.02);    // on the wall's line
+            Assert.Equal(5.7187, Of(Equipment(1.5, 3, 4.04, 0, -0.2), wall).Summary.Min, 0.05); // drawn just behind it
+            Assert.Equal(0, Of(Equipment(1.5, 3, 4.5, 0, -1), wall).Summary.Min);     // in the next room
+            Assert.Equal(2.8, Of(Equipment(1.5, 3, 4, 0, -1)).Luminaires.Single().HeightM, 6);  // above the floor, not above the point
+        }
+
+        [Theory]
+        [InlineData(5.0, RoomOutcome.Pass)]
+        [InlineData(4.99, RoomOutcome.Fail)]
+        public void Verdict_EquipmentNeedsFiveLux(double lux, RoomOutcome expected)
+        {
+            ZoneAssessment a = En1838.Assess(Result(ZoneKind.Equipment, lux), 1);
+            Assert.Equal(expected, a.Outcome);
+            Assert.Equal("4.2", a.Minimum.Clause);
+            Assert.Null(a.Glare);
+            Assert.Null(a.SecondLuminaire);
+        }
+
+        // Raul's decision, 2026-12-22: both a luminaire within 2 m and the 1 lx of a route
+        [Theory]
+        [InlineData(1.0, 2.0, RoomOutcome.Pass)]
+        [InlineData(1.0, 2.001, RoomOutcome.Fail)]
+        [InlineData(0.99, 1.0, RoomOutcome.Fail)]
+        public void Verdict_PlaceNeedsANearLuminaireAndOneLux(double lux, double metres, RoomOutcome expected)
+        {
+            ZoneResult z = Result(ZoneKind.Place, lux);
+            z.Nearest = new ZoneLuminaire();
+            z.NearestM = metres;
+            Assert.Equal(expected, En1838.Assess(z, 1).Outcome);
+        }
+
+        [Fact]
+        public void Place_FindsTheNearestLuminaireThatLightsIt()
+        {
+            // The nearer luminaire is behind a wall
+            CalculationJobInput input = With(Job(1, Place(3, 5)), "LC-TEST-A.ldt", new Vec3(3, 5.5, 5.8), new Vec3(0, 1, 0));
+            input.Walls.Add(new ComputeWall { Start = new Vec2(0, 5.2), End = new Vec2(6, 5.2), BaseElevationM = 3, HalfThicknessM = 0.05 });
+            Assert.Equal(2.0, Run(input).ZoneResults[0].NearestM, 6);
+            input.Sources.RemoveAt(0);
+            ZoneAssessment dark = En1838.Assess(Run(input)).Single();
+            Assert.Equal(RoomOutcome.Fail, dark.Outcome);
+            Assert.Null(dark.Zone.Nearest);
+            Assert.Contains("No luminaire lights it", new LightCalcs.UI.ViewModels.ZoneViewModel(input.Zones[0]) { Assessment = dark }.VerdictDetail);
+        }
+
+        [Fact]
+        public void Equipment_WithoutAHeight_HasNoPoint_AndTheChecklistSaysSo()
+        {
+            Assert.Empty(ZoneGeometry.Points(Equipment(0, 3, 4, 0, -1), null!).Points);
+            Assert.Contains("without a height", Assert.Single(Checklist(0.8, Equipment(0, 3, 4, 0, -1))).Title);
+            Assert.True(Assert.Single(Checklist(0.8, Equipment(1.5, 3, 4, 0, -1), Place(1, 1))).IsOk);
+            Assert.Contains("outside the boundary", Assert.Single(Checklist(0.8, Place(9, 1))).Title);
+        }
+
+        [Fact]
+        public void EquipmentHeight_IsPartOfTheFingerprint_AndAnEdit()
+        {
+            var area = new AnalysisArea { Zones = { Equipment(1.5, 3, 4, 0, -1) } };
+            string before = AreaFingerprint.Compute(area);
+            var row = new LightCalcs.UI.ViewModels.ZoneViewModel(area.Zones[0]);
+            var changed = new List<string>();
+            row.PropertyChanged += (s, e) => changed.Add(e.PropertyName);
+            row.EquipmentHeight = 1.2;
+            Assert.NotEqual(before, AreaFingerprint.Compute(area));
+            Assert.Contains(changed, LightCalcs.UI.ViewModels.ZoneViewModel.IsEdit);
+        }
+
+        [Theory]
+        [InlineData(ReportLanguage.English)]
+        [InlineData(ReportLanguage.Estonian)]
+        public void Report_ListsPlacesAndEquipmentInTheirOwnTable(ReportLanguage language)
+        {
+            CalculationJobInput input = Job(1, Equipment(1.5, 3, 4, 0, -1), Place(3, 0.5));
+            var t = new ReportText(language);
+            ReportDocument doc = ReportBuilder.Build(new ReportRequest
+            {
+                Options = { Language = language }, Areas = { new ReportAreaData { AreaId = "a", AreaName = "A", Input = input, Output = Run(input) } }
+            }).Document;
+            TableBlock table = doc.Blocks.OfType<TableBlock>().First(x => x.Rows.Any(r => r.Cells[0] == "Exit"));
+            Assert.Equal(new[] { t.Pass, t.Fail }, table.Rows.Select(r => r.Cells.Last()));
+            Assert.Equal("2.50", table.Rows[1].Cells[5]);
+            Assert.DoesNotContain(doc.Blocks.OfType<ParagraphBlock>(), p => t.ZoneMethodParagraphs.Contains(p.Text));   // no routes here
+            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text == t.PlaceMethod);
+        }
+
         // A verdict is refreshed after every save: if it counted as an edit, saving would never end
         [Fact]
         public void ZoneRow_VerdictIsNotAnEdit()

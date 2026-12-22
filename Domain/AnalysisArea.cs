@@ -215,6 +215,7 @@ namespace LightCalcs.Domain
             {
                 if (z == null) continue;
                 sb.Append("Z:"); S(z.Kind.ToString()); N(z.WidthM);
+                if (z.HeightM > 0) { sb.Append('h'); N(z.HeightM); }
                 sb.Append('o'); foreach (Vec2 v in z.Outline ?? new List<Vec2>()) P(v);
                 sb.Append('c'); foreach (Vec2 v in z.CentreLine ?? new List<Vec2>()) P(v);
             }

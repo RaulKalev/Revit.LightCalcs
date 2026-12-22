@@ -198,7 +198,12 @@ namespace LightCalcs.Domain
                 items.Add(Warning($"{noWidth.Count} escape route{Plural(noWidth.Count)} without a width",
                     $"Enter the width of {Names(noWidth)}. Without it the route is not judged.", "Zones"));
 
-            var sets = zones.Except(noWidth).Select(z => (Zone: z, Set: ZoneGeometry.Points(z, input.Boundary))).ToList();
+            var noHeight = zones.Where(z => z.Kind == ZoneKind.Equipment && !(z.HeightM > 0)).ToList();
+            if (noHeight.Count > 0)
+                items.Add(Warning($"{noHeight.Count} equipment point{Plural(noHeight.Count)} without a height",
+                    $"Enter the height of {Names(noHeight)} above the floor. Without it the 5 lx is not checked.", "Zones"));
+
+            var sets = zones.Except(noWidth).Except(noHeight).Select(z => (Zone: z, Set: ZoneGeometry.Points(z, input.Boundary))).ToList();
             var empty = sets.Where(x => x.Set.Points.Count == 0).Select(x => x.Zone).ToList();
             if (empty.Count > 0)
                 items.Add(Warning($"{empty.Count} zone{Plural(empty.Count)} without calculation points",

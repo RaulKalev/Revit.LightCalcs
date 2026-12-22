@@ -1035,11 +1035,25 @@
                                 Room as open area
                             </Button>
                             <Button
-                                Margin="0,0,0,4"
+                                Margin="0,0,8,4"
                                 Click="AddOpenAreaLines_Click"
                                 Style="{StaticResource Button.Secondary}"
                                 ToolTip="Pick the detail lines around an open (anti-panic) area in the Revit view">
                                 Pick open area
+                            </Button>
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="AddPlaces_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Click exits, stairs, turns and crossings in a Revit floor plan. Each needs a luminaire within 2 m and 1 lx on the floor (EN 1838, 4.2)">
+                                Pick exits and turns
+                            </Button>
+                            <Button
+                                Margin="0,0,0,4"
+                                Click="AddEquipment_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Click first aid, fire-fighting equipment or a call point in a Revit floor plan, then a point in front of it. It needs 5 lx on its vertical surface (EN 1838, 4.2)">
+                                Pick equipment
                             </Button>
                         </WrapPanel>
                     </DockPanel>
@@ -1091,6 +1105,15 @@
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
                                             <TextBlock Text="Width (m)" ToolTip="Width of the escape route. Open areas have none." />
+                                        </DataGridTextColumn.Header>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn
+                                        Width="76"
+                                        Binding="{Binding EquipmentHeight, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                        <DataGridTextColumn.Header>
+                                            <TextBlock Text="Height (m)" ToolTip="Height of equipment above the floor. The others have none." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTemplateColumn Width="130" Header="Result">

@@ -9,7 +9,7 @@ using LightCalcs.Photometry;
 namespace LightCalcs.Compute
 {
     /// <summary>
-    /// Direct horizontal illuminance (lx) from the luminaires' photometric files: E = Σ I(C, γ) · cos θ / d², without
+    /// Direct illuminance (lx), horizontal or on the vertical surface of equipment, from the luminaires' photometric files: E = Σ I(C, γ) · cos θ / d², without
     /// reflected light, times the job's maintenance factor. This is what an emergency lighting calculation to EN 1838 asks for.
     /// <list type="bullet">
     /// <item><description>
@@ -83,6 +83,9 @@ namespace LightCalcs.Compute
             var values = new double[points.Count];
             var rest = new double[points.Count];                            // without the point's strongest luminaire
             int[] zoneOf = Enumerable.Repeat(-1, grid).Concat(zones.SelectMany((z, i) => Enumerable.Repeat(i, z.Points.Count))).ToArray();
+            // Equipment hangs on a wall: its point may lie on or just behind the wall's line
+            Vec3?[] normals = zoneOf.Select(z => z < 0 ? null : zones[z].Normal).ToArray();
+            Vec3[] at = points.Select((p, i) => normals[i] is Vec3 n ? p.Position + n * BehindWall(p.Position, n, walls) : p.Position).ToArray();
             var lights = zones.Select(z => new int[emitters.Count]).ToList();
             int[] leftOut = new int[emitters.Count], used = new int[emitters.Count];
             int done = 0, step = Math.Max(1, points.Count / 100);
@@ -94,7 +97,7 @@ namespace LightCalcs.Compute
                 {
                     if (emitters[k].IsOnOtherLevel(floor)) { Volatile.Write(ref leftOut[k], 1); continue; }
                     Volatile.Write(ref used[k], 1);
-                    double one = Illuminance(emitters[k], points[i].Position, walls);
+                    double one = Illuminance(emitters[k], at[i], normals[i] ?? Vec3.UnitZ, walls);
                     e += one;
                     others += Math.Min(one, strongest);                     // summed apart, so nothing is left of a single luminaire
                     strongest = Math.Max(strongest, one);
@@ -124,7 +127,7 @@ namespace LightCalcs.Compute
                 ReceiverIndex = p.Index, Position = p.Position, RoomIndex = p.RoomIndex, Values = new[] { values[i] }
             }).ToList();
             output.ReceiverCount = output.Results.Count;
-            int at = grid;
+            int first = grid;
             var glare = new Dictionary<Emitter, double>();
             for (int zone = 0; zone < zones.Count; zone++)
             {
@@ -132,8 +135,8 @@ namespace LightCalcs.Compute
                 var result = new ZoneResult
                 {
                     ZoneId = z.ZoneId,
-                    Values = values.Skip(at).Take(z.Points.Count).ToArray(),
-                    ValuesWithoutStrongest = rest.Skip(at).Take(z.Points.Count).ToArray(),
+                    Values = values.Skip(first).Take(z.Points.Count).ToArray(),
+                    ValuesWithoutStrongest = rest.Skip(first).Take(z.Points.Count).ToArray(),
                     Luminaires = new List<ZoneLuminaire>()
                 };
                 for (int k = 0; k < emitters.Count; k++)
@@ -145,11 +148,11 @@ namespace LightCalcs.Compute
                     result.Luminaires.Add(new ZoneLuminaire
                     {
                         ElementId = m.Source.ElementId, TypeName = TypeName(m.Source), Position = m.Centre, MaxIntensityCd = cd,
-                        HeightM = m.Centre.Z - z.Points.Max(p => p.Position.Z)
+                        HeightM = m.Centre.Z - z.Points.Max(p => FloorOf(input, p, true))
                     });
                 }
                 output.ZoneResults.Add(result);
-                at += z.Points.Count;
+                first += z.Points.Count;
             }
             progress?.Report(1.0);
             return output;
@@ -254,31 +257,38 @@ namespace LightCalcs.Compute
             // Mounted on a wall, the insertion point may lie on or just behind the wall's line
             if (s.Mapping.Mounting == MountingType.WallMounted)
             {
-                double push = 0;
-                foreach (ComputeWall w in walls)
-                {
-                    Vec2 line = w.End - w.Start;
-                    double len = line.Length;
-                    if (len < 1e-9) continue;
-                    var p = new Vec2(s.Position.X - w.Start.X, s.Position.Y - w.Start.Y);
-                    double t = Vec2.Dot(p, line) / len;
-                    if (t < 0 || t > len) continue;
-                    double facing = Vec2.Cross(line, new Vec2(axis.X, axis.Y)) / len;      // how squarely it faces away
-                    if (Math.Abs(facing) < 0.1) continue;
-                    double inFront = Vec2.Cross(line, p) / len * Math.Sign(facing);
-                    if (inFront < 0.001 && inFront > -(w.HalfThicknessM + OnWallToleranceM))
-                        push = Math.Max(push, (0.001 - inFront) / Math.Abs(facing));
-                }
-                e.ShadowOffset = axis * push;
+                e.ShadowOffset = axis * BehindWall(s.Position, axis, walls);
             }
             return e;
+        }
+
+        /// <summary>How far something mounted on a wall and facing <paramref name="axis"/> has to move to be in front of its line, metres.</summary>
+        static double BehindWall(Vec3 position, Vec3 axis, List<ComputeWall> walls)
+        {
+            double push = 0;
+            foreach (ComputeWall w in walls)
+            {
+                Vec2 line = w.End - w.Start;
+                double len = line.Length;
+                if (len < 1e-9) continue;
+                var p = new Vec2(position.X - w.Start.X, position.Y - w.Start.Y);
+                double t = Vec2.Dot(p, line) / len;
+                if (t < 0 || t > len) continue;
+                double facing = Vec2.Cross(line, new Vec2(axis.X, axis.Y)) / len;          // how squarely it faces away
+                if (Math.Abs(facing) < 0.1) continue;
+                double inFront = Vec2.Cross(line, p) / len * Math.Sign(facing);
+                if (inFront < 0.001 && inFront > -(w.HalfThicknessM + OnWallToleranceM))
+                    push = Math.Max(push, (0.001 - inFront) / Math.Abs(facing));
+            }
+            return push;
         }
 
         static Vec3 Horizontal(double deg) => new Vec3(Math.Cos(deg * Math.PI / 180), Math.Sin(deg * Math.PI / 180), 0);
 
         // ------------------------------------------------------------------ one luminaire, one point
 
-        static double Illuminance(Emitter m, Vec3 point, List<ComputeWall> walls)
+        /// <summary>Illuminance at a point of a surface that faces <paramref name="normal"/> (unit vector), lx.</summary>
+        static double Illuminance(Emitter m, Vec3 point, Vec3 normal, List<ComputeWall> walls)
         {
             double distance = Vec3.Distance(m.Centre, point);
             int na = Parts(m.AlongC0, distance), nb = Parts(m.AlongC90, distance);
@@ -293,9 +303,9 @@ namespace LightCalcs.Compute
                     if (m.Round && a * a + b * b > 0.25) continue;
                     parts++;
                     Vec3 p = m.Centre + m.C0 * (a * m.AlongC0) + m.C90 * (b * m.AlongC90);
-                    double height = p.Z - point.Z;
-                    if (height <= 0) continue;                              // light from below does not reach an upward surface
                     Vec3 ray = point - p;
+                    double height = -Vec3.Dot(ray, normal);                 // above the surface
+                    if (height <= 0) continue;                              // light from behind does not reach it
                     double d2 = ray.LengthSquared, d = Math.Sqrt(d2);
                     double cd = IntensityTowards(m, ray * (1 / d));
                     if (cd <= 0 || IsBlocked(p + m.ShadowOffset, point, walls)) continue;
