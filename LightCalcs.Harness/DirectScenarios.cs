@@ -69,6 +69,61 @@ namespace LightCalcs.Harness
         }
 
         /// <summary>
+        /// Three rooms as read from Revit: the corridor, a lobby with a column and a niche open to it. The corridor has to
+        /// give the same values as when it is drawn with lines.
+        /// </summary>
+        public static Scenario ModelRoomsScenario()
+        {
+            ModelRoom Room(string number, string name, double floor, string wall, int openEdge, params Vec2[] pts) => new ModelRoom
+            {
+                Key = "|" + number, Number = number, Name = name, FloorElevationM = floor,
+                Loops = { pts.Select((p, i) => new ModelRoomEdge
+                {
+                    A = p, B = pts[(i + 1) % pts.Length], ElementName = i == openEdge ? ModelRooms.SeparationName : wall,
+                    Kind = i == openEdge ? WallKind.Open : WallKind.Solid
+                }).ToList() }
+            };
+            ModelRoom corridor = Room("101", "Corridor", 0, "Wall 200", -1,
+                new Vec2(18, 8), new Vec2(26, 8), new Vec2(26, 10), new Vec2(20, 10), new Vec2(20, 14), new Vec2(18, 14));
+            // Off the corridor's 0.5 m grid on purpose
+            ModelRoom lobby = Room("102", "Lobby (hall)", 0, "Wall 200", 1,
+                new Vec2(26.2, 8.1), new Vec2(31.2, 8.1), new Vec2(31.2, 14), new Vec2(26.2, 14));
+            ModelRoom column = Room("", "", 0, "Column 600", -1, new Vec2(28, 11), new Vec2(28, 11.6), new Vec2(28.6, 11.6), new Vec2(28.6, 11));
+            lobby.Loops.Insert(0, column.Loops[0]);       // Revit does not promise the outline first
+            ModelRoom niche = Room("103", "Niche", 0, "Wall 200", 3,
+                new Vec2(31.2, 8.1), new Vec2(34, 8.1), new Vec2(34, 14), new Vec2(31.2, 14));
+
+            Scenario s = Corridor();
+            s.Spec.Name = "direct_model_rooms";
+            s.Spec.Description = "Three rooms read from Revit in one area: the L-shaped corridor, a lobby with a column and a niche " +
+                                 "behind a room separation line. The niche has no luminaire and is lit from the lobby.";
+            s.Spec.UseModelRooms(corridor, lobby, niche);
+            s.Spec.Luminaires.Add(new LuminaireSpec { X = 30, Y = 9.5, HeightM = 2.8, FacingX = 0, FacingY = 1, Mapping = Test("LC-TEST-A.ldt") });
+            s.Checks = (run, ctx) =>
+            {
+                var rooms = run.Output.Rooms;
+                ctx.Assert("the rooms keep their Revit names", rooms.Select(r => r.Name).SequenceEqual(new[] { "101 Corridor", "102 Lobby (hall)", "103 Niche" }),
+                    string.Join(", ", rooms.Select(r => r.Name)));
+                ctx.Near("the column is cut out of the lobby (m²)", rooms[1].Area, 5 * 5.9 - 0.36, 1e-6);
+                ctx.Assert("every point is inside its room", run.Output.Results.All(r =>
+                    rooms[r.RoomIndex].ContainsPoint(new Vec2(r.Position.X, r.Position.Y))), $"{run.Output.Results.Count} points");
+                ctx.Assert("no point between the rooms or in the column", !run.Output.Results.Any(r =>
+                    (r.Position.X > 26 && r.Position.X < 26.2) || (r.Position.X > 28 && r.Position.X < 28.6 && r.Position.Y > 11 && r.Position.Y < 11.6)), "");
+                ctx.Assert("the points of all rooms lie on one grid", run.Output.Results.All(r =>
+                    Math.Abs(r.Position.X * 2 - Math.Round(r.Position.X * 2)) < 1e-6 && Math.Abs(r.Position.Y * 2 - Math.Round(r.Position.Y * 2)) < 1e-6), "");
+                var own = run.Output.Results.Where(r => r.RoomIndex == 0).Select(r => r.Values[0]).ToList();
+                ctx.Assert("the corridor has its 69 points", own.Count == 69, $"{own.Count}");
+                ctx.Near("the corridor's lowest value (lx), as drawn with lines", own.Min(), 0.603, 0.603 * 0.005);
+                ctx.Near("the corridor's highest value (lx), as drawn with lines", own.Max(), 4.060, 4.060 * 0.005);
+                // By hand: 31.831 cd x cos(gamma), so E = 31.831 x h^2 / d^4
+                double d2 = 2.8 * 2.8 + 2 * 2 + 0.5 * 0.5;
+                ReceiverResult n = run.Nearest(32, 9);
+                ctx.Near("light reaches the niche through the separation line (lx)", n.Values[0], 31.831 * 2.8 * 2.8 / (d2 * d2), 0.005);
+            };
+            return s;
+        }
+
+        /// <summary>
         /// The same corridor judged by EN 1838: a short route that is bright enough but lit by one luminaire only, the whole route round the bend that fails and the
         /// floor as an open area that just passes. The expected values come from a separate script on a 0.05 m grid, with the edge of a shadow as shaded.
         /// </summary>

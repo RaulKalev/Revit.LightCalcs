@@ -435,6 +435,8 @@ namespace LightCalcs.Domain
                     ? Math.Min(coveredLength / totalPerimeter, 1.0)
                     : 0;
 
+                if (room.IsModelRoom) continue;   // a Revit room keeps its name
+
                 // Update room name to reflect enclosure status
                 string baseName = room.Name;
                 // Strip any previous enclosure suffix

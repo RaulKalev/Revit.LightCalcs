@@ -91,7 +91,7 @@ namespace LightCalcs.Domain
             // ── Boundary ──
             if (!hasBoundary)
             {
-                items.Add(Blocker("No room boundary", "Select the detail lines that outline the room.", "Model"));
+                items.Add(Blocker("No room boundary", "Read the rooms from the model and tick the ones to calculate, or select the detail lines that outline the room.", "Model"));
             }
             else
             {
@@ -102,6 +102,11 @@ namespace LightCalcs.Domain
                 else
                     items.Add(Ok("Room boundary",
                         $"{area:F0} m², {input.WallLineStyleCount} wall line style{Plural(input.WallLineStyleCount)}"));
+
+                var floors = input.Boundary.Where(r => r.Vertices.Count >= 3).Select(r => r.FloorElevationM).ToList();
+                if (floors.Max() - floors.Min() > ModelRooms.FloorToleranceM)
+                    items.Add(Warning("The rooms are on different floors",
+                        "Rooms above each other cannot be told apart in the plan. Use a separate area for each floor.", "Model"));
 
                 if (Differs(input.LayoutProjectKey, input.ProjectKey))
                     items.Add(Warning("Boundary is from another project",

@@ -65,12 +65,15 @@ namespace LightCalcs.Domain
         /// Generate a grid within a polygon room boundary.
         /// Points are generated on a regular grid within the bounding box,
         /// then filtered to only include points inside the polygon.
+        /// With <paramref name="gridOrigin"/> the points lie on the grid through it, shared by several rooms. A room too
+        /// narrow for any of those points gets its own grid.
         /// </summary>
         public static List<ReceiverPoint> GenerateForPolygon(
             RoomPolygon room,
             AnalysisSettings settings,
             int startIndex = 0,
-            int roomIndex = -1)
+            int roomIndex = -1,
+            Vec2? gridOrigin = null)
         {
             var points = new List<ReceiverPoint>();
             double elevation = room.FloorElevationM + settings.ReceiverHeightM;
@@ -87,6 +90,12 @@ namespace LightCalcs.Domain
 
             if (xMin >= xMax || yMin >= yMax || spacing <= 0)
                 return points;
+
+            if (gridOrigin is Vec2 origin)
+            {
+                xMin = origin.X + Math.Ceiling((xMin - origin.X) / spacing - 1e-6) * spacing;
+                yMin = origin.Y + Math.Ceiling((yMin - origin.Y) / spacing - 1e-6) * spacing;
+            }
 
             int index = startIndex;
             for (double x = xMin; x <= xMax; x += spacing)
@@ -105,6 +114,7 @@ namespace LightCalcs.Domain
                 }
             }
 
+            if (points.Count == 0 && gridOrigin != null) return GenerateForPolygon(room, settings, startIndex, roomIndex);
             return points;
         }
 

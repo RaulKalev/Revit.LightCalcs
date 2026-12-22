@@ -6,10 +6,10 @@ How LightCalcs is put together today, and where each planned capability plugs in
 
 | Folder / namespace | Content | Revit-free | WPF-free |
 |---|---|---|---|
-| `Revit/` | `RevitApiDispatcher`, `RevitDataCollector`, `ProjectModelStorage`, `LuminaireRotationStorage`, `RevitCompat`, `UnitConversion` | no | yes |
+| `Revit/` | `RevitApiDispatcher`, `RevitDataCollector`, `RevitRoomReader`, `ProjectModelStorage`, `LuminaireRotationStorage`, `RevitCompat`, `UnitConversion` | no | yes |
 | `Commands/` | `LightCalcsCommand` (opens the window) | no | no |
 | `App.cs` | ribbon button, native Skia preload | no | yes |
-| `Domain/` | job input/output, `ResultQuantity`/`QuantityRegistry`, areas, rooms, walls, grid, luminaires, `JobInputBuilder`, `RunPreflight`, `CalculationZone`, IFC wall reading | yes | yes |
+| `Domain/` | job input/output, `ResultQuantity`/`QuantityRegistry`, areas, rooms, walls, grid, luminaires, `ModelRoom` (Revit Rooms as plain data), `JobInputBuilder`, `RunPreflight`, `CalculationZone`, IFC wall reading | yes | yes |
 | `Compute/` | `ICalculationEngine`, `JobRunner`, `DirectIlluminanceEngine`, `UnavailableEngine` | yes | yes |
 | `Photometry/` | `PhotometricData`, `PhotometricFileReaders` with `IesReader` and `EulumdatReader`, `LightDistribution` (candela at any angle), `PhotometryLibrary` (cached files), `PhotometricFileStamp` | yes | yes |
 | `Visualization/HeatmapMath.cs` | colour range, gradient, grid placement, strip merging, contour lines, legend bands | yes | yes |
@@ -34,7 +34,7 @@ How "Revit-free" is enforced: the Tests and Harness projects compile those folde
 
 ```
 Revit model                                   user input (pages)
-  |  picked luminaires, detail lines, links,    |  wall types, mounting, grid values,
+  |  picked luminaires, Rooms, lines, links,    |  wall types, mounting, grid values,
   |  IFC link walls, levels                     |  group parameter, boundary
   v                                             v
 Revit/RevitDataCollector  --(on Revit thread, via RevitApiDispatcher)-->  plain data:

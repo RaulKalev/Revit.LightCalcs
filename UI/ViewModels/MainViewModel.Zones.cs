@@ -90,9 +90,11 @@ namespace LightCalcs.UI.ViewModels
 
         private void AddZone(CalculationZone zone, string stem, string message)
         {
+            bool Taken(string name) => Zones.Any(z => string.Equals(z.ZoneName, name, StringComparison.OrdinalIgnoreCase));
             int n = 1;
-            while (Zones.Any(z => string.Equals(z.ZoneName, stem + " " + n, StringComparison.OrdinalIgnoreCase))) n++;
-            zone.Name = stem + " " + n;
+            while (Taken(stem + " " + n)) n++;
+            // A zone made from a room comes with the room's name
+            if (string.IsNullOrEmpty(zone.Name) || Taken(zone.Name)) zone.Name = stem + " " + n;
             var row = new ZoneViewModel(zone);
             Zones.Add(row);
             SelectedZone = row;
@@ -117,11 +119,22 @@ namespace LightCalcs.UI.ViewModels
                 width > 0 ? $"Its width is {NumberInput.Format(width)} m, as the route before. Change it in the table if needed." : "Enter its width in the table.");
         }
 
-        /// <summary>Makes the area's whole boundary an open area.</summary>
+        /// <summary>Makes the area's whole boundary an open area; with Revit rooms, each room that is not one yet.</summary>
         public void AddOpenAreaFromBoundary()
         {
+            if (BoundaryFromRooms)
+            {
+                var added = DetectedRooms.Where(r => r.Vertices.Count >= 3 && !Zones.Any(z =>
+                    z.GetZone().Kind == ZoneKind.OpenArea && z.GetZone().Outline.SequenceEqual(r.Vertices))).ToList();
+                foreach (RoomPolygon r in added)
+                    AddZone(new CalculationZone { Name = r.Name, Kind = ZoneKind.OpenArea, Outline = new List<Vec2>(r.Vertices), Source = "Room" }, "Open area", "The whole room.");
+                if (added.Count == 0) StatusMessage = "Every room is an open area already.";
+                else if (added.Count > 1) StatusMessage = $"{added.Count} rooms added as open areas.";
+                return;
+            }
+
             RoomPolygon boundary = DetectedRooms.FirstOrDefault(r => r.Vertices.Count >= 3);
-            if (boundary == null) { StatusMessage = "Select the room boundary on the Model page first."; return; }
+            if (boundary == null) { StatusMessage = "Choose the rooms or the boundary on the Model page first."; return; }
             AddZone(new CalculationZone { Kind = ZoneKind.OpenArea, Outline = new List<Vec2>(boundary.Vertices), Source = "Boundary" }, "Open area", "The whole boundary.");
         }
 

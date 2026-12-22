@@ -35,6 +35,12 @@ namespace LightCalcs.Domain
         /// <summary>Auto-generated name (e.g. "Room 1").</summary>
         public string Name { get; set; } = "Virtual Room";
 
+        /// <summary>The Revit Room this boundary was read from (<see cref="ModelRooms.Key"/>); empty for lines and walls.</summary>
+        public string ModelRoomKey { get; set; } = "";
+
+        /// <summary>True for a Revit Room: it is one room, whatever walls stand in it, and keeps its name.</summary>
+        public bool IsModelRoom => !string.IsNullOrEmpty(ModelRoomKey);
+
         /// <summary>
         /// Axis-aligned bounding box minimum corner.
         /// </summary>

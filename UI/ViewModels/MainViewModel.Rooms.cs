@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using LightCalcs.Domain;
+using LightCalcs.IO;
+using LightCalcs.Revit;
+
+namespace LightCalcs.UI.ViewModels
+{
+    /// <summary>One Revit room in the Model page's list; ticked = part of the area.</summary>
+    public class RoomItem : INotifyPropertyChanged
+    {
+        private readonly Action _changed;
+        private bool _isUsed;
+
+        public RoomItem(ModelRoom room, Action changed)
+        {
+            Room = room;
+            _changed = changed;
+        }
+
+        public ModelRoom Room { get; }
+        public string Key => Room.Key;
+        public string Title => Room.Title;
+        public string AreaText => $"{Room.AreaM2:F1} m²";
+        public string SourceName => Room.SourceName;
+
+        /// <summary>Whether the area uses the room. Setting it reads the room from the model.</summary>
+        public bool IsUsed
+        {
+            get => _isUsed;
+            set
+            {
+                if (_isUsed == value) return;
+                Show(value);
+                _changed();
+            }
+        }
+
+        /// <summary>Sets the tick without changing the area.</summary>
+        internal void Show(bool used)
+        {
+            if (_isUsed == used) return;
+            _isUsed = used;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsUsed)));
+        }
+
+        public override string ToString() => Title;
+
+        public event PropertyChangedEventHandler PropertyChanged;
+    }
+
+    // Rooms read from Revit: the list on the Model page and the boundary and walls made from the ticked ones.
+    public partial class MainViewModel
+    {
+        // The rooms of the floor read last, and the project they are from
+        private List<ModelRoom> _floorRooms = new List<ModelRoom>();
+        private string _floorRoomsProjectKey;
+        private List<RoomItem> _roomItems = new List<RoomItem>();
+        private bool _roomSyncPending;
+        private string _roomFilter = "";
+
+        /// <summary>The listed rooms that match <see cref="RoomFilter"/>.</summary>
+        public ObservableCollection<RoomItem> VisibleRooms { get; } = new ObservableCollection<RoomItem>();
+
+        public bool HasListedRooms => _roomItems.Count > 0;
+
+        public string RoomsSummary => $"{_roomItems.Count(r => r.IsUsed)} of {_roomItems.Count} used";
+
+        /// <summary>Part of a room's number or name; empty lists every room.</summary>
+        public string RoomFilter
+        {
+            get => _roomFilter;
+            set
+            {
+                _roomFilter = value ?? "";
+                OnPropertyChanged(nameof(RoomFilter));
+                ShowRoomItems();
+            }
+        }
+
+        /// <summary>True when the area's boundary is made of Revit rooms.</summary>
+        private bool BoundaryFromRooms => DetectedRooms.Any(r => r.IsModelRoom);
+
+        /// <summary>Runs <paramref name="action"/> in Revit's API context and says so when it fails.</summary>
+        private void InRevit(string what, Action<UIApplication> action) => _dispatcher.Enqueue(app =>
+        {
+            try { action(app); }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"{what} failed: {ex}");
+                SetStatusFromRevitThread($"{what} failed: {ex.Message}");
+            }
+        });
+
+        /// <summary>Lists the rooms of the active plan's floor, from the open model and its links.</summary>
+        public void ReadRooms() => InRevit("Reading the rooms", app =>
+        {
+            UIDocument ui = app.ActiveUIDocument;
+            if (ui?.Document == null) { StatusMessage = "No active document."; return; }
+            if (!RevitDataCollector.TryGetPlanCut(ui.ActiveView, out string level, out double levelM, out _))
+            {
+                StatusMessage = "Open the floor plan of the rooms in Revit first.";
+                return;
+            }
+            RoomListResult read = new RevitRoomReader(ui.Document).ListFloor(levelM, RevitRoomReader.PhaseOf(ui.ActiveView));
+            _floorRooms = ModelRooms.InOrder(read.Rooms, r => r).ToList();
+            CurrentProject(out _floorRoomsProjectKey, out _);
+            _roomFilter = "";
+            OnPropertyChanged(nameof(RoomFilter));
+            SyncRoomItems();
+
+            string unloaded = read.UnloadedLinks > 0 ? $" {read.UnloadedLinks} link(s) are not loaded." : "";
+            string open = read.NotEnclosed > 0 ? $" {read.NotEnclosed} room(s) are left out: their walls do not close around them." : "";
+            StatusMessage = _floorRooms.Count > 0
+                ? $"{_floorRooms.Count} room(s) on {level}. Tick the ones to calculate.{open}{unloaded}"
+                : $"No rooms on {level}." +
+                  (read.OtherLevels.Count > 0 ? $" There are rooms on {string.Join(", ", read.OtherLevels.Take(4))}: open that plan." : open.Length > 0 ? "" : " Place Rooms in Revit, or select detail lines.") +
+                  open + unloaded;
+            FileLogger.Log($"ReadRooms: {_floorRooms.Count} on {level} ({levelM:F3} m), {read.NotEnclosed} not enclosed, {read.UnloadedLinks} link(s) not loaded");
+        });
+
+        /// <summary>Ticks every room in the list (as filtered), or unticks them when all are ticked.</summary>
+        public void UseAllListedRooms()
+        {
+            if (VisibleRooms.Count == 0) return;
+            bool use = VisibleRooms.Any(r => !r.IsUsed);
+            foreach (RoomItem r in VisibleRooms) r.Show(use);
+            ApplyTickedRooms();
+        }
+
+        /// <summary>Reads the ticked rooms from the model as they are now and makes them the area's boundary.</summary>
+        private void ApplyTickedRooms()
+        {
+            OnPropertyChanged(nameof(RoomsSummary));
+            string areaId = _project?.ActiveArea?.Id;
+            InRevit("Reading the rooms", app =>
+            {
+                if (_project?.ActiveArea?.Id != areaId) return;
+                Document doc = app.ActiveUIDocument?.Document;
+                if (doc == null) { StatusMessage = "No active document."; SyncRoomItems(); return; }
+                if (BoundaryFromRooms && !FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out string why))
+                {
+                    StatusMessage = why;
+                    SyncRoomItems();
+                    return;
+                }
+
+                var keys = _roomItems.Where(r => r.IsUsed).Select(r => r.Key).ToList();
+                List<ModelRoom> rooms = new RevitRoomReader(doc).Read(keys).Where(r => r.ToPolygon() != null).ToList();
+                int lost = keys.Count - rooms.Count;
+                if (lost > 0 && rooms.Count == 0)
+                {
+                    StatusMessage = "The room could not be read. Read the rooms again.";
+                    SyncRoomItems();
+                    return;
+                }
+
+                // The first room replaces a boundary made another way, with its walls
+                bool replaces = DetectedRooms.Count > 0 && !BoundaryFromRooms;
+                Action undo = replaces ? RestoreLayout("Boundary and walls restored.") : null;
+                ShowModelRooms(rooms, replaceWalls: replaces || !_wallsDetected);
+                if (replaces) _wallsDetected = false;
+                MarkLayoutFromCurrentProject();
+                SaveSettingsCore();
+                RefreshPreflight();
+
+                string text = rooms.Count == 0 ? "No rooms used."
+                    : $"{(rooms.Count == 1 ? rooms[0].Title : rooms.Count + " rooms")}: {DetectedRooms.Sum(r => r.Area):F1} m², {WallLineGroups.Count} wall type(s)." +
+                      (lost > 0 ? $" {lost} room(s) could not be read." : "");
+                if (replaces) OfferUndo(text + " They replace the boundary and walls from before.", "Undo", undo);
+                else StatusMessage = text;
+            });
+        }
+
+        /// <summary>Makes <paramref name="rooms"/> the boundary, one polygon each, and with <paramref name="replaceWalls"/> their edges the walls.</summary>
+        private void ShowModelRooms(List<ModelRoom> rooms, bool replaceWalls)
+        {
+            if (replaceWalls)
+            {
+                List<WallLineGroup> groups = ModelRooms.WallGroups(rooms);
+                ModelSync.KeepWallSettings(WallLineGroups.Select(w => w.GetGroup()), groups);
+                WallLineGroups.Clear();
+                foreach (WallLineGroup g in groups) WallLineGroups.Add(new WallLineGroupViewModel(g));
+            }
+            DetectedRooms.Clear();
+            foreach (ModelRoom r in rooms) DetectedRooms.Add(r.ToPolygon());
+            _boundaryLineIds = new List<int>();
+            FileLogger.Log("Rooms: " + string.Join("; ", DetectedRooms.Select(r => $"'{r.Name}' {r.Area:F2} m², {r.Vertices.Count} pts, {r.Holes.Count} hole(s), floor {r.FloorElevationM:F3} m")));
+        }
+
+        /// <summary>An action that puts the current boundary and walls back.</summary>
+        private Action RestoreLayout(string message)
+        {
+            var walls = WallLineGroups.ToList();
+            var rooms = DetectedRooms.ToList();
+            var lineIds = _boundaryLineIds.ToList();
+            bool detected = _wallsDetected;
+            string key = _layoutProjectKey, name = _layoutProjectName;
+            return () =>
+            {
+                WallLineGroups.Clear();
+                foreach (var w in walls) WallLineGroups.Add(w);
+                DetectedRooms.Clear();
+                foreach (var r in rooms) DetectedRooms.Add(r);
+                _boundaryLineIds = lineIds;
+                _wallsDetected = detected;
+                _layoutProjectKey = key;
+                _layoutProjectName = name;
+                SaveSettingsCore();
+                RefreshPreflight();
+                StatusMessage = message;
+            };
+        }
+
+        // The boundary changed (another area, Undo, Clear, picked lines): the ticks follow, once for a run of changes
+        private void OnRoomsChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (_roomSyncPending) return;
+            _roomSyncPending = true;
+            _uiDispatcher.BeginInvoke(new Action(SyncRoomItems));
+        }
+
+        /// <summary>Lists the floor's rooms and the area's rooms that are not among them, ticking those the area uses.</summary>
+        private void SyncRoomItems()
+        {
+            _roomSyncPending = false;
+            CurrentProject(out string project, out _);
+            var listed = string.Equals(_floorRoomsProjectKey, project, StringComparison.OrdinalIgnoreCase) ? _floorRooms : new List<ModelRoom>();
+            var used = DetectedRooms.Where(r => r.IsModelRoom).ToList();
+            var others = used.Where(u => listed.All(l => l.Key != u.ModelRoomKey))
+                .Select(u => new ModelRoom { Key = u.ModelRoomKey, Name = u.Name, AreaM2 = u.Area });
+
+            var old = _roomItems.ToDictionary(r => r.Key);
+            _roomItems = others.Concat(listed).Select(r =>
+                old.TryGetValue(r.Key, out RoomItem item) && item.Title == r.Title && Math.Abs(item.Room.AreaM2 - r.AreaM2) < 0.05 && item.SourceName == r.SourceName
+                    ? item : new RoomItem(r, ApplyTickedRooms)).ToList();
+            var keys = new HashSet<string>(used.Select(u => u.ModelRoomKey));
+            foreach (RoomItem r in _roomItems) r.Show(keys.Contains(r.Key));
+            ShowRoomItems();
+        }
+
+        private void ShowRoomItems()
+        {
+            string f = _roomFilter.Trim();
+            var wanted = _roomItems.Where(r => r.Title.IndexOf(f, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
+            if (!wanted.SequenceEqual(VisibleRooms))
+            {
+                VisibleRooms.Clear();
+                foreach (RoomItem r in wanted) VisibleRooms.Add(r);
+            }
+            OnPropertyChanged(nameof(HasListedRooms));
+            OnPropertyChanged(nameof(RoomsSummary));
+        }
+    }
+}

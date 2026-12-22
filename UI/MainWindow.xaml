@@ -537,7 +537,7 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="Choose the model to read geometry from, then trace the room in Revit. The plan on the right follows every change." />
+                            Text="Choose the rooms to calculate. The plan on the right follows every change." />
 
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Linked model" />
                         <Border Padding="0,6" Style="{StaticResource Card}">
@@ -646,7 +646,7 @@
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Room boundary" />
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Type.Secondary}" Text="Select the detail lines that outline the room. Each line style becomes a wall type you can set below. After editing the lines in Revit, press Refresh." />
+                                <TextBlock Style="{StaticResource Type.Secondary}" Text="Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room. Each wall type or line style can be set below. After changing the model, press Refresh." />
                                 <DockPanel Margin="0,12,0,0">
                                     <Button
                                         Height="28"
@@ -659,9 +659,20 @@
                                     </Button>
                                     <WrapPanel>
                                         <Button
-                                            Margin="0,0,8,0"
-                                            Click="SelectBoundary_Click"
+                                            Margin="0,0,8,8"
+                                            Click="ReadRooms_Click"
+                                            IsEnabled="{Binding CanEditAreas}"
                                             Style="{StaticResource Button.Primary}"
+                                            ToolTip="List the Revit Rooms on the floor of the active plan">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="FloorPlan" Style="{StaticResource ButtonIconLabel}" />
+                                                <TextBlock Text="Read rooms" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="0,0,8,8"
+                                            Click="SelectBoundary_Click"
+                                            Style="{StaticResource Button.Secondary}"
                                             ToolTip="Pick the boundary lines in the Revit view (this window hides while you pick)">
                                             <StackPanel Orientation="Horizontal">
                                                 <materialDesign:PackIcon Kind="CursorDefaultClickOutline" Style="{StaticResource ButtonIconLabel}" />
@@ -669,7 +680,7 @@
                                             </StackPanel>
                                         </Button>
                                         <Button
-                                            Margin="0,0,8,0"
+                                            Margin="0,0,8,8"
                                             Click="AutoDetectWalls_Click"
                                             Style="{StaticResource Button.Secondary}"
                                             ToolTip="Read the Revit walls of the host and linked model and estimate their types">
@@ -679,11 +690,12 @@
                                             </StackPanel>
                                         </Button>
                                         <Button
+                                            Margin="0,0,0,8"
                                             AutomationProperties.Name="Refresh boundary and walls from the model"
                                             Click="RefreshLayout_Click"
                                             IsEnabled="{Binding CanRefreshLayout}"
                                             Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Read the same boundary lines and walls again after you change them in Revit. Wall types and heights are kept">
+                                            ToolTip="Read the same rooms or boundary lines and walls again after you change them in Revit. Wall types and heights are kept">
                                             <StackPanel Orientation="Horizontal">
                                                 <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
                                                 <TextBlock Text="Refresh" />
@@ -691,6 +703,68 @@
                                         </Button>
                                     </WrapPanel>
                                 </DockPanel>
+                                <!--  Rooms of the floor; a tick makes a room part of the area  -->
+                                <StackPanel IsEnabled="{Binding CanEditAreas}" Visibility="{Binding HasListedRooms, Converter={StaticResource BoolToVis}}">
+                                    <DockPanel Margin="0,4,0,4">
+                                        <Button
+                                            Height="28"
+                                            Margin="8,0,0,0"
+                                            AutomationProperties.Name="Tick or untick all listed rooms"
+                                            Click="UseAllRooms_Click"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Button.Plain}"
+                                            ToolTip="Tick every room in the list, or untick them when all are ticked">
+                                            All
+                                        </Button>
+                                        <TextBlock
+                                            Margin="12,0,0,0"
+                                            VerticalAlignment="Center"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Type.Secondary}"
+                                            Text="{Binding RoomsSummary}"
+                                            TextWrapping="NoWrap" />
+                                        <TextBlock
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource Type.Secondary}"
+                                            Text="Find" />
+                                        <TextBox
+                                            AutomationProperties.Name="Find a room by number or name"
+                                            Style="{StaticResource Input.Text}"
+                                            Text="{Binding RoomFilter, UpdateSourceTrigger=PropertyChanged}"
+                                            ToolTip="Part of the room's number or name" />
+                                    </DockPanel>
+                                    <ListBox
+                                        MaxHeight="240"
+                                        AutomationProperties.Name="Rooms"
+                                        ItemsSource="{Binding VisibleRooms}"
+                                        Style="{StaticResource MasterList}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel>
+                                                    <TextBlock
+                                                        Margin="12,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        DockPanel.Dock="Right"
+                                                        Style="{StaticResource Type.Secondary}"
+                                                        Text="{Binding AreaText}"
+                                                        TextWrapping="NoWrap" />
+                                                    <CheckBox IsChecked="{Binding IsUsed}" Style="{StaticResource Input.Check}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock
+                                                                Style="{StaticResource Type.Caption}"
+                                                                Text="{Binding SourceName}"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                TextWrapping="NoWrap"
+                                                                Visibility="{Binding SourceName, Converter={StaticResource NotEmptyToVis}}" />
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
@@ -761,7 +835,7 @@
                                     <TextBlock
                                         Margin="0,4,0,0"
                                         Style="{StaticResource Type.Secondary}"
-                                        Text="Select the room boundary, or detect the walls from the model."
+                                        Text="Tick a room, select its boundary, or detect the walls from the model."
                                         TextAlignment="Center" />
                                 </StackPanel>
                             </Grid>
@@ -1031,7 +1105,7 @@
                                 Margin="0,0,8,4"
                                 Click="AddOpenArea_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Judge the whole room boundary as an open (anti-panic) area">
+                                ToolTip="Judge the whole room, or each ticked room, as an open (anti-panic) area">
                                 Room as open area
                             </Button>
                             <Button
