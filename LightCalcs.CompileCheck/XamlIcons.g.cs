@@ -43,6 +43,7 @@ namespace LightCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.PlaylistPlay,
             MaterialDesignThemes.Wpf.PackIconKind.Plus,
             MaterialDesignThemes.Wpf.PackIconKind.Refresh,
+            MaterialDesignThemes.Wpf.PackIconKind.SofaOutline,
             MaterialDesignThemes.Wpf.PackIconKind.StopCircleOutline,
             MaterialDesignThemes.Wpf.PackIconKind.TrashCanOutline,
             MaterialDesignThemes.Wpf.PackIconKind.TrayArrowDown,

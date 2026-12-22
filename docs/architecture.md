@@ -14,12 +14,13 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `Rendering/` | photorealistic picture with the Cycles program: `PhotoModel`, `PhotoMaterials`, `CyclesScene`, `CyclesRunner`, `PhotoPicture`, `PhotoRenderer` | yes | yes |
 | `Photometry/` | `PhotometricData`, `PhotometricFileReaders` with `IesReader` and `EulumdatReader`, `LightDistribution` (candela at any angle), `PhotometryLibrary` (cached files), `PhotometricFileStamp` | yes | yes |
 | `Visualization/HeatmapMath.cs` | colour range, gradient, grid placement, strip merging, contour lines, legend bands | yes | yes |
+| `Visualization/Scene*.cs` | the 3D view: `SceneCamera`, `SceneFurnisher` (the model's furniture, doors and windows in the scene), `SceneShader` (colours), `SceneGeometry` (triangles for the graphics card), `SceneRenderer` (pictures on the processor) | yes | yes |
 | `Visualization/ZoneDrawing.cs` | how zones, their labels and verdicts are drawn in a Revit plan: lines, markers, label places at the view's scale | yes | yes |
 | `Visualization/FilledRegionRenderer.cs`, `ZoneRenderer.cs` | draw the strips as filled regions and the zones as detail lines, regions and text notes in a plan view | no | yes |
 | `Report/` | `ReportBuilder` (two layouts: room by room, by area), `LuminaireArticle`, `RoomStatistics`, `CriteriaEvaluator`, `PlanFigureBuilder`, `ReportSettings`, `ReportText` (EN/ET), `ReportDocument` | yes | yes |
 | `Report/Pdf/` | `SkiaReportPainter`, `PdfReportWriter` (SkiaSharp) | yes (needs Skia) | yes |
 | `IO/` | `ProjectStore`, `SettingsStore`, `JobSerializer`, `FileLogger` | yes | yes |
-| `UI/` | `MainWindow`, `MainViewModel`, `PlanViewerControl`, `SceneViewerControl`, `ReportWindow`, themes, converters | no | no |
+| `UI/` | `MainWindow`, `MainViewModel`, `PlanViewerControl`, `SceneViewerControl` with `SceneModels` (WPF 3D), `ReportWindow`, themes, converters | no | no |
 
 Side projects, not part of the plugin DLL (the main `LightCalcs.csproj` removes their folders):
 

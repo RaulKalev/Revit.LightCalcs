@@ -161,6 +161,15 @@ namespace LightCalcs.Compute
             double factor = input.MaintenanceFactor ?? 1;
             for (int i = 0; i < pieces.Length; i++) pieces[i].Lux = Values(pieces[i].Steps, indices[i], direct, reflected ? indirect : null, factor);
             foreach (DirectIlluminanceEngine.Emitter m in emitters) AddLuminaire(scene, m, rooms, heights);
+            scene.LightAt = (room, at, facing) =>
+            {
+                double[] e = reflected ? radiosity.Gather(room, at, facing) : new double[facing.Length];
+                foreach (DirectIlluminanceEngine.Emitter m in emitters)
+                    if (!m.IsOnOtherLevel(rooms[room].FloorElevationM))
+                        for (int i = 0; i < facing.Length; i++) e[i] += DirectIlluminanceEngine.Illuminance(m, at, facing[i], walls, RoomLightingEngine.CoarsePart);
+                for (int i = 0; i < e.Length; i++) e[i] *= factor;
+                return e;
+            };
             return scene;
         }
 
@@ -267,7 +276,7 @@ namespace LightCalcs.Compute
             int face = -1 - 3 * (scene.Pieces.Count + 1);
             void Add(Vec3 centre, Vec3 u, Vec3 v, Vec3 normal, ScenePart part, bool ellipse, int id) => scene.Pieces.Add(new ScenePiece
             {
-                At = centre - u * 0.5 - v * 0.5, U = u, V = v, Normal = normal, Part = part, Room = room, Face = id, IsRound = ellipse, AreaM2 = u.Length * v.Length
+                At = centre - u * 0.5 - v * 0.5, U = u, V = v, Normal = normal, Part = part, Room = room, Face = id, ElementId = m.Source.ElementId, IsRound = ellipse, AreaM2 = u.Length * v.Length
             });
             Add(front, m.C0 * a, m.C90 * b, m.Axis, ScenePart.LuminousOpening, round, face);
             Add(back, m.C0 * a, m.C90 * b, -m.Axis, ScenePart.Luminaire, round, face - 1);

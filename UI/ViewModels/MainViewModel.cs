@@ -785,10 +785,11 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>
-        /// Reads the building between two corners (metres) from the open model for a photorealistic picture, when Revit gets to it.
+        /// Reads the building between two corners (metres) from the open model for a photorealistic picture, or what is
+        /// <paramref name="wanted"/> of it for the 3D view, when Revit gets to it.
         /// The task fails with a sentence for the user when the calculation's project is not the open one.
         /// </summary>
-        public System.Threading.Tasks.Task<Rendering.PhotoModel> ReadModelForPicture(CalculationJobInput input, Vec3 min, Vec3 max)
+        public System.Threading.Tasks.Task<Rendering.PhotoModel> ReadModelForPicture(CalculationJobInput input, Vec3 min, Vec3 max, Func<Vec3, Vec3, bool> wanted)
         {
             var done = new System.Threading.Tasks.TaskCompletionSource<Rendering.PhotoModel>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
             _dispatcher.Enqueue(app =>
@@ -800,7 +801,7 @@ namespace LightCalcs.UI.ViewModels
                     if (!string.IsNullOrEmpty(input.ProjectKey) && !string.Equals(input.ProjectKey, key, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("Open the calculation's project in Revit first.");
                     UIDocument ui = app.ActiveUIDocument;
-                    done.SetResult(new ModelGeometryReader(ui.Document).Read(min, max, input.Sources.Select(s => s.ElementId).Where(i => i != 0).ToList(), ui.ActiveView));
+                    done.SetResult(new ModelGeometryReader(ui.Document).Read(min, max, input.Sources.Select(s => s.ElementId).Where(i => i != 0).ToList(), ui.ActiveView, wanted));
                 }
                 catch (Exception e)
                 {

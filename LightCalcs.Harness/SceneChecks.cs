@@ -59,6 +59,8 @@ namespace LightCalcs.Harness
             SceneHit hit = SceneRenderer.Pick(scene, top, w, h, w / 2.0 + Vec3.Dot(d, top.Right) / far / scale, h / 2.0 - Vec3.Dot(d, top.Up) / far / scale);
             ctx.Assert("3D: the point under the cursor is the one drawn there", hit != null && hit.Piece.Part == ScenePart.Floor && Vec3.Distance(hit.Point, new Vec3(at.X, at.Y, r.FloorElevationM)) < 0.01,
                 hit == null ? "nothing" : hit.Point.ToString());
+
+            FurnitureChecks.Run(run, scene, inside, over, room, dir, images, ctx, image);
         }
 
         /// <summary>The engine itself, run on floor points that are no points of the scene, gives what the scene shows there.</summary>
@@ -107,7 +109,7 @@ namespace LightCalcs.Harness
             return Enumerable.Range(0, img.Width).Any(x => Filled(x, 0) || Filled(x, img.Height - 1)) || Enumerable.Range(0, img.Height).Any(y => Filled(0, y) || Filled(img.Width - 1, y));
         }
 
-        static void Save(SceneImage img, string path)
+        internal static void Save(SceneImage img, string path)
         {
             using (var bmp = new SKBitmap(new SKImageInfo(img.Width, img.Height, SKColorType.Bgra8888, SKAlphaType.Opaque)))
             {

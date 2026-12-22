@@ -10,7 +10,7 @@ using LightCalcs.Rendering;
 namespace LightCalcs.Revit
 {
     /// <summary>
-    /// Reads the building around a room, with its links and materials, for a photorealistic picture. It makes a 3D view cut to
+    /// Reads the building around a room, with its links and materials, for a photorealistic picture or the 3D view. It makes a 3D view cut to
     /// the room, exports it and takes the view back, so the model stays as it was.
     /// </summary>
     public class ModelGeometryReader
@@ -22,7 +22,8 @@ namespace LightCalcs.Revit
         /// <param name="min">The part of the model to read, metres.</param>
         /// <param name="luminaires">Elements that are the calculation's luminaires.</param>
         /// <param name="like">The view whose phase is shown; may be null.</param>
-        public PhotoModel Read(Vec3 min, Vec3 max, ICollection<int> luminaires, View like)
+        /// <param name="wanted">For the 3D view: whether something between two corners (metres) is needed. Fewer triangles are read then; null reads all of it finely.</param>
+        public PhotoModel Read(Vec3 min, Vec3 max, ICollection<int> luminaires, View like, Func<Vec3, Vec3, bool> wanted = null)
         {
             if (_doc.IsReadOnly) throw new InvalidOperationException("The model is read-only.");
             if (_doc.IsModifiable) throw new InvalidOperationException("Revit is in the middle of a change.");
@@ -32,7 +33,7 @@ namespace LightCalcs.Revit
                 try
                 {
                     View3D view = TemporaryView(min, max, like);
-                    var context = new Reader(_doc, new HashSet<int>(luminaires));
+                    var context = new Reader(_doc, new HashSet<int>(luminaires), wanted);
                     using (var exporter = new CustomExporter(_doc, context) { IncludeGeometricObjects = false, ShouldStopOnError = false }) exporter.Export(view);
                     return context.Model;
                 }
@@ -70,18 +71,21 @@ namespace LightCalcs.Revit
             readonly HashSet<int> _luminaires;
             readonly Stack<Transform> _at = new Stack<Transform>(new[] { Transform.Identity });
             readonly Stack<Document> _docs = new Stack<Document>();
-            readonly Stack<(PhotoPartKind Kind, int Id)> _what = new Stack<(PhotoPartKind, int)>(new[] { (PhotoPartKind.Other, 0) });
-            readonly Dictionary<(string, PhotoPartKind, int), PhotoMesh> _meshes = new Dictionary<(string, PhotoPartKind, int), PhotoMesh>();
+            readonly Func<Vec3, Vec3, bool> _wanted;
+            readonly Stack<(PhotoPartKind Kind, int Id, PhotoRole Role, int Opening, int Element)> _what =
+                new Stack<(PhotoPartKind, int, PhotoRole, int, int)>(new[] { (PhotoPartKind.Other, 0, PhotoRole.Object, 0, 0) });
+            readonly Dictionary<(string, PhotoPartKind, int, PhotoRole, int), PhotoMesh> _meshes = new Dictionary<(string, PhotoPartKind, int, PhotoRole, int), PhotoMesh>();
+            int _openings;
             string _material = "";
 
             public PhotoModel Model { get; } = new PhotoModel();
 
-            public Reader(Document host, HashSet<int> luminaires) { _host = host; _luminaires = luminaires; _docs.Push(host); }
+            public Reader(Document host, HashSet<int> luminaires, Func<Vec3, Vec3, bool> wanted) { _host = host; _luminaires = luminaires; _wanted = wanted; _docs.Push(host); }
 
             public bool Start() => true;
             public void Finish() { }
             public bool IsCanceled() => false;
-            public RenderNodeAction OnViewBegin(ViewNode node) { node.LevelOfDetail = 8; return RenderNodeAction.Proceed; }
+            public RenderNodeAction OnViewBegin(ViewNode node) { node.LevelOfDetail = _wanted == null ? 8 : 4; return RenderNodeAction.Proceed; }
             public void OnViewEnd(ElementId id) { }
             public RenderNodeAction OnFaceBegin(FaceNode node) => RenderNodeAction.Proceed;
             public void OnFaceEnd(FaceNode node) { }
@@ -92,22 +96,49 @@ namespace LightCalcs.Revit
             {
                 Document doc = _docs.Peek();
                 int value = RevitCompat.GetIdValue(id);
-                Category category = doc.GetElement(id)?.Category;
+                Element element = doc.GetElement(id);
+                Category category = element?.Category;
                 int kind = category == null ? 0 : RevitCompat.GetIdValue(category.Id);
+                Roles.TryGetValue(kind, out PhotoRole role);
+                if (!IsWanted(element, role)) return RenderNodeAction.Skip;
+                var within = _what.Peek();
                 // Inside a luminaire of the calculation its nested parts belong to it
-                if (_what.Peek().Kind == PhotoPartKind.Luminaire) _what.Push(_what.Peek());
-                else if (ReferenceEquals(doc, _host) && _luminaires.Contains(value)) _what.Push((PhotoPartKind.Luminaire, value));
-                else _what.Push((RoomCategories.Contains(kind) ? PhotoPartKind.RoomSurface : PhotoPartKind.Other, 0));
+                if (within.Kind == PhotoPartKind.Luminaire) _what.Push((within.Kind, within.Id, within.Role, within.Opening, value));
+                else if (ReferenceEquals(doc, _host) && _luminaires.Contains(value)) _what.Push((PhotoPartKind.Luminaire, value, PhotoRole.Object, 0, value));
+                else if (role == PhotoRole.Opening || within.Role == PhotoRole.Opening)
+                    _what.Push((PhotoPartKind.Other, 0, PhotoRole.Opening, within.Role == PhotoRole.Opening ? within.Opening : ++_openings, value));
+                else _what.Push((role == PhotoRole.Object ? PhotoPartKind.Other : PhotoPartKind.RoomSurface, 0, role, 0, value));
                 return RenderNodeAction.Proceed;
             }
 
-            static readonly HashSet<int> RoomCategories = new HashSet<int>(new[]
+            bool IsWanted(Element element, PhotoRole role)
             {
-                BuiltInCategory.OST_Walls, BuiltInCategory.OST_Floors, BuiltInCategory.OST_Ceilings, BuiltInCategory.OST_Roofs, BuiltInCategory.OST_Columns,
-                BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_Stairs
-            }.Select(c => (int)c));
+                if (_wanted == null) return true;
+                if (role == PhotoRole.Slab) return false;
+                BoundingBoxXYZ box = element?.get_BoundingBox(null);
+                if (box == null) return true;
+                Transform t = _at.Peek().Multiply(box.Transform);
+                double[] x = new double[8], y = new double[8], z = new double[8];
+                for (int i = 0; i < 8; i++)
+                {
+                    XYZ p = t.OfPoint(new XYZ((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z));
+                    x[i] = p.X; y[i] = p.Y; z[i] = p.Z;
+                }
+                return _wanted(UnitConversion.XyzToVec3(new XYZ(x.Min(), y.Min(), z.Min())), UnitConversion.XyzToVec3(new XYZ(x.Max(), y.Max(), z.Max())));
+            }
 
-            public void OnElementEnd(ElementId id) { if (_what.Count > 1) _what.Pop(); }
+            static readonly Dictionary<int, PhotoRole> Roles = new Dictionary<int, PhotoRole>
+            {
+                { (int)BuiltInCategory.OST_Walls, PhotoRole.Wall },
+                { (int)BuiltInCategory.OST_Floors, PhotoRole.Slab }, { (int)BuiltInCategory.OST_Ceilings, PhotoRole.Slab }, { (int)BuiltInCategory.OST_Roofs, PhotoRole.Slab },
+                { (int)BuiltInCategory.OST_Columns, PhotoRole.Structure }, { (int)BuiltInCategory.OST_StructuralColumns, PhotoRole.Structure },
+                { (int)BuiltInCategory.OST_StructuralFraming, PhotoRole.Structure }, { (int)BuiltInCategory.OST_Stairs, PhotoRole.Structure },
+                { (int)BuiltInCategory.OST_Doors, PhotoRole.Opening }, { (int)BuiltInCategory.OST_Windows, PhotoRole.Opening },
+                { (int)BuiltInCategory.OST_CurtainWallPanels, PhotoRole.Opening }, { (int)BuiltInCategory.OST_CurtainWallMullions, PhotoRole.Opening }
+            };
+
+            // Revit does not say whether this comes for a skipped element, which is not on the stack
+            public void OnElementEnd(ElementId id) { if (_what.Count > 1 && _what.Peek().Element == RevitCompat.GetIdValue(id)) _what.Pop(); }
 
             public RenderNodeAction OnInstanceBegin(InstanceNode node) { _at.Push(_at.Peek().Multiply(node.GetTransform())); return RenderNodeAction.Proceed; }
             public void OnInstanceEnd(InstanceNode node) => _at.Pop();
@@ -178,11 +209,11 @@ namespace LightCalcs.Revit
 
             public void OnPolymesh(PolymeshTopology mesh)
             {
-                (PhotoPartKind kind, int id) = _what.Peek();
-                var key = (_material, kind, id);
+                (PhotoPartKind kind, int id, PhotoRole role, int opening, _) = _what.Peek();
+                var key = (_material, kind, id, role, opening);
                 if (!_meshes.TryGetValue(key, out PhotoMesh m))
                 {
-                    _meshes[key] = m = new PhotoMesh { Material = _material, Kind = kind, ElementId = id };
+                    _meshes[key] = m = new PhotoMesh { Material = _material, Kind = kind, ElementId = id, Role = role, Opening = opening };
                     Model.Meshes.Add(m);
                 }
                 int first = m.Points.Count;

@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
@@ -24,8 +25,9 @@ namespace LightCalcs.UI
     /// <summary>
     /// The shown calculation in three dimensions: the light on floors, walls and ceilings, as it looks or in false colours.
     /// The light on the surfaces is calculated from the job's saved input when the view is first shown
-    /// (<see cref="SurfaceSceneBuilder"/>); the picture is drawn by <see cref="SceneRenderer"/> on background threads, coarse
-    /// while the view moves and fine once it rests.
+    /// (<see cref="SurfaceSceneBuilder"/>); the graphics card draws it (<see cref="SceneModels"/>), so only the camera changes
+    /// while one moves. Pictures for a file or the report are drawn by <see cref="SceneRenderer"/> in the same colours.
+    /// Furniture, doors and windows come from the model in Revit (<see cref="SceneFurnisher"/>): only to be seen.
     ///
     /// Left-drag turns, right- or middle-drag moves, the wheel goes closer. Double-click a floor to stand there.
     /// The camera button makes a photorealistic picture of the building in Revit (<see cref="PhotoRenderer"/>); it stays until
@@ -34,7 +36,8 @@ namespace LightCalcs.UI
     /// </summary>
     public partial class SceneViewerControl : UserControl
     {
-        SurfaceScene _scene;
+        SurfaceScene _scene;                 // with the furniture, when it is shown
+        SurfaceScene _bare;                  // the calculated surfaces alone
         CalculationJobInput _input;          // the job the scene was made from
         SceneCamera _camera;
         SceneShading _shading = SceneShading.Light;
@@ -45,12 +48,25 @@ namespace LightCalcs.UI
         string _sceneArea = "";              // the camera stays when the same area is calculated again
         CancellationTokenSource _loading;
 
-        SKBitmap _picture;
-        bool _rendering, _again, _isFine;
-        int _version;                        // counts what changes the picture
-        readonly DispatcherTimer _rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
-        double _coarseScale = 0.5;           // share of the pixels drawn while moving, by how long the last picture took
+        SceneModels _models;
+        readonly PerspectiveCamera _eye = new PerspectiveCamera();
+        readonly ModelVisual3D _visual = new ModelVisual3D();
+        int _version;                        // counts what changes the models
         int _canvasW, _canvasH;              // device pixels
+
+        bool _withFurniture = true;
+        PhotoModel _model;                   // the furniture last read, for the rooms and luminaires in _modelKey
+        string _modelKey = "";
+        int _reading;                        // counts the readings of the model: only the last one counts
+        bool _isReading;
+        string _furnitureProblem = "";
+
+        // How smoothly the view moved, for the log
+        readonly DispatcherTimer _rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        readonly System.Diagnostics.Stopwatch _moving = new System.Diagnostics.Stopwatch();
+        TimeSpan _lastFrame;
+        double _longest;
+        int _frames;
 
         SKBitmap _photo;                     // shown instead of the 3D view until something moves
         string _photoText = "";
@@ -71,20 +87,26 @@ namespace LightCalcs.UI
         /// <summary>Called with a finished PNG and its caption when the user adds the view to the report; returns what to tell the user.</summary>
         public Func<byte[], string, string> OnPicture { get; set; }
 
-        /// <summary>Reads the model between two corners (metres) with the calculation's luminaires marked; the task fails with a sentence for the user.</summary>
-        public Func<CalculationJobInput, Vec3, Vec3, Task<PhotoModel>> OnReadModel { get; set; }
+        /// <summary>
+        /// Reads the model between two corners (metres) with the calculation's luminaires marked, all of it or for the 3D view only what
+        /// the last argument wants; the task fails with a sentence for the user.
+        /// </summary>
+        public Func<CalculationJobInput, Vec3, Vec3, Func<Vec3, Vec3, bool>, Task<PhotoModel>> OnReadModel { get; set; }
 
         public SceneViewerControl()
         {
             InitializeComponent();
             IsVisibleChanged += (s, e) => Load();
-            _rest.Tick += (s, e) => { _rest.Stop(); Draw(true); };
+            _rest.Tick += (s, e) => StopCounting();
+            View3D.Camera = _eye;
+            View3D.Children.Add(_visual);
+            SizeChanged += (s, e) => ShowCamera();
             SkCanvas.LostMouseCapture += (s, e) => _isTurning = _isPanning = false;
-            Unloaded += (s, e) => { _rest.Stop(); _loading?.Cancel(); _photoWork?.Cancel(); };
+            Unloaded += (s, e) => { StopCounting(); _loading?.Cancel(); _photoWork?.Cancel(); };
             UpdateTools();
         }
 
-        public void ApplyAppearance() => Changed(true);
+        public void ApplyAppearance() => SkCanvas.InvalidateVisual();
 
         // ------------------------------------------------------------------ the scene
 
@@ -133,6 +155,7 @@ namespace LightCalcs.UI
             _sceneArea = area;
             SetScene(scene);
             _input = input;
+            Furnish(false);
         }
 
         void SetScene(SurfaceScene scene)
@@ -141,8 +164,10 @@ namespace LightCalcs.UI
             _input = null;
             _photoWork?.Cancel();
             DropPhoto();
-            _picture?.Dispose();
-            _picture = null;
+            _bare = scene;
+            _reading++;
+            _isReading = false;
+            _furnitureProblem = "";
             if (scene != null)
             {
                 _range = SceneRenderer.Range(scene);
@@ -150,10 +175,10 @@ namespace LightCalcs.UI
             }
             UpdateTools();
             ShowReading(null);
-            Changed(true);
+            MakeModels();
         }
 
-        double Aspect => _canvasW > 0 && _canvasH > 0 ? (double)_canvasW / _canvasH : 1.5;
+        double Aspect => ActualWidth > 1 && ActualHeight > 1 ? ActualWidth / ActualHeight : 1.5;
 
         void Say(string text)
         {
@@ -163,14 +188,42 @@ namespace LightCalcs.UI
 
         // ------------------------------------------------------------------ drawing
 
-        /// <summary>Something in the picture changed: draw it again, coarse first unless <paramref name="fine"/>.</summary>
-        void Changed(bool fine)
+        /// <summary>The view moved: the photorealistic picture is no longer of it.</summary>
+        void Moved()
         {
-            _version++;
             DropPhoto();
+            ShowCamera();
+            if (!_moving.IsRunning)
+            {
+                _frames = 0;
+                _longest = 0;
+                _lastFrame = TimeSpan.Zero;
+                _moving.Restart();
+                CompositionTarget.Rendering += CountFrame;
+            }
             _rest.Stop();
-            Draw(fine);
-            if (!fine) _rest.Start();
+            _rest.Start();
+        }
+
+        void CountFrame(object sender, EventArgs e)
+        {
+            // WPF may ask more than once for the same frame
+            TimeSpan at = ((RenderingEventArgs)e).RenderingTime;
+            if (at == _lastFrame) return;
+            if (_lastFrame > TimeSpan.Zero) { _frames++; _longest = Math.Max(_longest, (at - _lastFrame).TotalMilliseconds); }
+            _lastFrame = at;
+        }
+
+        void StopCounting()
+        {
+            _rest.Stop();
+            if (!_moving.IsRunning) return;
+            CompositionTarget.Rendering -= CountFrame;
+            _moving.Stop();
+            double seconds = _moving.Elapsed.TotalSeconds;
+            if (seconds > 1 && _models != null)
+                FileLogger.Log(string.Format(CultureInfo.InvariantCulture, "3D view moved for {0:0.0} s: {1:0} frames per second, longest frame {2:0} ms, {3} triangles, {4}x{5} pixels, graphics tier {6}",
+                    seconds, _frames / seconds, _longest, _models.Triangles, _canvasW, _canvasH, RenderCapability.Tier >> 16));
         }
 
         SceneStyle StyleOf(int samples, Color background) => new SceneStyle
@@ -178,43 +231,33 @@ namespace LightCalcs.UI
             Shading = _shading, MinLux = _range.Min, MaxLux = _range.Max, Samples = samples, Background = new Rgba(background.R, background.G, background.B)
         };
 
-        async void Draw(bool fine)
+        /// <summary>Makes the models of the shown scene in the shown colours; the old ones stay until then.</summary>
+        async void MakeModels()
         {
-            if (_scene == null || _camera == null || _canvasW < 2 || _canvasH < 2) { SkCanvas.InvalidateVisual(); return; }
-            if (_rendering) { _again = true; if (fine) _rest.Start(); return; }
-            _rendering = true;
+            int version = ++_version;
+            SurfaceScene scene = _scene;
+            SkCanvas.InvalidateVisual();                         // the legend
+            if (scene == null) { _models = null; _visual.Content = null; return; }
+            SceneStyle style = StyleOf(1, Colors.Black);
             try
             {
-                do
-                {
-                    _again = false;
-                    int version = _version;
-                    SurfaceScene scene = _scene;
-                    SceneCamera camera = _camera.Clone();
-                    double scale = fine ? 1 : _coarseScale;
-                    int w = Math.Max(2, (int)(_canvasW * scale)), h = Math.Max(2, (int)(_canvasH * scale));
-                    SceneStyle style = StyleOf(fine ? 2 : 1, ResourceColor("Viewer.Canvas", Color.FromRgb(0x1A, 0x1A, 0x1C)));
-                    var watch = System.Diagnostics.Stopwatch.StartNew();
-                    SceneImage image = await Task.Run(() => SceneRenderer.Render(scene, camera, w, h, style));
-                    double ms = watch.Elapsed.TotalMilliseconds;
-                    if (!fine) _coarseScale = Math.Max(0.25, Math.Min(1, _coarseScale * Math.Sqrt(22 / Math.Max(2, ms))));
-                    if (_scene != scene) continue;       // the area changed meanwhile
-                    _picture?.Dispose();
-                    _picture = ToBitmap(image);
-                    _isFine = fine && version == _version;
-                    SkCanvas.InvalidateVisual();
-                    if (version != _version) fine = false;
-                }
-                while (_again && _scene != null);
+                SceneModels models = await Task.Run(() => new SceneModels(scene, style));
+                if (version != _version) return;
+                _models = models;
+                ShowCamera();
             }
             catch (Exception e)
             {
                 FileLogger.Log($"3D view could not be drawn: {e}");
-                Say("The 3D view could not be drawn: " + e.Message);
-                _isFine = true;              // no retry until something changes
+                if (version == _version) Say("The 3D view could not be drawn: " + e.Message);
             }
-            finally { _rendering = false; }
-            if (!_isFine && _scene != null && !_rest.IsEnabled) _rest.Start();
+        }
+
+        void ShowCamera()
+        {
+            if (_models == null || _camera == null) return;
+            _models.Look(_camera, Aspect, _eye);
+            if (!ReferenceEquals(_visual.Content, _models.Group)) _visual.Content = _models.Group;
         }
 
         static SKBitmap ToBitmap(SceneImage image)
@@ -228,24 +271,19 @@ namespace LightCalcs.UI
         void OnPaintSurface(object sender, SKPaintSurfaceEventArgs e)
         {
             SKCanvas canvas = e.Surface.Canvas;
-            Color back = ResourceColor("Viewer.Canvas", Color.FromRgb(0x1A, 0x1A, 0x1C));
-            canvas.Clear(new SKColor(back.R, back.G, back.B));
-            if (e.Info.Width != _canvasW || e.Info.Height != _canvasH)
-            {
-                _canvasW = e.Info.Width; _canvasH = e.Info.Height;
-                Dispatcher.BeginInvoke(new Action(() => { if (_photo == null) Changed(_picture == null); else _isFine = false; }), DispatcherPriority.Background);
-            }
+            // Lies over the 3D view and takes the mouse
+            canvas.Clear(SKColors.Transparent);
+            _canvasW = e.Info.Width; _canvasH = e.Info.Height;
             if (_photo != null)
             {
+                Color back = ResourceColor("Viewer.Canvas", Color.FromRgb(0x1A, 0x1A, 0x1C));
+                canvas.Clear(new SKColor(back.R, back.G, back.B));
                 float k = Math.Min((float)e.Info.Width / _photo.Width, (float)e.Info.Height / _photo.Height), w = _photo.Width * k, h = _photo.Height * k;
                 using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High })
                     canvas.DrawBitmap(_photo, SKRect.Create((e.Info.Width - w) / 2, (e.Info.Height - h) / 2, w, h), paint);
                 return;
             }
-            if (_picture == null) return;
-            using (var paint = new SKPaint { FilterQuality = SKFilterQuality.Medium })
-                canvas.DrawBitmap(_picture, SKRect.Create(0, 0, e.Info.Width, e.Info.Height), paint);
-            if (_shading == SceneShading.FalseColours) DrawLegend(canvas, e.Info.Width);
+            if (_scene != null && _shading == SceneShading.FalseColours) DrawLegend(canvas, e.Info.Width);
         }
 
         void DrawLegend(SKCanvas canvas, float width)
@@ -307,7 +345,7 @@ namespace LightCalcs.UI
             if (_isPanning) _camera.Pan(-dx / height, dy / height);
             else if (_camera.IsInside) _camera.Turn(dx / height * _camera.FieldOfViewDeg, dy / height * _camera.FieldOfViewDeg);
             else _camera.Turn(-dx / height * 180, -dy / height * 120);
-            Changed(false);
+            Moved();
         }
 
         void Canvas_MouseUp(object sender, MouseButtonEventArgs e)
@@ -322,7 +360,7 @@ namespace LightCalcs.UI
         {
             if (_scene == null) return;
             _camera.Zoom(Math.Pow(0.85, e.Delta / 120.0));
-            Changed(false);
+            Moved();
             e.Handled = true;
         }
 
@@ -341,7 +379,7 @@ namespace LightCalcs.UI
                 case Key.Home: Look(SceneCamera.Overview(_scene, Aspect), -1); break;
                 default: return;
             }
-            Changed(false);
+            Moved();
             e.Handled = true;
         }
 
@@ -358,9 +396,10 @@ namespace LightCalcs.UI
         {
             if (_photoWork != null) return;                      // it tells how far the picture is
             if (_photo != null) { Reading(_photoText); return; }
-            string text = _scene == null ? "" : _scene.HasReflections ? "Illuminance on the surfaces, with reflections" : "Illuminance on the surfaces, direct light only";
+            string text = _scene == null ? "" : _isReading ? "Reading furniture, doors and windows from Revit…" : _furnitureProblem.Length > 0 ? _furnitureProblem : _scene.HasReflections ? "Illuminance on the surfaces, with reflections" : "Illuminance on the surfaces, direct light only";
             SceneHit hit = p is Point at && _scene != null ? At(at) : null;
-            if (hit != null && !double.IsNaN(hit.Lux))
+            if (hit != null && hit.IsHidden) text = "From the model: only shown, not in the calculation";
+            else if (hit != null && !double.IsNaN(hit.Lux))
             {
                 string room = hit.Piece.Room >= 0 && hit.Piece.Room < _scene.Rooms.Count ? PlanFigureBuilder.RoomDisplayName(_scene.Rooms[hit.Piece.Room].Name) : "";
                 text = $"{NameOf(hit.Piece.Part)}: {hit.Lux.ToString(hit.Lux < 10 ? "0.00" : hit.Lux < 100 ? "0.0" : "0", CultureInfo.InvariantCulture)} lx" + (room.Length > 0 ? " · " + room : "");
@@ -383,18 +422,20 @@ namespace LightCalcs.UI
             if (camera == null) return;
             _camera = camera;
             _insideRoom = insideRoom;
-            Changed(true);
+            DropPhoto();
+            ShowCamera();
         }
 
         void UpdateTools()
         {
-            foreach (Button b in new[] { OverviewBtn, TopBtn, InsideBtn, ColoursBtn, PictureBtn, PhotoBtn, SaveBtn })
+            foreach (Button b in new[] { OverviewBtn, TopBtn, InsideBtn, ColoursBtn, FurnitureBtn, PictureBtn, PhotoBtn, SaveBtn })
                 if (b != null) b.IsEnabled = _scene != null;
             PhotoBtn?.SetResourceReference(StyleProperty, _photo != null || _photoWork != null ? "ViewerTool.Active" : "ViewerTool");
             if (PhotoIcon != null) PhotoIcon.Kind = _photoWork != null ? MaterialDesignThemes.Wpf.PackIconKind.Close : MaterialDesignThemes.Wpf.PackIconKind.CameraOutline;
             if (PhotoBtn != null)
                 PhotoBtn.ToolTip = _photoWork != null ? "Stop making the picture" : _photo != null ? "Back to the 3D view"
                     : "Photorealistic picture from here, with the model's materials and furniture";
+            FurnitureBtn?.SetResourceReference(StyleProperty, _withFurniture ? "ViewerTool.Active" : "ViewerTool");
             ColoursBtn?.SetResourceReference(StyleProperty, _shading == SceneShading.FalseColours ? "ViewerTool.Active" : "ViewerTool");
         }
 
@@ -421,9 +462,71 @@ namespace LightCalcs.UI
         void Colours_Click(object sender, RoutedEventArgs e)
         {
             _shading = _shading == SceneShading.Light ? SceneShading.FalseColours : SceneShading.Light;
+            DropPhoto();
             UpdateTools();
-            Changed(true);
+            MakeModels();
         }
+
+        void Furniture_Click(object sender, RoutedEventArgs e)
+        {
+            _withFurniture = !_withFurniture;
+            UpdateTools();
+            Furnish(_withFurniture);                             // switched on again, it is read again: the model may have changed
+        }
+
+        /// <summary>Shows the model's furniture, doors and windows in the scene, or takes them away. Reads them from Revit unless they are the last ones read.</summary>
+        async void Furnish(bool again)
+        {
+            int reading = ++_reading;
+            _isReading = false;
+            _furnitureProblem = "";
+            SurfaceScene bare = _bare;
+            CalculationJobInput input = _input;
+            if (bare == null || input == null) return;
+            if (!_withFurniture || OnReadModel == null)
+            {
+                if (!ReferenceEquals(_scene, bare)) { _scene = bare; MakeModels(); }
+                ShowReading(null);
+                return;
+            }
+            try
+            {
+                string key = KeyOf(input);
+                PhotoModel model = !again && key == _modelKey ? _model : null;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                if (model == null)
+                {
+                    _isReading = true;
+                    ShowReading(null);
+                    (Vec3 min, Vec3 max) = SceneFurnisher.BoxOf(input.Rooms, input.Normal);
+                    model = await OnReadModel(input, min, max, SceneFurnisher.Wanted(input.Rooms, input.Normal));
+                    if (reading != _reading) return;
+                    _model = model;
+                    _modelKey = key;
+                }
+                double read = watch.Elapsed.TotalSeconds;
+                SurfaceScene full = await Task.Run(() => SceneFurnisher.Furnish(bare, model));
+                if (reading != _reading) return;
+                FileLogger.Log(string.Format(CultureInfo.InvariantCulture, "3D view: {0} triangles read from the model in {1:0.0} s, {2} shown, ready after {3:0.0} s",
+                    model.Meshes.Sum(m => m.Triangles.Count / 3), read, full.Objects.Sum(o => o.Triangles.Length / 3), watch.Elapsed.TotalSeconds));
+                _scene = full;
+                MakeModels();
+            }
+            catch (Exception e)
+            {
+                if (reading != _reading) return;
+                if (!(e is InvalidOperationException)) FileLogger.Log($"The furniture could not be shown: {e}");
+                _furnitureProblem = "The model's furniture is not shown. " + e.Message;
+            }
+            _isReading = false;
+            ShowReading(null);
+        }
+
+        /// <summary>What the reading of the model depends on.</summary>
+        static string KeyOf(CalculationJobInput input) => (input.ProjectKey ?? "") + "|" +
+            string.Join("|", input.Rooms.Select(r => FormattableString.Invariant($"{r.FloorElevationM:0.###};{r.CeilingHeightM:0.###};") +
+                string.Join(";", r.Vertices.Select(v => FormattableString.Invariant($"{v.X:0.###},{v.Y:0.###}"))))) + "|" +
+            FormattableString.Invariant($"{input.Normal?.CeilingHeightM}|") + string.Join(",", input.Sources.Select(s => s.ElementId));
 
         /// <summary>The shown view as a PNG with its caption: the photorealistic picture, or the 3D view drawn larger.</summary>
         async Task<(byte[] Png, string Caption)> TakePicture()
@@ -495,6 +598,7 @@ namespace LightCalcs.UI
             if (_photo == null) return;
             _photo.Dispose();
             _photo = null;
+            SkCanvas.InvalidateVisual();
             UpdateTools();
             ShowReading(null);
         }
@@ -502,7 +606,7 @@ namespace LightCalcs.UI
         async void Photo_Click(object sender, RoutedEventArgs e)
         {
             if (_photoWork != null) { _photoWork.Cancel(); return; }
-            if (_photo != null) { Changed(true); return; }
+            if (_photo != null) { DropPhoto(); return; }
             if (_scene == null || _input == null || OnReadModel == null) return;
             if (CyclesRunner.Find() == null) { Reading(PhotoRenderer.NotInstalled); return; }
             if (!_camera.IsInside) Inside_Click(sender, e);      // from outside one would see the backs of walls and the roof
@@ -519,7 +623,7 @@ namespace LightCalcs.UI
             {
                 (Vec3 min, Vec3 max) = CyclesScene.BoxOf(input, camera.Eye);
                 Reading("Reading the building from Revit…");
-                Task<PhotoModel> reading = OnReadModel(input, min, max);
+                Task<PhotoModel> reading = OnReadModel(input, min, max, null);
                 var stop = new TaskCompletionSource<bool>();
                 using (cts.Token.Register(() => stop.TrySetResult(true)))
                     if (await Task.WhenAny(reading, stop.Task) != reading) throw new OperationCanceledException();
@@ -537,8 +641,6 @@ namespace LightCalcs.UI
                 _photoText = $"Photorealistic picture ({result.Seconds.ToString("0", CultureInfo.InvariantCulture)} s, {result.Device}). The brightness is adjusted; surfaces reflect as the model's materials do."
                              + (input.Mode == CalculationMode.Emergency ? " Reflected light is in the picture, unlike in the values." : "")
                              + string.Concat(result.Notes.Select(n => " Note: " + n + "."));
-                _version++;                                      // a 3D picture still being drawn is out of date
-                _isFine = false;
             }
             catch (OperationCanceledException) { end = "The picture was stopped."; }
             catch (InvalidOperationException ex) { end = ex.Message; }

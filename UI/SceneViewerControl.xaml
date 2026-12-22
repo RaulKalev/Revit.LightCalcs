@@ -7,6 +7,11 @@
     <!--  Styles and palette come from the window (LightCalcsStyles + the active theme).  -->
     <Grid Background="{DynamicResource Viewer.CanvasBrush}">
 
+        <!--  Drawn by the graphics card. The canvas over it takes the mouse and shows the legend and the finished pictures  -->
+        <Viewport3D x:Name="View3D"
+                    ClipToBounds="False"
+                    IsHitTestVisible="False" />
+
         <skia:SKElement x:Name="SkCanvas"
                         AutomationProperties.Name="3D view"
                         PaintSurface="OnPaintSurface"
@@ -55,6 +60,14 @@
                         Style="{DynamicResource ViewerTool}"
                         ToolTip="False colours: the illuminance on every surface">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PaletteOutline" />
+                </Button>
+                <Button x:Name="FurnitureBtn"
+                        AutomationProperties.Name="Furniture from the model"
+                        Click="Furniture_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Furniture, doors and windows from the Revit model. They are only shown and do not change the calculation. Switch off and on to read them again">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="SofaOutline" />
                 </Button>
                 <Button x:Name="PhotoBtn"
                         AutomationProperties.Name="Photorealistic picture"

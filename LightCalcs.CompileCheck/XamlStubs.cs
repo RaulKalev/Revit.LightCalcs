@@ -18,7 +18,8 @@ namespace LightCalcs.UI
     public partial class SceneViewerControl
     {
         internal SkiaSharp.Views.WPF.SKElement SkCanvas = null;
-        internal Button OverviewBtn = null, TopBtn = null, InsideBtn = null, ColoursBtn = null, PictureBtn = null, PhotoBtn = null, SaveBtn = null;
+        internal Button OverviewBtn = null, TopBtn = null, InsideBtn = null, ColoursBtn = null, FurnitureBtn = null, PictureBtn = null, PhotoBtn = null, SaveBtn = null;
+        internal Viewport3D View3D = null;
         internal PackIcon PhotoIcon = null;
         internal TextBlock MessageText = null, ReadingText = null;
         internal Border ReadingFrame = null;
