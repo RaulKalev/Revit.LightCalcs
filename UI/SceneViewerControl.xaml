@@ -56,6 +56,22 @@
                         ToolTip="False colours: the illuminance on every surface">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PaletteOutline" />
                 </Button>
+                <Button x:Name="PhotoBtn"
+                        AutomationProperties.Name="Photorealistic picture"
+                        Click="Photo_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Photorealistic picture from here, with the model's materials and furniture">
+                    <materialDesign:PackIcon x:Name="PhotoIcon" Width="16" Height="16" Kind="CameraOutline" />
+                </Button>
+                <Button x:Name="SaveBtn"
+                        AutomationProperties.Name="Save this view as a picture"
+                        Click="Save_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="Save this view as a PNG file">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="ContentSaveOutline" />
+                </Button>
                 <Button x:Name="PictureBtn"
                         AutomationProperties.Name="Add this view to the report"
                         Click="Picture_Click"

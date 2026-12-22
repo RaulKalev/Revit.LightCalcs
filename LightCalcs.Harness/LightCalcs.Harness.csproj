@@ -33,6 +33,7 @@
     <Compile Include="../IO/FileLogger.cs" />
     <Compile Include="../IO/JobSerializer.cs" />
     <Compile Include="../Compute/*.cs" />
+    <Compile Include="../Rendering/*.cs" />
     <Compile Include="../Visualization/HeatmapMath.cs" />
     <Compile Include="../Visualization/ZoneDrawing.cs" />
     <Compile Include="../Visualization/Scene*.cs" />
