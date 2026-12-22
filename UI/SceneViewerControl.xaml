@@ -80,7 +80,8 @@
                    TextWrapping="Wrap" />
 
         <!--  The value under the cursor, and what the picture shows  -->
-        <Border Margin="10"
+        <Border x:Name="ReadingFrame"
+                Margin="10"
                 Padding="8,4"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Bottom"

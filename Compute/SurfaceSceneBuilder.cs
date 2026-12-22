@@ -109,6 +109,7 @@ namespace LightCalcs.Compute
             // Direct light at every point; the reflected light changes slowly, so the cells' corners are enough for it
             var direct = new List<double>();
             var indirect = new List<double>();
+            var seen = new List<long>();                    // which luminaires light the point, as a hash
             void Light(double from, double to)
             {
                 int first = direct.Count, count = where.Count - first, done = 0, step = Math.Max(1, count / 40);
@@ -120,18 +121,25 @@ namespace LightCalcs.Compute
                         foreach (int k in new[] { 0, n - 1, n * (n - 1), n * n - 1 }) if (indices[i][k] >= 0) corner[indices[i][k]] = true;
                     }
                 double[] d = new double[count], r = new double[count];
+                var lit = new long[count];
                 Parallel.For(0, count, new ParallelOptions { CancellationToken = token }, i =>
                 {
                     var (at, facing, room) = where[first + i];
                     double floor = rooms[room].FloorElevationM, e = 0;
-                    foreach (DirectIlluminanceEngine.Emitter m in emitters)
-                        if (!m.IsOnOtherLevel(floor)) e += DirectIlluminanceEngine.Illuminance(m, at, facing, walls, RoomLightingEngine.CoarsePart);
+                    for (int k = 0; k < emitters.Count; k++)
+                    {
+                        if (emitters[k].IsOnOtherLevel(floor)) continue;
+                        double one = DirectIlluminanceEngine.Illuminance(emitters[k], at, facing, walls, RoomLightingEngine.CoarsePart);
+                        if (one > 0) lit[i] ^= unchecked((k + 1) * 0x1E3779B97F4A7C15L);
+                        e += one;
+                    }
                     d[i] = e;
                     if (corner[first + i]) r[i] = radiosity.Gather(room, at, facing)[0];
                     int n = Interlocked.Increment(ref done);
                     if (n % step == 0) progress?.Report(from + (to - from) * n / count);
                 });
                 direct.AddRange(d);
+                seen.AddRange(lit);
                 indirect.AddRange(r);
             }
             double start = reflected ? 0.6 : 0;
@@ -139,7 +147,7 @@ namespace LightCalcs.Compute
 
             // The edges of shadows need more points
             double highest = direct.Count > 0 ? direct.Max() : 0;
-            int[] edges = Enumerable.Range(0, pieces.Length).Where(i => HasShadowEdge(pieces[i].Steps, indices[i], direct, highest)).ToArray();
+            int[] edges = Enumerable.Range(0, pieces.Length).Where(i => HasShadowEdge(pieces[i].Steps, indices[i], direct, seen, highest)).ToArray();
             if ((double)edges.Length * EdgeSteps * EdgeSteps * Math.Max(1, emitters.Count) <= MaxWork)
             {
                 foreach (int i in edges)
@@ -156,14 +164,14 @@ namespace LightCalcs.Compute
             return scene;
         }
 
-        /// <summary>Whether the direct light jumps between two neighbouring points of a piece.</summary>
-        static bool HasShadowEdge(int n, int[] at, List<double> direct, double highest)
+        /// <summary>Whether the direct light jumps between two neighbouring points of a piece, or a luminaire that counts lights only one of them.</summary>
+        static bool HasShadowEdge(int n, int[] at, List<double> direct, List<long> seen, double highest)
         {
             bool Jump(int a, int b)
             {
                 if (a < 0 || b < 0) return false;
                 double x = direct[a], y = direct[b], d = Math.Abs(x - y);
-                return d > 0.01 * highest && d > 0.25 * Math.Max(x, y);
+                return seen[a] != seen[b] ? d > 0.002 * highest : d > 0.01 * highest && d > 0.25 * Math.Max(x, y);
             }
             for (int k = 0; k < n; k++)
                 for (int i = 0; i < n; i++)

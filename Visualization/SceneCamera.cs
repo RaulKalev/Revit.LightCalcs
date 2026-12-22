@@ -106,16 +106,36 @@ namespace LightCalcs.Visualization
                 double inset = Math.Min(0.45, 0.3 * Math.Min(a.Length, b.Length));
                 Vec2 place = v + (a * (1 / a.Length) + b * (1 / b.Length)) * inset;
                 if (!r.ContainsPoint(place)) continue;
-                foreach (Vec2 far in r.Vertices)
-                {
-                    double d = Vec2.Distance(place, far);
-                    if (d <= longest || !Enumerable.Range(1, 19).All(k => r.ContainsPoint(place + (far - place) * (k / 20.0)))) continue;
-                    longest = d; at = place; to = far;
-                }
+                if (LongestView(r, place) is Vec2 far && Vec2.Distance(place, far) > longest) { longest = Vec2.Distance(place, far); at = place; to = far; }
             }
             if (longest <= 0) return null;
             double height = room < scene.CeilingHeights.Length ? scene.CeilingHeights[room] : RoomPolygon.DefaultCeilingHeightM;
-            return Standing(new Vec3(at.X, at.Y, r.FloorElevationM + Math.Min(StandingEyeM, 0.6 * height)), Math.Atan2(to.Y - at.Y, to.X - at.X) * 180 / Math.PI);
+            return Standing(new Vec3(at.X, at.Y, r.FloorElevationM + Math.Min(StandingEyeM, 0.6 * height)), Yaw(at, to));
+        }
+
+        /// <summary>A person at a place on a room's floor who looks the longest way the room allows, not at the nearest wall.</summary>
+        public static SceneCamera StandingOn(SurfaceScene scene, int room, Vec3 place)
+        {
+            RoomPolygon r = scene.Rooms[room];
+            var at = new Vec2(place.X, place.Y);
+            double height = room < scene.CeilingHeights.Length ? scene.CeilingHeights[room] : RoomPolygon.DefaultCeilingHeightM;
+            return Standing(new Vec3(at.X, at.Y, r.FloorElevationM + Math.Min(StandingEyeM, 0.6 * height)), LongestView(r, at) is Vec2 far ? Yaw(at, far) : 0);
+        }
+
+        static double Yaw(Vec2 from, Vec2 to) => Math.Atan2(to.Y - from.Y, to.X - from.X) * 180 / Math.PI;
+
+        /// <summary>The farthest corner of the room seen from a place in it.</summary>
+        static Vec2? LongestView(RoomPolygon r, Vec2 from)
+        {
+            Vec2? best = null;
+            double longest = 0;
+            foreach (Vec2 far in r.Vertices)
+            {
+                double d = Vec2.Distance(from, far);
+                if (d <= longest || !Enumerable.Range(1, 19).All(k => r.ContainsPoint(from + (far - from) * (k / 20.0)))) continue;
+                longest = d; best = far;
+            }
+            return best;
         }
 
         /// <summary>A person at a place who looks in a direction.</summary>

@@ -20,6 +20,7 @@ namespace LightCalcs.UI
         internal SkiaSharp.Views.WPF.SKElement SkCanvas = null;
         internal Button OverviewBtn = null, TopBtn = null, InsideBtn = null, ColoursBtn = null, PictureBtn = null;
         internal TextBlock MessageText = null, ReadingText = null;
+        internal Border ReadingFrame = null;
         public void InitializeComponent() { }
     }
     public partial class MainWindow

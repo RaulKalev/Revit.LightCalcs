@@ -328,7 +328,7 @@ namespace LightCalcs.UI
         {
             SceneHit hit = At(p);
             if (hit == null || hit.Piece.Part != ScenePart.Floor || hit.Piece.Room < 0) return;
-            Look(SceneCamera.Standing(hit.Point + Vec3.UnitZ * SceneCamera.StandingEyeM, _camera.YawDeg), hit.Piece.Room);
+            Look(SceneCamera.StandingOn(_scene, hit.Piece.Room, hit.Point), hit.Piece.Room);
         }
 
         void ShowReading(Point? p)
@@ -340,7 +340,13 @@ namespace LightCalcs.UI
                 string room = hit.Piece.Room >= 0 && hit.Piece.Room < _scene.Rooms.Count ? PlanFigureBuilder.RoomDisplayName(_scene.Rooms[hit.Piece.Room].Name) : "";
                 text = $"{NameOf(hit.Piece.Part)}: {hit.Lux.ToString(hit.Lux < 10 ? "0.00" : hit.Lux < 100 ? "0.0" : "0", CultureInfo.InvariantCulture)} lx" + (room.Length > 0 ? " · " + room : "");
             }
-            ReadingText.Text = text;
+            Reading(text);
+        }
+
+        void Reading(string text)
+        {
+            ReadingText.Text = text ?? "";
+            ReadingFrame.Visibility = ReadingText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         static string NameOf(ScenePart part) => part == ScenePart.Glazing ? "Glazing" : part == ScenePart.Ceiling ? "Ceiling" : part == ScenePart.Floor ? "Floor" : "Wall";
@@ -411,12 +417,12 @@ namespace LightCalcs.UI
                 string caption = area + (style.Shading == SceneShading.FalseColours
                     ? string.Format(CultureInfo.InvariantCulture, ", E {0:0.#}–{1:0.#} lx (P2–P98)", range.Min, range.Max) : "");
                 ShowReading(null);
-                ReadingText.Text = OnPicture(png, caption);
+                Reading(OnPicture(png, caption));
             }
             catch (Exception ex)
             {
                 FileLogger.Log($"3D picture failed: {ex}");
-                ReadingText.Text = "The picture could not be saved: " + ex.Message;
+                Reading("The picture could not be saved: " + ex.Message);
             }
             finally { UpdateTools(); }
         }

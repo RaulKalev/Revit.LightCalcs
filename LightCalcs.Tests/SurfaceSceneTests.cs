@@ -104,6 +104,14 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void StandingInANarrowPlace_LooksAlongTheRoom()
+        {
+            SceneCamera c = SceneCamera.StandingOn(Build(Job(CalculationMode.Emergency)), 0, new Vec3(0.5, 2, 0));
+            Assert.InRange(Math.Abs(c.YawDeg), 0, 25);         // towards x = 6, not the wall behind or beside
+            Assert.Equal(SceneCamera.StandingEyeM, c.Eye.Z, 9);
+        }
+
+        [Fact]
         public void Pick_FromAbove_FindsTheFloorInTheMiddleOfThePicture()
         {
             SurfaceScene s = Build(Job(CalculationMode.Emergency));
