@@ -33,22 +33,20 @@ namespace LightCalcs.Revit
         public RevitRoomReader(Document doc) { _doc = doc; }
 
         /// <summary>
-        /// The enclosed rooms on the floor of a plan (its level's elevation in metres), in the plan's phase. Rooms of a
-        /// secondary design option are left out: they overlap the primary ones.
+        /// The enclosed rooms on the floor of a plan (its level's elevation in metres; null = every floor), in the plan's phase.
+        /// Rooms of a secondary design option are left out: they overlap the primary ones.
         /// </summary>
-        public RoomListResult ListFloor(double planLevelM, string planPhase)
+        public RoomListResult ListFloor(double? planLevelM, string planPhase)
         {
             var result = new RoomListResult();
             var levels = new HashSet<string>();
             foreach (Source source in Sources(result))
             {
-                List<Room> rooms;
-                using (var collector = new FilteredElementCollector(source.Doc))
-                    rooms = collector.OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().OfType<Room>()
-                        .Where(r => r.Location != null && r.Level != null && r.DesignOption?.IsPrimary != false).ToList();
+                List<Room> rooms = PlacedRooms(source);
 
                 foreach (string name in rooms.Where(r => r.Area > 0).Select(r => r.Level.Name)) levels.Add(name);
-                rooms = rooms.Where(r => ModelRooms.IsOnFloor(ElevationM(source, r.Level.ProjectElevation), planLevelM)).ToList();
+                if (planLevelM is double floorM)
+                    rooms = rooms.Where(r => ModelRooms.IsOnFloor(ElevationM(source, r.Level.ProjectElevation), floorM)).ToList();
                 if (rooms.Count == 0) continue;
 
                 var phases = rooms.GroupBy(PhaseName).ToDictionary(g => g.Key, g => g.ToList());
@@ -61,6 +59,29 @@ namespace LightCalcs.Revit
             }
             if (result.Rooms.Count == 0) result.OtherLevels.AddRange(levels.OrderBy(n => n));
             return result;
+        }
+
+        /// <summary>The storeys rooms can be listed for: the open model's levels and those of its loaded links, with their room counts.</summary>
+        public List<ModelLevel> Levels()
+        {
+            var host = new List<ModelLevel>();
+            var linked = new List<ModelLevel>();
+            var roomLevelsM = new List<double>();
+            foreach (Source source in Sources(null))
+            {
+                using (var collector = new FilteredElementCollector(source.Doc))
+                    (source.LinkUniqueId.Length == 0 ? host : linked).AddRange(collector.OfClass(typeof(Level)).Cast<Level>()
+                        .Select(l => new ModelLevel { Name = l.Name, ElevationM = ElevationM(source, l.ProjectElevation) }));
+                roomLevelsM.AddRange(PlacedRooms(source).Where(r => r.Area > 0).Select(r => ElevationM(source, r.Level.ProjectElevation)));
+            }
+            return ModelRooms.Levels(host, linked, roomLevelsM);
+        }
+
+        private static List<Room> PlacedRooms(Source source)
+        {
+            using (var collector = new FilteredElementCollector(source.Doc))
+                return collector.OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().OfType<Room>()
+                    .Where(r => r.Location != null && r.Level != null && r.DesignOption?.IsPrimary != false).ToList();
         }
 
         /// <summary>
