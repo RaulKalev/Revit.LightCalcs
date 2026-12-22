@@ -166,7 +166,7 @@ namespace LightCalcs.Compute
         // ------------------------------------------------------------------ luminaires
 
         /// <summary>A luminaire ready to calculate: its distribution, its axes in the model and its luminous opening.</summary>
-        sealed class Emitter
+        internal sealed class Emitter
         {
             public ComputeSource Source;
             public LightDistribution Light;
@@ -175,6 +175,8 @@ namespace LightCalcs.Compute
             public Vec3 Axis, C0, C90;
             /// <summary>Size of the luminous opening along C0 and C90, metres.</summary>
             public double AlongC0, AlongC90;
+            /// <summary>Height of the luminous opening (light from its sides), metres. Only UGR uses it.</summary>
+            public double HeightM;
             public bool Round;
             /// <summary>Moves the light in front of a wall it is mounted on, for the shadow test only.</summary>
             public Vec3 ShadowOffset;
@@ -182,9 +184,36 @@ namespace LightCalcs.Compute
 
             public bool IsOnOtherLevel(double floor) =>
                 LevelElevationM is double z && Math.Abs(z - floor) > RunPreflight.LevelToleranceM;
+
+            public string Name => TypeName(Source);
+
+            /// <summary>Luminous area seen from <paramref name="direction"/> (unit vector, away from the luminaire), m²; 0 when the file gives none.</summary>
+            public double ProjectedM2(Vec3 direction)
+            {
+                double c = Math.Abs(Vec3.Dot(direction, Axis)), a = Math.Abs(Vec3.Dot(direction, C0)), b = Math.Abs(Vec3.Dot(direction, C90));
+                double opening = AlongC0 * AlongC90 * (Round ? Math.PI / 4 : 1);
+                // Seen from the side, an ellipse is as wide as its shadow and a rectangle as its corners
+                double width = Round ? Math.Sqrt(AlongC0 * b * AlongC0 * b + AlongC90 * a * AlongC90 * a) : AlongC0 * b + AlongC90 * a;
+                return opening * c + HeightM * width;
+            }
+
+            /// <summary>Centres of the parts of the luminous opening for a distance, and the share of the light of each.</summary>
+            public List<Vec3> Parts(double distance, double partToDistance, out double share)
+            {
+                int na = DirectIlluminanceEngine.Parts(AlongC0, distance, partToDistance), nb = DirectIlluminanceEngine.Parts(AlongC90, distance, partToDistance);
+                var parts = new List<Vec3>();
+                for (int i = 0; i < na; i++)
+                    for (int j = 0; j < nb; j++)
+                    {
+                        double a = (i + 0.5) / na - 0.5, b = (j + 0.5) / nb - 0.5;
+                        if (!Round || a * a + b * b <= 0.25) parts.Add(Centre + C0 * (a * AlongC0) + C90 * (b * AlongC90));
+                    }
+                share = 1.0 / Math.Max(1, parts.Count);
+                return parts;
+            }
         }
 
-        static List<Emitter> BuildEmitters(CalculationJobInput input, List<ComputeWall> walls, List<string> warnings, out string error)
+        internal static List<Emitter> BuildEmitters(CalculationJobInput input, List<ComputeWall> walls, List<string> warnings, out string error)
         {
             error = null;
             var emitters = new List<Emitter>();
@@ -252,6 +281,7 @@ namespace LightCalcs.Compute
             {
                 e.AlongC0 = lengthAlongC0 ? data.LuminousLengthM : data.LuminousWidthM;
                 e.AlongC90 = lengthAlongC0 ? data.LuminousWidthM : data.LuminousLengthM;
+                e.HeightM = data.LuminousHeightM;
             }
 
             // Mounted on a wall, the insertion point may lie on or just behind the wall's line
@@ -288,10 +318,10 @@ namespace LightCalcs.Compute
         // ------------------------------------------------------------------ one luminaire, one point
 
         /// <summary>Illuminance at a point of a surface that faces <paramref name="normal"/> (unit vector), lx.</summary>
-        static double Illuminance(Emitter m, Vec3 point, Vec3 normal, List<ComputeWall> walls)
+        internal static double Illuminance(Emitter m, Vec3 point, Vec3 normal, List<ComputeWall> walls, double partToDistance = PartToDistance)
         {
             double distance = Vec3.Distance(m.Centre, point);
-            int na = Parts(m.AlongC0, distance), nb = Parts(m.AlongC90, distance);
+            int na = Parts(m.AlongC0, distance, partToDistance), nb = Parts(m.AlongC90, distance, partToDistance);
             double sum = 0;
             int parts = 0;
             for (int i = 0; i < na; i++)
@@ -338,22 +368,22 @@ namespace LightCalcs.Compute
         }
 
         /// <summary>Intensity in a direction of the model (unit vector), cd.</summary>
-        static double IntensityTowards(Emitter m, Vec3 direction)
+        internal static double IntensityTowards(Emitter m, Vec3 direction)
         {
             double gamma = Math.Acos(Math.Max(-1, Math.Min(1, Vec3.Dot(direction, m.Axis)))) * 180 / Math.PI;
             double c = Math.Atan2(Vec3.Dot(direction, m.C90), Vec3.Dot(direction, m.C0)) * 180 / Math.PI;
             return m.Light.IntensityAt(c, gamma);
         }
 
-        static int Parts(double size, double distance)
+        static int Parts(double size, double distance, double partToDistance)
         {
             if (size <= 0) return 1;
-            double n = Math.Ceiling(size / Math.Max(distance * PartToDistance, 1e-6));
+            double n = Math.Ceiling(size / Math.Max(distance * partToDistance, 1e-6));
             return (int)Math.Min(MaxPartsPerSide, Math.Max(1, n));
         }
 
         /// <summary>Whether a wall stands between the light and the point. Touching a wall at the point itself does not count.</summary>
-        static bool IsBlocked(Vec3 light, Vec3 point, List<ComputeWall> walls)
+        internal static bool IsBlocked(Vec3 light, Vec3 point, List<ComputeWall> walls)
         {
             double rx = point.X - light.X, ry = point.Y - light.Y;
             foreach (ComputeWall w in walls)

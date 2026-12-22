@@ -32,10 +32,13 @@ namespace LightCalcs.Domain
         public GroupFilterType GroupFilter { get; set; } = GroupFilterType.All;
 
         /// <summary>
-        /// What the area is calculated for. No UI and no behaviour yet; kept on the area itself (not in
-        /// <see cref="Settings"/>, which the pages rebuild on every save), so it survives <c>CaptureArea</c>.
+        /// What the area is calculated for: emergency lighting (direct light, zones, EN 1838) or normal lighting
+        /// (reflected light, <see cref="Normal"/>, EN 12464-1).
         /// </summary>
         public CalculationMode Mode { get; set; } = CalculationMode.Emergency;
+
+        /// <summary>Reflectances and required values for normal lighting; kept, but not used, in emergency mode.</summary>
+        public NormalLighting Normal { get; set; } = new NormalLighting();
 
         /// <summary>
         /// Calculation zones of the area (escape routes, open areas), edited on the Zones page; empty by default.
@@ -92,6 +95,7 @@ namespace LightCalcs.Domain
             c.BoundaryRooms = (BoundaryRooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
             c.BoundaryLineIds = new List<int>(BoundaryLineIds ?? new List<int>());
             c.LuminaireGroups = (LuminaireGroups ?? new List<LuminaireTypeGroup>()).Select(g => g.Clone()).ToList();
+            c.Normal = Normal == null ? new NormalLighting() : Normal.Clone();
             c.Zones = (Zones ?? new List<CalculationZone>()).Select(z => z.Clone()).ToList();
             return c;
         }
@@ -180,6 +184,8 @@ namespace LightCalcs.Domain
                     if (g.Mapping != null && g.Mapping.PhotometricFilePath == null) g.Mapping.PhotometricFilePath = "";
                 a.Zones = (a.Zones ?? new List<CalculationZone>()).Where(z => z != null).ToList();
                 foreach (CalculationZone z in a.Zones) z.Normalise();
+                if (a.Normal == null) a.Normal = new NormalLighting();
+                a.Normal.Normalise();
                 if (!(a.MaintenanceFactor > 0 && a.MaintenanceFactor <= 1)) a.MaintenanceFactor = null;
                 foreach (WallLineGroup g in a.WallGroups)
                     g.WallType = WallTypeCatalog.FindByKey(g.WallType?.Key ?? "");
@@ -242,6 +248,13 @@ namespace LightCalcs.Domain
                 }
             }
             S(a.Mode.ToString());
+            if (a.Mode == CalculationMode.Normal)
+            {
+                // The required values change the verdict only
+                NormalLighting n = a.Normal ?? new NormalLighting();
+                sb.Append("N:"); N(n.CeilingReflectance); N(n.WallReflectance); N(n.FloorReflectance); N(n.EyeHeightM);
+                if (n.CeilingHeightM is double height) { sb.Append('h'); N(height); }
+            }
             if (a.MaintenanceFactor is double mf) { sb.Append("M:"); N(mf); }
             foreach (CalculationZone z in a.Zones ?? new List<CalculationZone>())
             {

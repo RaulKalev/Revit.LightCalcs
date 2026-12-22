@@ -24,7 +24,7 @@ namespace LightCalcs.Domain
 
     /// <summary>
     /// Which kind of lighting an area is calculated for. Persisted as an integer: append-only. Stored on
-    /// <see cref="AnalysisArea.Mode"/>; nothing acts on it yet.
+    /// <see cref="AnalysisArea.Mode"/>.
     /// </summary>
     public enum CalculationMode
     {

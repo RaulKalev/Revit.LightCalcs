@@ -116,9 +116,12 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// What the area is calculated for (<see cref="AnalysisArea.Mode"/>), copied by
-        /// <see cref="JobInputBuilder.ApplyAreaState"/>. Nothing in the plugin acts on it yet; an engine may.
+        /// <see cref="JobInputBuilder.ApplyAreaState"/>. <c>Compute.LightingEngine</c> chooses the engine by it.
         /// </summary>
         public CalculationMode Mode { get; set; } = CalculationMode.Emergency;
+
+        /// <summary>Reflectances, eye height and required values of a normal calculation (a copy); null in emergency mode.</summary>
+        public NormalLighting Normal { get; set; }
 
         /// <summary>
         /// The area's calculation zones (<see cref="AnalysisArea.Zones"/>, deep copies), by
