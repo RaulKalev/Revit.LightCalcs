@@ -95,6 +95,10 @@ namespace LightCalcs.Revit
                 ModelAimDeg = LuminaireAim.HorizontalAngleDeg(facing)
             };
 
+            // Facing straight down (or up), only the hand direction tells how the luminaire is turned in plan
+            if (luminaire.ModelAimDeg == null)
+                luminaire.ModelHandDeg = LuminaireAim.HorizontalAngleDeg(UnitConversion.DirectionToVec3(fi.HandOrientation));
+
             // Turn by any aim correction the user made in the viewer
             if (LuminaireRotationStorage.TryReadOffset(fi, luminaire.ModelAimDeg, out double offsetDeg))
             {

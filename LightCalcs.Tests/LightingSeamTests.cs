@@ -95,21 +95,18 @@ namespace LightCalcs.Tests
         // ---------------------------------------------------------------------------
 
         [Fact]
-        public void DefaultReaders_AreNone_AndEveryFileIsNotSupportedYet()
+        public void DefaultReaders_AreIesAndLdt_OtherFilesAreNotSupported()
         {
             PhotometricFileReaders readers = PhotometricFileReaders.CreateDefault();
-            Assert.Empty(readers.Readers);
-            foreach (string name in new[] { "exit.ies", "EXIT.LDT", @"C:\lib\downlight.ies" })
-            {
-                PhotometricReadResult r = readers.Read(new MemoryStream(Encoding.ASCII.GetBytes("IESNA:LM-63-2002")), name);
-                Assert.Equal(PhotometricReadStatus.UnsupportedFormat, r.Status);
-                Assert.False(r.Succeeded);
-                Assert.Null(r.Data);
-                Assert.Contains("not supported yet", r.Message);
-            }
+            Assert.Equal(PhotometricFormat.Ies, readers.FindFor(@"C:\lib\downlight.IES").Format);
+            Assert.Equal(PhotometricFormat.Eulumdat, readers.FindFor("exit.ldt").Format);
+            PhotometricReadResult r = readers.Read(Stream.Null, "exit.uld");
+            Assert.Equal(PhotometricReadStatus.UnsupportedFormat, r.Status);
+            Assert.False(r.Succeeded);
+            Assert.Null(r.Data);
+            Assert.Contains("not supported", r.Message);
             Assert.Contains("no file extension", readers.Read(Stream.Null, "README").Message);
             Assert.Equal(PhotometricReadStatus.UnsupportedFormat, readers.Read(Stream.Null, null).Status);
-            Assert.Null(readers.FindFor("exit.ies"));
         }
 
         /// <summary>A test-only reader that returns fixed data or throws; it parses nothing.</summary>

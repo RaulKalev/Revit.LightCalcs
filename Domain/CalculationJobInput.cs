@@ -22,8 +22,8 @@ namespace LightCalcs.Domain
         /// <summary>
         /// Horizontal rotation of the luminaire in plan, degrees (0 = +X, counter-clockwise): the family's facing in
         /// Revit with the user's rotation from the plan viewer applied. It orients the C-planes of an asymmetric
-        /// distribution, also for ceiling luminaires. Null when the family faces straight up or down (no horizontal
-        /// direction) or in job files written before it was recorded.
+        /// distribution, also for ceiling luminaires. For a family that faces straight up or down it comes from its
+        /// right-hand direction. Null when neither is known, as in job files written before it was recorded.
         /// </summary>
         public double? RotationDeg { get; set; }
 

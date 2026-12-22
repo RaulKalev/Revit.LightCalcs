@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using LightCalcs.Domain;
+using LightCalcs.Photometry;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -57,6 +58,68 @@ namespace LightCalcs.UI.ViewModels
 
         public bool IsWallMounted => Mounting == MountingType.WallMounted;
 
+        // --- Light distribution ---
+
+        /// <summary>The type's IES or LDT file (full path); empty = none.</summary>
+        public string PhotometricFilePath
+        {
+            get => _group.Mapping.PhotometricFilePath ?? "";
+            set
+            {
+                if (_group.Mapping.PhotometricFilePath == value) return;
+                _group.Mapping.PhotometricFilePath = value ?? "";
+                OnPhotometryChanged();
+            }
+        }
+
+        /// <summary>Why the file cannot be used, or null.</summary>
+        public string PhotometryProblem => PhotometryLibrary.Load(PhotometricFilePath).Problem;
+
+        /// <summary>Text of the file button: the file's name.</summary>
+        public string PhotometryLabel =>
+            PhotometricFilePath.Length == 0 ? "Choose file…" : System.IO.Path.GetFileName(PhotometricFilePath);
+
+        /// <summary>What the reader found in the file, or what is wrong with it.</summary>
+        public string PhotometryToolTip
+        {
+            get
+            {
+                if (PhotometricFilePath.Length == 0) return "Choose the IES or LDT file with this type's light distribution";
+                LoadedPhotometry p = PhotometryLibrary.Load(PhotometricFilePath);
+                if (p.Problem != null) return p.Problem;
+                PhotometricData d = p.Result.Data;
+                string symmetry = d.Symmetry == PhotometricSymmetry.Rotational ? "the same in all directions"
+                    : d.Symmetry == PhotometricSymmetry.AboutBothPlanes ? "symmetric lengthwise and crosswise"
+                    : "asymmetric: check its direction";
+                string text = $"{PhotometricFilePath}\n{p.Distribution.FluxLm():0} lm from the luminaire, {symmetry}";
+                foreach (string w in d.Warnings) text += "\n" + w;
+                return text;
+            }
+        }
+
+        /// <summary>The turns offered in the table, degrees.</summary>
+        public static IEnumerable<int> AvailableTurns { get; } = new[] { 0, 90, 180, 270 };
+
+        /// <summary>Turn of the light distribution about the luminaire's axis (<see cref="LuminaireTypeMapping.PhotometryTurnDeg"/>).</summary>
+        public int PhotometryTurnDeg
+        {
+            get => _group.Mapping.PhotometryTurnDeg;
+            set
+            {
+                if (_group.Mapping.PhotometryTurnDeg == value) return;
+                _group.Mapping.PhotometryTurnDeg = value;
+                OnPropertyChanged(nameof(PhotometryTurnDeg));
+            }
+        }
+
+        private void OnPhotometryChanged()
+        {
+            OnPropertyChanged(nameof(PhotometryProblem));
+            OnPropertyChanged(nameof(PhotometryLabel));
+            OnPropertyChanged(nameof(PhotometryToolTip));
+            OnPropertyChanged(nameof(PhotometricFilePath));
+        }
+
         /// <summary>
         /// Export mapping for persistence.
         /// </summary>
@@ -75,6 +138,8 @@ namespace LightCalcs.UI.ViewModels
             _group.Mapping = mapping;
             OnPropertyChanged(nameof(Mounting));
             OnPropertyChanged(nameof(IsWallMounted));
+            OnPropertyChanged(nameof(PhotometryTurnDeg));
+            OnPhotometryChanged();
         }
 
         /// <summary>

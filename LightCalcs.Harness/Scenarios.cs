@@ -16,9 +16,11 @@ namespace LightCalcs.Harness
         /// <summary>Scenario-specific checks; the generic visual and report checks always run too.</summary>
         public Action<ScenarioRun, CheckContext> Checks { get; set; }
 
-        public ResultQuantity[] ViewerModes { get; set; } = { ResultQuantity.SyntheticTest };
+        /// <summary>Quantities of the viewer images; null = every quantity the run has.</summary>
+        public ResultQuantity[] ViewerModes { get; set; }
 
-        public ResultQuantity[] RevitModes { get; set; } = { ResultQuantity.SyntheticTest };
+        /// <summary>Quantities of the Revit images; null = every quantity the run has.</summary>
+        public ResultQuantity[] RevitModes { get; set; }
 
         /// <summary>False for scenarios that only check code directly (no scene is run).</summary>
         public bool HasScene { get; set; } = true;
@@ -32,12 +34,14 @@ namespace LightCalcs.Harness
 
         /// <summary>
         /// Builds the job like the plugin and runs it through <see cref="JobRunner.Compute(ICalculationEngine, CalculationJobInput, CancellationToken, IProgress{double})"/>
-        /// with the harness-only <see cref="SyntheticFieldEngine"/>: the values are made up, never a lighting result.
+        /// with the plugin's default engine (<see cref="ScenarioSpec.RealEngine"/>) or the harness-only
+        /// <see cref="SyntheticFieldEngine"/>, whose values are made up, never a lighting result.
         /// </summary>
         public static ScenarioRun Execute(ScenarioSpec spec)
         {
             var input = spec.BuildInput();
-            var output = JobRunner.Compute(new SyntheticFieldEngine(spec.Field), input, CancellationToken.None, null);
+            ICalculationEngine engine = spec.RealEngine ? JobRunner.DefaultEngine() : new SyntheticFieldEngine(spec.Field);
+            var output = JobRunner.Compute(engine, input, CancellationToken.None, null);
             return new ScenarioRun { Spec = spec, Input = input, Output = output };
         }
 
@@ -53,7 +57,9 @@ namespace LightCalcs.Harness
         {
             return new List<Scenario>
             {
-                DefaultEngine(),
+                NoResults(),
+                DirectScenarios.Corridor(),
+                DirectScenarios.Asymmetric(),
                 TwoRooms(),
                 AimedElements(),
                 WallTypes(),
@@ -68,15 +74,15 @@ namespace LightCalcs.Harness
             string.Join(", ", rooms.Select(r => $"{r.Name}: {CheckContext.F(r.EffectiveAreaM2)} m²"));
 
         // -----------------------------------------------------------------
-        // The plugin's own engine: unavailable, never a number
+        // Without photometry or without an engine: never a number
         // -----------------------------------------------------------------
-        static Scenario DefaultEngine()
+        static Scenario NoResults()
         {
             var spec = new ScenarioSpec
             {
-                Name = "default_engine",
-                Description = "The plugin's default engine (no lighting calculation in this version): it must say it is " +
-                              "unavailable, block the run in the checklist, and give zero results if called anyway.",
+                Name = "no_results",
+                Description = "A luminaire without a photometric file, and an engine that is unavailable: the checklist must " +
+                              "block the run with the reason, and running it anyway must give zero results.",
                 Walls = ScenarioSpec.RectangleWalls(0, 0, 8, 6),
                 Luminaires = { new LuminaireSpec { X = 4, Y = 3, HeightM = 3.0, Mapping = ScenarioSpec.Ceiling() } }
             };
@@ -86,24 +92,28 @@ namespace LightCalcs.Harness
                 HasScene = false,
                 Checks = (_, ctx) =>
                 {
-                    ICalculationEngine engine = JobRunner.DefaultEngine();
-                    ctx.Assert("default engine is the unavailable engine",
-                        engine is UnavailableEngine && engine.Id == UnavailableEngine.EngineId && !engine.IsAvailable,
-                        $"{engine.GetType().Name} '{engine.Id}', available {engine.IsAvailable}");
-                    ctx.Assert("default engine says why it is unavailable",
-                        !string.IsNullOrWhiteSpace(engine.UnavailableReason), engine.UnavailableReason ?? "(null)");
-                    ctx.Assert("a new job runner uses the default engine", new JobRunner().Engine is UnavailableEngine, "");
+                    ICalculationEngine plugin = JobRunner.DefaultEngine();
+                    ctx.Assert("the plugin's engine is the direct illuminance engine",
+                        plugin is DirectIlluminanceEngine && plugin.IsAvailable && new JobRunner().Engine is DirectIlluminanceEngine, plugin.Id);
+                    ICalculationEngine engine = new UnavailableEngine();
+                    ctx.Assert("the unavailable engine says why it is unavailable",
+                        !engine.IsAvailable && !string.IsNullOrWhiteSpace(engine.UnavailableReason), engine.UnavailableReason ?? "(null)");
 
                     CalculationJobInput input = spec.BuildInput();
                     ctx.Assert("the scene builds a non-empty job (grid points and sources)",
                         input.Receivers.Count > 0 && input.Sources.Count == 1, $"{input.Receivers.Count} points");
 
-                    CalculationJobOutput viaRunner = JobRunner.Compute(input, CancellationToken.None, null);
-                    ctx.Assert("running the default engine: EngineUnavailable, zero results, no quantities",
+                    CalculationJobOutput noFile = JobRunner.Compute(input, CancellationToken.None, null);
+                    ctx.Assert("no photometric file: the run fails with the type's name and gives zero results",
+                        noFile.Status == CalculationStatus.Failed && noFile.Results.Count == 0 && noFile.Quantities.Count == 0 &&
+                        (noFile.Error ?? "").Contains(input.Sources[0].TypeName), noFile.Error ?? "(null)");
+
+                    CalculationJobOutput viaRunner = JobRunner.Compute(engine, input, CancellationToken.None, null);
+                    ctx.Assert("running the unavailable engine: EngineUnavailable, zero results, no quantities",
                         viaRunner.Status == CalculationStatus.EngineUnavailable && viaRunner.Results.Count == 0 &&
                         viaRunner.Quantities.Count == 0 && viaRunner.Summaries.Count == 0 && !viaRunner.IsCompleted(),
                         $"{viaRunner.Status}, {viaRunner.Results.Count} results, {viaRunner.Quantities.Count} quantities");
-                    ctx.Assert("running the default engine: the output carries the reason", viaRunner.Error == engine.UnavailableReason,
+                    ctx.Assert("running the unavailable engine: the output carries the reason", viaRunner.Error == engine.UnavailableReason,
                         viaRunner.Error ?? "(null)");
 
                     CalculationJobOutput direct = engine.Compute(input, CancellationToken.None, null);
@@ -132,6 +142,15 @@ namespace LightCalcs.Harness
                     });
                     ctx.Assert("checklist: with an available engine the same setup can run", RunPreflight.CanRun(withEngine),
                         RunPreflight.BlockReason(withEngine) ?? "");
+
+                    var noPhotometry = RunPreflight.Check(new PreflightInput
+                    {
+                        Boundary = input.Rooms, WallLineStyleCount = 1,
+                        Luminaires = spec.Instances(), IncludedLuminaires = spec.Instances(),
+                        PhotometryProblems = { input.Sources[0].TypeName + ": " + Photometry.PhotometryLibrary.Load("").Problem }
+                    });
+                    ctx.Assert("checklist: a type without a photometric file blocks the run", !RunPreflight.CanRun(noPhotometry),
+                        RunPreflight.BlockReason(noPhotometry) ?? "(not blocked)");
 
                     ctx.Assert("no plugin quantity is synthetic except SyntheticTest",
                         QuantityRegistry.All.All(q => q.IsSyntheticTestData == (q.Quantity == ResultQuantity.SyntheticTest)), "");

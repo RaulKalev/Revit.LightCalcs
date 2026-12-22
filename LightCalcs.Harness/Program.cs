@@ -18,7 +18,7 @@ namespace LightCalcs.Harness
         const string Usage = @"LightCalcs headless harness
 
 Builds scenes through the plugin's job building code, fills them with labelled synthetic
-test fields (no lighting calculation), checks the heatmap, Revit-strip and report code
+test fields (or runs the plugin's own calculation, in the direct_* scenarios), checks the heatmap, Revit-strip and report code
 against rendering invariants, and writes PNG images plus a report.
 
 Usage:
@@ -30,7 +30,7 @@ Options:
   --spec <file.json>      Run scenario(s) from a JSON ScenarioSpec file (object or array)
   --job <input.json>      Replay a job input saved by the plugin
                           (%AppData%\RK Tools\LightCalcs\jobs\<id>_input.json)
-  --modes <list>          Image quantities for --spec/--job runs (default: TEST)
+  --modes <list>          Image quantities for --spec/--job runs (default: those of the run)
   --no-images             Skip PNG rendering
   --report                Also build each scenario's PDF report (report.pdf + one PNG per page) and a
                           combined report of all scenarios as areas (report_all.pdf)
@@ -58,7 +58,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
             var only = new List<string>();
             var specFiles = new List<string>();
             var jobFiles = new List<string>();
-            var modes = new[] { ResultQuantity.SyntheticTest };
+            ResultQuantity[] modes = null;
             bool images = true;
             bool report = false;
             var reportLang = LightCalcs.Report.ReportLanguage.English;
@@ -178,10 +178,10 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
         static bool _report;
         static LightCalcs.Report.ReportLanguage _reportLang;
 
-        /// <summary>All scenarios with results as the areas of one project report (a multi-area report).</summary>
+        /// <summary>All synthetic scenarios as the areas of one project report (a multi-area report).</summary>
         static void WriteCombinedReport(List<ScenarioReport> reports, string outDir)
         {
-            var areas = reports.Where(r => r.Run != null && r.Run.Output.Results.Count > 0).Select(r => ReportChecks.Area(r.Run)).ToList();
+            var areas = reports.Where(r => r.Run != null && r.Run.Output.Results.Count > 0 && !r.Run.Spec.RealEngine).Select(r => ReportChecks.Area(r.Run)).ToList();
             if (areas.Count == 0) return;
             var req = ReportChecks.Request(areas, _reportLang);
             req.Options.IncludeValueCharts = false;
@@ -229,13 +229,13 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
 
                     if (images)
                     {
-                        foreach (var mode in sc.ViewerModes)
+                        foreach (var mode in sc.ViewerModes ?? run.Output.Quantities.ToArray())
                         {
                             string file = Path.Combine(dir, $"viewer_{mode}.png");
                             ViewerImage.Render(run.Input, run.Output, mode, HeatmapMath.ViewerGridSpacing(run.Output.Results), sc.Spec.Name, file);
                             report.Images.Add(Rel(outDir, file));
                         }
-                        foreach (var mode in sc.RevitModes)
+                        foreach (var mode in sc.RevitModes ?? run.Output.Quantities.ToArray())
                         {
                             string file = Path.Combine(dir, $"revit_{mode}.png");
                             RevitImage.Render(run.Input, run.Output, mode, null, sc.Spec.Name, file);
@@ -259,19 +259,26 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
         }
 
         /// <summary>
-        /// Replays a job input the plugin saved: the same grid and walls, filled with the synthetic gradient (the
-        /// plugin's own engine gives no values in this version).
+        /// Replays a job input the plugin saved: by the plugin's own engine when the job's photometric files are
+        /// on this machine, otherwise the same grid and walls filled with the synthetic gradient.
         /// </summary>
         static ScenarioReport RunJobFile(string path, ResultQuantity[] modes, string outDir, bool images)
         {
             var input = JsonConvert.DeserializeObject<CalculationJobInput>(File.ReadAllText(path));
-            var output = LightCalcs.Compute.JobRunner.Compute(new SyntheticFieldEngine(), input, System.Threading.CancellationToken.None, null);
+            var output = LightCalcs.Compute.JobRunner.Compute(input, System.Threading.CancellationToken.None, null);
+            bool real = output.IsCompleted();
+            if (!real)
+            {
+                Console.WriteLine($"   not calculated ({output.Error}); filled with a synthetic field instead");
+                output = LightCalcs.Compute.JobRunner.Compute(new SyntheticFieldEngine(), input, System.Threading.CancellationToken.None, null);
+            }
             double spacing = HeatmapMath.EstimateGridSpacing(output.Results);
             var spec = new ScenarioSpec
             {
                 Name = "job_" + Path.GetFileNameWithoutExtension(path),
-                Description = $"Replay of plugin job input {Path.GetFileName(path)} with a synthetic field " +
+                Description = $"Replay of plugin job input {Path.GetFileName(path)}, {(real ? "calculated again" : "with a synthetic field")} " +
                               $"(grid spacing estimated as {spacing:0.###} m).",
+                RealEngine = real,
                 GridSpacingM = spacing,
                 Quality = input.Quality
             };
@@ -326,14 +333,15 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
             var md = new StringBuilder();
             md.AppendLine("# LightCalcs harness report");
             md.AppendLine();
-            md.AppendLine("All values below are " + QuantityRegistry.SyntheticTestLabel + ": closed-form test fields from the " +
-                          "harness-only SyntheticFieldEngine, used to check the pipeline. LightCalcs has no lighting engine yet.");
+            md.AppendLine("Values from the engine 'synthetic-test' are " + QuantityRegistry.SyntheticTestLabel + ": closed-form test fields " +
+                          "from the harness-only SyntheticFieldEngine, used to check the pipeline. The direct_* scenarios hold the plugin's " +
+                          "own calculation, in lx, from computed test photometry.");
             md.AppendLine();
-            md.AppendLine("| Scenario | Points | Synthetic value range | Pass | Warn | Fail |");
-            md.AppendLine("|---|---:|---|---:|---:|---:|");
+            md.AppendLine("| Scenario | Points | Engine | Value range | Pass | Warn | Fail |");
+            md.AppendLine("|---|---:|---|---|---:|---:|---:|");
             foreach (var r in reports)
             {
-                md.AppendLine($"| [{r.Name}](#{r.Name.Replace('_', '-')}) | {r.Receivers} | {Range(r.ValueRange, "F1")} | " +
+                md.AppendLine($"| [{r.Name}](#{r.Name.Replace('_', '-')}) | {r.Receivers} | {r.Engine} | {Range(r.ValueRange, "F1")} | " +
                               $"{r.Checks.Count(c => c.Status == "PASS")} | " +
                               $"{r.Checks.Count(c => c.Status == "WARN")} | {r.Checks.Count(c => c.Status == "FAIL")} |");
             }
@@ -352,11 +360,11 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                 }
                 if (r.Rooms != null && r.Rooms.Count > 0)
                 {
-                    md.AppendLine("| Room | Area m² | Volume m³ | Points | Elements | Synthetic mean (min – max) |");
+                    md.AppendLine("| Room | Area m² | Volume m³ | Points | Elements | Mean (min – max) |");
                     md.AppendLine("|---|---:|---:|---:|---:|---|");
                     foreach (var room in r.Rooms)
                     {
-                        var t = room[ResultQuantity.SyntheticTest];
+                        var t = room[r.Run.Output.Quantities[0]];
                         string v = t == null || t.Count == 0 ? "–" : $"{t.Mean:F1} ({t.Min:F1} – {t.Max:F1})";
                         md.AppendLine($"| {Esc(room.Name)} | {room.AreaM2:F1} | {room.VolumeM3:F0} | {room.ReceiverCount} | {room.LuminaireCount} | {v} |");
                     }

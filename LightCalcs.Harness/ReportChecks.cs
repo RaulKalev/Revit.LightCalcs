@@ -42,19 +42,22 @@ namespace LightCalcs.Harness
             LuminaireGroups = run.Spec.LuminaireGroups()
         };
 
-        /// <summary>--report-quantities: quantity keys (E, TEST); null = the synthetic test quantity.</summary>
+        /// <summary>--report-quantities: quantity keys (E, TEST); null = the quantity the run has.</summary>
         public static List<string> TableQuantities;
 
-        // The harness fields are SyntheticTest: tables, plans and value charts show it, and the criteria are checked
-        // on it (with made-up targets, so pass, fail and the max:min ratio all appear)
-        static ReportOptions Options(ReportLanguage lang)
+        /// <summary>The run's quantity: <see cref="ResultQuantity.SyntheticTest"/> except in the real-engine scenarios.</summary>
+        static ResultQuantity Quantity(IEnumerable<ReportAreaData> areas) => areas.First().Output.Quantities[0];
+
+        // Tables, plans and value charts show the run's quantity, and the criteria are checked on it (with made-up
+        // targets, so pass, fail and the max:min ratio all appear)
+        static ReportOptions Options(ReportLanguage lang, ResultQuantity quantity)
         {
             var o = new ReportOptions
             {
                 Language = lang,
-                TableModes = new List<ResultQuantity> { ResultQuantity.SyntheticTest },
-                PlanModes = new List<ResultQuantity> { ResultQuantity.SyntheticTest },
-                ValueChartModes = new List<ResultQuantity> { ResultQuantity.SyntheticTest }
+                TableModes = new List<ResultQuantity> { quantity },
+                PlanModes = new List<ResultQuantity> { quantity },
+                ValueChartModes = new List<ResultQuantity> { quantity }
             };
             if (TableQuantities != null)
                 o.TableModes = TableQuantities.Where(q => QuantityRegistry.TryGetByKey(q, out ResultQuantity _))
@@ -62,13 +65,17 @@ namespace LightCalcs.Harness
             return o;
         }
 
-        static ReportCriteria Criteria() => new ReportCriteria
+        static ReportCriteria Criteria(ResultQuantity quantity)
         {
-            Quantity = ResultQuantity.SyntheticTest,
-            CheckMinimum = true, MinimumValue = 15,
-            CheckAverage = true, AverageMin = 30,
-            CheckMaxToMin = true, MaxToMinLimit = 5
-        };
+            bool made = QuantityRegistry.Get(quantity).IsSyntheticTestData;
+            return new ReportCriteria
+            {
+                Quantity = quantity,
+                CheckMinimum = true, MinimumValue = made ? 15 : 0.5,
+                CheckAverage = true, AverageMin = made ? 30 : 3,
+                CheckMaxToMin = true, MaxToMinLimit = 5
+            };
+        }
 
         public static ReportRequest Request(IEnumerable<ReportAreaData> areas, ReportLanguage lang) => new ReportRequest
         {
@@ -77,8 +84,8 @@ namespace LightCalcs.Harness
                 ProjectName = "LightCalcs harness", ProjectNumber = "H-001", Client = "Test client", Company = "RK Tools",
                 Author = "Harness", CheckedBy = "Reviewer", Revision = "A", Description = "Headless report built from the harness scenarios."
             },
-            Options = Options(lang),
-            Criteria = Criteria(),
+            Options = Options(lang, Quantity(areas)),
+            Criteria = Criteria(Quantity(areas)),
             Areas = areas.ToList(),
             ModelName = "harness.rvt",
             PluginVersion = "harness",
@@ -133,14 +140,25 @@ namespace LightCalcs.Harness
             ctx.Assert("report: rooms without elements are not assessed",
                 area.Assessments.Where(a => a.Room.LuminaireCount == 0).All(a => a.Outcome == RoomOutcome.NotAssessed), "");
 
-            // Synthetic data: labelled on the cover, in every page header and on every plan legend
+            // Synthetic data: labelled on the cover, in every page header and on every plan legend; real results never are,
+            // and their report describes the calculation
             string notice = new ReportText(lang).SyntheticNotice;
+            bool made = QuantityRegistry.Get(run.Output.Quantities[0]).IsSyntheticTestData;
+            string method = new ReportText(lang).DirectMethodParagraphs[0];
+            bool describes = doc.Blocks.OfType<ParagraphBlock>().Any(p => p.Text == method);
+            ctx.Assert("report: the calculation method is described when the plugin's engine ran, and only then", describes == !made, "");
+            if (!made)
+                ctx.Assert("report: a real result carries no synthetic-data label", string.IsNullOrEmpty(doc.HeaderNotice) &&
+                    !doc.Title.Contains(notice) && doc.Blocks.OfType<FigureBlock>().All(f => f.Figure.LegendTitle != notice), doc.HeaderNotice ?? "");
+            else
+            {
             ctx.Assert("report: synthetic data labelled in the title, the page header and the cover",
                 doc.Title.Contains(notice) && doc.HeaderNotice == notice &&
                 doc.Blocks.OfType<CoverBlock>().All(c => c.Title == notice), doc.HeaderNotice);
             ctx.Assert("report: every plan figure's legend says synthetic test data, in the report's language",
                 doc.Blocks.OfType<FigureBlock>().All(f => f.Figure.LegendTitle == notice),
                 string.Join(", ", doc.Blocks.OfType<FigureBlock>().Select(f => f.Figure.LegendTitle).Distinct()));
+            }
 
             // Paint: every heading gets a page; the PDF is a PDF; pages as PNG to look at
             string pdf = Path.Combine(dir, "report.pdf");
@@ -170,7 +188,7 @@ namespace LightCalcs.Harness
                 // pdftotext may turn the en dash into a hyphen and break long lines: compare normalised text
                 string Norm(string x) => System.Text.RegularExpressions.Regex.Replace(x.Replace('–', '-'), @"\s+", " ");
                 int pagesWithNotice = text.Split('\f').Count(pg => Norm(pg).Contains(Norm(notice)));
-                ctx.Assert("report: PDF text says SYNTHETIC TEST DATA – NOT A LIGHTING RESULT on every page",
+                if (made) ctx.Assert("report: PDF text says SYNTHETIC TEST DATA – NOT A LIGHTING RESULT on every page",
                     Norm(text).Contains(Norm(notice)) && pagesWithNotice >= pages, $"{pagesWithNotice} of {pages} pages");
             }
         }

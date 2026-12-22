@@ -6,18 +6,18 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 
 ## Status
 
-**This is a foundation, not a lighting calculator.** There is no lighting calculation engine, no IES/LDT reader and no EN 1838 evaluation. Run is blocked with the notice "Calculation not available", and the plugin never shows a lighting value it did not calculate. What works is the set-up around the calculation: areas, walls and rooms, luminaire picking, the calculation grid, the Run checklist, and the viewer, Revit heatmap and report code that will show results once an engine exists. That code has only been exercised with clearly labelled synthetic test data in the headless harness. Nothing has been tested inside Revit yet (loading the add-in, the window, picking elements, saving areas in the model, drawing in a view). The next steps are in [docs/roadmap.md](docs/roadmap.md).
+**Early version: it calculates direct light, and does not judge emergency lighting yet.** Give each luminaire type its IES or LDT file, and a run gives the horizontal illuminance in lx at every grid point: direct light only, with walls as obstacles and each luminaire calculated in parts over its luminous opening. Checked against DIALux evo 13.2 in the project's test model (24 points with a real emergency luminaire, 16 with a uniform source): within 0.5 %. There are no reflections, no maintenance factor, no emergency-mode (battery) flux factor, no escape routes and no EN 1838 evaluation, so a result is not a compliance statement. Results are only as good as the photometric file, which must hold the flux in emergency operation. **Nothing has been tested inside Revit yet** (loading the add-in, the window, picking elements, how real families are turned, drawing in a view). The next steps are in [docs/roadmap.md](docs/roadmap.md).
 
 ## What is in it
 
 - **Areas**: a project holds several areas (rooms, floors, zones), each with its own boundary, walls, luminaires, grid settings and results. Areas are saved per Revit document on the user's computer, can be duplicated, renamed, deleted (with Undo), run one by one or all together, and show whether their results still match their inputs.
 - **Walls and rooms**: detail lines in a plan view act as walls; each line style gets a neutral wall type (solid, glazing, door, partition, open). The boundary is split into the rooms its walls form. Walls can also be read from a linked model; rebuilding them from a linked IFC is experimental.
-- **Luminaires**: pick family instances (category *Lighting Fixtures* by default); one row per family type with its mounting (ceiling or wall). Wall-mounted luminaires can be rotated by dragging in the plan viewer; the rotation is stored in the Revit model.
+- **Luminaires**: pick family instances (category *Lighting Fixtures* by default); one row per family type with its mounting (ceiling or wall), its photometric file (IES LM-63 or EULUMDAT/LDT) and, for families drawn another way round, a turn of the light distribution. Wall-mounted luminaires can be rotated by dragging in the plan viewer; the rotation is stored in the Revit model.
 - **Luminaire groups**: an instance parameter (for example an emergency circuit) splits the luminaires into group A and B; a run can use all or one group.
 - **Calculation grid**: spacing, height above the floor (default 0 m, the floor) and a border kept free of points (default 0.5 m).
-- **Viewer, heatmap, report**: the plan viewer, the filled-region heatmap in a Revit plan view and the PDF/CSV report (English or Estonian; plans, room statistics, criteria, value charts) are driven by a quantity registry (illuminance in lx is registered). With no engine they show nothing.
+- **Viewer, heatmap, report**: the plan viewer, the filled-region heatmap in a Revit plan view and the PDF/CSV report (English or Estonian; plans, room statistics, criteria, value charts) are driven by a quantity registry (illuminance in lx is registered).
 - **Areas in the model**: a project's areas can be stored in the Revit model so a colleague can load them.
-- **Seams for the lighting work**, all stored or declared but not used for calculation: a photometric data model and reader registry (`Photometry/`, no readers), a photometric file path per luminaire type, calculation zones and a calculation mode per area, and the documented engine interface `Compute/ICalculationEngine.cs`.
+- **Seams for the next steps**, stored but not used for calculation: calculation zones and a calculation mode per area.
 
 ## Revit compatibility
 
@@ -26,13 +26,13 @@ LightCalcs was derived from SoundCalcs, an acoustic (SPL/STI) plugin by the same
 | net48 | .NET Framework 4.8 | Revit 2024 |
 | net8.0-windows | .NET 8 | Revit 2026 |
 
-## How it is used (today)
+## How it is used
 
 1. **Model**: choose the linked model, select the detail lines that outline the area, set the wall types.
-2. **Luminaires**: pick the luminaires and set each type's mounting.
+2. **Luminaires**: pick the luminaires and set each type's mounting and choose its IES or LDT file.
 3. **Grid**: set spacing, calculation height and border, and the group parameter if any.
-4. **Run**: the checklist shows what is missing or does not fit together. Today it always ends with "Calculation not available".
-5. **Results**: heatmaps, the Revit view and the report, once an engine has produced results.
+4. **Run**: the checklist shows what is missing or does not fit together.
+5. **Results**: heatmaps, the Revit view and the report.
 
 ## Building
 
@@ -66,9 +66,9 @@ See [TESTING.md](TESTING.md).
 
 ```
 Commands/          Revit IExternalCommand entry point (LightCalcsCommand)
-Compute/           Engine seam: ICalculationEngine, JobRunner, UnavailableEngine (no lighting engine yet)
+Compute/           Engine seam: ICalculationEngine, JobRunner, DirectIlluminanceEngine (direct light)
 Domain/            Data models (CalculationJobInput/Output, ResultQuantity, QuantityRegistry, LuminaireInstance, AnalysisArea, CalculationZone, ...)
-Photometry/        Photometric data model and reader registry (no readers yet), Revit- and Skia-free
+Photometry/        IES and EULUMDAT readers, photometric data model, intensity lookup; Revit- and Skia-free
 IO/                JSON job serialisation, file logger, settings store, project files (areas)
 Report/            Report content (room statistics, criteria, plan figures, EN/ET text), Revit- and Skia-free
 Report/Pdf/        SkiaSharp painter: PDF pages, the dialog preview and the harness PNGs

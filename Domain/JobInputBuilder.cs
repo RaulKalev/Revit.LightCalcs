@@ -47,7 +47,9 @@ namespace LightCalcs.Domain
             {
                 Position = instance.Position,
                 FacingDirection = ResolveFacing(mapping.Mounting, instance.FacingDirection),
-                RotationDeg = LuminaireAim.HorizontalAngleDeg(instance.FacingDirection),
+                // A family that faces straight down has no front in plan: its right-hand side is a quarter turn before it
+                RotationDeg = LuminaireAim.HorizontalAngleDeg(instance.FacingDirection)
+                              ?? (instance.ModelHandDeg is double hand ? LuminaireAim.Normalize(hand + 90) : (double?)null),
                 Mapping = mapping,
                 ElementId = instance.ElementId,
                 TypeName = typeName ?? "",

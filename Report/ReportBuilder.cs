@@ -331,7 +331,8 @@ namespace LightCalcs.Report
                 TextScale = 0.86f,
                 Columns =
                 {
-                    new TableColumn(t.FamilyType, 4.0f), new TableColumn(t.Count, 0.8f, CellAlign.Right), new TableColumn(t.Mounting, 1.4f)
+                    new TableColumn(t.FamilyType, 4.0f), new TableColumn(t.Count, 0.8f, CellAlign.Right), new TableColumn(t.Mounting, 1.4f),
+                    new TableColumn(t.LightFile, 3.0f)
                 }
             };
             // Types: the area's type groups, else the distinct types of the job's sources
@@ -350,7 +351,8 @@ namespace LightCalcs.Report
             foreach (var r in rows)
             {
                 LuminaireTypeMapping m = r.Map ?? new LuminaireTypeMapping();
-                types.AddRow(r.Name, r.Count.ToString(Inv), m.Mounting == MountingType.WallMounted ? t.MountingWall : t.MountingCeiling);
+                types.AddRow(r.Name, r.Count.ToString(Inv), m.Mounting == MountingType.WallMounted ? t.MountingWall : t.MountingCeiling,
+                    LightFileText(m));
             }
             b.Add(types);
 
@@ -495,16 +497,22 @@ namespace LightCalcs.Report
             b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.CritStandard });
         }
 
+        /// <summary>The photometric file's name, with the turn of the light distribution when there is one.</summary>
+        static string LightFileText(LuminaireTypeMapping m)
+        {
+            if (string.IsNullOrEmpty(m.PhotometricFilePath)) return "–";
+            string name = m.PhotometricFilePath.Substring(m.PhotometricFilePath.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+            return m.PhotometryTurnDeg == 0 ? name : $"{name} ({m.PhotometryTurnDeg}°)";
+        }
+
         static void AddMethod(Blocks b, ReportText t, List<AreaAnalysis> areas)
         {
             b.Heading(1, t.Method, true);
-            // "No engine is included" holds only while every reported area's values are synthetic test data; results of
-            // a real engine (output.Engine) drop it.
-            // TODO(engine): when a lighting engine lands, describe its method here (from output.Engine), in both languages.
-            bool realResults = areas.Any(a => !a.IsSynthetic);
-            for (int i = 0; i < t.MethodParagraphs.Length; i++)
-                if (i != 0 || !realResults)
-                    b.Add(new ParagraphBlock { Text = t.MethodParagraphs[i] });
+            // [0] the inputs, always; [1] what "synthetic" means, only when an area holds such values
+            b.Add(new ParagraphBlock { Text = t.MethodParagraphs[0] });
+            if (areas.Any(a => a.IsSynthetic)) b.Add(new ParagraphBlock { Text = t.MethodParagraphs[1] });
+            if (areas.Any(a => a.Area?.Output?.Engine == Compute.DirectIlluminanceEngine.EngineId))
+                foreach (string text in t.DirectMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
         }
 
         // ------------------------------------------------------------------ CSV

@@ -65,6 +65,12 @@ namespace LightCalcs.Harness
         public double BoundaryOffsetM { get; set; } = 0.5;
         public CalculationQuality Quality { get; set; } = CalculationQuality.Full;
 
+        /// <summary>
+        /// True = the plugin's own engine calculates the scene from the luminaires' photometric files; false = the
+        /// harness engine fills in <see cref="Field"/>.
+        /// </summary>
+        public bool RealEngine { get; set; }
+
         /// <summary>The made-up field the harness engine fills in (no lighting result).</summary>
         public SyntheticField Field { get; set; } = SyntheticField.GradientWithBumps;
 

@@ -10,7 +10,7 @@ namespace LightCalcs.Photometry
     {
         /// <summary>Read, and <see cref="PhotometricData.Validate"/> found no problems.</summary>
         Ok = 0,
-        /// <summary>No reader for the file's extension (none are included in this version).</summary>
+        /// <summary>No reader for the file's extension.</summary>
         UnsupportedFormat = 1,
         /// <summary>The reader threw: the file could not be read.</summary>
         ReadFailed = 2,
@@ -37,15 +37,21 @@ namespace LightCalcs.Photometry
 
     /// <summary>
     /// The photometric file readers the plugin knows, chosen by file extension. <see cref="CreateDefault"/> is the
-    /// one place that lists them: it registers none in this version, so every file reads as
-    /// <see cref="PhotometricReadStatus.UnsupportedFormat"/> with a clear message. Revit- and UI-free.
+    /// one place that lists them. Any other file type reads as <see cref="PhotometricReadStatus.UnsupportedFormat"/>
+    /// with a clear message. Revit- and UI-free.
     /// </summary>
     public class PhotometricFileReaders
     {
         private readonly List<IPhotometricFileReader> _readers = new List<IPhotometricFileReader>();
 
-        /// <summary>The plugin's readers: none yet (IES and EULUMDAT readers are added here when they exist).</summary>
-        public static PhotometricFileReaders CreateDefault() => new PhotometricFileReaders();
+        /// <summary>The plugin's readers: IES LM-63 (.ies) and EULUMDAT (.ldt).</summary>
+        public static PhotometricFileReaders CreateDefault()
+        {
+            var readers = new PhotometricFileReaders();
+            readers.Register(new IesReader());
+            readers.Register(new EulumdatReader());
+            return readers;
+        }
 
         /// <summary>The registered readers, in registration order.</summary>
         public IReadOnlyList<IPhotometricFileReader> Readers => _readers;
@@ -82,7 +88,7 @@ namespace LightCalcs.Photometry
                     Status = PhotometricReadStatus.UnsupportedFormat,
                     Message = ext.Length == 0
                         ? $"'{FileNameOnly(name)}' has no file extension, so its photometric format is not known."
-                        : $"Photometric files of type '{ext}' are not supported yet."
+                        : $"Photometric files of type '{ext}' are not supported."
                 };
             }
 
@@ -116,8 +122,9 @@ namespace LightCalcs.Photometry
 
         static string FileNameOnly(string fileName)
         {
-            try { return Path.GetFileName(fileName) ?? ""; }
-            catch (ArgumentException) { return fileName ?? ""; }
+            // Split by hand: paths are Windows paths, also where the tests run on Linux
+            string name = fileName ?? "";
+            return name.Substring(name.LastIndexOfAny(new[] { '\\', '/' }) + 1);
         }
 
         static string Extension(string fileName)

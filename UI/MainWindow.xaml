@@ -899,6 +899,47 @@
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="Level"
                                         IsReadOnly="True" />
+                                    <DataGridTemplateColumn Width="200" Header="Light file (IES, LDT)">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Button
+                                                    AutomationProperties.Name="Light distribution file"
+                                                    Click="ChoosePhotometry_Click"
+                                                    HorizontalContentAlignment="Left"
+                                                    Style="{StaticResource Button.Plain}"
+                                                    ToolTip="{Binding PhotometryToolTip}">
+                                                    <DockPanel>
+                                                        <materialDesign:PackIcon
+                                                            Width="16"
+                                                            Height="16"
+                                                            Margin="0,0,6,0"
+                                                            VerticalAlignment="Center"
+                                                            DockPanel.Dock="Left"
+                                                            Foreground="{DynamicResource Status.Warning}"
+                                                            Kind="AlertCircle"
+                                                            Visibility="{Binding PhotometryProblem, Converter={StaticResource NotEmptyToVis}}" />
+                                                        <TextBlock
+                                                            VerticalAlignment="Center"
+                                                            Text="{Binding PhotometryLabel}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Width="90" Header="Light turn">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ComboBox
+                                                    AutomationProperties.Name="Turn of the light distribution in degrees"
+                                                    ItemStringFormat="{}{0}°"
+                                                    ItemsSource="{Binding AvailableTurns}"
+                                                    SelectedItem="{Binding PhotometryTurnDeg, UpdateSourceTrigger=PropertyChanged}"
+                                                    Style="{StaticResource Input.Combo.Cell}"
+                                                    ToolTip="Turns the light counter-clockwise. At 0°, C0 of an LDT file points to the family's right and the luminaire's length runs front to back." />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                     <DataGridTemplateColumn Width="140" Header="Mounting">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>

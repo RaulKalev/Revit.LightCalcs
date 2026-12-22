@@ -112,7 +112,11 @@ namespace LightCalcs.UI.ViewModels
         }
 
         // A luminaire or wall row was edited in a table.
-        private void OnRowChanged(object sender, PropertyChangedEventArgs e) => ScheduleSave();
+        private void OnRowChanged(object sender, PropertyChangedEventArgs e)
+        {
+            ScheduleSave();
+            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath)) RefreshPreflight();
+        }
 
         // ========================= PROJECT AND AREAS =========================
 
@@ -740,6 +744,9 @@ namespace LightCalcs.UI.ViewModels
                 LayoutProjectName = _layoutProjectName,
                 LuminairesProjectKey = _luminairesProjectKey,
                 LuminairesProjectName = _luminairesProjectName,
+                PhotometryProblems = LuminaireGroups
+                    .Where(g => g.PhotometryProblem != null && g.GetGroup().Instances.Any(included.Contains))
+                    .Select(g => $"{g.DisplayName}: {g.PhotometryProblem}").ToList(),
                 InvalidFieldCount = _errors.Count,
                 EngineAvailable = _jobRunner.Engine.IsAvailable,
                 EngineUnavailableReason = _jobRunner.Engine.UnavailableReason

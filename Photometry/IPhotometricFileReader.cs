@@ -6,7 +6,7 @@ namespace LightCalcs.Photometry
     /// <summary>
     /// Reads one photometric file format into <see cref="PhotometricData"/>. Implementations (IES LM-63, EULUMDAT)
     /// must be Revit- and UI-free, keep no state between calls, and throw (any exception) when the file cannot be
-    /// read; <see cref="PhotometricFileReaders.Read"/> turns that into a result. None exist yet.
+    /// read; <see cref="PhotometricFileReaders.Read"/> turns that into a result.
     /// </summary>
     public interface IPhotometricFileReader
     {

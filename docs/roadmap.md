@@ -2,41 +2,27 @@
 
 Ordered next tasks. Each has first steps, the files involved and an acceptance check. The seams they plug into are described in [architecture.md](architecture.md). Rules for all of them: no value is shown unless a real engine produced it; add tests in the same change; run `scripts/selftest.sh`.
 
-## 1. Photometric data models and IES/LDT parsers
+## 1. Photometric data models and IES/LDT parsers (done)
 
-First steps:
+`Photometry/IesReader.cs` reads IES LM-63 (1986 to 2019 headers) and `Photometry/EulumdatReader.cs` reads EULUMDAT. `LightDistribution` gives candela at any (C, gamma) and the total flux. `AreaFingerprint` hashes the photometric file's content. Limits, all reported and never guessed around:
 
-- Extend `Photometry/PhotometricData.cs` only where a parser needs it (it already holds C-planes, gamma angles, intensity matrix, unit, rated lumens, lamp count, luminous dimensions, symmetry, metadata, and `Validate()`).
-- Add `Photometry/IesReader.cs` (IES LM-63-2002, with the 1991 and 1995 variants tolerated) and `Photometry/EulumdatReader.cs`, both implementing `IPhotometricFileReader`; register them in `PhotometricFileReaders.CreateDefault()`.
-- Expand symmetry (rotational, one or two planes) to a full matrix or provide an `IntensityAt(c, gamma)` interpolation helper in `Photometry/`.
-- Put sample files under `LightCalcs.Tests` (small, hand-made or freely licensed) and keep them out of the plugin DLL.
-- Settle what `PhotometricData` is missing before the readers depend on it: the IES photometric type (A, B or C), the candela multiplier, ballast and ballast-lamp factors and `TILT` handling (IES), the EULUMDAT light output ratio (LORL) and downward flux fraction (DFF), multiple lamp sets (EULUMDAT), and the luminous-opening shape (rectangular, circular, …).
-- The area fingerprint (`AreaFingerprint`) hashes only the photometric file's path: hash a content hash or a file stamp (size and write time) too, so editing a file marks the areas that use it as changed.
+- IES type A and B photometry and `TILT=<file>` are refused. `TILT=INCLUDE` factors are kept in the data but not applied.
+- The IES ballast-lamp factor is applied up to LM-63-1995 only; later versions use that field for something else.
+- A EULUMDAT file with several lamp sets uses the first one, with a warning; choosing another needs UI.
+- **C0 is along the luminaire length in IES and across it in EULUMDAT** (`PhotometricData.C0Orientation`). The data keeps the file's own angles; the engine turns an IES by +90 degrees. Which side of the luminaire is C90 (a mirrored or 180 degree error) is not confirmed by DIALux: that needs an asymmetric luminaire DIALux accepts.
+- EULUMDAT symmetry 3 is read as planes C270 through C0 to C90. The original format description was not at hand to confirm the order; an implementation found online reads it the same way.
 
-Acceptance: round-trip tests for every symmetry and unit (cd and cd/klm); malformed files give `Invalid`/`ReadFailed` with a message, never an exception; `PhotometricFileReaders.Read` returns `Ok` for the samples; a luminaire type without a file remains "not supported yet"/no photometry. No plugin UI change needed yet.
+## 2. Direct illuminance calculation engine (done)
 
-## 2. Direct illuminance calculation engine
+`Compute/DirectIlluminanceEngine.cs`: E = sum of I(C, gamma) cos(theta) / d^2 on the horizontal plane, each luminaire split into parts over its luminous opening (needed to match DIALux right under a luminaire), walls as opaque obstacles up to their height. Still open: luminous flux scaling, the maintenance factor and the emergency (battery) factor need new `LuminaireTypeMapping` fields (append-only); glazing lets no light through; the light centre is the family's insertion point.
 
-First steps:
+## 3. Automated mathematical validation (done)
 
-- Add `Compute/DirectIlluminanceEngine.cs` implementing `ICalculationEngine` (contract in its doc comment): for each receiver, sum luminaire contributions E = I(c, gamma) cos(theta) / d^2 on the horizontal plane, using `ComputeSource.Position`, `FacingDirection`, `RotationDeg` and the type's photometry.
-- Read photometry through `PhotometricFileReaders` once per distinct file, outside the per-receiver loop; luminous flux scaling and the emergency (battery) factor need new `LuminaireTypeMapping` fields (append-only) and `JobInputBuilder.BuildSource` changes.
-- Report sources without usable photometry (status `EngineUnavailable` or an exception with a clear message); `RunPreflight` should block earlier with the luminaire names.
-- Change `JobRunner.DefaultEngine()` only when the engine passes the validation in task 3.
+`LightCalcs.Tests/DirectIlluminanceTests.cs` (closed forms) and the harness scenarios `direct_corridor` and `direct_asymmetric` (against values from a separate script). `SyntheticFieldEngine` stays for the rendering invariants.
 
-Acceptance: single luminaire over a point: matches the closed-form value to 1e-9 relative; superposition of two luminaires is the sum; NaN where a point has no value; `Quantities` holds `Illuminance`, `Summaries` are computed, `Engine` and `Status` set; cancellation works. The Run page checklist no longer shows "Calculation not available".
+## 4. DIALux reference-case comparisons (first set done)
 
-## 3. Automated mathematical validation
-
-First steps:
-
-- A `LightCalcs.Tests` class with analytic cases: point above a luminaire, off-axis angles, Lambertian and a narrow-beam distribution (hand-computed tables), wall-mounted facing, symmetric luminaire pairs.
-- Add harness scenarios that run the real engine (not `SyntheticFieldEngine`) on `two_rooms`-style scenes with a stored sample photometry, with checks derived independently of the engine (for example total flux conservation on a large plane for a ceiling luminaire).
-- Keep `SyntheticFieldEngine` for the rendering invariants.
-
-Acceptance: tests and harness fail when the cosine law, the inverse-square law or the angle convention is broken on purpose; tolerances are written down.
-
-## 4. DIALux reference-case comparisons
+Done with DIALux evo 13.2, direct light only: 16 points of a uniform 1000 cd source are in `DirectIlluminanceTests` (within 0.5 %, the rounding of DIALux's display); 24 points of a real emergency luminaire agree within 0.3 % but are checked by hand, because the manufacturer's file is not in the repository. Still to do: an asymmetric luminaire, a wall-mounted one, and the EN 1838 surfaces. The steps below are for those.
 
 First steps:
 
@@ -50,8 +36,8 @@ Acceptance: each case within its documented tolerance; differences explained (gr
 
 First steps:
 
-- Luminaire orientation, first: only the family's `FacingOrientation` is read today, and `ComputeSource.RotationDeg` is null when the facing is vertical (every ceiling luminaire), so the C-plane orientation of an asymmetric distribution is unknown. Capture the full instance transform (`HandOrientation`/`FacingOrientation`/mirrored, or the transform's BasisX/Y/Z) and the light-centre offset from the family origin in `Revit/RevitDataCollector.cs`, carry them in `Domain/LuminaireInstance.cs` and `ComputeSource` (`JobInputBuilder.BuildSource`), and test the conventions on real families.
-- Luminaires page: a photometric file picker per type (`LuminaireTypeMapping.PhotometricFilePath`), showing what the reader found (distribution, symmetry, lumens), with errors inline like the other fields (`FieldHint`).
+- Luminaire orientation: `RevitDataCollector` reads `FacingOrientation`, and `HandOrientation` for families that face straight down. Mirrored families and the offset of the light centre from the family origin are not handled. Test the conventions on real families; the "Light turn" column on the Luminaires page is the correction until then.
+- Luminaires page: the photometric file and turn per type are in. Still to do: show lumens and symmetry in the table (they are in the tooltip).
 - Read luminous flux, lamp count and light-loss/emergency factor from Revit family parameters where present, otherwise from the mapping; decide the priority and show the source.
 - Add new state in `CaptureArea`/`ApplyArea`, the area fingerprint and `DeepCopy`.
 - Check luminaire orientation and mounting conventions on real families (hosted on ceilings, walls, face-based) in Revit.
@@ -92,7 +78,7 @@ In this order, each as its own task: surface reflectances (walls, floor, ceiling
 - **Filled-region types accumulate**: every render with a new value range creates new `LightCalcs_…` filled-region types (their names carry the range) and unused ones are never purged. Add a purge of plugin types no longer used by any region (in `Visualization/FilledRegionRenderer.cs`, inside the render or clear transaction).
 - **Build warnings**: four CS0618 warnings in `Revit/RevitCompat.cs` (obsolete Revit API use, present before the migration).
 - **Code signing**: the SoundCalcs README mentioned a signed DLL; no signing step is configured here.
-- **Report text**: the method section in `Report/ReportText.cs` (English and Estonian) says that no lighting engine is included in this version; `ReportBuilder.AddMethod` drops that paragraph when an area has values from a real engine, but the engine's own method, standard and photometry source still have to be written (`TODO(engine)` at `AddMethod`).
+- **Report text**: the method section describes the direct calculation (`DirectMethodParagraphs`, keep it in step with the engine); the standard is still to be named once EN 1838 is evaluated.
 - **`AreaFingerprint` hashes `AnalysisArea.Mode` by its name**: renaming an enum member would mark every area outdated. Do not rename `CalculationMode` members.
 - **Defaults**: calculation height 0 m and boundary offset 0.5 m are working defaults, to be confirmed against EN 1838 use when routes are implemented.
 - **Experimental IFC wall rebuild** is carried over unchanged from SoundCalcs.
