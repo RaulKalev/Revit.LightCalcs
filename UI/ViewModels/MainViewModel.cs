@@ -1791,11 +1791,22 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         public string VisualizationModeDescription => SelectedQuantityInfo?.Description ?? "";
 
-        /// <summary>The quantities of the shown results the heatmap can draw, in the job's order.</summary>
-        public ResultQuantity[] AvailableVisualizationModes =>
-            (_lastOutput?.Quantities ?? new List<ResultQuantity>())
-                .Where(q => QuantityRegistry.IsRegistered(q) && QuantityRegistry.Get(q).Selectable)
-                .ToArray();
+        private ResultQuantity[] _availableVisualizationModes = new ResultQuantity[0];
+        /// <summary>
+        /// The quantities of the shown results the heatmap can draw, in the job's order. Without results the last list
+        /// stays: an empty one would make the combo box drop its selection, and it does not come back with the next results.
+        /// </summary>
+        public ResultQuantity[] AvailableVisualizationModes
+        {
+            get
+            {
+                ResultQuantity[] now = (_lastOutput?.Quantities ?? new List<ResultQuantity>())
+                    .Where(q => QuantityRegistry.IsRegistered(q) && QuantityRegistry.Get(q).Selectable)
+                    .ToArray();
+                if (now.Length > 0 && !now.SequenceEqual(_availableVisualizationModes)) _availableVisualizationModes = now;
+                return _availableVisualizationModes;
+            }
+        }
 
         /// <summary>The Results page summary rows (one per summarised quantity of the shown results).</summary>
         public List<ResultSummaryRow> ResultSummaryRows => ResultSummaryRow.For(_lastOutput);
@@ -1806,6 +1817,8 @@ namespace LightCalcs.UI.ViewModels
             ResultQuantity[] available = AvailableVisualizationModes;
             if (available.Length > 0 && Array.IndexOf(available, _selectedVisualizationMode) < 0)
                 SelectedVisualizationMode = available[0];
+            else
+                OnPropertyChanged(nameof(SelectedVisualizationMode));   // a replaced list clears the combo box's selection
         }
 
         /// <summary>

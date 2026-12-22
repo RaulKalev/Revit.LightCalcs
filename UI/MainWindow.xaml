@@ -42,6 +42,7 @@
 
             <conv:ResultQuantityToDisplayNameConverter x:Key="QuantityDisplayName" />
             <conv:MountingToDisplayNameConverter x:Key="MountingDisplayName" />
+            <conv:NumberFieldConverter x:Key="NumberField" />
 
             <!--  Windows caption buttons (familiar placement and size; close turns red)  -->
             <Style x:Key="CaptionButton" TargetType="{x:Type Button}">
@@ -713,7 +714,7 @@
                                             IsReadOnly="True" />
                                         <DataGridTextColumn
                                             Width="80"
-                                            Binding="{Binding HeightM, UpdateSourceTrigger=LostFocus}"
+                                            Binding="{Binding HeightM, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                             EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                             ElementStyle="{StaticResource Grid.EditableText}">
                                             <DataGridTextColumn.Header>
@@ -887,18 +888,6 @@
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="Type"
                                         IsReadOnly="True" />
-                                    <DataGridTextColumn
-                                        Width="56"
-                                        Binding="{Binding Count}"
-                                        ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                        Header="Count"
-                                        IsReadOnly="True" />
-                                    <DataGridTextColumn
-                                        Width="90"
-                                        Binding="{Binding LevelName}"
-                                        ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                        Header="Level"
-                                        IsReadOnly="True" />
                                     <DataGridTemplateColumn Width="200" Header="Light file (IES, LDT)">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -927,6 +916,18 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
+                                    <DataGridTextColumn
+                                        Width="56"
+                                        Binding="{Binding Count}"
+                                        ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                        Header="Count"
+                                        IsReadOnly="True" />
+                                    <DataGridTextColumn
+                                        Width="90"
+                                        Binding="{Binding LevelName}"
+                                        ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                        Header="Level"
+                                        IsReadOnly="True" />
                                     <DataGridTemplateColumn Width="90" Header="Light turn">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -1006,7 +1007,7 @@
                                             x:Name="GridSpacingBox"
                                             AutomationProperties.Name="Grid spacing in metres"
                                             Style="{StaticResource Input.Number}"
-                                            Text="{Binding GridSpacing, UpdateSourceTrigger=PropertyChanged}" />
+                                            Text="{Binding GridSpacing, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
@@ -1027,7 +1028,7 @@
                                             x:Name="ReceiverHeightBox"
                                             AutomationProperties.Name="Calculation height in metres"
                                             Style="{StaticResource Input.Number}"
-                                            Text="{Binding ReceiverHeight, UpdateSourceTrigger=PropertyChanged}" />
+                                            Text="{Binding ReceiverHeight, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
@@ -1048,7 +1049,7 @@
                                             x:Name="BoundaryOffsetBox"
                                             AutomationProperties.Name="Boundary offset in metres"
                                             Style="{StaticResource Input.Number}"
-                                            Text="{Binding BoundaryOffset, UpdateSourceTrigger=PropertyChanged}" />
+                                            Text="{Binding BoundaryOffset, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
@@ -1075,7 +1076,7 @@
                                             AutomationProperties.Name="Minimum value in lux"
                                             IsEnabled="{Binding UseMinValueThreshold}"
                                             Style="{StaticResource Input.Number}"
-                                            Text="{Binding MinValueThreshold, UpdateSourceTrigger=PropertyChanged}" />
+                                            Text="{Binding MinValueThreshold, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">

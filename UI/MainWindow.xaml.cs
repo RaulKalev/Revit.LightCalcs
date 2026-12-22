@@ -3,8 +3,10 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using Autodesk.Revit.UI;
+using LightCalcs.UI.Converters;
 using LightCalcs.UI.ViewModels;
 
 namespace LightCalcs.UI
@@ -92,6 +94,7 @@ namespace LightCalcs.UI
             // from below, moving up it comes down from above (Motion falls back to a fade with reduced motion).
             if (page != _page)
                 Motion.SetFromY(PageElement(page), page > _page ? 8.0 : -8.0);
+            CommitNumberField();
             if (page == LightCalcsPage.Run) _vm?.RefreshPreflight();
 
             _page = page;
@@ -224,6 +227,7 @@ namespace LightCalcs.UI
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) CommitNumberField();
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
             switch (key)
             {
@@ -235,8 +239,19 @@ namespace LightCalcs.UI
                 case Key.D3: case Key.NumPad3: ShowPage(LightCalcsPage.Grid); e.Handled = true; break;
                 case Key.D4: case Key.NumPad4: ShowPage(LightCalcsPage.Run); e.Handled = true; break;
                 case Key.D5: case Key.NumPad5: ShowPage(LightCalcsPage.Results); e.Handled = true; break;
-                case Key.S: _vm.SaveSettings(); e.Handled = true; break;
+                case Key.S: CommitNumberField(); _vm.SaveSettings(); e.Handled = true; break;
             }
+        }
+
+        /// <summary>
+        /// Writes the number field being edited to the view model. Number fields write when they lose the focus, which
+        /// keyboard shortcuts and closing the window do not cause.
+        /// </summary>
+        private void CommitNumberField()
+        {
+            if (!(FocusManager.GetFocusedElement(this) is System.Windows.Controls.TextBox box)) return;
+            BindingExpression binding = box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty);
+            if (binding?.ParentBinding.Converter is NumberFieldConverter) binding.UpdateSource();
         }
 
         // ------------------------------------------------------------------ chrome
@@ -255,6 +270,7 @@ namespace LightCalcs.UI
         {
             try
             {
+                CommitNumberField();
                 _vm.FlushPendingSave();
                 _theme.CaptureWindowPlacement();
                 _theme.Preferences.LastPage = _page.ToString();
