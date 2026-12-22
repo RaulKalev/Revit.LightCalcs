@@ -31,6 +31,10 @@
     <EmbeddedResource Remove="LightCalcs.CompileCheck\**" />
     <None Remove="LightCalcs.CompileCheck\**" />
     <Page Remove="LightCalcs.CompileCheck\**" />
+    <Compile Remove="LightCalcs.ViewStress\**" />
+    <EmbeddedResource Remove="LightCalcs.ViewStress\**" />
+    <None Remove="LightCalcs.ViewStress\**" />
+    <Page Remove="LightCalcs.ViewStress\**" />
   </ItemGroup>
 
   <ItemGroup>
