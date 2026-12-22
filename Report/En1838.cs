@@ -15,7 +15,9 @@ namespace LightCalcs.Report
         /// <summary>No values, or not at every point (an unfinished or too narrow zone).</summary>
         NoValues,
         /// <summary>The zone's kind has no rule here.</summary>
-        NoRule
+        NoRule,
+        /// <summary>The area's inputs changed after the run.</summary>
+        Outdated
     }
 
     /// <summary>The verdict on one zone. <see cref="Minimum"/> and <see cref="MaxToMin"/> are null when it was not assessed.</summary>
@@ -73,6 +75,10 @@ namespace LightCalcs.Report
         public static List<ZoneAssessment> Assess(CalculationJobOutput output) =>
             output?.ZoneResults == null || !output.Has(ResultQuantity.Illuminance) ? new List<ZoneAssessment>()
                 : output.ZoneResults.Select(z => Assess(z, output.MaintenanceFactor)).ToList();
+
+        /// <summary>The same zones and values without a verdict, for an area whose inputs changed after the run.</summary>
+        public static List<ZoneAssessment> WithoutVerdict(IEnumerable<ZoneAssessment> zones) =>
+            zones.Select(z => new ZoneAssessment { Zone = z.Zone, Reason = ZoneNotAssessedReason.Outdated }).ToList();
 
         /// <summary>A lowest value with two decimals, cut off rather than rounded, so 0.997 does not read as 1.00.</summary>
         public static string Lux(double v) =>

@@ -1079,13 +1079,13 @@
                                 Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn
-                                        Width="150"
+                                        Width="130"
                                         Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
                                         Header="Name" />
                                     <DataGridTextColumn
-                                        Width="80"
+                                        Width="76"
                                         Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
@@ -1093,7 +1093,7 @@
                                             <TextBlock Text="Width (m)" ToolTip="Width of the escape route. Open areas have none." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="140" Header="Result">
+                                    <DataGridTemplateColumn Width="130" Header="Result">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">
@@ -1119,13 +1119,13 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn
-                                        Width="100"
+                                        Width="94"
                                         Binding="{Binding KindName, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="Type"
                                         IsReadOnly="True" />
                                     <DataGridTextColumn
-                                        Width="80"
+                                        Width="76"
                                         Binding="{Binding SizeText, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="Size"

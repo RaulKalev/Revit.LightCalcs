@@ -91,6 +91,7 @@ namespace LightCalcs.Report
                     a.Assessments.Add(CriteriaEvaluator.Assess(room, area.Output, req.Criteria, t));
                 }
                 a.Zones = En1838.Assess(area.Output);
+                if (area.Status == AreaResultStatus.Outdated) a.Zones = En1838.WithoutVerdict(a.Zones);
                 list.Add(a);
             }
             return list;

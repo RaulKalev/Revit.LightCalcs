@@ -208,10 +208,10 @@ namespace LightCalcs.Domain
                 items.Add(Warning($"{outside.Count} zone{Plural(outside.Count)} partly outside the boundary",
                     $"{Names(outside)}: walls and luminaires outside the boundary may be missing there.", "Zones"));
 
-            if (input.MaintenanceFactor == null)
+            if (input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
                 items.Add(Warning("No maintenance factor",
                     "The illuminance is calculated, but escape routes and open areas are not judged by EN 1838 without it.", "Zones"));
-            if (items.Count == before)
+            if (items.Count == before && input.MaintenanceFactor != null)
                 items.Add(Ok("Escape routes and open areas",
                     $"{zones.Count} zone{Plural(zones.Count)}, maintenance factor {NumberInput.Format(input.MaintenanceFactor.Value)}"));
         }

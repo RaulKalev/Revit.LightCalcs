@@ -188,6 +188,8 @@ namespace LightCalcs.Report
             NoFactorReason = et
                 ? "Tsoone ei hinnatud, sest hooldetegur on sisestamata. Standard nõuab hooldeväärtusi."
                 : "Zones were not assessed because no maintenance factor was entered. The standard asks for maintained values.";
+            OutdatedZonesReason = et ? "Tsoone ei hinnatud, sest ala sisendeid on pärast arvutust muudetud."
+                : "Zones were not assessed because the area's inputs changed after it was calculated.";
             NoValuesReason = et ? "Tsooni ei hinnatud, sest kõigis punktides pole väärtust." : "A zone was not assessed because not every point has a value.";
             NoRuleReason = et ? "Seda liiki tsooni LightCalcs ei hinda." : "LightCalcs does not assess this kind of zone.";
             ZoneMethodParagraphs = et ? new[]
@@ -221,7 +223,7 @@ namespace LightCalcs.Report
         public readonly string[] MethodParagraphs, DirectMethodParagraphs;
         public readonly string OutsideRooms;
         public readonly string MethodWithFactor, MethodWithoutFactor, ZonesHeading, Zone, ZoneWidth, ZoneMinimum, EscapeRoute, OpenArea,
-            OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason;
+            OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason, OutdatedZonesReason;
         public readonly string[] ZoneMethodParagraphs;
 
         public string ZoneKindName(ZoneKind kind) =>
@@ -229,7 +231,8 @@ namespace LightCalcs.Report
 
         public string NotAssessedReason(ZoneNotAssessedReason reason) =>
             reason == ZoneNotAssessedReason.NoMaintenanceFactor ? NoFactorReason
-            : reason == ZoneNotAssessedReason.NoValues ? NoValuesReason : NoRuleReason;
+            : reason == ZoneNotAssessedReason.NoValues ? NoValuesReason
+            : reason == ZoneNotAssessedReason.Outdated ? OutdatedZonesReason : NoRuleReason;
 
         /// <summary>The notice on everything made from synthetic test data.</summary>
         public string SyntheticNotice => Language == ReportLanguage.Estonian

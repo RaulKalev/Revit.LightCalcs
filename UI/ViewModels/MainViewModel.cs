@@ -88,9 +88,18 @@ namespace LightCalcs.UI.ViewModels
 
         private void ScheduleSave()
         {
-            if (_loading) return;
+            if (_loading || _closed) return;
             _saveTimer.Stop();
             _saveTimer.Start();
+        }
+
+        private bool _closed;
+
+        /// <summary>The window has closed: from now on nothing is saved, so this copy cannot overwrite what a newer window saved.</summary>
+        public void StopSaving()
+        {
+            _closed = true;
+            _saveTimer.Stop();
         }
 
         /// <summary>Writes a pending change now (the window is closing).</summary>
@@ -114,12 +123,13 @@ namespace LightCalcs.UI.ViewModels
             RefreshPreflight();
         }
 
-        // A luminaire or wall row was edited in a table.
+        // A luminaire, wall or zone row was edited in a table.
         private void OnRowChanged(object sender, PropertyChangedEventArgs e)
         {
+            if (sender is ZoneViewModel && !ZoneViewModel.IsEdit(e.PropertyName)) return;
             ScheduleSave();
             if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath)) RefreshPreflight();
-            if (e.PropertyName == nameof(ZoneViewModel.RouteWidth) || e.PropertyName == nameof(ZoneViewModel.ZoneName))
+            if (sender is ZoneViewModel)
             {
                 RefreshZones();
                 RefreshPreflight();
@@ -473,7 +483,7 @@ namespace LightCalcs.UI.ViewModels
 
         private static string RunSummary(CalculationJobOutput output) =>
             $"{output.ReceiverCount} points | " + QuantitySummaryText(output) +
-            $"Time: {output.ComputeTimeSeconds:F2} s";
+            "Time: " + (output.ComputeTimeSeconds < 0.01 ? "under 0.01 s" : $"{output.ComputeTimeSeconds:F2} s");
 
         /// <summary>
         /// "E lx: 0.5–12.0 lx | " — one part per quantity the registry summarises,
@@ -1909,6 +1919,7 @@ namespace LightCalcs.UI.ViewModels
 
         void SaveSettingsCore(bool updateStatus = false)
         {
+            if (_closed) return;
             // The active area (layout, luminaires, Grid page values) goes to the project file
             if (_project != null)
             {

@@ -70,6 +70,7 @@ namespace LightCalcs.UI
             StateChanged += (s, e) => UpdateMaximizedState();
             PreviewKeyDown += OnPreviewKeyDown;
             Closing += OnClosing;
+            Closed += (s, e) => _vm.StopSaving();
         }
 
         private void UpdateDocumentTitle()

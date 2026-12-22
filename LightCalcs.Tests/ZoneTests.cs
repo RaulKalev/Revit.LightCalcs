@@ -346,6 +346,37 @@ namespace LightCalcs.Tests
             Assert.All(fig.Zones, z => Assert.True(z.MinAt.HasValue && z.Evaluated.Count == 1));
         }
 
+        // A verdict is refreshed after every save: if it counted as an edit, saving would never end
+        [Fact]
+        public void ZoneRow_VerdictIsNotAnEdit()
+        {
+            var row = new LightCalcs.UI.ViewModels.ZoneViewModel(Route(2, (0, 1), (6, 1)));
+            var changed = new List<string>();
+            row.PropertyChanged += (s, e) => changed.Add(e.PropertyName);
+            ZoneAssessment verdict = En1838.Assess(Result(ZoneKind.EscapeRoute, 2, 3), 1);
+            row.Assessment = verdict;
+            Assert.NotEmpty(changed);
+            Assert.DoesNotContain(changed, LightCalcs.UI.ViewModels.ZoneViewModel.IsEdit);
+            changed.Clear();
+            row.Assessment = verdict;
+            Assert.Empty(changed);
+            row.RouteWidth = 1.5;
+            row.ZoneName = "North";
+            Assert.Equal(2, changed.Count(LightCalcs.UI.ViewModels.ZoneViewModel.IsEdit));
+        }
+
+        [Fact]
+        public void Report_OutdatedArea_GivesNoVerdict()
+        {
+            CalculationJobInput input = Job(1, Route(2, (0, 1), (6, 1)));
+            AreaAnalysis a = ReportBuilder.Build(new ReportRequest
+            {
+                Areas = { new ReportAreaData { AreaId = "a", AreaName = "A", Input = input, Output = Run(input), Status = AreaResultStatus.Outdated } }
+            }).Areas.Single();
+            Assert.All(a.Zones, z => { Assert.Equal(RoomOutcome.NotAssessed, z.Outcome); Assert.Equal(ZoneNotAssessedReason.Outdated, z.Reason); });
+            Assert.NotEmpty(a.Zones);
+        }
+
         [Fact]
         public void Report_WithoutAFactor_SaysWhyZonesAreNotJudged()
         {

@@ -46,12 +46,19 @@ namespace LightCalcs.UI.ViewModels
             ? ZoneGeometry.Length(_zone.CentreLine).ToString("0.0", CultureInfo.InvariantCulture) + " m"
             : new RoomPolygon { Vertices = _zone.Outline }.Area.ToString("0.0", CultureInfo.InvariantCulture) + " m²";
 
+        /// <summary>
+        /// Whether a change of this property is an edit to save. A verdict is not: it is refreshed after every save, so saving
+        /// again because of it would never end.
+        /// </summary>
+        public static bool IsEdit(string propertyName) => propertyName == nameof(ZoneName) || propertyName == nameof(RouteWidth);
+
         /// <summary>The verdict of the shown results on this zone; null when they do not have it.</summary>
         public ZoneAssessment Assessment
         {
             get => _assessment;
             set
             {
+                if (ReferenceEquals(_assessment, value)) return;
                 _assessment = value;
                 foreach (string p in new[] { nameof(Verdict), nameof(VerdictDetail), nameof(IsPassed), nameof(IsFailed) }) Changed(p);
             }
