@@ -59,7 +59,7 @@ namespace LightCalcs.Tests
         [Fact]
         public void ContourLevels_FixedLevelsWhenGiven_ElseRoundSteps()
         {
-            Assert.Equal(new[] { 0.5, 1.0, 5.0 }, HeatmapMath.ContourLevels(0.40, 7.0, ResultQuantity.Illuminance));
+            Assert.Equal(new[] { 13.0, 16, 19 }, HeatmapMath.ContourLevels(12, 20, ResultQuantity.Ugr));
             var levels = HeatmapMath.ContourLevels(61.3, 82.9, ResultQuantity.SyntheticTest);
             Assert.InRange(levels.Count, 3, 7);
             double step = levels[1] - levels[0];
@@ -71,14 +71,10 @@ namespace LightCalcs.Tests
         [Fact]
         public void ContourLevels_NoFixedLevelInRange_FallsBackToRoundSteps()
         {
-            // 100–500 lx holds none of the fixed illuminance levels (0.5, 1, 5, 10): round steps instead
-            var lux = HeatmapMath.ContourLevels(100, 500, ResultQuantity.Illuminance);
-            Assert.InRange(lux.Count, 3, 7);
-            double step = lux[1] - lux[0];
-            Assert.Contains(step, new[] { 50.0, 100, 200 });
-            Assert.All(lux, l => Assert.True(l > 100 && l < 500 && Math.Abs(Math.IEEERemainder(l, step)) < 1e-9));
-            // A range that holds a fixed level keeps the fixed levels only
-            Assert.Equal(new[] { 10.0 }, HeatmapMath.ContourLevels(8, 40, ResultQuantity.Illuminance));
+            // 30 to 60 holds none of UGR's levels: round steps instead
+            var steps = HeatmapMath.ContourLevels(30, 60, ResultQuantity.Ugr);
+            Assert.InRange(steps.Count, 3, 7);
+            Assert.All(steps, l => Assert.True(l > 30 && l < 60 && Math.Abs(Math.IEEERemainder(l, steps[1] - steps[0])) < 1e-9));
             // Never a level below 0 lx, even for a range that starts below it
             Assert.All(HeatmapMath.ContourLevels(-3, 0.4, ResultQuantity.Illuminance), l => Assert.True(l > 0));
         }

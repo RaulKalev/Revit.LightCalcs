@@ -63,6 +63,12 @@ namespace LightCalcs.UI
             SceneViewer.OnPicture = _vm.AddReportPicture;
             SceneViewer.OnReadModel = _vm.ReadModelForPicture;
 
+            // The plan and the 3D view show the same colour scale
+            PlanViewer.OnScaleChanged = (scale, isFinal) => { if (isFinal) SceneViewer.ShowScale(scale); };
+            SceneViewer.OnScaleChanged = (scale, isFinal) => { if (isFinal) PlanViewer.ShowScale(scale); };
+            PlanViewer.Display = prefs.PlanDisplay;
+            SceneViewer.IsSeamless = prefs.SeamlessColours;
+
             ApplyTextScale();
 
             LightCalcsPage page;
@@ -298,6 +304,8 @@ namespace LightCalcs.UI
                 _theme.CaptureWindowPlacement();
                 _theme.Preferences.LastPage = _page.ToString();
                 _theme.Preferences.PanelWidth = PageColumn.ActualWidth;
+                _theme.Preferences.PlanDisplay = PlanViewer.Display;
+                _theme.Preferences.SeamlessColours = SceneViewer.IsSeamless;
                 _theme.Save();
             }
             catch (Exception ex)

@@ -242,8 +242,8 @@ namespace LightCalcs.Tests
         [Fact]
         public void Contours_FollowTheRangeOfNormalLighting()
         {
-            Assert.Equal(new[] { 50.0, 100, 150, 200, 250 }, HeatmapMath.ContourLevels(8.8, 277, ResultQuantity.Illuminance));
-            Assert.Equal(new[] { 1.0, 5 }, HeatmapMath.ContourLevels(0.6, 8, ResultQuantity.Illuminance));
+            Assert.Equal(new[] { 10.0, 20, 50, 100, 200 }, HeatmapMath.ContourLevels(8.8, 277, ResultQuantity.Illuminance));
+            Assert.Equal(new[] { 1.0, 2, 3, 5, 7.5 }, HeatmapMath.ContourLevels(0.6, 8, ResultQuantity.Illuminance));
             Assert.Equal(new[] { 13.0, 16, 19, 22 }, HeatmapMath.ContourLevels(10, 23, ResultQuantity.Ugr));
         }
 

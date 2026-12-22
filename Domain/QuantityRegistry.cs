@@ -112,6 +112,9 @@ namespace LightCalcs.Domain
         /// <summary>Contour levels drawn when they fall inside the range; null = round steps.</summary>
         public double[] FixedContourLevels { get; set; }
 
+        /// <summary>Contour levels as DIALux evo's "Standard" chooses them, five for each room (<c>StandardIsolines</c>).</summary>
+        public bool HasStandardIsolines { get; set; }
+
         /// <summary>Number format of contour labels.</summary>
         public string ContourLabelFormat { get; set; } = "0.#";
 
@@ -217,8 +220,8 @@ namespace LightCalcs.Domain
                 Decimals = 1,
                 DisplayName = "Illuminance (lx)",
                 Title = "E — Horizontal illuminance",
-                Description = "Horizontal illuminance on the calculation plane (lux). Higher values are drawn green, " +
-                              "lower values red; contour lines at 0.5, 1, 5 and 10 lx.",
+                Description = "Horizontal illuminance on the calculation plane (lux). The plan and the 3D view use DIALux evo's false " +
+                              "colours, a fixed scale: the same colour means the same illuminance in every room.",
                 RenderLabel = "Illuminance",
                 SummaryStyle = QuantitySummaryStyle.Range,
                 SummaryLabel = "Illuminance",
@@ -231,7 +234,7 @@ namespace LightCalcs.Domain
                 LegendTitle = "E lx",
                 LegendSuffix = " lx",
                 ViewerLegendSuffix = " lx",
-                FixedContourLevels = new[] { 0.5, 1.0, 5.0, 10.0 },
+                HasStandardIsolines = true,
                 ContourLabelFormat = "0.#"
             });
 

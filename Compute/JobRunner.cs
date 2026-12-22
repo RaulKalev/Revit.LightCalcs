@@ -185,6 +185,7 @@ namespace LightCalcs.Compute
             output.ReceiverCount = output.Results.Count;
             output.ComputeSummaries();
             output.MaintenanceFactor = input?.MaintenanceFactor;
+            output.BoundaryOffsetM = input?.Settings?.BoundaryOffsetM;
             foreach (ZoneResult z in output.ZoneResults)
                 z.Complete(input.Zones.First(x => x.Id == z.ZoneId), input.ZonePoints.First(x => x.ZoneId == z.ZoneId));
             return output;

@@ -98,8 +98,8 @@ namespace LightCalcs.Report
             "Heledus tuleneb arvutatud valgusest ja peegeldusteguritest; värvid ja valgustite kuju on tinglikud ning mööblit ei näidata.");
         public string SceneDirectNote => L("The brightness follows the calculated direct light, without reflections, so real rooms look brighter; colours and the shape of the luminaires are only indicative.",
             "Heledus tuleneb arvutatud otsesest valgusest ilma peegeldusteta, seega paistab tegelik ruum heledam; värvid ja valgustite kuju on tinglikud.");
-        public string SceneColours => L("Illuminance on the floor, walls and ceiling themselves, not on the calculation plane, so it differs from the values in the tables. Colour range P2–P98.",
-            "Valgustustihedus põrandal, seintel ja laes endil, mitte arvutustasandil, seega erineb see tabelite väärtustest. Värviskaala P2–P98.");
+        public string SceneColours => L("Illuminance on the floor, walls and ceiling themselves, not on the calculation plane, so it differs from the values in the tables. The surface with contour lines is the calculation plane.",
+            "Valgustustihedus põrandal, seintel ja laes endil, mitte arvutustasandil, seega erineb see tabelite väärtustest. Samajoontega pind on arvutustasand.");
         public string NoScene => L("No 3D view: {0}", "3D-vaadet pole: {0}");
 
         public string CalculationObjects => L("Calculation objects", "Arvutuse objektid");

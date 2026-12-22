@@ -320,8 +320,8 @@ namespace LightCalcs.Tests
             ReportAreaData area = Area("1");
             var stats = RoomStatisticsCalculator.Compute(area.Input, area.Output);
             var fig = PlanFigureBuilder.ForRoom(area.Input, area.Output, stats[0], Test, (70, 80), true, false);
-            Assert.Single(fig.Layers);
-            Assert.NotNull(fig.Layers[0].ClipRings);
+            Assert.True(Assert.Single(fig.Picture.Surfaces).HasOutline);
+            Assert.False(fig.ShowColours);
             Assert.Equal(16, fig.Values.Count);
             Assert.All(fig.Values, v => Assert.True(v.Position.X < 4));
             Assert.Equal(1, fig.Values.Count(v => v.IsMin));
@@ -338,9 +338,10 @@ namespace LightCalcs.Tests
             Assert.Equal(0, flat.Values.Count(v => v.IsMax));
 
             var whole = PlanFigureBuilder.ForArea(area.Input, area.Output, Test, true);
-            Assert.Equal(2, whole.Layers.Count);
+            Assert.Equal(new[] { 0, 1 }, whole.Picture.Surfaces.Select(s => s.Room));
+            Assert.True(whole.ShowColours);
             Assert.Equal("L1", whole.Luminaires.Single().Label);
-            Assert.Equal(8, whole.Legend.Count);
+            Assert.InRange(whole.Legend.Count, 2, 8);
             Assert.Equal("A", whole.Rooms[0].Label);
         }
     }

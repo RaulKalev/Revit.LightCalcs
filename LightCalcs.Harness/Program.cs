@@ -219,7 +219,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                     Summarise(run, report);
                     report.Rooms = LightCalcs.Report.RoomStatisticsCalculator.Compute(run.Input, run.Output);
                     ReportChecks.RoomIndices(run.Input, run.Output, ctx);
-                    VisualChecks.Run(run.Input, run.Output, HeatmapMath.ViewerGridSpacing(run.Output.Results), ctx);
+                    VisualChecks.Run(run.Input, run.Output, ctx);
                 }
                 sc.Checks?.Invoke(run, ctx);
 
@@ -233,11 +233,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                     if (images)
                     {
                         foreach (var mode in sc.ViewerModes ?? run.Output.Quantities.ToArray())
-                        {
-                            string file = Path.Combine(dir, $"viewer_{mode}.png");
-                            ViewerImage.Render(run.Input, run.Output, mode, HeatmapMath.ViewerGridSpacing(run.Output.Results), sc.Spec.Name, file);
-                            report.Images.Add(Rel(outDir, file));
-                        }
+                            report.Images.AddRange(ViewerImage.Render(run.Input, run.Output, mode, sc.Spec.Name, dir).Select(f => Rel(outDir, f)));
                         List<FigureZone> zones = PlanFigureBuilder.Zones(run.Input.Zones, En1838.Assess(run.Output));
                         foreach (var mode in sc.RevitModes ?? run.Output.Quantities.ToArray())
                         {

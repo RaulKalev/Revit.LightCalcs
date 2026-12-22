@@ -3,10 +3,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using SkiaSharp.Views.WPF;
@@ -17,14 +17,10 @@ using LightCalcs.Visualization;
 namespace LightCalcs.UI
 {
     /// <summary>
-    /// Real-time 2D results viewer.
-    ///
-    /// Renders boundary walls, picked element symbols and a heatmap of a result quantity onto a
-    /// SkiaSharp surface that WPF GPU-composites via DirectX.
-    ///
-    /// LOD progression: when new results arrive the heatmap is first drawn at
-    /// 4× block size (coarse, instant), then sharpened to 2× after ~350 ms,
-    /// and to native grid resolution after ~700 ms — giving a "focus-in" feel.
+    /// Real-time 2D results viewer. It shows a result the way DIALux evo does, so that who knows that program reads it at
+    /// once: a white sheet with the walls as thin double lines and the luminaires to scale, and on the calculation surface
+    /// isolines, false colours or a value chart (<see cref="PlanPainter"/>, shared with the report). SkiaSharp draws, WPF
+    /// composites. The picture is made in the background when new results arrive.
     ///
     /// Pan: left-drag (glides on after a flick)   Zoom: scroll wheel (smoothed, anchored at the cursor)
     /// Fit: Fit button (animates to the fitted view). Every motion starts from the current view and stops the
@@ -35,24 +31,20 @@ namespace LightCalcs.UI
     /// </summary>
     public partial class PlanViewerControl : System.Windows.Controls.UserControl
     {
-        // ── Heatmap colours: red (low) → green (high) ──
-        // Gradient stops and interpolation live in HeatmapMath so the headless
-        // harness renders exactly the same colours.
+        // ── Colours: the plan is a white sheet in every appearance, as in DIALux evo and in the report ──
+        static readonly SKColor PaperColor  = SKColors.White;
+        static readonly SKColor NoteBg      = new SKColor(0xFF, 0xFF, 0xFF, 0xF0);
+        static readonly SKColor NoteEdge    = new SKColor(0xB4, 0xB4, 0xBA);
+        static readonly SKColor TextBright  = new SKColor(0x1D, 0x1D, 0x1F);
+        static readonly SKColor TextMid     = new SKColor(0x5F, 0x5F, 0x66);
+        static readonly SKColor TextDim     = new SKColor(0x8A, 0x8A, 0x91);
+        static readonly SKColor AccentColor = new SKColor(0x00, 0x7A, 0xFF);
+        static readonly SKColor PassColor   = new SKColor(0x1B, 0x8A, 0x3A);
+        static readonly SKColor FailColor   = new SKColor(0xC4, 0x16, 0x1C);
+        static readonly SKColor NoticeColor = new SKColor(0xB4, 0x46, 0x00);
 
-        static readonly SKColor LuminaireFill    = new SKColor(0x40, 0x90, 0xFF);
-        static readonly SKColor LuminaireRing    = new SKColor(0x80, 0xB8, 0xFF);
-        static readonly SKColor DirColor       = new SKColor(0xFF, 0xFF, 0x60, 200);
-
-        // ── Canvas colours: follow the window's appearance (Viewer.* keys in the palettes) ──
-        SKColor BgColor      = new SKColor(0x1A, 0x1A, 0x1C);
-        SKColor WallColor    = new SKColor(0xAE, 0xB9, 0xC6);
-        SKColor LegendBg     = new SKColor(0x24, 0x24, 0x27, 0xE0);
-        SKColor TextBright   = new SKColor(0xF2, 0xF2, 0xF5);
-        SKColor TextMid      = new SKColor(0xA8, 0xA8, 0xB0);
-        SKColor TextDim      = new SKColor(0x6A, 0x6A, 0x72);
-        SKColor AccentColor  = new SKColor(0x0A, 0x84, 0xFF);
-        SKColor PassColor    = new SKColor(0x32, 0xD7, 0x4B);
-        SKColor FailColor    = new SKColor(0xFF, 0x69, 0x61);
+        readonly SKTypeface _face = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
+        readonly SKTypeface _bold = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default;
 
         // ── View transform ─────────────────────────────────────────────────
         float _panX, _panY;
@@ -120,13 +112,6 @@ namespace LightCalcs.UI
         /// </summary>
         public Action<int, double> OnLuminaireRotated { get; set; }
 
-        // ── LOD state ──────────────────────────────────────────────────────
-        // lodStep = 4 → sample every 4th receiver, draw 4× blocks (coarse)
-        // lodStep = 2 → every 2nd receiver, 2× blocks
-        // lodStep = 1 → all receivers, exact grid spacing (full HD)
-        int             _lodStep = 1;
-        DispatcherTimer _lodTimer;
-
         // ── Flattened geometry caches ──────────────────────────────────────
         readonly List<WallSegment2D>   _walls    = new List<WallSegment2D>();
         // Group of each entry in _walls (same index), for the wall info card
@@ -138,14 +123,18 @@ namespace LightCalcs.UI
         readonly HashSet<LuminaireInstance> _aimableLuminaires = new HashSet<LuminaireInstance>();
         readonly List<LuminaireGroupViewModel> _luminaireGroupSubscriptions = new List<LuminaireGroupViewModel>();
 
-        // ── Heatmap bitmap cache ───────────────────────────────────────────
-        SKBitmap          _heatBitmap;
-        CalculationJobOutput _heatBitmapSource;
-        ResultQuantity _heatBitmapMode;
-        SKRect            _heatWorldRect;
-        double            _heatMinVal, _heatMaxVal;
+        // Outline of each luminaire from its light file, metres; made in the background
+        Dictionary<LuminaireInstance, List<Vec2>> _outlines = new Dictionary<LuminaireInstance, List<Vec2>>();
+        int _outlinesVersion;
 
+        // ── The shown result ───────────────────────────────────────────────
+        PlanPainter      _painter;       // null while it is being made, and without a result
+        int              _pictureVersion;
+        PlanDisplay      _display = PlanDisplay.Isolines;
+        FalseColourScale _scale = FalseColourScale.Standard;
 
+        /// <summary>The user moved a handle of the colour scale (false while it is still held).</summary>
+        public Action<FalseColourScale, bool> OnScaleChanged { get; set; }
 
         struct ProbePin
         {
@@ -166,7 +155,7 @@ namespace LightCalcs.UI
                     c._fitPending = true;
                     c._animateNextFit = true;
                     c.RefreshPinValues();
-                    c.StartLodProgression();
+                    c.MakePicture();
                 }));
 
         public static readonly DependencyProperty WallGroupsSourceProperty =
@@ -203,7 +192,7 @@ namespace LightCalcs.UI
             DependencyProperty.Register(nameof(Mode), typeof(ResultQuantity),
                 typeof(PlanViewerControl),
                 new PropertyMetadata(ResultQuantity.Illuminance,
-                    (d, _) => ((PlanViewerControl)d).Refresh()));
+                    (d, _) => ((PlanViewerControl)d).MakePicture()));
 
         public static readonly DependencyProperty GridSpacingProperty =
             DependencyProperty.Register(nameof(GridSpacing), typeof(double),
@@ -259,34 +248,17 @@ namespace LightCalcs.UI
             WallCard.SizeChanged += (s, e) => PositionWallCard();
             Loaded += (s, e) => ApplyAppearance();
             Unloaded += (s, e) => StopMotion();
+            ScaleBar.ScaleChanged += (scale, isFinal) => { ShowScale(scale); OnScaleChanged?.Invoke(scale, isFinal); };
+            UpdateDisplay();
         }
 
-        /// <summary>
-        /// Re-reads the canvas colours from the active palette (dark, light or high contrast) and redraws.
-        /// Call after the window's theme changes; the WPF parts follow on their own through DynamicResource.
-        /// </summary>
+        /// <summary>Call after the window's theme changes; the plan itself looks the same in every appearance.</summary>
         public void ApplyAppearance()
         {
-            BgColor    = ResourceColor("Viewer.Canvas", BgColor);
-            WallColor  = ResourceColor("Viewer.Wall", WallColor);
-            LegendBg   = ResourceColor("Viewer.Panel", LegendBg);
-            TextBright = ResourceColor("Viewer.Text", TextBright);
-            TextMid    = ResourceColor("Viewer.TextSecondary", TextMid);
-            TextDim    = ResourceColor("Viewer.TextTertiary", TextDim);
-            AccentColor = ResourceColor("Accent", AccentColor);
-            PassColor  = ResourceColor("Status.Ok", PassColor);
-            FailColor  = ResourceColor("Status.Error", FailColor);
             UpdateProbeBtn();
-            Refresh();
+            UpdateDisplay();
         }
 
-        SKColor ResourceColor(string key, SKColor fallback)
-        {
-            object res = TryFindResource(key);
-            if (res is Color c) return new SKColor(c.R, c.G, c.B, c.A);
-            if (res is SolidColorBrush b) return new SKColor(b.Color.R, b.Color.G, b.Color.B, b.Color.A);
-            return fallback;
-        }
         // ── Collection change handler ──────────────────────────────────
         void OnSourceCollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
@@ -326,6 +298,8 @@ namespace LightCalcs.UI
                             _aimableLuminaires.Add(inst);
                 }
 
+            MakeOutlines();
+
             // The wall shown in the card may have gone (walls detected again, group removed)
             if (_selWall != null)
             {
@@ -338,39 +312,109 @@ namespace LightCalcs.UI
             }
         }
 
-        // Mounting changes (ceiling → wall-mounted) change which elements can be aimed; types that are not used are not drawn
+        // Mounting changes (ceiling → wall-mounted) change which elements can be aimed; types that are not used are not drawn;
+        // the light file gives the outline
         void OnLuminaireGroupPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.PhotometryTurnDeg)) MakeOutlines();
             if (e.PropertyName != nameof(LuminaireGroupViewModel.Mounting) && e.PropertyName != nameof(LuminaireGroupViewModel.IsUsed)) return;
             RebuildGeometry();
             Refresh();
         }
 
-        // ── LOD progression ────────────────────────────────────────────────
-        void StartLodProgression()
+        /// <summary>Reads the luminaires' sizes from their light files; until then the old outlines, or small squares, are drawn.</summary>
+        async void MakeOutlines()
         {
-            _lodTimer?.Stop();
-            _lodStep = 4;
-            Refresh();
-
-            int phase = 0;
-            _lodTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-            _lodTimer.Tick += (_, __) =>
+            int version = ++_outlinesVersion;
+            var sources = new List<(LuminaireInstance Instance, ComputeSource Source)>();
+            foreach (LuminaireGroupViewModel svm in _luminaireGroupSubscriptions)
+                if (svm.IsUsed)
+                    foreach (LuminaireInstance inst in svm.GetGroup().Instances)
+                        sources.Add((inst, JobInputBuilder.BuildSource(inst, svm.GetGroup().Mapping, "")));
+            try
             {
-                phase++;
-                if (phase == 1)
+                var outlines = await Task.Run(() =>
                 {
-                    _lodStep = 2;
-                    Refresh();
-                }
-                else
-                {
-                    _lodStep = 1;
-                    Refresh();
-                    _lodTimer.Stop();
-                }
-            };
-            _lodTimer.Start();
+                    var made = new Dictionary<LuminaireInstance, List<Vec2>>();
+                    foreach (var s in sources) made[s.Instance] = Report.LuminaireArticle.OutlineOrPlace(s.Source);
+                    return made;
+                });
+                if (version != _outlinesVersion) return;
+                _outlines = outlines;
+                Refresh();
+            }
+            catch (Exception e) { IO.FileLogger.Log($"Luminaire outlines could not be made: {e}"); }
+        }
+
+        // ── The result's picture ───────────────────────────────────────────
+        /// <summary>Makes the isolines, colours and values of the shown result in the background; until then the plan is without them.</summary>
+        async void MakePicture()
+        {
+            int version = ++_pictureVersion;
+            _painter?.Dispose();
+            _painter = null;
+            UpdateDisplay();
+            CalculationJobOutput output = JobOutput;
+            ResultQuantity mode = Mode;
+            FalseColourScale scale = _scale;
+            if (output == null || output.Results.Count == 0 || !output.Has(mode)) return;
+            try
+            {
+                PlanPainter painter = await Task.Run(() => new PlanPainter(PlanPicture.Of(output, mode, scale)));
+                if (version != _pictureVersion) { painter.Dispose(); return; }
+                _painter = painter;
+                if (!ReferenceEquals(scale, _scale)) Recolour();
+                UpdateDisplay();
+            }
+            catch (Exception e) { IO.FileLogger.Log($"The result could not be drawn on the plan: {e}"); }
+        }
+
+        void Recolour()
+        {
+            if (_painter == null) return;
+            PlanPicture picture = _painter.Picture.With(_scale);
+            if (ReferenceEquals(picture, _painter.Picture)) return;
+            _painter.Dispose();
+            _painter = new PlanPainter(picture);
+        }
+
+        /// <summary>What the plan shows of the result.</summary>
+        public PlanDisplay Display
+        {
+            get => _display;
+            set { _display = Enum.IsDefined(typeof(PlanDisplay), value) ? value : PlanDisplay.Isolines; UpdateDisplay(); }
+        }
+
+        /// <summary>Shows the false colours of another scale.</summary>
+        public void ShowScale(FalseColourScale scale)
+        {
+            if (ReferenceEquals(scale, _scale)) return;
+            _scale = scale;
+            Recolour();
+            UpdateDisplay();
+        }
+
+        // Each button shows its picture; the one that is on already leaves the plan without results
+        void Display_Click(object sender, RoutedEventArgs e)
+        {
+            PlanDisplay wanted = sender == ColoursBtn ? PlanDisplay.FalseColours : sender == ValuesBtn ? PlanDisplay.ValueChart : PlanDisplay.Isolines;
+            Display = _display == wanted ? PlanDisplay.None : wanted;
+        }
+
+        void UpdateDisplay()
+        {
+            void Mark(System.Windows.Controls.Button b, PlanDisplay d) => b?.SetResourceReference(StyleProperty, _display == d ? "ViewerTool.Active" : "ViewerTool");
+            Mark(IsolinesBtn, PlanDisplay.Isolines);
+            Mark(ColoursBtn, PlanDisplay.FalseColours);
+            Mark(ValuesBtn, PlanDisplay.ValueChart);
+            bool scale = _painter != null && _display == PlanDisplay.FalseColours;
+            ScaleFrame.Visibility = scale ? Visibility.Visible : Visibility.Collapsed;
+            if (scale)
+            {
+                QuantityInfo info = QuantityRegistry.Get(Mode);
+                ScaleBar.Show(_painter.Picture.Colours, info.Unit.Length > 0 ? info.Unit : info.ShortName);
+            }
+            Refresh();
         }
 
         void Refresh() => SkCanvas.InvalidateVisual();
@@ -548,7 +592,7 @@ namespace LightCalcs.UI
                 _animateNextFit = false;
             }
 
-            canvas.Clear(BgColor);
+            canvas.Clear(PaperColor);
 
             if (!hasContent)
             {
@@ -557,6 +601,14 @@ namespace LightCalcs.UI
             }
             _hasView = true;
 
+            // The walls lie under the surfaces, which DIALux evo outlines too; names and marks come on top of everything
+            var view = new PlanView(_zoom, _panX, _panY);
+            float unit = PixelScale;
+            PlanPainter.DrawWalls(canvas, view, _walls.Select((s, i) => (s.Start, s.End, JobInputBuilder.IsOpening(_wallOwners[i].GetGroup().WallType) ? 0 : s.ThicknessM)), unit);
+            _painter?.Draw(canvas, view, _display, unit, PlanPainter.MeasureNames(_painter.Picture, view, unit, _bold), isMoving: _zoomAnimating || _fitAnimating);
+            PlanPainter.DrawLuminaires(canvas, view, _luminaires.Select(l => _outlines.TryGetValue(l, out List<Vec2> o) ? o : new List<Vec2> { new Vec2(l.Position.X, l.Position.Y) }), unit);
+            if (_painter != null) PlanPainter.DrawNames(canvas, _painter.Picture, view, unit, _bold);
+
             // ── World-space layer ─────────────────────────────────────────
             // Transform: screenX = worldX * _zoom + _panX
             //            screenY = -worldY * _zoom + _panY   (Y axis flipped)
@@ -564,119 +616,43 @@ namespace LightCalcs.UI
             canvas.Translate(_panX, _panY);
             canvas.Scale(_zoom, -_zoom);
 
-            DrawHeatmap(canvas);
-            DrawContours(canvas);
-            DrawWalls(canvas);
+            DrawSelectedWall(canvas);
             DrawZones(canvas);
-            DrawLuminaires(canvas);
+            DrawAims(canvas);
             DrawPinMarkers(canvas);
 
             canvas.Restore();
 
             // ── Screen-space overlays ─────────────────────────────────────
-            DrawLegend(canvas, w, h);
-            DrawLodBadge(canvas, w, h);
+            DrawNotice(canvas, w);
             DrawScaleBar(canvas, w, h);
-            DrawContourLabels(canvas);
             DrawZoneLabels(canvas, w);
             DrawPinLabels(canvas, w, h);
             DrawAimHint(canvas);
             PositionWallCard();
         }
 
-        // ── Heatmap ────────────────────────────────────────────────────────
-        void DrawHeatmap(SKCanvas canvas)
+        // ── Synthetic test data says so ────────────────────────────────────
+        void DrawNotice(SKCanvas canvas, float width)
         {
-            if (JobOutput == null || JobOutput.Results.Count == 0 || !JobOutput.Has(Mode))
-            {
-                // No results (a new area), or none for this quantity: nothing to draw (and no stale legend)
-                _heatBitmap?.Dispose();
-                _heatBitmap = null;
-                _heatBitmapSource = null;
-                return;
-            }
-
-            // Rebuild bitmap only when the output or mode changes.
-            if (_heatBitmap == null ||
-                !ReferenceEquals(_heatBitmapSource, JobOutput) ||
-                _heatBitmapMode != Mode)
-            {
-                var results = JobOutput.Results;
-                double[] vals = JobOutput.ValuesOf(Mode);
-
-                (_heatMinVal, _heatMaxVal) = HeatmapMath.ComputeViewerRange(vals, Mode);
-
-                _heatBitmap?.Dispose();
-                // Spacing comes from the results themselves, not the live Grid Spacing field,
-                // so editing that field after a run can't scramble the bitmap.
-                double spacing = HeatmapMath.ViewerGridSpacing(results);
-                _heatBitmap       = BuildHeatmapBitmap(results, vals, _heatMinVal, _heatMaxVal - _heatMinVal, spacing, out _heatWorldRect);
-                _heatBitmapSource = JobOutput;
-                _heatBitmapMode   = Mode;
-            }
-
-            if (_heatBitmap == null) return;
-
-            // Bilinear filtering gives smooth zoom-independent interpolation
-            // between grid cells — no blur needed, no zoom-dependent artefacts.
-            using var paint = new SKPaint { FilterQuality = SKFilterQuality.Medium };
-            canvas.DrawBitmap(_heatBitmap, _heatWorldRect, paint);
+            if (_painter == null || !QuantityRegistry.Get(_painter.Picture.Quantity).IsSyntheticTestData) return;
+            using var text = new SKPaint { Color = NoticeColor, TextSize = 12f * PixelScale, IsAntialias = true, Typeface = _bold, TextAlign = SKTextAlign.Center };
+            canvas.DrawText(QuantityRegistry.Get(_painter.Picture.Quantity).LegendTitle, width / 2, 64f * PixelScale, text);
         }
 
-        SKBitmap BuildHeatmapBitmap(
-            List<ReceiverResult> results, double[] vals,
-            double minVal, double range, double spacing, out SKRect worldRect)
+        // ── The wall of the info card ──────────────────────────────────────
+        void DrawSelectedWall(SKCanvas canvas)
         {
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, minVal, range, spacing, QuantityRegistry.IsRegistered(Mode) ? QuantityRegistry.Get(Mode) : null);
-            if (grid == null) { worldRect = SKRect.Empty; return null; }
-
-            var bmp = new SKBitmap(grid.Cols, grid.Rows, SKColorType.Bgra8888, SKAlphaType.Premul);
-            bmp.Erase(SKColors.Transparent);
-
-            for (int row = 0; row < grid.Rows; row++)
-            {
-                for (int col = 0; col < grid.Cols; col++)
-                {
-                    int idx = row * grid.Cols + col;
-                    if (!grid.Filled[idx]) continue;
-                    Rgba c = grid.Pixels[idx];
-                    bmp.SetPixel(col, row, new SKColor(c.R, c.G, c.B, c.A));
-                }
-            }
-
-            worldRect = new SKRect(
-                (float)grid.WorldLeft, (float)grid.WorldBottom,
-                (float)grid.WorldRight, (float)grid.WorldTop);
-            return bmp;
-        }
-
-        // ── Walls ──────────────────────────────────────────────────────────
-        void DrawWalls(SKCanvas canvas)
-        {
-            if (_walls.Count == 0) return;
-
-            // Keep stroke at a constant 2 screen-pixels regardless of zoom
-            float sw = 2f / _zoom;
-
+            // Wall shown in the info card: its whole group in the accent colour, the clicked segment stronger
+            if (_selWall == null) return;
             using var paint = new SKPaint
             {
-                Color       = WallColor,
-                StrokeWidth = sw,
+                Color       = AccentColor.WithAlpha(0xB0),
+                StrokeWidth = 3f * PixelScale / _zoom,
                 Style       = SKPaintStyle.Stroke,
                 IsAntialias = true,
                 StrokeCap   = SKStrokeCap.Round,
             };
-
-            foreach (var w in _walls)
-                canvas.DrawLine(
-                    (float)w.Start.X, (float)w.Start.Y,
-                    (float)w.End.X,   (float)w.End.Y,
-                    paint);
-
-            // Wall shown in the info card: its whole group in the accent colour, the clicked segment stronger
-            if (_selWall == null) return;
-            paint.Color       = AccentColor.WithAlpha(0xB0);
-            paint.StrokeWidth = 3f * PixelScale / _zoom;
             for (int i = 0; i < _walls.Count; i++)
             {
                 if (_wallOwners[i] != _selWall) continue;
@@ -696,7 +672,7 @@ namespace LightCalcs.UI
         SKColor ZoneColor(Report.RoomOutcome o) =>
             o == Report.RoomOutcome.Pass ? PassColor : o == Report.RoomOutcome.Fail ? FailColor : AccentColor;
 
-        // The evaluated part's outline in the verdict's colour (on a dark or light edge, so it shows on the heatmap),
+        // The evaluated part's outline in the verdict's colour (on a white edge, so it shows on the colours),
         // the centre line dashed and the place of the lowest value as a square
         void DrawZones(SKCanvas canvas)
         {
@@ -705,7 +681,7 @@ namespace LightCalcs.UI
             foreach (Report.FigureZone z in Zones)
             {
                 SKColor color = ZoneColor(z.Outcome);
-                using var edge = new SKPaint { Color = BgColor.WithAlpha(0xC0), StrokeWidth = 5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true };
+                using var edge = new SKPaint { Color = PaperColor.WithAlpha(0xC0), StrokeWidth = 5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true };
                 using var line = new SKPaint { Color = color, StrokeWidth = 2.5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true };
                 foreach (var ring in z.Evaluated)
                 {
@@ -743,8 +719,9 @@ namespace LightCalcs.UI
         void DrawZoneLabels(SKCanvas canvas, float width)
         {
             if (Zones == null || Zones.Count == 0) return;
-            using var text = new SKPaint { TextSize = 11f * PixelScale, IsAntialias = true, Typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default };
-            using var bg = new SKPaint { Color = LegendBg, IsAntialias = true };
+            using var text = new SKPaint { TextSize = 11f * PixelScale, IsAntialias = true, Typeface = _face };
+            using var bg = new SKPaint { Color = NoteBg, IsAntialias = true };
+            using var edge = new SKPaint { Color = NoteEdge, Style = SKPaintStyle.Stroke, StrokeWidth = PixelScale, IsAntialias = true };
             var placed = new List<SKRect>();
             foreach (Report.FigureZone z in Zones)
             {
@@ -762,70 +739,35 @@ namespace LightCalcs.UI
                 placed.Add(box);
                 text.Color = z.Outcome == Report.RoomOutcome.NotAssessed ? TextBright : ZoneColor(z.Outcome);
                 canvas.DrawRoundRect(box, h * 0.5f, h * 0.5f, bg);
+                canvas.DrawRoundRect(box, h * 0.5f, h * 0.5f, edge);
                 canvas.DrawText(label, box.Left + pad, box.MidY + text.TextSize * 0.35f, text);
             }
         }
 
-        // ── Luminaire symbols ────────────────────────────────────────────────
-        void DrawLuminaires(SKCanvas canvas)
+        // ── Aim of wall-mounted luminaires, and the group letters ──────────
+        void DrawAims(SKCanvas canvas)
         {
-            if (_luminaires.Count == 0) return;
-
-            // Radius: 8 screen-pixels, minimum 0.25 m in world space
-            float radius = Math.Max(0.25f, 8f / _zoom);
-            float sw     = 1.5f / _zoom;
-
-            using var fill   = new SKPaint { Color = LuminaireFill.WithAlpha(200), Style = SKPaintStyle.Fill, IsAntialias = true };
-            using var ring   = new SKPaint { Color = LuminaireRing,   StrokeWidth = sw, Style = SKPaintStyle.Stroke, IsAntialias = true };
-            using var dir    = new SKPaint { Color = DirColor,       StrokeWidth = sw, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round };
-
+            float px = PixelScale / _zoom, radius = Math.Max(0.25f, 8f * px);
+            using var dir = new SKPaint { Color = AccentColor, StrokeWidth = 1.5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round };
+            using var letter = new SKPaint { Color = AccentColor, TextSize = 11f * PixelScale, IsAntialias = true, Typeface = _bold };
             foreach (var s in _luminaires)
             {
-                float sx = (float)s.Position.X;
-                float sy = (float)s.Position.Y;
-
-                // Project FacingDirection to XY plane for direction indicator
-                float dx = (float)s.FacingDirection.X;
-                float dy = (float)s.FacingDirection.Y;
+                float sx = (float)s.Position.X, sy = (float)s.Position.Y;
+                float dx = (float)s.FacingDirection.X, dy = (float)s.FacingDirection.Y;
                 float hLen = (float)Math.Sqrt(dx * dx + dy * dy);
-
                 if (hLen > 0.15f && _aimableLuminaires.Contains(s))
-                {
-                    // Scale the indicator to 2.5× the symbol radius
-                    float scale = radius * 2.5f / hLen;
-                    canvas.DrawLine(sx, sy, sx + dx * scale, sy + dy * scale, dir);
-                }
+                    canvas.DrawLine(sx, sy, sx + dx * radius * 2.5f / hLen, sy + dy * radius * 2.5f / hLen, dir);
 
-                canvas.DrawCircle(sx, sy, radius, fill);
-                canvas.DrawCircle(sx, sy, radius, ring);
+                // Aimable luminaire under the cursor or being dragged: a ring says it can be grabbed
+                if (s == _hoverLum || s == _rotatingLum) canvas.DrawCircle(sx, sy, radius * 1.7f, dir);
 
-                // Aimable luminaire under the cursor or being dragged: a halo says it can be grabbed
-                if (s == _hoverLum || s == _rotatingLum)
-                {
-                    using var halo = new SKPaint { Color = DirColor, StrokeWidth = 2f * sw, Style = SKPaintStyle.Stroke, IsAntialias = true };
-                    canvas.DrawCircle(sx, sy, radius * 1.7f, halo);
-                }
-
-                // Draw the group label (A/B) centered on the luminaire icon
-                if (!string.IsNullOrEmpty(s.Group))
-                {
-                    canvas.Save();
-                    canvas.Translate(sx, sy);
-                    // Undo the world-space zoom and Y-flip so text renders upright at screen-pixel size
-                    canvas.Scale(1f / _zoom, -1f / _zoom);
-                    float fontSize = 9f;
-                    using var labelPaint = new SKPaint
-                    {
-                        Color       = SKColors.White,
-                        TextSize    = fontSize,
-                        IsAntialias = true,
-                        TextAlign   = SKTextAlign.Center,
-                        Typeface    = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
-                        FakeBoldText = true
-                    };
-                    canvas.DrawText(s.Group, 0f, fontSize * 0.35f, labelPaint);
-                    canvas.Restore();
-                }
+                // The group (A/B) beside the luminaire, upright at screen size
+                if (string.IsNullOrEmpty(s.Group)) continue;
+                canvas.Save();
+                canvas.Translate(sx, sy);
+                canvas.Scale(1f / _zoom, -1f / _zoom);
+                canvas.DrawText(s.Group, 6f * PixelScale, -6f * PixelScale, letter);
+                canvas.Restore();
             }
         }
 
@@ -847,109 +789,25 @@ namespace LightCalcs.UI
                 Color       = TextBright,
                 TextSize    = 11f * PixelScale,
                 IsAntialias = true,
-                Typeface    = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
+                Typeface    = _face,
             };
-            using var bg = new SKPaint { Color = LegendBg, Style = SKPaintStyle.Fill, IsAntialias = true };
+            using var bg = new SKPaint { Color = NoteBg, Style = SKPaintStyle.Fill, IsAntialias = true };
+            using var edge = new SKPaint { Color = NoteEdge, Style = SKPaintStyle.Stroke, StrokeWidth = PixelScale, IsAntialias = true };
             float tw = tf.MeasureText(text);
             float padX = 6f * PixelScale, h = 18f * PixelScale;
             float bx = sx + r + 4f * PixelScale;
             float by = sy - h * 0.5f;
             canvas.DrawRoundRect(bx, by, tw + 2 * padX, h, h * 0.5f, h * 0.5f, bg);
+            canvas.DrawRoundRect(bx, by, tw + 2 * padX, h, h * 0.5f, h * 0.5f, edge);
             canvas.DrawText(text, bx + padX, by + h * 0.5f + tf.TextSize * 0.35f, tf);
-        }
-
-        // ── Colour legend (screen-space) ───────────────────────────────────
-        void DrawLegend(SKCanvas canvas, float cw, float ch)
-        {
-            if (_heatBitmap == null) return;  // nothing rendered yet
-
-            QuantityInfo info = QuantityRegistry.Get(Mode);
-
-            // Use the same range that was used to build the heatmap bitmap
-            double minVal = _heatMinVal;
-            double maxVal = _heatMaxVal;
-
-            const float swW  = 16f;
-            const float swH  = 18f;
-            const float gap  = 2f;
-            const float pad  = 8f;
-            const float txtX = swW + 6f;
-            using var header = new SKPaint
-            {
-                Color       = TextMid,
-                TextSize    = 10f,
-                IsAntialias = true,
-                Typeface    = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
-            };
-            // Synthetic test data says so in the legend, on as many lines as it needs
-            string[] title = info.IsSyntheticTestData
-                ? info.LegendTitle.Split(new[] { " – " }, StringSplitOptions.RemoveEmptyEntries)
-                : new[] { info.LegendTitle };
-            float titleH  = 14f * title.Length;
-            Rgba[] heatColors = HeatmapMath.ViewerLegendColors(info);
-            float panelW  = 108f;
-            foreach (string line in title) panelW = Math.Max(panelW, header.MeasureText(line));
-            float totalH  = (swH + gap) * heatColors.Length + pad + titleH - 14f;
-            float ox      = cw - panelW - 6f;
-            float oy      = 10f;
-
-            using var bg = new SKPaint { Color = LegendBg, Style = SKPaintStyle.Fill };
-            canvas.DrawRoundRect(ox - pad, oy - pad, panelW + pad * 2f, totalH + pad, 4f, 4f, bg);
-
-            using var swatch = new SKPaint { Style = SKPaintStyle.Fill };
-            using var tf = new SKPaint
-            {
-                Color      = TextBright,
-                TextSize   = 10f,
-                IsAntialias = true,
-                Typeface   = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
-            };
-            if (info.IsSyntheticTestData) header.Color = TextBright;
-            for (int li = 0; li < title.Length; li++)
-                canvas.DrawText(title[li], ox, oy + 1f + 14f * li, header);
-
-            float rowStart = oy + titleH;
-            // Draw bands from high (top) to low (bottom) so the legend reads max→min top-down
-            for (int i = heatColors.Length - 1; i >= 0; i--)
-            {
-                int row = heatColors.Length - 1 - i;
-                float sy = rowStart + row * (swH + gap);
-
-                swatch.Color = new SKColor(heatColors[i].R, heatColors[i].G, heatColors[i].B);
-                canvas.DrawRect(ox, sy, swW, swH, swatch);
-
-                double lo = minVal + (maxVal - minVal) * i       / heatColors.Length;
-                double hi = minVal + (maxVal - minVal) * (i + 1) / heatColors.Length;
-                string label = HeatmapMath.ViewerLegendLabel(lo, hi, info);
-                canvas.DrawText(label, ox + txtX, sy + swH - 4f, tf);
-            }
-        }
-
-        // ── LOD quality badge ──────────────────────────────────────────────
-        void DrawLodBadge(SKCanvas canvas, float cw, float ch)
-        {
-            if (JobOutput == null || JobOutput.Results.Count == 0) return;
-
-            string label = _lodStep == 1 ? "HD" : _lodStep == 2 ? "▲HD" : "...";
-            var color = _lodStep == 1
-                ? new SKColor(0x40, 0xCC, 0x60)
-                : new SKColor(0xFF, 0xA0, 0x40);
-
-            using var paint = new SKPaint
-            {
-                Color      = color,
-                TextSize   = 10f,
-                IsAntialias = true,
-                Typeface   = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
-            };
-            canvas.DrawText(label, 10f, ch - 8f, paint);
         }
 
         // ── Scale bar ──────────────────────────────────────────────────────
         void DrawScaleBar(SKCanvas canvas, float cw, float ch)
         {
             // Target bar: roughly 80 px wide → find nearest nice world distance
-            float targetPx = 80f;
+            float unit = PixelScale;
+            float targetPx = 80f * unit;
             float worldDist = targetPx / _zoom;
 
             // Round to a nice number
@@ -957,51 +815,54 @@ namespace LightCalcs.UI
             float barWorld = nice.OrderBy(n => Math.Abs(n - worldDist)).First();
             float barPx    = barWorld * _zoom;
 
-            float bx = 10f;
-            float by = ch - 22f;
+            // Above the colour scale when there is one
+            float bx = 12f * unit;
+            float by = ch - 14f * unit - (ScaleFrame.Visibility == Visibility.Visible ? (float)(ScaleFrame.ActualHeight + 8) * unit : 0f);
 
             using var linePaint = new SKPaint
             {
                 Color = TextMid,
-                StrokeWidth = 1.5f,
+                StrokeWidth = 1.5f * unit,
                 Style = SKPaintStyle.Stroke,
                 IsAntialias = true,
             };
             using var textPaint = new SKPaint
             {
                 Color      = TextMid,
-                TextSize   = 9f,
+                TextSize   = 10f * unit,
+                TextAlign  = SKTextAlign.Center,
                 IsAntialias = true,
-                Typeface   = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
+                Typeface   = _face,
             };
 
             // Horizontal line with end ticks
             canvas.DrawLine(bx, by, bx + barPx, by, linePaint);
-            canvas.DrawLine(bx, by - 3f, bx, by + 3f, linePaint);
-            canvas.DrawLine(bx + barPx, by - 3f, bx + barPx, by + 3f, linePaint);
+            canvas.DrawLine(bx, by - 3f * unit, bx, by + 3f * unit, linePaint);
+            canvas.DrawLine(bx + barPx, by - 3f * unit, bx + barPx, by + 3f * unit, linePaint);
 
             string label = barWorld >= 1f ? $"{barWorld:F0} m" : $"{barWorld * 100f:F0} cm";
-            canvas.DrawText(label, bx + barPx * 0.5f - 12f, by - 5f, textPaint);
+            canvas.DrawText(label, bx + barPx * 0.5f, by - 5f * unit, textPaint);
         }
 
         // ── Empty state message ────────────────────────────────────────────
         void DrawEmptyMessage(SKCanvas canvas, float cw, float ch)
         {
+            float unit = PixelScale;
             using var primary = new SKPaint
             {
                 Color      = TextMid,
-                TextSize   = 13f,
+                TextSize   = 13f * unit,
                 IsAntialias = true,
-                Typeface   = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default,
+                Typeface   = _face,
                 TextAlign  = SKTextAlign.Center,
             };
             using var hint = primary.Clone();
-            hint.TextSize = 10f;
+            hint.TextSize = 10f * unit;
             hint.Color    = TextDim;
 
-            canvas.DrawText("Select boundary lines or pick luminaires",     cw * 0.5f, ch * 0.5f - 12f, primary);
-            canvas.DrawText("to see the 2D scene, then run the calculation.",    cw * 0.5f, ch * 0.5f + 6f,  primary);
-            canvas.DrawText("Pan: left-drag  ·  Zoom: scroll wheel",      cw * 0.5f, ch * 0.5f + 26f, hint);
+            canvas.DrawText("Select boundary lines or pick luminaires",     cw * 0.5f, ch * 0.5f - 12f * unit, primary);
+            canvas.DrawText("to see the 2D scene, then run the calculation.",    cw * 0.5f, ch * 0.5f + 6f * unit, primary);
+            canvas.DrawText("Pan: left-drag  ·  Zoom: scroll wheel",      cw * 0.5f, ch * 0.5f + 26f * unit, hint);
         }
 
         // ── Input: mouse ───────────────────────────────────────────────────
@@ -1126,6 +987,7 @@ namespace LightCalcs.UI
                 else _rotatingLum.FacingDirection = _rotateStartFacing;
                 _rotatingLum = null;
                 SkCanvas.ReleaseMouseCapture();
+                MakeOutlines();
                 Refresh();
                 return;
             }
@@ -1206,89 +1068,6 @@ namespace LightCalcs.UI
         }
 
         // ── Probe button ───────────────────────────────────────────────────
-        // ── Contour lines ──────────────────────────────────────────────────
-        bool _showContours;
-        List<Report.FigureIsoline> _contours;
-        CalculationJobOutput _contoursSource;
-        ResultQuantity _contoursMode;
-
-        void ContoursBtn_Click(object sender, RoutedEventArgs e)
-        {
-            _showContours = !_showContours;
-            if (TryFindResource(_showContours ? "ViewerTool.Active" : "ViewerTool") is Style style)
-                ContoursBtn.Style = style;
-            ContoursBtn.ToolTip = _showContours
-                ? "Contour lines are on. Click to hide them."
-                : "Contour lines: isolines (lines of equal value) on the heatmap";
-            Refresh();
-        }
-
-        /// <summary>The same contour lines as the report's plans (per room, round levels of the colour range).</summary>
-        void DrawContours(SKCanvas canvas)
-        {
-            if (!_showContours || _heatBitmap == null || JobOutput == null || JobOutput.Results.Count == 0) return;
-            if (_contours == null || !ReferenceEquals(_contoursSource, JobOutput) || _contoursMode != Mode)
-            {
-                var results = JobOutput.Results;
-                double[] vals = JobOutput.ValuesOf(Mode);
-                HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, _heatMinVal, _heatMaxVal - _heatMinVal,
-                    HeatmapMath.ViewerGridSpacing(results));
-                _contours = Report.PlanFigureBuilder.Isolines(grid, JobOutput, Mode, _heatMinVal, _heatMaxVal);
-                _contoursSource = JobOutput;
-                _contoursMode = Mode;
-            }
-            using var paint = new SKPaint
-            {
-                Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1.2f * PixelScale / _zoom,
-                Color = new SKColor(0, 0, 0, 160),
-                IsAntialias = true
-            };
-            foreach (var iso in _contours)
-                foreach (var line in iso.Lines)
-                {
-                    if (line.Count < 2) continue;
-                    using var path = new SKPath();
-                    path.MoveTo((float)line[0].X, (float)line[0].Y);
-                    for (int i = 1; i < line.Count; i++) path.LineTo((float)line[i].X, (float)line[i].Y);
-                    canvas.DrawPath(path, paint);
-                }
-        }
-
-        /// <summary>Each level's value at the middle of its longest line, in screen space.</summary>
-        void DrawContourLabels(SKCanvas canvas)
-        {
-            if (!_showContours || _contours == null || _heatBitmap == null) return;
-            using var text = new SKPaint
-            {
-                Color = new SKColor(0x10, 0x10, 0x10),
-                TextSize = 11f * PixelScale,
-                IsAntialias = true,
-                Typeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default
-            };
-            using var halo = text.Clone();
-            halo.Color = new SKColor(0xFF, 0xFF, 0xFF, 220);
-            halo.Style = SKPaintStyle.Stroke;
-            halo.StrokeWidth = 3f * PixelScale;
-            foreach (var iso in _contours)
-            {
-                List<Vec2> longest = null;
-                double best = 0;
-                foreach (var line in iso.Lines)
-                {
-                    double len = 0;
-                    for (int i = 1; i < line.Count; i++) len += Vec2.Distance(line[i - 1], line[i]);
-                    if (len > best) { best = len; longest = line; }
-                }
-                if (longest == null || best * _zoom < 60 * PixelScale) continue;
-                Vec2 mid = longest[longest.Count / 2];
-                float sx = (float)mid.X * _zoom + _panX, sy = -(float)mid.Y * _zoom + _panY;
-                float tw = text.MeasureText(iso.Label);
-                canvas.DrawText(iso.Label, sx - tw / 2, sy + 4f * PixelScale, halo);
-                canvas.DrawText(iso.Label, sx - tw / 2, sy + 4f * PixelScale, text);
-            }
-        }
-
         void ProbeBtn_Click(object sender, RoutedEventArgs e)
         {
             _probeMode = !_probeMode;
@@ -1530,12 +1309,11 @@ namespace LightCalcs.UI
         void DrawPinLabels(SKCanvas canvas, float cw, float ch)
         {
             if (_probePins.Count == 0 || JobOutput == null) return;
-            using var typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default;
             using var bgPaint   = new SKPaint { Color = new SKColor(0x12, 0x12, 0x12, 0xEE), Style = SKPaintStyle.Fill };
             using var brdPaint  = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 0xB0), StrokeWidth = 1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
             using var stemPaint = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40, 0x80), StrokeWidth = 1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
-            using var hdrPaint  = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40), TextSize = 10f, Typeface = typeface, IsAntialias = true };
-            using var valPaint  = new SKPaint { Color = new SKColor(0xCC, 0xCC, 0xCC), TextSize = 9.5f, Typeface = typeface, IsAntialias = true };
+            using var hdrPaint  = new SKPaint { Color = new SKColor(0xFF, 0xE0, 0x40), TextSize = 10f, Typeface = _face, IsAntialias = true };
+            using var valPaint  = new SKPaint { Color = new SKColor(0xCC, 0xCC, 0xCC), TextSize = 9.5f, Typeface = _face, IsAntialias = true };
 
             const float lineH = 13f;
             const float padX  = 6f;

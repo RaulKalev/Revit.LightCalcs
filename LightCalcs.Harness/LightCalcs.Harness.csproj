@@ -37,6 +37,11 @@
     <Compile Include="../Visualization/HeatmapMath.cs" />
     <Compile Include="../Visualization/ZoneDrawing.cs" />
     <Compile Include="../Visualization/Scene*.cs" />
+    <Compile Include="../Visualization/FalseColourScale.cs" />
+    <Compile Include="../Visualization/StrokeFont.cs" />
+    <Compile Include="../Visualization/PlanPicture.cs" />
+    <Compile Include="../Visualization/PlanPainter.cs" />
+    <Compile Include="../Visualization/ColourBarPainter.cs" />
 
     <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
     <Compile Include="../Report/*.cs" />

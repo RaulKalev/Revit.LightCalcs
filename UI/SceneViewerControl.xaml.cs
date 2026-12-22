@@ -28,6 +28,9 @@ namespace LightCalcs.UI
     /// while one moves. Pictures for a file or the report are drawn by <see cref="SceneRenderer"/> in the same colours.
     /// Furniture, doors and windows come from the model in Revit (<see cref="SceneFurnisher"/>): only to be seen.
     ///
+    /// In false colours it looks as in DIALux evo: the same colours on every surface, and the calculation surface with its
+    /// isolines lying in the room (<see cref="ScenePlane"/>), above a scale shared with the plan (<see cref="ColourScaleBar"/>).
+    ///
     /// Left-drag turns, right- or middle-drag moves, the wheel goes closer. Double-click a floor to stand there.
     /// The camera button makes a photorealistic picture of the building in Revit (<see cref="PhotoRenderer"/>); it stays until
     /// the view moves.
@@ -40,7 +43,12 @@ namespace LightCalcs.UI
         CalculationJobInput _input;          // the job the scene was made from
         SceneCamera _camera;
         SceneShading _shading = SceneShading.Light;
-        (double Min, double Max) _range;
+        ScenePlane _plane;                   // the calculation surfaces with their isolines
+        FalseColourScale _scale = FalseColourScale.Standard;
+        bool _withPlane = true;
+
+        /// <summary>The grey behind the rooms, the same in every appearance.</summary>
+        static readonly Color Back = Color.FromRgb(0x54, 0x54, 0x54);
         int _insideRoom = -1;
 
         string _sceneJob = "";               // the job the scene, or the message about it, belongs to
@@ -89,6 +97,16 @@ namespace LightCalcs.UI
         /// </summary>
         public Func<CalculationJobInput, Vec3, Vec3, Func<Vec3, Vec3, bool>, Task<PhotoModel>> OnReadModel { get; set; }
 
+        /// <summary>The user moved a handle of the colour scale (false while it is still held).</summary>
+        public Action<FalseColourScale, bool> OnScaleChanged { get; set; }
+
+        /// <summary>The false colours run into each other instead of changing in steps.</summary>
+        public bool IsSeamless
+        {
+            get => ScaleBar.IsSeamless;
+            set { ScaleBar.ShowChoices(value, ScaleBar.IsLuminance, _scene?.HasReflections ?? false); MakeModels(); }
+        }
+
         public SceneViewerControl()
         {
             InitializeComponent();
@@ -104,7 +122,20 @@ namespace LightCalcs.UI
             SizeChanged += (s, e) => PlaceTools();
             SkCanvas.LostMouseCapture += (s, e) => _isTurning = _isPanning = false;
             Unloaded += (s, e) => { StopCounting(); _loading?.Cancel(); _photoWork?.Cancel(); };
+            ScaleBar.ScaleChanged += (scale, isFinal) => { if (isFinal) ShowScale(scale); OnScaleChanged?.Invoke(scale, isFinal); };
+            ScaleBar.ChoiceChanged += () => { DropPhoto(); UpdateTools(); MakeModels(); ShowReading(null); };
+            ScaleBar.ShowChoices(false, false, false);
+            _card.SetBackground(Back);
             UpdateTools();
+        }
+
+        /// <summary>Shows the false colours of another scale.</summary>
+        public void ShowScale(FalseColourScale scale)
+        {
+            if (ReferenceEquals(scale, _scale)) return;
+            _scale = scale;
+            ScaleBar.Show(scale, "");
+            if (_shading == SceneShading.FalseColours) MakeModels();
         }
 
         /// <summary>In a narrow view the tools go under the window's Plan / 3D switch, which is in the middle at the top.</summary>
@@ -114,12 +145,8 @@ namespace LightCalcs.UI
             ToolsFrame.Margin = new Thickness(edge, ToolsFrame.ActualWidth + 2 * edge + switchHalf > ActualWidth / 2 ? below : edge, edge, edge);
         }
 
-        public void ApplyAppearance()
-        {
-            SkCanvas.InvalidateVisual();
-            _card.SetBackground(ResourceColor("Viewer.Canvas", Color.FromRgb(0x1A, 0x1A, 0x1C)));
-            ShowLegend();
-        }
+        /// <summary>Call after the window's theme changes; the view itself looks the same in every appearance.</summary>
+        public void ApplyAppearance() => UpdateTools();
 
         // ------------------------------------------------------------------ the scene
 
@@ -142,13 +169,16 @@ namespace LightCalcs.UI
             string problem = null;
             SurfaceScene scene = null;
             CalculationJobInput input = null;
+            ScenePlane plane = null;
             try
             {
                 scene = await Task.Run(() =>
                 {
                     input = JobSerializer.TryLoadInput(job);
                     if (input == null) throw new InvalidOperationException("The saved calculation is not on this computer. Calculate the area again.");
-                    return SurfaceSceneBuilder.ForJob(input, cts.Token, progress);
+                    SurfaceScene made = SurfaceSceneBuilder.ForJob(input, cts.Token, progress);
+                    plane = ScenePlane.Of(made, PlanPicture.Of(output, ResultQuantity.Illuminance, null));
+                    return made;
                 });
             }
             catch (OperationCanceledException) { }
@@ -166,14 +196,15 @@ namespace LightCalcs.UI
             string area = (output.AreaId ?? "") + "|" + input.Mode;
             if (area != _sceneArea) _camera = null;
             _sceneArea = area;
-            SetScene(scene);
+            SetScene(scene, plane);
             _input = input;
             Furnish(false);
         }
 
-        void SetScene(SurfaceScene scene)
+        void SetScene(SurfaceScene scene, ScenePlane plane = null)
         {
             _scene = scene;
+            _plane = plane;
             _input = null;
             _photoWork?.Cancel();
             DropPhoto();
@@ -183,7 +214,7 @@ namespace LightCalcs.UI
             _furnitureProblem = "";
             if (scene != null)
             {
-                _range = SceneRenderer.Range(scene);
+                ScaleBar.ShowChoices(ScaleBar.IsSeamless, ScaleBar.IsLuminance, scene.HasReflections);
                 if (_camera == null) { _insideRoom = -1; _camera = SceneCamera.Overview(scene, Aspect); }
             }
             UpdateTools();
@@ -230,7 +261,8 @@ namespace LightCalcs.UI
 
         SceneStyle StyleOf(int samples, Color background) => new SceneStyle
         {
-            Shading = _shading, MinLux = _range.Min, MaxLux = _range.Max, Samples = samples, Background = new Rgba(background.R, background.G, background.B)
+            Shading = _shading, Scale = _scale, IsSeamless = ScaleBar.IsSeamless, IsLuminance = ScaleBar.IsLuminance, Plane = _withPlane ? _plane : null, Samples = samples,
+            Background = new Rgba(background.R, background.G, background.B)
         };
 
         /// <summary>Makes the triangles of the shown scene in the shown colours; the old ones stay until then.</summary>
@@ -246,7 +278,6 @@ namespace LightCalcs.UI
                 if (version != _version) return;
                 _card.Show(meshes);
                 _hasModels = true;
-                ApplyAppearance();
                 ShowCard();
                 _card.Look(_camera);
             }
@@ -271,52 +302,11 @@ namespace LightCalcs.UI
             canvas.Clear(SKColors.Transparent);
             if (_photo != null)
             {
-                Color back = ResourceColor("Viewer.Canvas", Color.FromRgb(0x1A, 0x1A, 0x1C));
-                canvas.Clear(new SKColor(back.R, back.G, back.B));
+                canvas.Clear(new SKColor(Back.R, Back.G, Back.B));
                 float k = Math.Min((float)e.Info.Width / _photo.Width, (float)e.Info.Height / _photo.Height), w = _photo.Width * k, h = _photo.Height * k;
                 using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High })
                     canvas.DrawBitmap(_photo, SKRect.Create((e.Info.Width - w) / 2, (e.Info.Height - h) / 2, w, h), paint);
             }
-        }
-
-        /// <summary>The legend of the false colours, in the corner of the graphics card's picture.</summary>
-        void ShowLegend()
-        {
-            if (_scene == null || _shading != SceneShading.FalseColours) { _card.SetCorner(null, 0, 0, 0); return; }
-            float s = (float)VisualTreeHelper.GetDpi(this).DpiScaleX;
-            SKColor Of(string key, Color fallback) { Color c = ResourceColor(key, fallback); return new SKColor(c.R, c.G, c.B, c.A); }
-            List<LegendEntry> entries = PlanFigureBuilder.Legend(ResultQuantity.Illuminance, _range);
-            using (SKTypeface face = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default)
-            using (var back = new SKPaint { Color = Of("Viewer.Panel", Color.FromArgb(0xE0, 0x24, 0x24, 0x27)), IsAntialias = true })
-            using (var head = new SKPaint { Color = Of("Viewer.TextSecondary", Colors.Gray), TextSize = 11 * s, IsAntialias = true, Typeface = face })
-            using (var text = new SKPaint { Color = Of("Viewer.Text", Colors.White), TextSize = 11 * s, IsAntialias = true, Typeface = face })
-            using (var swatch = new SKPaint())
-            {
-                string title = QuantityRegistry.Get(ResultQuantity.Illuminance).LegendTitle;
-                float row = 20 * s, left = 8 * s, wide = Math.Max(head.MeasureText(title), 24 * s + entries.Max(x => text.MeasureText(x.Label)));
-                using (var bmp = new SKBitmap(new SKImageInfo((int)Math.Ceiling(wide + 16 * s), (int)Math.Ceiling(26 * s + entries.Count * row), SKColorType.Bgra8888, SKAlphaType.Premul)))
-                using (var canvas = new SKCanvas(bmp))
-                {
-                    canvas.Clear(SKColors.Transparent);
-                    canvas.DrawRoundRect(0, 0, bmp.Width, bmp.Height, 6 * s, 6 * s, back);
-                    canvas.DrawText(title, left, 15 * s, head);
-                    for (int i = 0; i < entries.Count; i++)
-                    {
-                        float y = 22 * s + i * row;
-                        swatch.Color = new SKColor(entries[i].Color.R, entries[i].Color.G, entries[i].Color.B);
-                        canvas.DrawRect(left, y, 16 * s, row - 2 * s, swatch);
-                        canvas.DrawText(entries[i].Label, left + 23 * s, y + 13 * s, text);
-                    }
-                    canvas.Flush();
-                    _card.SetCorner(bmp.Bytes, bmp.Width, bmp.Height, (int)(10 * s));
-                }
-            }
-        }
-
-        Color ResourceColor(string key, Color fallback)
-        {
-            object res = TryFindResource(key);
-            return res is Color c ? c : res is SolidColorBrush b ? b.Color : fallback;
         }
 
         // ------------------------------------------------------------------ mouse and keys
@@ -389,12 +379,13 @@ namespace LightCalcs.UI
             e.Handled = true;
         }
 
-        SceneHit At(Point p) => SceneRenderer.Pick(_scene, _camera, (int)Math.Max(1, SkCanvas.ActualWidth), (int)Math.Max(1, SkCanvas.ActualHeight), p.X, p.Y);
+        SceneHit At(Point p) => SceneRenderer.Pick(_scene, _camera, (int)Math.Max(1, SkCanvas.ActualWidth), (int)Math.Max(1, SkCanvas.ActualHeight), p.X, p.Y,
+            _withPlane && _shading == SceneShading.FalseColours && !ScaleBar.IsLuminance ? _plane : null);
 
         void StandAt(Point p)
         {
             SceneHit hit = At(p);
-            if (hit == null || hit.Piece.Part != ScenePart.Floor || hit.Piece.Room < 0) return;
+            if (hit == null || hit.Piece.Part != ScenePart.Floor && hit.Piece.Part != ScenePart.CalculationSurface || hit.Piece.Room < 0) return;
             Look(SceneCamera.StandingOn(_scene, hit.Piece.Room, hit.Point), hit.Piece.Room);
         }
 
@@ -408,7 +399,8 @@ namespace LightCalcs.UI
             else if (hit != null && !double.IsNaN(hit.Lux))
             {
                 string room = hit.Piece.Room >= 0 && hit.Piece.Room < _scene.Rooms.Count ? PlanFigureBuilder.RoomDisplayName(_scene.Rooms[hit.Piece.Room].Name) : "";
-                text = $"{NameOf(hit.Piece.Part)}: {hit.Lux.ToString(hit.Lux < 10 ? "0.00" : hit.Lux < 100 ? "0.0" : "0", CultureInfo.InvariantCulture)} lx" + (room.Length > 0 ? " · " + room : "");
+                bool luminance = _shading == SceneShading.FalseColours && ScaleBar.IsLuminance;
+                text = $"{NameOf(hit.Piece.Part)}: {FalseColourScale.ThreeDigits(luminance ? hit.Lux * hit.Piece.Reflectance / Math.PI : hit.Lux)} {(luminance ? "cd/m²" : "lx")}" + (room.Length > 0 ? " · " + room : "");
             }
             Reading(text);
         }
@@ -419,7 +411,7 @@ namespace LightCalcs.UI
             ReadingFrame.Visibility = ReadingText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        static string NameOf(ScenePart part) => part == ScenePart.Glazing ? "Glazing" : part == ScenePart.Ceiling ? "Ceiling" : part == ScenePart.Floor ? "Floor" : "Wall";
+        static string NameOf(ScenePart part) => part == ScenePart.CalculationSurface ? "Calculation surface" : part == ScenePart.Glazing ? "Glazing" : part == ScenePart.Ceiling ? "Ceiling" : part == ScenePart.Floor ? "Floor" : "Wall";
 
         // ------------------------------------------------------------------ tools
 
@@ -434,7 +426,7 @@ namespace LightCalcs.UI
 
         void UpdateTools()
         {
-            foreach (Button b in new[] { OverviewBtn, TopBtn, InsideBtn, ColoursBtn, FurnitureBtn, PictureBtn, PhotoBtn, SaveBtn })
+            foreach (Button b in new[] { OverviewBtn, TopBtn, InsideBtn, ColoursBtn, SurfaceBtn, FurnitureBtn, PictureBtn, PhotoBtn, SaveBtn })
                 if (b != null) b.IsEnabled = _scene != null;
             PhotoBtn?.SetResourceReference(StyleProperty, _photo != null || _photoWork != null ? "ViewerTool.Active" : "ViewerTool");
             if (PhotoIcon != null) PhotoIcon.Kind = _photoWork != null ? MaterialDesignThemes.Wpf.PackIconKind.Close : MaterialDesignThemes.Wpf.PackIconKind.CameraOutline;
@@ -442,7 +434,11 @@ namespace LightCalcs.UI
                 PhotoBtn.ToolTip = _photoWork != null ? "Stop making the picture" : _photo != null ? "Back to the 3D view"
                     : "Photorealistic picture from here, with the model's materials and furniture";
             FurnitureBtn?.SetResourceReference(StyleProperty, _withFurniture ? "ViewerTool.Active" : "ViewerTool");
-            ColoursBtn?.SetResourceReference(StyleProperty, _shading == SceneShading.FalseColours ? "ViewerTool.Active" : "ViewerTool");
+            bool colours = _shading == SceneShading.FalseColours, surface = colours && _plane != null && !ScaleBar.IsLuminance;
+            ColoursBtn?.SetResourceReference(StyleProperty, colours ? "ViewerTool.Active" : "ViewerTool");
+            SurfaceBtn?.SetResourceReference(StyleProperty, surface && _withPlane ? "ViewerTool.Active" : "ViewerTool");
+            if (SurfaceBtn != null) SurfaceBtn.IsEnabled = surface;
+            if (ScaleFrame != null) ScaleFrame.Visibility = colours && _scene != null ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void Overview_Click(object sender, RoutedEventArgs e) => Look(SceneCamera.Overview(_scene, Aspect), -1);
@@ -468,6 +464,14 @@ namespace LightCalcs.UI
         void Colours_Click(object sender, RoutedEventArgs e)
         {
             _shading = _shading == SceneShading.Light ? SceneShading.FalseColours : SceneShading.Light;
+            DropPhoto();
+            UpdateTools();
+            MakeModels();
+        }
+
+        void Surface_Click(object sender, RoutedEventArgs e)
+        {
+            _withPlane = !_withPlane;
             DropPhoto();
             UpdateTools();
             MakeModels();
@@ -548,9 +552,28 @@ namespace LightCalcs.UI
             SceneStyle style = StyleOf(3, Colors.White);
             // The window's own shape, large enough for a full-width picture on A4
             int w = 1600, h = (int)Math.Max(500, Math.Min(1600, w / Aspect));
-            string caption = area + (style.Shading == SceneShading.FalseColours
-                ? string.Format(CultureInfo.InvariantCulture, ", E {0:0.#}–{1:0.#} lx (P2–P98)", _range.Min, _range.Max) : "");
-            return (await Task.Run(() => { using (SKBitmap bmp = ToBitmap(SceneRenderer.Render(scene, camera, w, h, style))) return Png(bmp); }), caption);
+            return (await Task.Run(() => { using (SKBitmap bmp = WithScale(ToBitmap(SceneRenderer.Render(scene, camera, w, h, style)), style)) return Png(bmp); }), area);
+        }
+
+        /// <summary>A picture in false colours gets their scale below it.</summary>
+        static SKBitmap WithScale(SKBitmap picture, SceneStyle style)
+        {
+            if (style.Shading != SceneShading.FalseColours) return picture;
+            const float unit = 1.7f, edge = 10 * unit;
+            var all = new SKBitmap(new SKImageInfo(picture.Width, picture.Height + (int)(ColourBarPainter.BandHeight * unit + 2 * edge), SKColorType.Bgra8888, SKAlphaType.Opaque));
+            using (picture)
+            using (var canvas = new SKCanvas(all))
+            using (SKTypeface face = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default)
+            using (var text = new SKPaint { TextSize = 12 * unit, IsAntialias = true, Typeface = face })
+            {
+                canvas.Clear(SKColors.White);
+                canvas.DrawBitmap(picture, 0, 0);
+                string name = style.IsLuminance ? "cd/m²" : "lx";
+                float right = all.Width - edge - text.MeasureText(name), bottom = all.Height - edge;
+                ColourBarPainter.Draw(canvas, new SKRect(edge, bottom - ColourBarPainter.Height * unit, right - edge, bottom), style.Scale, style.IsSeamless, unit, face, SKColors.Gray, false);
+                canvas.DrawText(name, right, bottom - 5 * unit, text);
+            }
+            return all;
         }
 
         static byte[] Png(SKBitmap bmp)
