@@ -23,7 +23,8 @@ namespace LightCalcs.UI
     /// <summary>
     /// The triangles of a scene drawn by the graphics card, straight into a window of its own inside ours. Revit runs WPF without
     /// the graphics card (<c>RenderOptions.ProcessRenderMode</c>), so WPF's own 3D is drawn by the processor there. Nothing of
-    /// WPF can be drawn over this: hide it to show something in its place. Only on the window's thread.
+    /// WPF can be drawn over this: hide it to show something in its place. Only on the window's thread. Dispose it before the window
+    /// closes: WPF keeps the window of an HwndHost, and with it the card's memory, until Revit ends.
     /// </summary>
     public sealed class Direct3DView : HwndHost
     {
@@ -50,7 +51,7 @@ namespace LightCalcs.UI
         int _cornerW, _cornerH, _cornerEdge;
 
         IntPtr _window;
-        bool _isTracking, _hasFailed;
+        bool _isTracking, _hasFailed, _isBusy;
 
         // ------------------------------------------------------------------ what is shown
 
@@ -89,8 +90,9 @@ namespace LightCalcs.UI
 
         protected override void DestroyWindowCore(HandleRef window)
         {
-            Free();
-            _window = IntPtr.Zero;
+            _window = IntPtr.Zero;                               // nothing is drawn from here on
+            try { Free(); }
+            catch (Exception e) { FileLogger.Log($"3D view: {e.Message}"); }
             DestroyWindow(window.Handle);
         }
 
@@ -356,8 +358,19 @@ float4 ColourPS(Corner c) : SV_TARGET { return Colours.Sample(Even, c.Place); }"
             });
         }
 
-        /// <summary>When the card was taken away (new driver, sleep) all is made again, once.</summary>
+        /// <summary>
+        /// When the card was taken away (new driver, sleep) all is made again, once. Making or freeing the surface can send this window
+        /// messages that ask for a picture: those are left out while something is under way.
+        /// </summary>
         void Try(Action work)
+        {
+            if (_isBusy) return;
+            _isBusy = true;
+            try { TryTwice(work); }
+            finally { _isBusy = false; }
+        }
+
+        void TryTwice(Action work)
         {
             for (int again = 0; ; again++)
                 try { work(); return; }
