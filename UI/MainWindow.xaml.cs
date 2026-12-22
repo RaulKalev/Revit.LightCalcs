@@ -61,6 +61,7 @@ namespace LightCalcs.UI
                 _vm.SetLuminaireAimAngle(elementId, angleDeg);
 
             SceneViewer.OnPicture = _vm.AddReportPicture;
+            SceneViewer.OnReadModel = _vm.ReadModelForPicture;
 
             ApplyTextScale();
 

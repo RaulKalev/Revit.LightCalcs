@@ -43,6 +43,7 @@
 
     <!-- Job runner shell and the plugin's default engine (no calculation; pure C#, no Revit references) -->
     <Compile Include="../Compute/*.cs" />
+    <Compile Include="../Rendering/*.cs" />
 
     <!-- Heatmap colour mapping / grid geometry shared by the viewer and Revit renderer -->
     <Compile Include="../Visualization/HeatmapMath.cs" />
