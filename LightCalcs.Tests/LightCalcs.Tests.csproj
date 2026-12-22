@@ -52,6 +52,8 @@
 
     <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
     <Compile Include="../Report/*.cs" />
+    <!-- Requests and answers of the automation API; LightCalcsAutomation itself needs Revit -->
+    <Compile Include="../Automation/AutomationProtocol.cs" />
     <!-- The zone rows: no WPF or Revit types -->
     <Compile Include="../UI/ViewModels/ZoneViewModel.cs" />
   </ItemGroup>

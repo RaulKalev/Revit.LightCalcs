@@ -38,6 +38,18 @@ namespace LightCalcs.Revit
         }
 
         /// <summary>
+        /// The luminaires of a category in each of these rooms, by room key, found as <see cref="LuminairesOfRooms"/> finds an
+        /// area's. A room without a usable outline is left out. One between two rooms (on their shared edge) can be in both.
+        /// </summary>
+        public Dictionary<string, List<int>> LuminairesByRoom(IEnumerable<string> keys, string category)
+        {
+            List<ModelRoom> rooms = ReadRooms(keys);
+            Dictionary<int, Vec3> positions = new RevitDataCollector(_doc).LuminairePositions(category);
+            var floorBetween = new RevitRoomReader(_doc).FloorBetween();
+            return rooms.ToDictionary(r => r.Key, r => RoomLuminaires.In(new[] { r.ToPolygon() }, positions, floorBetween));
+        }
+
+        /// <summary>
         /// The luminaires <paramref name="wanted"/> as they are now, by type. Those in the area's list keep their settings and
         /// rotations; of a list from another project only the type settings carry over. <paramref name="known"/> gives new types
         /// their settings; <paramref name="unsavedAims"/> are the luminaires whose rotation in the list is newer than the model's.

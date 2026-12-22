@@ -11,6 +11,12 @@ namespace LightCalcs.Commands
     {
         private static UI.MainWindow _window;
 
+        // Shared by every build of the plugin loaded in this Revit: AppLoader keeps the old one, whose window may be the open one
+        private const string OpenWindowKey = "LightCalcs.WindowOpen";
+
+        /// <summary>Whether a LightCalcs window is open in this Revit, also one of another loaded build that sets the mark.</summary>
+        public static bool IsWindowOpen => AppDomain.CurrentDomain.GetData(OpenWindowKey) is true;
+
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
 
@@ -41,8 +47,9 @@ namespace LightCalcs.Commands
                 IntPtr owner = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
                 new System.Windows.Interop.WindowInteropHelper(_window) { Owner = owner };
 
-                _window.Closed += (s, e) => { _window = null; };
+                _window.Closed += (s, e) => { _window = null; AppDomain.CurrentDomain.SetData(OpenWindowKey, false); };
                 _window.Show();
+                AppDomain.CurrentDomain.SetData(OpenWindowKey, true);
 
                 return Result.Succeeded;
             }
