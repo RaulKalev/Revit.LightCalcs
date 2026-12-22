@@ -332,16 +332,16 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
-        public void DefaultEngine_IsUnavailable_AndYieldsZeroResults()
+        public void UnavailableEngine_YieldsZeroResults_AndTheDefaultIsTheDirectEngine()
         {
-            ICalculationEngine engine = JobRunner.DefaultEngine();
-            Assert.IsType<UnavailableEngine>(engine);
+            Assert.IsType<DirectIlluminanceEngine>(JobRunner.DefaultEngine());
+            Assert.IsType<DirectIlluminanceEngine>(new JobRunner().Engine);
+            ICalculationEngine engine = new UnavailableEngine();
             Assert.Equal("unavailable", engine.Id);
             Assert.False(engine.IsAvailable);
             Assert.Equal("The lighting calculation engine is not included in this version of LightCalcs.", engine.UnavailableReason);
-            Assert.IsType<UnavailableEngine>(new JobRunner().Engine);
 
-            CalculationJobOutput o = JobRunner.Compute(SmallJob(), CancellationToken.None, null);
+            CalculationJobOutput o = JobRunner.Compute(engine, SmallJob(), CancellationToken.None, null);
             Assert.Equal(CalculationStatus.EngineUnavailable, o.Status);
             Assert.Equal("unavailable", o.Engine);
             Assert.Equal(engine.UnavailableReason, o.Error);
@@ -523,30 +523,24 @@ namespace LightCalcs.Tests
             Assert.Contains("unknown result quantity 1007", LightCalcs.IO.JobSerializer.RejectReason(foreign));
 
             Assert.NotNull(LightCalcs.IO.JobSerializer.RejectReason(null));
-            Assert.NotNull(LightCalcs.IO.JobSerializer.RejectReason(JobRunner.Compute(SmallJob(), CancellationToken.None, null)));
+            Assert.NotNull(LightCalcs.IO.JobSerializer.RejectReason(JobRunner.Compute(new UnavailableEngine(), SmallJob(), CancellationToken.None, null)));
             Assert.NotNull(LightCalcs.IO.JobSerializer.RejectReason(new CalculationJobOutput { Quantities = { ResultQuantity.Illuminance } }));
         }
 
         /// <summary>
-        /// No real (non-synthetic) quantity is produced by anything in the plugin: no plugin source outside the
-        /// registry and its enum names a registered quantity as something it writes, and the only engine is the
-        /// unavailable one. (Illuminance is registered for the coming lighting engine; nothing fills it yet.)
+        /// Real quantities come only from the direct illuminance engine: no other plugin source writes a registered
+        /// quantity into a job, and nothing in the plugin writes the synthetic one.
         /// </summary>
         [Fact]
-        public void NoPluginCode_ProducesARegisteredRealQuantity()
+        public void OnlyTheDirectEngine_ProducesARealQuantity()
         {
-            // 1. Every engine the plugin ships produces no quantities at all
+            // 1. The engines the plugin ships
             Type[] engines = typeof(JobRunner).Assembly.GetTypes()
                 .Where(t => typeof(ICalculationEngine).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract &&
                             t.Namespace != null && t.Namespace.StartsWith("LightCalcs.Compute", StringComparison.Ordinal))
                 .ToArray();
-            Assert.Equal(new[] { typeof(UnavailableEngine) }, engines);
-            foreach (Type t in engines)
-            {
-                var engine = (ICalculationEngine)Activator.CreateInstance(t);
-                Assert.False(engine.IsAvailable);
-                Assert.Empty(engine.Compute(SmallJob(), CancellationToken.None, null).Quantities);
-            }
+            Assert.Equal(new[] { typeof(DirectIlluminanceEngine), typeof(UnavailableEngine) }, engines.OrderBy(t => t.Name));
+            Assert.Empty(new UnavailableEngine().Compute(SmallJob(), CancellationToken.None, null).Quantities);
 
             // 2. No plugin source writes a real quantity into a job's Quantities (only the registry and the enum
             //    name them; the UI, report options and criteria may select them)
@@ -570,7 +564,7 @@ namespace LightCalcs.Tests
                         writers.Add(Path.GetFileName(file) + ": SyntheticTest");
                 }
             }
-            Assert.Empty(writers);
+            Assert.Equal(new[] { "DirectIlluminanceEngine.cs: ResultQuantity.Illuminance" }, writers);
         }
 
         static string RepoRoot()

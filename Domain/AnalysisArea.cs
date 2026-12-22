@@ -197,9 +197,11 @@ namespace LightCalcs.Domain
                 LuminaireTypeMapping m = g.Mapping ?? new LuminaireTypeMapping();
                 S(m.Mounting.ToString()); S(m.PhotometricFilePath);
                 if (!string.IsNullOrWhiteSpace(m.PhotometricFilePath)) S(Photometry.PhotometricFileStamp.Of(m.PhotometricFilePath));
+                if (m.PhotometryTurnDeg != 0) { sb.Append('t'); N(m.PhotometryTurnDeg); }
                 foreach (LuminaireInstance i in g.Instances)
                 {
                     sb.Append(i.ElementId).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.Group);
+                    if (i.ModelHandDeg is double hand) { sb.Append('h'); N(hand); }
                 }
             }
             S(a.Mode.ToString());

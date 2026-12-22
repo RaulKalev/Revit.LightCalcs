@@ -51,4 +51,9 @@
     <Compile Include="../Report/*.cs" />
   </ItemGroup>
 
+  <!-- Computed test photometry of the project's test model (no real luminaire) -->
+  <ItemGroup>
+    <None Include="Data/*.ldt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

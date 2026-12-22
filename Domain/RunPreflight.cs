@@ -42,6 +42,11 @@ namespace LightCalcs.Domain
         public string LuminairesProjectKey { get; set; }
         public string LuminairesProjectName { get; set; }
 
+        /// <summary>
+        /// Luminaire types in the run whose photometric file is missing or cannot be used, each as "type: why".
+        /// </summary>
+        public List<string> PhotometryProblems { get; set; } = new List<string>();
+
         /// <summary>Settings fields that currently hold a value out of range.</summary>
         public int InvalidFieldCount { get; set; }
 
@@ -54,7 +59,7 @@ namespace LightCalcs.Domain
 
     /// <summary>
     /// Checks a run's inputs before it starts, so a wrong setup is reported instead of computed:
-    /// no calculation engine, missing boundary or luminaires (blockers), and luminaires that do not belong to the boundary –
+    /// no calculation engine, missing boundary, luminaires or photometric files (blockers), and luminaires that do not belong to the boundary –
     /// outside it, on another level, or picked in another project (warnings).
     /// </summary>
     public static class RunPreflight
@@ -119,6 +124,14 @@ namespace LightCalcs.Domain
                     items.Add(Warning("Luminaires are from another project",
                         $"They were picked in {Name(input.LuminairesProjectName)}. Pick them again in this project.", "Luminaires"));
             }
+
+            // ── Light distributions ──
+            var photometry = input.PhotometryProblems ?? new List<string>();
+            if (photometry.Count > 0)
+                items.Add(Blocker(
+                    photometry.Count == 1 ? "A luminaire type has no light distribution" : $"{photometry.Count} luminaire types have no light distribution",
+                    "Choose an IES or LDT file for each type. " + string.Join(" ", photometry.Take(3)) +
+                    (photometry.Count > 3 ? $" And {photometry.Count - 3} more." : ""), "Luminaires"));
 
             // ── Do the luminaires belong to the boundary? ──
             if (hasBoundary && included.Count > 0)

@@ -13,7 +13,7 @@ namespace LightCalcs.Photometry
     /// </summary>
     public static class PhotometricFileStamp
     {
-        const string Missing = "missing";
+        public const string Missing = "missing";
 
         sealed class Entry { public long Length; public DateTime WrittenUtc; public string Hash; }
 

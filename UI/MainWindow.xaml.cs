@@ -267,6 +267,25 @@ namespace LightCalcs.UI
             }
         }
 
+        // ============ Luminaires page ============
+
+        private void ChoosePhotometry_Click(object sender, RoutedEventArgs e)
+        {
+            if (!((sender as FrameworkElement)?.DataContext is LuminaireGroupViewModel row)) return;
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Light distribution of " + row.DisplayName,
+                Filter = "Photometric files (*.ies;*.ldt)|*.ies;*.ldt",
+                CheckFileExists = true
+            };
+            if (row.PhotometricFilePath.Length > 0)
+            {
+                string dir = System.IO.Path.GetDirectoryName(row.PhotometricFilePath);
+                if (System.IO.Directory.Exists(dir)) dialog.InitialDirectory = dir;
+            }
+            if (dialog.ShowDialog(this) == true) row.PhotometricFilePath = dialog.FileName;
+        }
+
         // ============ Model page ============
 
         private void RefreshLinks_Click(object sender, RoutedEventArgs e)

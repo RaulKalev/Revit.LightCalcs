@@ -17,7 +17,7 @@ scripts/selftest.sh              # all layers below; output in harness-output/ (
 
 `LightCalcs.Harness` compiles the Revit-free plugin sources directly (`Domain/`, `Compute/`, `Visualization/HeatmapMath.cs`, `Report/`). Nothing is re-implemented, so a test result is a statement about plugin code.
 
-LightCalcs has no lighting engine yet: the plugin's default engine (`UnavailableEngine`) gives no values. The harness therefore builds each scene through `JobInputBuilder` exactly as the plugin does and fills it with the harness-only `SyntheticFieldEngine` (`LightCalcs.Harness/SyntheticFieldEngine.cs`, never compiled into the plugin). It writes closed-form fields of `ResultQuantity.SyntheticTest`: a gradient with bumps, a constant field (the flat-range rule) and a gradient with missing (NaN) points. These values mean nothing, and every PNG legend and every report page says **SYNTHETIC TEST DATA – NOT A LIGHTING RESULT**.
+The `direct_*` scenarios run the plugin's own engine on the test model's computed photometry (`LightCalcs.Tests/Data/LC-TEST-A.ldt` and `-B.ldt`, 100 lm, no real luminaire) and compare it with values from a separate script. The other scenarios test the drawing and bookkeeping: the harness builds each scene through `JobInputBuilder` exactly as the plugin does and fills it with the harness-only `SyntheticFieldEngine` (`LightCalcs.Harness/SyntheticFieldEngine.cs`, never compiled into the plugin). It writes closed-form fields of `ResultQuantity.SyntheticTest`: a gradient with bumps, a constant field (the flat-range rule) and a gradient with missing (NaN) points. These values mean nothing, and every PNG legend and every report page says **SYNTHETIC TEST DATA – NOT A LIGHTING RESULT**.
 
 For every scenario it writes, under `harness-output/`:
 
@@ -43,7 +43,9 @@ Built-in scenarios (`--list`):
 
 | Scenario | Expectation |
 |---|---|
-| `default_engine` | The plugin's default engine is `UnavailableEngine`: unavailable, with a reason; running it (through `JobRunner` or directly) gives `EngineUnavailable` and zero results; the Run checklist blocks first with that reason |
+| `no_results` | A luminaire without a photometric file: the run fails with the type's name and gives zero results, and the Run checklist blocks. `UnavailableEngine`: `EngineUnavailable`, zero results, and the checklist blocks first with the reason |
+| `direct_corridor` | Real engine: an L-shaped corridor with two luminaires; lowest, highest and four single values within 0.5 % of the reference, one of them in the shadow of the inner corner |
+| `direct_asymmetric` | Real engine: one asymmetric luminaire; brightest to the east (C0), then north, south and west, within 0.5 % of the reference |
 | `two_rooms` | A partition splits the boundary into 80 m² and 48 m² rooms; every grid point in its room; ceiling height from the ceiling element; 1.2 m and 0.7 m door gaps merge the rooms; rotated 30° the same rooms |
 | `aimed_elements` | Wall-mounted elements face along their aim and follow a rotation; ceiling elements always face down; only ceiling elements set the ceiling height |
 | `wall_types` | The neutral wall-type catalog; "Open (No Wall)" lines neither enclose nor bound the area; a low partition does not split a room, a full-height line of any other type does; a constant field widens the colour range |
@@ -61,8 +63,8 @@ Built-in scenarios (`--list`):
 dotnet run --project LightCalcs.Harness -- --example-spec my_room.json
 dotnet run --project LightCalcs.Harness -- --spec my_room.json --modes TEST
 
-# replay the grid of a job the plugin built in Revit, with a synthetic field
-# (the plugin saves a job's input when a run starts; with no engine Run is blocked, so none are written in this version)
+# replay a job the plugin ran in Revit: calculated again when its photometric files are on this machine, else with a
+# synthetic field
 dotnet run --project LightCalcs.Harness -- --job "%AppData%\RK Tools\LightCalcs\jobs\job_20260101_120000_input.json"
 ```
 
@@ -79,7 +81,9 @@ With `--report`, every scenario also checks its report:
 - the synthetic-data notice, in the report's language, is in the title, every page header (on its own line, never shortened), the cover and every plan legend, and (when `pdftotext` is installed) in the PDF text of every page; CSV files of synthetic data start with a `# …` notice line;
 - every heading is placed on a page, in order; the file is a PDF; and its text holds every room name, so the text is real text.
 
-`ReportBuilderTests.cs`, `RoomStatisticsTests.cs`, `HeatmapContourTests.cs` and `ProjectStoreTests.cs` cover the same code in unit tests: criteria with point coverage and rooms without elements, area and room selection, sections and languages, CSV in the locale's separators, room layers and value charts, contour lines (straight, closed, stopping at grid gaps), the bilinear page bitmap, project files (round trip, file names, unreadable files), the area fingerprint and result status. `SettingsStoreTests.cs` pins the wall-type round trip. `ResultModelTests.cs` checks that the default engine is unavailable and that no plugin code produces a real quantity, how `JobRunner` checks and normalises an engine's output (with small fake engines: null output, wrong result count or order, wrong value count, unknown quantity, infinities, summaries, warnings), the job input's mode and zones, and that the plugin's load paths refuse synthetic and foreign outputs. `LightingSeamTests.cs` covers the extension points for the lighting work: `PhotometricData` shape checks and the reader registry, the luminaire type's photometric file reference, `JobInputBuilder.BuildSource`, calculation zones and mode (defaults, round trip, copies, tolerant loading, fingerprint), and a hand-written illuminance fixture (test project only) going through `HeatmapMath`, the room statistics, the criteria and the report in lx.
+`ReportBuilderTests.cs`, `RoomStatisticsTests.cs`, `HeatmapContourTests.cs` and `ProjectStoreTests.cs` cover the same code in unit tests: criteria with point coverage and rooms without elements, area and room selection, sections and languages, CSV in the locale's separators, room layers and value charts, contour lines (straight, closed, stopping at grid gaps), the bilinear page bitmap, project files (round trip, file names, unreadable files), the area fingerprint and result status. `SettingsStoreTests.cs` pins the wall-type round trip. `ResultModelTests.cs` checks that only the direct engine produces a real quantity, how `JobRunner` checks and normalises an engine's output (with small fake engines: null output, wrong result count or order, wrong value count, unknown quantity, infinities, summaries, warnings), the job input's mode and zones, and that the plugin's load paths refuse synthetic and foreign outputs. `LightingSeamTests.cs` covers the extension points for the lighting work: `PhotometricData` shape checks and the reader registry, the luminaire type's photometric file reference, `JobInputBuilder.BuildSource`, calculation zones and mode (defaults, round trip, copies, tolerant loading, fingerprint), and a hand-written illuminance fixture (test project only) going through `HeatmapMath`, the room statistics, the criteria and the report in lx.
+
+`DirectIlluminanceTests.cs` checks the engine: inverse square and cosine, a Lambertian source, superposition, a long luminaire against its closed form, both ways of turning the light, wall-mounted luminaires, wall heights and kinds, other levels, missing photometry, the 16 DIALux evo values for a uniform 1000 cd source (within 0.5 %, DIALux shows three digits) and the test model's reference values.
 
 `PhotometricFileTests.cs` covers the IES and EULUMDAT readers: files written from a known intensity function in every symmetry and read back at every angle, factors and units, damaged files, and the flux against closed forms.
 

@@ -7,9 +7,9 @@ namespace LightCalcs.Compute
     /// <summary>
     /// Turns a job input into a scalar field per quantity over the calculation grid. <see cref="JobRunner"/> owns
     /// threading, cancellation plumbing, timing and saving; the plugin chooses its engine in exactly one place,
-    /// <see cref="JobRunner.DefaultEngine"/> (today <see cref="UnavailableEngine"/>).
+    /// <see cref="JobRunner.DefaultEngine"/> (today <see cref="DirectIlluminanceEngine"/>).
     /// <para>
-    /// Contract for a lighting engine (e.g. a future <c>DirectIlluminanceEngine</c>):
+    /// Contract for a lighting engine (see <see cref="DirectIlluminanceEngine"/>):
     /// </para>
     /// <list type="bullet">
     /// <item><description>
@@ -20,7 +20,7 @@ namespace LightCalcs.Compute
     /// <c>Rooms</c> for obstruction; <c>Settings</c> for the grid values; <c>Mode</c> (emergency / normal) and
     /// <c>Zones</c> (escape routes, open areas, task areas: copies of the area's, no grid along them yet) for what the
     /// area is calculated for. Photometric files are read with
-    /// <c>LightCalcs.Photometry.PhotometricFileReaders</c> and looked up with <c>LightDistribution</c>; a source without usable
+    /// <c>LightCalcs.Photometry.PhotometryLibrary</c> and looked up with <c>LightDistribution</c>; a source without usable
     /// photometry must be reported, never replaced by an assumed distribution.
     /// </description></item>
     /// <item><description>

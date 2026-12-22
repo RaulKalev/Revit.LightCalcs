@@ -2,7 +2,8 @@
 
   <!--
     Headless test harness: builds scenes through the plugin's job building code, fills
-    them with labelled synthetic test fields (SyntheticFieldEngine, harness only), and
+    them with labelled synthetic test fields (SyntheticFieldEngine, harness only) or, in
+    the direct_* scenarios, runs the plugin's own engine on them, and
     checks the real heatmap colour/geometry code, the Revit strips and the report against
     rendering invariants, writing PNG images + a report. No Revit, WPF or user input
     needed, so it runs on Linux CI and in agent sessions.
@@ -37,6 +38,11 @@
     <!-- Report content (statistics, builder, criteria); the Skia painter in Report/Pdf is not included here -->
     <Compile Include="../Report/*.cs" />
     <Compile Include="../Report/Pdf/*.cs" />
+  </ItemGroup>
+
+  <!-- Computed test photometry of the project's test model (no real luminaire), for the real-engine scenarios -->
+  <ItemGroup>
+    <None Include="../LightCalcs.Tests/Data/*.ldt" LinkBase="Data" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

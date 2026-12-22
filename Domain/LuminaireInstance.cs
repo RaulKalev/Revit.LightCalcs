@@ -57,6 +57,12 @@ namespace LightCalcs.Domain
         public double? ModelAimDeg { get; set; }
 
         /// <summary>
+        /// Horizontal angle of the family's right-hand direction in Revit, degrees (0 = East, CCW). Recorded only when
+        /// the family faces straight up or down, where it is what tells the rotation in plan; otherwise null.
+        /// </summary>
+        public double? ModelHandDeg { get; set; }
+
+        /// <summary>
         /// The user's aim correction from the plan viewer, degrees relative to <see cref="ModelAimDeg"/>.
         /// Null when the luminaire keeps the family's facing. Relative, so it survives moving the luminaire
         /// to another wall (the family turns, the correction turns with it).

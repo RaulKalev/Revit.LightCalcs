@@ -53,6 +53,19 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void MissingPhotometry_Blocks_AndNamesTheTypes()
+        {
+            var input = Valid();
+            input.PhotometryProblems = new List<string> { "Exit : 3W: No photometric file is chosen.", "b", "c", "d" };
+            var items = RunPreflight.Check(input);
+            PreflightItem blocker = Assert.Single(items, i => i.IsBlocker);
+            Assert.Equal("Luminaires", blocker.FixPage);
+            Assert.StartsWith("4 luminaire types", blocker.Title);
+            Assert.Contains("Exit : 3W", blocker.Detail);
+            Assert.EndsWith("And 1 more.", blocker.Detail);
+        }
+
+        [Fact]
         public void UnavailableEngine_BlocksFirst_WithItsReason()
         {
             var input = Valid();

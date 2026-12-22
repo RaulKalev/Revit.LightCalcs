@@ -37,9 +37,16 @@ namespace LightCalcs.Domain
         public MountingType Mounting { get; set; } = MountingType.Ceiling;
 
         /// <summary>
-        /// Full path of the photometric file (IES LM-63 or EULUMDAT/LDT) for this type; empty = none. Only stored:
-        /// no calculation uses the file yet, and there is no UI to set it in this version.
+        /// Full path of the photometric file (IES LM-63 or EULUMDAT/LDT) for this type, chosen on the Luminaires page;
+        /// empty = none, and then the area cannot be calculated.
         /// </summary>
         public string PhotometricFilePath { get; set; } = "";
+
+        /// <summary>
+        /// Turns the light distribution about the luminaire's axis, degrees counter-clockwise seen from above (0, 90,
+        /// 180 or 270). At 0 the C0 plane of an LDT file points to the family's right-hand side and the luminaire's
+        /// length runs along the family's front-back direction, as in DIALux evo; families drawn otherwise need a turn.
+        /// </summary>
+        public int PhotometryTurnDeg { get; set; }
     }
 }

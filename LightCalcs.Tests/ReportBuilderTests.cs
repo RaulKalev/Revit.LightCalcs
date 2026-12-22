@@ -172,10 +172,10 @@ namespace LightCalcs.Tests
             var figs = doc.Blocks.OfType<FigureBlock>().ToList();
             Assert.Equal(2 * 1 + 2 * 2 * 1, figs.Count);
 
-            // The method says there is no engine; nothing acoustic is left in the text
+            // The method says what synthetic data is; nothing acoustic is left in the text
             var t = new ReportText(ReportLanguage.English);
             Assert.Equal("Lighting calculation report", t.ReportTitle);
-            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text.StartsWith("No lighting calculation engine is included"));
+            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains("synthetic test data"));
             string all = string.Join("\n", doc.Blocks.OfType<ParagraphBlock>().Select(p => p.Text)
                 .Concat(doc.Blocks.OfType<TableBlock>().SelectMany(tb => tb.Columns.Select(c => c.Header).Concat(tb.Rows.SelectMany(r => r.Cells)))));
             foreach (string word in new[] { "STI", "SPL", "dBA", "RT60", "reverberation", "octave", "STC", "acoustic" })
@@ -236,10 +236,10 @@ namespace LightCalcs.Tests
             Assert.Equal("", plain.HeaderNotice);
             Assert.DoesNotContain(notice, plain.Title);
             Assert.Equal("Lighting calculation report", plain.Blocks.OfType<CoverBlock>().Single().Title);
-            // Values of a real quantity: the method no longer says that no engine is included
+            // Values of a real quantity: the method says nothing about synthetic data
             Assert.Contains(plain.Blocks.OfType<HeadingBlock>(), h => h.Text == "Calculation method");
-            Assert.DoesNotContain(plain.Blocks.OfType<ParagraphBlock>(), p => p.Text.StartsWith("No lighting calculation engine"));
-            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text.StartsWith("No lighting calculation engine"));
+            Assert.DoesNotContain(plain.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains("synthetic test data"));
+            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains("synthetic test data"));
             // ... and its CSV files have no notice line: they start with the header row
             Assert.StartsWith("Area,Room,", ReportBuilder.SummaryCsv(plainBuilt.Areas, t, CultureInfo.InvariantCulture));
             Assert.StartsWith("Area,Room,X m,Y m", ReportBuilder.ValuesCsv(plainBuilt.Areas, t, CultureInfo.InvariantCulture));

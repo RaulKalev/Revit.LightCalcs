@@ -95,6 +95,7 @@ namespace LightCalcs.Report
             FamilyType = et ? "Perekond : tüüp" : "Family : type";
             Count = et ? "Arv" : "Count";
             Mounting = et ? "Paigaldus" : "Mounting";
+            LightFile = et ? "Valgusjaotuse fail" : "Photometric file";
             MountingCeiling = et ? "Lagi" : "Ceiling";
             MountingWall = et ? "Sein" : "Wall";
             Id = "ID";
@@ -139,12 +140,25 @@ namespace LightCalcs.Report
             // The first paragraph is printed only when no reported area has values from a real engine (ReportBuilder.AddMethod)
             MethodParagraphs = et ? new[]
             {
-                "Sellesse LightCalcs versiooni ei ole valgustuse arvutusmootorit lisatud. Lisandmoodul kogub mudelist ala piiri, seinad ja valitud valgustid ning koostab nende põhjal arvutusvõrgu, kuid ei arvuta valgustustihedust.",
+                "Lisandmoodul kogub mudelist ala piiri, seinad ja valitud valgustid ning koostab nende põhjal arvutusvõrgu.",
                 "Aruandes olevad väärtused pärinevad arvutusmootorist, mis on märgitud iga ala juures. Sünteetilisteks testandmeteks märgitud väärtused on välja mõeldud aruande ja jooniste kontrollimiseks ega ole valgustuse tulemus."
             } : new[]
             {
-                "No lighting calculation engine is included in this version of LightCalcs. The plugin collects the area boundary, the walls and the picked luminaires from the model and builds the calculation grid from them, but it does not calculate illuminance.",
+                "The plugin collects the area boundary, the walls and the picked luminaires from the model and builds the calculation grid from them.",
                 "The values in this report come from the calculation engine named with each area. Values marked as synthetic test data are made up to check the report and the drawings; they are not a lighting result."
+            };
+
+            // Compute/DirectIlluminanceEngine: keep in step with what it does
+            DirectMethodParagraphs = et ? new[]
+            {
+                "Horisontaalne valgustustihedus on arvutatud ainult otsese valgusega, ilma peegeldusteta. Iga valgusti valgustugevus on võetud selle IES- või LDT-failist ning valgusti on jagatud väikesteks osadeks üle valgusava.",
+                "Seinad varjavad valgust oma kõrguse ulatuses. Klaaspinnad ja uksed on arvestatud läbipaistmatuna. Teisel korrusel olevaid valgusteid ei arvestata.",
+                "Kasutatud on failis antud valgusvoogu. Hooldetegurit ega avariirežiimi valgusvoo tegurit ei ole rakendatud."
+            } : new[]
+            {
+                "The horizontal illuminance is calculated from direct light only, without reflections. Each luminaire's intensity comes from its IES or LDT file, and the luminaire is split into small parts over its luminous opening.",
+                "Walls block light up to their height. Glazing and doors are taken as opaque. Luminaires on another level are left out.",
+                "The luminous flux given in the file is used. No maintenance factor and no emergency-mode flux factor is applied."
             };
 
             OutsideRooms = et ? "Väljaspool ruume" : "Outside rooms";
@@ -158,14 +172,14 @@ namespace LightCalcs.Report
             GroupFilter, AllGroups, Outdated, NotCalculated, Notes, PlanCaption, IsolinesCaption;
         public readonly string Inputs, GridSpacing, ReceiverHeight, BoundaryOffset;
         public readonly string Walls, LineStyle, WallType, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
-        public readonly string LuminaireTypes, LuminairePositions, FamilyType, Count, Mounting, MountingCeiling, MountingWall,
+        public readonly string LuminaireTypes, LuminairePositions, FamilyType, Count, Mounting, LightFile, MountingCeiling, MountingWall,
             Id, Type, Rotation, Down, Group, LuminaireTableNote, NoLuminaires;
         public readonly string RoomResults, Ceiling, Enclosure, Quantity,
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll;
         public readonly string Criteria, CriteriaIntro, CritMinimum, CritAverage, CritMaxToMin,
             CritCoverage, CritSkipNoLuminaires, CritStandard;
         public readonly string Method;
-        public readonly string[] MethodParagraphs;
+        public readonly string[] MethodParagraphs, DirectMethodParagraphs;
         public readonly string OutsideRooms;
 
         /// <summary>The notice on everything made from synthetic test data.</summary>

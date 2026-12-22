@@ -6,7 +6,7 @@ using LightCalcs.Domain;
 namespace LightCalcs.Compute
 {
     /// <summary>
-    /// The default engine while LightCalcs has no lighting calculation: it is never available, and if called anyway
+    /// An engine for builds or modes without a calculation: it is never available, and if called anyway
     /// it returns <see cref="CalculationStatus.EngineUnavailable"/> with no results. It never produces a number.
     /// </summary>
     public sealed class UnavailableEngine : ICalculationEngine
