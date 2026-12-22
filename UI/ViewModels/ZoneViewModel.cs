@@ -81,14 +81,26 @@ namespace LightCalcs.UI.ViewModels
                 {
                     case ZoneNotAssessedReason.NoMaintenanceFactor: return values + ". Enter the maintenance factor and run again";
                     case ZoneNotAssessedReason.NoValues: return "Not every point has a value";
+                    case ZoneNotAssessedReason.OlderResult: return values + ". Calculated by an older version. Run again to judge it";
                     case ZoneNotAssessedReason.NoRule: return values + ". No rule for this kind of zone";
                 }
                 string line = double.IsNaN(_assessment.Zone.CentreLineMin) ? "" : $". Lowest on the centre line {En1838.Lux(_assessment.Zone.CentreLineMin)} lx";
+                string second = "", glare = "";
+                if (_assessment.SecondLuminaire is ZoneCheck two)
+                {
+                    int dark = _assessment.Zone.DarkWithoutStrongest.Count;
+                    second = two.Passed ? $"\nIf one luminaire fails, at least {En1838.Lux(two.Value)} lx is left everywhere (cl. {two.Clause})"
+                        : $"\nIf one luminaire fails, {dark} of {_assessment.Zone.Values.Length} points can go dark: two luminaires must light every part (cl. {two.Clause})";
+                }
+                if (_assessment.Glare is ZoneCheck g)
+                    glare = string.Format(CultureInfo.InvariantCulture, "\nHighest intensity 60-90° from the vertical {0} cd (at most {1:0} at {2:0.00} m, cl. {3})",
+                        En1838.Candela(g.Value), g.Limit, _assessment.GlareAt.HeightM, g.Clause)
+                        + (_assessment.Glaring.Count > 0 ? $". Over the limit: {_assessment.Glaring.Count} luminaire{(_assessment.Glaring.Count == 1 ? "" : "s")}, ringed in the plan" : "");
                 return string.Format(CultureInfo.InvariantCulture,
                     "Lowest {0} lx (at least {1:0.0}, cl. {2}), max : min {3}{7} (at most {4:0} : 1, cl. {5}){6}",
                     En1838.Lux(_assessment.Minimum.Value), _assessment.Minimum.Limit, _assessment.Minimum.Clause,
                     En1838.Ratio(_assessment.MaxToMin.Value), _assessment.MaxToMin.Limit, _assessment.MaxToMin.Clause, line,
-                    line.Length > 0 ? " on the centre line" : "");
+                    line.Length > 0 ? " on the centre line" : "") + second + glare;
             }
         }
 

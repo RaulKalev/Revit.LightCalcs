@@ -66,8 +66,9 @@ namespace LightCalcs.Domain
             var seen = new HashSet<(long, long)>();
             bool Add(Vec2 p)
             {
-                // A column takes its floor out of the zone; its points would only be dark
-                if (rooms.Any(r => r.Holes != null && r.Holes.Any(h => InHole(h, p)))) return false;
+                // A column takes its floor out of the zone; its points would only be dark. An enclosed room is a hole too, in the
+                // open area around it, but its floor counts
+                if (!rooms.Any(r => r.ContainsPoint(p)) && rooms.Any(r => r.Holes != null && r.Holes.Any(h => InHole(h, p)))) return false;
                 if (!seen.Add(((long)Math.Round(p.X / Same), (long)Math.Round(p.Y / Same)))) return false;
                 plan.Add(p);
                 return true;

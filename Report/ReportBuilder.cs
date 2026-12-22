@@ -278,6 +278,8 @@ namespace LightCalcs.Report
                 if (fig.Isolines.Count > 0)
                     caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
                 if (fig.Zones.Count > 0) caption += " " + (fig.Zones.Any(z => z.Outcome != RoomOutcome.NotAssessed) ? t.ZonesCaption : t.ZonesCaptionPlain);
+                if (fig.Zones.Any(z => z.Dark.Count > 0)) caption += " " + t.ZonesCaptionDark;
+                if (fig.Zones.Any(z => z.Glaring.Count > 0)) caption += " " + t.ZonesCaptionGlare;
                 b.Add(new FigureBlock { Figure = fig, Caption = caption });
             }
 
@@ -324,9 +326,23 @@ namespace LightCalcs.Report
             var outside = a.Zones.Where(z => z.Zone.OutsideCount > 0).Select(z => z.Zone.Name).ToList();
             if (outside.Count > 0)
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = string.Format(Inv, t.ZonesOutside, string.Join(", ", outside)) });
+
+            foreach (ZoneAssessment z in a.Zones.Where(z => z.SecondLuminaire?.Passed == false))
+                b.Add(new ParagraphBlock
+                {
+                    Style = ParagraphStyle.Warning,
+                    Text = string.Format(Inv, t.ZoneOneLuminaire, z.Zone.Name, z.Zone.DarkWithoutStrongest.Count, z.Zone.Values.Length)
+                });
+            foreach (ZoneAssessment z in a.Zones.Where(z => z.Glaring.Count > 0))
+                b.Add(new ParagraphBlock
+                {
+                    Style = ParagraphStyle.Warning,
+                    Text = string.Format(Inv, t.ZoneGlare, z.Zone.Name, z.Glaring.Count, z.GlareAt.TypeName, z.GlareAt.Position.X, z.GlareAt.Position.Y,
+                        z.GlareAt.HeightM, En1838.Candela(z.Glare.Value), z.Glare.Limit)
+                });
         }
 
-        /// <summary>One row per zone: what it is, its lowest value and max : min ratio with the limits, and the verdict.</summary>
+        /// <summary>One row per zone: what it is, its lowest value and max : min ratio with the limits, what is left without a luminaire, the highest intensity, and the verdict.</summary>
         static TableBlock ZoneTable(IEnumerable<AreaAnalysis> areas, bool groups, ReportText t)
         {
             var table = new TableBlock
@@ -334,15 +350,16 @@ namespace LightCalcs.Report
                 TextScale = 0.86f,
                 Columns =
                 {
-                    new TableColumn(t.Zone, 2.4f), new TableColumn(t.Type, 1.7f), new TableColumn(t.ZoneWidth, 0.9f, CellAlign.Right),
+                    new TableColumn(t.Zone, 1.8f), new TableColumn(t.Type, 1.95f), new TableColumn(t.ZoneWidth, 0.8f, CellAlign.Right),
                     new TableColumn(t.ZoneMinimum, 1.0f, CellAlign.Right), new TableColumn(t.Target, 1.0f, CellAlign.Right),
                     new TableColumn(t.CritMaxToMin, 1.1f, CellAlign.Right), new TableColumn(t.Target, 1.0f, CellAlign.Right),
+                    new TableColumn(t.ZoneOneOut, 1.0f, CellAlign.Right), new TableColumn(t.ZoneIntensity, 1.2f, CellAlign.Right),
                     new TableColumn(t.Result, 1.1f)
                 }
             };
             foreach (AreaAnalysis a in areas)
             {
-                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.AreaName }.Concat(Enumerable.Repeat("", 7)).ToArray()) { IsGroup = true });
+                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.AreaName }.Concat(Enumerable.Repeat("", 9)).ToArray()) { IsGroup = true });
                 foreach (ZoneAssessment z in a.Zones)
                 {
                     CellStatus Of(ZoneCheck c) => c == null ? CellStatus.None : c.Passed ? CellStatus.None : CellStatus.Fail;
@@ -350,8 +367,11 @@ namespace LightCalcs.Report
                         z.Zone.WidthM > 0 ? z.Zone.WidthM.ToString("0.0#", Inv) : "–",
                         En1838.Lux(z.Zone.Summary.Min), z.Minimum == null ? "–" : "≥ " + z.Minimum.Limit.ToString("0.0", Inv),
                         En1838.Ratio(z.Zone.MaxToMinRatio()), z.MaxToMin == null ? "–" : "≤ " + CriteriaEvaluator.RatioText(z.MaxToMin.Limit),
+                        z.SecondLuminaire == null ? "–" : En1838.Lux(z.SecondLuminaire.Value),
+                        z.Glare == null ? "–" : En1838.Candela(z.Glare.Value) + " / " + z.Glare.Limit.ToString("0", Inv),
                         CriteriaEvaluator.OutcomeText(z.Outcome, t));
                     row.Status = new[] { CellStatus.None, CellStatus.None, CellStatus.None, Of(z.Minimum), CellStatus.None, Of(z.MaxToMin), CellStatus.None,
+                        Of(z.SecondLuminaire), Of(z.Glare),
                         CriteriaEvaluator.OutcomeStatus(z.Outcome) };
                 }
             }

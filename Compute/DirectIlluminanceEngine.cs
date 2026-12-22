@@ -81,33 +81,41 @@ namespace LightCalcs.Compute
             List<ReceiverPoint> points = input.Receivers.Concat(zones.SelectMany(z => z.Points)).ToList();
             double factor = input.MaintenanceFactor ?? 1;
             var values = new double[points.Count];
+            var rest = new double[points.Count];                            // without the point's strongest luminaire
+            int[] zoneOf = Enumerable.Repeat(-1, grid).Concat(zones.SelectMany((z, i) => Enumerable.Repeat(i, z.Points.Count))).ToArray();
+            var lights = zones.Select(z => new int[emitters.Count]).ToList();
             int[] leftOut = new int[emitters.Count], used = new int[emitters.Count];
             int done = 0, step = Math.Max(1, points.Count / 100);
             Parallel.For(0, points.Count, new ParallelOptions { CancellationToken = token }, i =>
             {
                 double floor = FloorOf(input, points[i], i >= grid);
-                double e = 0;
+                double e = 0, strongest = 0, others = 0;
                 for (int k = 0; k < emitters.Count; k++)
                 {
                     if (emitters[k].IsOnOtherLevel(floor)) { Volatile.Write(ref leftOut[k], 1); continue; }
                     Volatile.Write(ref used[k], 1);
-                    e += Illuminance(emitters[k], points[i].Position, walls);
+                    double one = Illuminance(emitters[k], points[i].Position, walls);
+                    e += one;
+                    others += Math.Min(one, strongest);                     // summed apart, so nothing is left of a single luminaire
+                    strongest = Math.Max(strongest, one);
+                    if (one > 0 && zoneOf[i] >= 0) Volatile.Write(ref lights[zoneOf[i]][k], 1);
                 }
                 values[i] = e * factor;
+                rest[i] = others * factor;
                 int n = Interlocked.Increment(ref done);
                 if (n % step == 0) progress?.Report((double)n / points.Count);
             });
             token.ThrowIfCancellationRequested();
 
-            int others = leftOut.Sum();
-            if (others > 0 && used.Sum() == 0)
+            int elsewhere = leftOut.Sum();
+            if (elsewhere > 0 && used.Sum() == 0)
             {
                 output.Status = CalculationStatus.Failed;
                 output.Error = "every luminaire is on another level than the calculation points. Select the boundary in a plan of the luminaires' level.";
                 return output;
             }
-            if (others > 0)
-                output.Warnings.Add($"{others} luminaire{(others == 1 ? " is" : "s are")} on another level than calculation points and left out there");
+            if (elsewhere > 0)
+                output.Warnings.Add($"{elsewhere} luminaire{(elsewhere == 1 ? " is" : "s are")} on another level than calculation points and left out there");
 
             output.Status = CalculationStatus.Completed;
             output.Quantities = new List<ResultQuantity> { ResultQuantity.Illuminance };
@@ -117,9 +125,30 @@ namespace LightCalcs.Compute
             }).ToList();
             output.ReceiverCount = output.Results.Count;
             int at = grid;
-            foreach (ZonePointSet z in zones)
+            var glare = new Dictionary<Emitter, double>();
+            for (int zone = 0; zone < zones.Count; zone++)
             {
-                output.ZoneResults.Add(new ZoneResult { ZoneId = z.ZoneId, Values = values.Skip(at).Take(z.Points.Count).ToArray() });
+                ZonePointSet z = zones[zone];
+                var result = new ZoneResult
+                {
+                    ZoneId = z.ZoneId,
+                    Values = values.Skip(at).Take(z.Points.Count).ToArray(),
+                    ValuesWithoutStrongest = rest.Skip(at).Take(z.Points.Count).ToArray(),
+                    Luminaires = new List<ZoneLuminaire>()
+                };
+                for (int k = 0; k < emitters.Count; k++)
+                {
+                    if (lights[zone][k] == 0) continue;
+                    token.ThrowIfCancellationRequested();
+                    Emitter m = emitters[k];
+                    if (!glare.TryGetValue(m, out double cd)) glare[m] = cd = GlareIntensity(m);
+                    result.Luminaires.Add(new ZoneLuminaire
+                    {
+                        ElementId = m.Source.ElementId, TypeName = TypeName(m.Source), Position = m.Centre, MaxIntensityCd = cd,
+                        HeightM = m.Centre.Z - z.Points.Max(p => p.Position.Z)
+                    });
+                }
+                output.ZoneResults.Add(result);
                 at += z.Points.Count;
             }
             progress?.Report(1.0);
@@ -136,6 +165,7 @@ namespace LightCalcs.Compute
         /// <summary>A luminaire ready to calculate: its distribution, its axes in the model and its luminous opening.</summary>
         sealed class Emitter
         {
+            public ComputeSource Source;
             public LightDistribution Light;
             public Vec3 Centre;
             /// <summary>Directions of γ = 0, of C0 and of C90.</summary>
@@ -205,6 +235,7 @@ namespace LightCalcs.Compute
             double cos = Math.Cos(turn * Math.PI / 180), sin = Math.Sin(turn * Math.PI / 180);
             var e = new Emitter
             {
+                Source = s,
                 Light = light,
                 Centre = s.Position,
                 Axis = axis,
@@ -266,14 +297,42 @@ namespace LightCalcs.Compute
                     if (height <= 0) continue;                              // light from below does not reach an upward surface
                     Vec3 ray = point - p;
                     double d2 = ray.LengthSquared, d = Math.Sqrt(d2);
-                    double gamma = Math.Acos(Math.Max(-1, Math.Min(1, Vec3.Dot(ray, m.Axis) / d))) * 180 / Math.PI;
-                    double c = Math.Atan2(Vec3.Dot(ray, m.C90), Vec3.Dot(ray, m.C0)) * 180 / Math.PI;
-                    double cd = m.Light.IntensityAt(c, gamma);
+                    double cd = IntensityTowards(m, ray * (1 / d));
                     if (cd <= 0 || IsBlocked(p + m.ShadowOffset, point, walls)) continue;
                     sum += cd * height / (d2 * d);                          // cos θ = height / d
                 }
             }
             return parts == 0 ? 0 : sum / parts;
+        }
+
+        /// <summary>
+        /// Highest intensity between 60° and 90° from the vertical, all directions in plan, cd (EN 1838, table 3). The angles
+        /// are those of the room, so a luminaire on a wall is turned first. Aimed straight down it is exact; otherwise the
+        /// directions are tried every 0.5°.
+        /// </summary>
+        static double GlareIntensity(Emitter m)
+        {
+            const double from = 60, to = 90, step = 0.5;
+            if (m.Axis.Z < -1 + 1e-9) return m.Light.MaxIntensity(from, to);
+            double max = 0;
+            for (double t = from; t <= to; t += step)
+            {
+                double sin = Math.Sin(t * Math.PI / 180), cos = Math.Cos(t * Math.PI / 180);
+                for (double a = 0; a < 360; a += step)
+                {
+                    Vec3 h = Horizontal(a);
+                    max = Math.Max(max, IntensityTowards(m, new Vec3(h.X * sin, h.Y * sin, -cos)));
+                }
+            }
+            return max;
+        }
+
+        /// <summary>Intensity in a direction of the model (unit vector), cd.</summary>
+        static double IntensityTowards(Emitter m, Vec3 direction)
+        {
+            double gamma = Math.Acos(Math.Max(-1, Math.Min(1, Vec3.Dot(direction, m.Axis)))) * 180 / Math.PI;
+            double c = Math.Atan2(Vec3.Dot(direction, m.C90), Vec3.Dot(direction, m.C0)) * 180 / Math.PI;
+            return m.Light.IntensityAt(c, gamma);
         }
 
         static int Parts(double size, double distance)

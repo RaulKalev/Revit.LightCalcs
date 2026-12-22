@@ -33,7 +33,7 @@ namespace LightCalcs.Compute
     /// <see cref="ResultQuantity.Illuminance"/> (lx), one <c>ReceiverResult</c> per receiver in receiver order
     /// (<c>ReceiverIndex</c> = the receiver's <c>Index</c>) with one value per quantity (NaN where a point has no
     /// value), one <c>ZoneResult</c> per entry of <c>ZonePoints</c> with its <c>ZoneId</c> and illuminance <c>Values</c>
-    /// in point order (JobRunner fills the rest of it), <c>Rooms</c> passed through, <c>Engine</c> = <see cref="Id"/> and <c>Status</c> =
+    /// in point order, <c>ValuesWithoutStrongest</c> and <c>Luminaires</c>, which the EN 1838 verdict needs (JobRunner fills the rest of it), <c>Rooms</c> passed through, <c>Engine</c> = <see cref="Id"/> and <c>Status</c> =
     /// <see cref="CalculationStatus"/>.Completed. Non-fatal problems (e.g. "luminaire type X has no photometric data")
     /// go in <c>Warnings</c>; the job is still completed. When it cannot calculate (missing photometry, bad input),
     /// return <c>Status</c> <see cref="CalculationStatus"/>.EngineUnavailable or Failed with <c>Error</c>, or throw:

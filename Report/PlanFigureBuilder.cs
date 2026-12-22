@@ -125,6 +125,8 @@ namespace LightCalcs.Report
                     f.MinAt = new Vec2(a.Zone.MinAt.X, a.Zone.MinAt.Y);
                     f.MinText = En1838.Lux(a.Zone.Summary.Min) + " lx";
                 }
+                if (a?.SecondLuminaire?.Passed == false) f.Dark = a.Zone.DarkWithoutStrongest;
+                if (a != null) f.Glaring = a.Glaring.Select(l => new Vec2(l.Position.X, l.Position.Y)).ToList();
                 list.Add(f);
             }
             return list;

@@ -45,7 +45,8 @@ Built-in scenarios (`--list`):
 |---|---|
 | `no_results` | A luminaire without a photometric file: the run fails with the type's name and gives zero results, and the Run checklist blocks. `UnavailableEngine`: `EngineUnavailable`, zero results, and the checklist blocks first with the reason |
 | `direct_corridor` | Real engine: an L-shaped corridor with two luminaires; lowest, highest and four single values within 0.5 % of the reference, one of them in the shadow of the inner corner |
-| `direct_escape_route` | Real engine: the same corridor with two escape routes and an open area; the lowest value on each evaluated part and on the centre line, the maintenance factor and the EN 1838 verdicts against a separate script |
+| `direct_escape_route` | Real engine: the same corridor with two escape routes and an open area; the lowest value on each evaluated part and on the centre line, the maintenance factor, the points lit by one luminaire only and the EN 1838 verdicts against a separate script |
+| `direct_glare` | Real engine: two enclosed corridors as escape routes, two luminaires each; the second fails only because one luminaire is over the glare limit. Lowest, highest and one-luminaire-out values against a separate script |
 | `direct_asymmetric` | Real engine: one asymmetric luminaire; brightest to the east (C0), then north, south and west, within 0.5 % of the reference |
 | `two_rooms` | A partition splits the boundary into 80 m² and 48 m² rooms; every grid point in its room; ceiling height from the ceiling element; 1.2 m and 0.7 m door gaps merge the rooms; rotated 30° the same rooms |
 | `aimed_elements` | Wall-mounted elements face along their aim and follow a rotation; ceiling elements always face down; only ceiling elements set the ceiling height |

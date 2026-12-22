@@ -17,7 +17,9 @@ namespace LightCalcs.Report
         /// <summary>The zone's kind has no rule here.</summary>
         NoRule,
         /// <summary>The area's inputs changed after the run.</summary>
-        Outdated
+        Outdated,
+        /// <summary>The result is from a version that did not calculate everything the verdict needs.</summary>
+        OlderResult
     }
 
     /// <summary>The verdict on one zone. <see cref="Minimum"/> and <see cref="MaxToMin"/> are null when it was not assessed.</summary>
@@ -28,6 +30,16 @@ namespace LightCalcs.Report
         public ZoneNotAssessedReason Reason { get; set; }
         public ZoneCheck Minimum { get; set; }
         public ZoneCheck MaxToMin { get; set; }
+
+        /// <summary>The light left when the strongest luminaire of the darkest point fails, lx. Escape routes only.</summary>
+        public ZoneCheck SecondLuminaire { get; set; }
+
+        /// <summary>The luminaire closest to (or furthest over) its intensity limit, cd; null when none lights the zone.</summary>
+        public ZoneCheck Glare { get; set; }
+        public ZoneLuminaire GlareAt { get; set; }
+
+        /// <summary>The luminaires over their intensity limit.</summary>
+        public List<ZoneLuminaire> Glaring { get; set; } = new List<ZoneLuminaire>();
     }
 
     public class ZoneCheck
@@ -42,7 +54,9 @@ namespace LightCalcs.Report
     /// <summary>
     /// Judges escape routes and open areas by EN 1838:2024 (in Estonia EVS-EN 1838:2025): the lowest illuminance
     /// on the floor over the evaluated part (<see cref="ZoneGeometry"/>), and the max : min ratio, which is taken along the
-    /// centre line of a route (5.1.2) and over the evaluated part of an open area (5.2.2). Limits and clauses were checked
+    /// centre line of a route (5.1.2) and over the evaluated part of an open area (5.2.2). Every part of a route needs light
+    /// from two luminaires (5.1.8), and no luminaire that lights a zone may be brighter near the horizontal than table 3
+    /// allows at its height (5.1.3, 5.2.3; routes are taken as level, because the plugin does not know stairs). Limits and clauses were checked
     /// against the text of EVS-EN 1838:2025 on 2026-12-22 (docs/roadmap.md, 7). They are applied only to zones the user marked as an escape route or open area.
     /// <para>
     /// The standard asks for maintained values, so a run without a maintenance factor is not judged. High-risk task areas
@@ -56,6 +70,13 @@ namespace LightCalcs.Report
 
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+        /// <summary>Highest intensity allowed for a luminaire this high above the floor, cd (table 3, escape routes and open areas).</summary>
+        public static double GlareLimitCd(double heightM)
+        {
+            double h = Math.Round(heightM, 3);                              // 2.4999 m from a model in feet is 2.5 m
+            return h < 2.5 ? 500 : h < 3 ? 900 : h < 3.5 ? 1600 : h < 4 ? 2500 : h < 4.5 ? 3500 : 5000;
+        }
+
         public static ZoneAssessment Assess(ZoneResult zone, double? maintenanceFactor)
         {
             var a = new ZoneAssessment { Zone = zone };
@@ -63,11 +84,24 @@ namespace LightCalcs.Report
             if (!route && zone.Kind != ZoneKind.OpenArea) { a.Reason = ZoneNotAssessedReason.NoRule; return a; }
             if (zone.Summary == null || zone.Summary.Count == 0 || zone.MissingCount > 0) { a.Reason = ZoneNotAssessedReason.NoValues; return a; }
             if (maintenanceFactor == null) { a.Reason = ZoneNotAssessedReason.NoMaintenanceFactor; return a; }
+            if (zone.Luminaires == null || zone.ValuesWithoutStrongest == null) { a.Reason = ZoneNotAssessedReason.OlderResult; return a; }
 
             double limit = route ? RouteMinimumLx : OpenAreaMinimumLx, ratio = zone.MaxToMinRatio();
             a.Minimum = new ZoneCheck { Clause = route ? "5.1.1" : "5.2.1", Limit = limit, Value = zone.Summary.Min, Passed = zone.Summary.Min >= limit - 1e-9 };
             a.MaxToMin = new ZoneCheck { Clause = route ? "5.1.2" : "5.2.2", Limit = MaxToMinLimit, Value = ratio, Passed = ratio <= MaxToMinLimit + 1e-9 };
-            a.Outcome = a.Minimum.Passed && a.MaxToMin.Passed ? RoomOutcome.Pass : RoomOutcome.Fail;
+            if (route)
+                a.SecondLuminaire = new ZoneCheck
+                {
+                    Clause = "5.1.8", Limit = ZoneResult.DarkLx, Value = zone.MinWithoutStrongest, Passed = zone.MinWithoutStrongest >= ZoneResult.DarkLx
+                };
+            a.GlareAt = zone.Luminaires.OrderByDescending(l => l.MaxIntensityCd / GlareLimitCd(l.HeightM)).FirstOrDefault();
+            if (a.GlareAt != null)
+            {
+                bool Within(ZoneLuminaire l) => l.MaxIntensityCd <= GlareLimitCd(l.HeightM) + 1e-6;
+                a.Glare = new ZoneCheck { Clause = route ? "5.1.3" : "5.2.3", Limit = GlareLimitCd(a.GlareAt.HeightM), Value = a.GlareAt.MaxIntensityCd, Passed = Within(a.GlareAt) };
+                a.Glaring = zone.Luminaires.Where(l => !Within(l)).ToList();
+            }
+            a.Outcome = new[] { a.Minimum, a.MaxToMin, a.SecondLuminaire, a.Glare }.All(c => c == null || c.Passed) ? RoomOutcome.Pass : RoomOutcome.Fail;
             return a;
         }
 
@@ -83,6 +117,9 @@ namespace LightCalcs.Report
         /// <summary>A lowest value with two decimals, cut off rather than rounded, so 0.997 does not read as 1.00.</summary>
         public static string Lux(double v) =>
             double.IsNaN(v) ? "–" : (Math.Floor(v * 100 + 1e-6) / 100).ToString("0.00", Inv);
+
+        /// <summary>A highest intensity in whole candela, rounded up, so 900.2 does not read as 900.</summary>
+        public static string Candela(double v) => Math.Ceiling(v - 1e-6).ToString("0", Inv);
 
         /// <summary>A max : min ratio with one decimal, rounded up, so 40.02 does not read as 40.</summary>
         public static string Ratio(double v) =>

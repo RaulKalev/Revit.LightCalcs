@@ -825,6 +825,13 @@ namespace LightCalcs.Report.Pdf
                             c.DrawPath(path, edge);
                         }
                     for (int i = 1; i < z.CentreLine.Count; i++) c.DrawLine(P(z.CentreLine[i - 1]), P(z.CentreLine[i]), centre);
+                    using (var dot = new SKPaint { Style = SKPaintStyle.Fill, Color = ink, IsAntialias = true })
+                        foreach (Vec2 v in z.Dark) c.DrawCircle(P(v), 0.8f, dot);
+                    foreach (Vec2 v in z.Glaring)
+                    {
+                        c.DrawCircle(P(v), 7f, halo);
+                        c.DrawCircle(P(v), 7f, edge);
+                    }
                 }
             }
 
