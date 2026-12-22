@@ -302,7 +302,7 @@ float4 ColourPS(Corner c) : SV_TARGET
 
         /// <summary>
         /// Gives everything back. A view that nobody disposed comes here after the garbage collector took its parts, in any order: each
-        /// step stands alone, so the device goes in every case and nothing is thrown into Revit's message loop.
+        /// step stands alone, so nothing is thrown into Revit's message loop. The card's memory is lost then: only Dispose gives it back.
         /// </summary>
         void Free()
         {
