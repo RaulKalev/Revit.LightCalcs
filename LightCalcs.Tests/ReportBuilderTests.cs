@@ -87,7 +87,7 @@ namespace LightCalcs.Tests
             int at = doc.Blocks.FindIndex(b => b is HeadingBlock h && h.Text == "Criteria");
             var table = doc.Blocks.Skip(at).OfType<TableBlock>().First();
             Assert.Equal("No criteria", table.Rows.Single().Cells[0]);
-            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains("does not supply the requirements of any standard"));
+            Assert.Contains(doc.Blocks.OfType<ParagraphBlock>(), p => p.Text.Contains("not the requirements of a standard"));
         }
 
         [Fact]

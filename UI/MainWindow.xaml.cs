@@ -12,7 +12,7 @@ using LightCalcs.UI.ViewModels;
 namespace LightCalcs.UI
 {
     /// <summary>The window's pages, in sidebar order.</summary>
-    public enum LightCalcsPage { Model, Luminaires, Grid, Run, Results }
+    public enum LightCalcsPage { Model, Luminaires, Zones, Grid, Run, Results }
 
     /// <summary>
     /// Modeless LightCalcs window. Code-behind handles chrome only: theme, pages, compact sidebar, caption buttons
@@ -100,6 +100,7 @@ namespace LightCalcs.UI
             _page = page;
             ModelPage.Visibility = page == LightCalcsPage.Model ? Visibility.Visible : Visibility.Collapsed;
             LuminairesPage.Visibility = page == LightCalcsPage.Luminaires ? Visibility.Visible : Visibility.Collapsed;
+            ZonesPage.Visibility = page == LightCalcsPage.Zones ? Visibility.Visible : Visibility.Collapsed;
             GridPage.Visibility = page == LightCalcsPage.Grid ? Visibility.Visible : Visibility.Collapsed;
             RunPage.Visibility = page == LightCalcsPage.Run ? Visibility.Visible : Visibility.Collapsed;
             ResultsPage.Visibility = page == LightCalcsPage.Results ? Visibility.Visible : Visibility.Collapsed;
@@ -115,6 +116,7 @@ namespace LightCalcs.UI
             {
                 case LightCalcsPage.Model: return "Linked model, room boundary and walls";
                 case LightCalcsPage.Luminaires: return "Picked luminaires and their type settings";
+                case LightCalcsPage.Zones: return "Escape routes and open areas (EN 1838)";
                 case LightCalcsPage.Grid: return "Calculation grid and display settings";
                 case LightCalcsPage.Run: return "Run the calculation";
                 default: return "Heatmaps, figures and the Revit view";
@@ -127,6 +129,7 @@ namespace LightCalcs.UI
             {
                 case LightCalcsPage.Model: return ModelPage;
                 case LightCalcsPage.Luminaires: return LuminairesPage;
+                case LightCalcsPage.Zones: return ZonesPage;
                 case LightCalcsPage.Grid: return GridPage;
                 case LightCalcsPage.Run: return RunPage;
                 default: return ResultsPage;
@@ -139,6 +142,7 @@ namespace LightCalcs.UI
             {
                 case LightCalcsPage.Model: return NavModel;
                 case LightCalcsPage.Luminaires: return NavLuminaires;
+                case LightCalcsPage.Zones: return NavZones;
                 case LightCalcsPage.Grid: return NavGrid;
                 case LightCalcsPage.Run: return NavRun;
                 default: return NavResults;
@@ -151,6 +155,7 @@ namespace LightCalcs.UI
             if (ResultsPage == null) return;
             if (sender == NavModel) ShowPage(LightCalcsPage.Model);
             else if (sender == NavLuminaires) ShowPage(LightCalcsPage.Luminaires);
+            else if (sender == NavZones) ShowPage(LightCalcsPage.Zones);
             else if (sender == NavGrid) ShowPage(LightCalcsPage.Grid);
             else if (sender == NavRun) ShowPage(LightCalcsPage.Run);
             else if (sender == NavResults) ShowPage(LightCalcsPage.Results);
@@ -186,7 +191,7 @@ namespace LightCalcs.UI
             _textScale = ThemeManager.TextScaleFactor;
             if (_textScale <= 1.01) return;
             var scale = new System.Windows.Media.ScaleTransform(_textScale, _textScale);
-            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, LuminairesPage, GridPage, RunPage, ResultsPage, StatusLine })
+            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, LuminairesPage, ZonesPage, GridPage, RunPage, ResultsPage, StatusLine })
                 el.LayoutTransform = scale;
             PageColumn.MinWidth *= _textScale;
             UpdateLayoutMode();
@@ -236,9 +241,10 @@ namespace LightCalcs.UI
                     _vm.Undo(); e.Handled = true; break;
                 case Key.D1: case Key.NumPad1: ShowPage(LightCalcsPage.Model); e.Handled = true; break;
                 case Key.D2: case Key.NumPad2: ShowPage(LightCalcsPage.Luminaires); e.Handled = true; break;
-                case Key.D3: case Key.NumPad3: ShowPage(LightCalcsPage.Grid); e.Handled = true; break;
-                case Key.D4: case Key.NumPad4: ShowPage(LightCalcsPage.Run); e.Handled = true; break;
-                case Key.D5: case Key.NumPad5: ShowPage(LightCalcsPage.Results); e.Handled = true; break;
+                case Key.D3: case Key.NumPad3: ShowPage(LightCalcsPage.Zones); e.Handled = true; break;
+                case Key.D4: case Key.NumPad4: ShowPage(LightCalcsPage.Grid); e.Handled = true; break;
+                case Key.D5: case Key.NumPad5: ShowPage(LightCalcsPage.Run); e.Handled = true; break;
+                case Key.D6: case Key.NumPad6: ShowPage(LightCalcsPage.Results); e.Handled = true; break;
                 case Key.S: CommitNumberField(); _vm.SaveSettings(); e.Handled = true; break;
             }
         }
@@ -251,7 +257,8 @@ namespace LightCalcs.UI
         {
             if (!(FocusManager.GetFocusedElement(this) is System.Windows.Controls.TextBox box)) return;
             BindingExpression binding = box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty);
-            if (binding?.ParentBinding.Converter is NumberFieldConverter) binding.UpdateSource();
+            if (binding?.ParentBinding.Converter is NumberFieldConverter ||
+                binding?.ParentBinding.Path?.Path == nameof(MainViewModel.MaintenanceFactorText)) binding.UpdateSource();
         }
 
         // ------------------------------------------------------------------ chrome
@@ -375,6 +382,18 @@ namespace LightCalcs.UI
         {
             _vm.RefreshLuminairesFromModel();
         }
+
+        // ============ Zones page ============
+
+        private void AddEscapeRoute_Click(object sender, RoutedEventArgs e) =>
+            _vm.AddEscapeRoute(() => Hide(), () => { Show(); Activate(); });
+
+        private void AddOpenArea_Click(object sender, RoutedEventArgs e) => _vm.AddOpenAreaFromBoundary();
+
+        private void AddOpenAreaLines_Click(object sender, RoutedEventArgs e) =>
+            _vm.AddOpenAreaFromLines(() => Hide(), () => { Show(); Activate(); });
+
+        private void DeleteZone_Click(object sender, RoutedEventArgs e) => _vm.DeleteSelectedZone();
 
         // ============ Status line ============
 

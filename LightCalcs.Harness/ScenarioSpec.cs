@@ -59,6 +59,10 @@ namespace LightCalcs.Harness
         /// </summary>
         public List<Vec2> Boundary { get; set; }
 
+        /// <summary>Escape routes and open areas, and the maintenance factor (null = not entered).</summary>
+        public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
+        public double? MaintenanceFactor { get; set; }
+
         public double LevelElevationM { get; set; }
         public double GridSpacingM { get; set; } = 0.5;
         public double ReceiverHeightM { get; set; } = 0.0;
@@ -174,8 +178,8 @@ namespace LightCalcs.Harness
                 Walls = walls,
                 Quality = Quality
             };
-            // As MainViewModel.StartJob: the area's mode and zones (a harness scene is a default area)
-            JobInputBuilder.ApplyAreaState(input, new AnalysisArea { Name = Name });
+            // As MainViewModel.StartJob: the area's mode, maintenance factor and zones
+            JobInputBuilder.ApplyAreaState(input, new AnalysisArea { Name = Name, Zones = Zones, MaintenanceFactor = MaintenanceFactor });
             return input;
         }
 

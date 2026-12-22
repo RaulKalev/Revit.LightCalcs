@@ -55,6 +55,8 @@ namespace LightCalcs.UI
         SKColor TextMid      = new SKColor(0xA8, 0xA8, 0xB0);
         SKColor TextDim      = new SKColor(0x6A, 0x6A, 0x72);
         SKColor AccentColor  = new SKColor(0x0A, 0x84, 0xFF);
+        SKColor PassColor    = new SKColor(0x32, 0xD7, 0x4B);
+        SKColor FailColor    = new SKColor(0xFF, 0x69, 0x61);
 
         // ── View transform ─────────────────────────────────────────────────
         float _panX, _panY;
@@ -213,7 +215,18 @@ namespace LightCalcs.UI
                 new PropertyMetadata(1.0,
                     (d, _) => ((PlanViewerControl)d).Refresh()));
 
+        public static readonly DependencyProperty ZonesProperty =
+            DependencyProperty.Register(nameof(Zones), typeof(List<Report.FigureZone>),
+                typeof(PlanViewerControl),
+                new PropertyMetadata(null, (d, _) => ((PlanViewerControl)d).Refresh()));
+
         // CLR wrappers
+        /// <summary>Escape routes and open areas with their verdicts.</summary>
+        public List<Report.FigureZone> Zones
+        {
+            get => (List<Report.FigureZone>)GetValue(ZonesProperty);
+            set => SetValue(ZonesProperty, value);
+        }
         public CalculationJobOutput JobOutput
         {
             get => (CalculationJobOutput)GetValue(JobOutputProperty);
@@ -265,6 +278,8 @@ namespace LightCalcs.UI
             TextMid    = ResourceColor("Viewer.TextSecondary", TextMid);
             TextDim    = ResourceColor("Viewer.TextTertiary", TextDim);
             AccentColor = ResourceColor("Accent", AccentColor);
+            PassColor  = ResourceColor("Status.Ok", PassColor);
+            FailColor  = ResourceColor("Status.Error", FailColor);
             UpdateProbeBtn();
             Refresh();
         }
@@ -555,6 +570,7 @@ namespace LightCalcs.UI
             DrawHeatmap(canvas);
             DrawContours(canvas);
             DrawWalls(canvas);
+            DrawZones(canvas);
             DrawLuminaires(canvas);
             DrawPinMarkers(canvas);
 
@@ -565,6 +581,7 @@ namespace LightCalcs.UI
             DrawLodBadge(canvas, w, h);
             DrawScaleBar(canvas, w, h);
             DrawContourLabels(canvas);
+            DrawZoneLabels(canvas);
             DrawPinLabels(canvas, w, h);
             DrawAimHint(canvas);
             PositionWallCard();
@@ -675,6 +692,69 @@ namespace LightCalcs.UI
                 paint.StrokeWidth = 5f * PixelScale / _zoom;
                 canvas.DrawLine((float)_selSeg.Start.X, (float)_selSeg.Start.Y,
                                 (float)_selSeg.End.X,   (float)_selSeg.End.Y, paint);
+            }
+        }
+
+        // ── Escape routes and open areas ───────────────────────────────────
+        SKColor ZoneColor(Report.RoomOutcome o) =>
+            o == Report.RoomOutcome.Pass ? PassColor : o == Report.RoomOutcome.Fail ? FailColor : AccentColor;
+
+        // The evaluated part's outline in the verdict's colour (on a dark or light edge, so it shows on the heatmap),
+        // the centre line dashed and the place of the lowest value as a square
+        void DrawZones(SKCanvas canvas)
+        {
+            if (Zones == null) return;
+            float px = PixelScale / _zoom;
+            foreach (Report.FigureZone z in Zones)
+            {
+                SKColor color = ZoneColor(z.Outcome);
+                using var edge = new SKPaint { Color = BgColor.WithAlpha(0xC0), StrokeWidth = 5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true };
+                using var line = new SKPaint { Color = color, StrokeWidth = 2.5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true };
+                foreach (var ring in z.Evaluated)
+                {
+                    using var path = new SKPath();
+                    path.AddPoly(ring.Select(v => new SKPoint((float)v.X, (float)v.Y)).ToArray(), true);
+                    canvas.DrawPath(path, edge);
+                    canvas.DrawPath(path, line);
+                }
+                using var dash = new SKPaint
+                {
+                    Color = color, StrokeWidth = 1.5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true,
+                    PathEffect = SKPathEffect.CreateDash(new[] { 7f * px, 5f * px }, 0)
+                };
+                for (int i = 1; i < z.CentreLine.Count; i++)
+                    canvas.DrawLine((float)z.CentreLine[i - 1].X, (float)z.CentreLine[i - 1].Y, (float)z.CentreLine[i].X, (float)z.CentreLine[i].Y, dash);
+                if (z.MinAt is Vec2 at)
+                {
+                    var box = SKRect.Create((float)at.X - 4f * px, (float)at.Y - 4f * px, 8f * px, 8f * px);
+                    using var fill = new SKPaint { Color = color, IsAntialias = true };
+                    canvas.DrawRect(box, edge);
+                    canvas.DrawRect(box, fill);
+                }
+            }
+        }
+
+        // Name and lowest value beside the marker, or the name at the zone's first point before there are values (screen-space)
+        void DrawZoneLabels(SKCanvas canvas)
+        {
+            if (Zones == null || Zones.Count == 0) return;
+            using var text = new SKPaint { TextSize = 11f * PixelScale, IsAntialias = true, Typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default };
+            using var bg = new SKPaint { Color = LegendBg, IsAntialias = true };
+            var placed = new List<SKRect>();
+            foreach (Report.FigureZone z in Zones)
+            {
+                Vec2? at = z.MinAt ?? (z.CentreLine.Count > 0 ? z.CentreLine[0] : z.Evaluated.Count > 0 ? z.Evaluated[0][0] : (Vec2?)null);
+                if (at == null) continue;
+                string label = z.MinAt.HasValue ? $"{z.Name}: {z.MinText}" : z.Name;
+                float h = 18f * PixelScale, pad = 6f * PixelScale;
+                float x = (float)at.Value.X * _zoom + _panX + 9f * PixelScale, y = -(float)at.Value.Y * _zoom + _panY - h * 0.5f;
+                var box = SKRect.Create(x, y, text.MeasureText(label) + 2 * pad, h);
+                // Zones that share their lowest point get their labels under each other
+                while (placed.Any(p => p.IntersectsWith(box))) box.Offset(0, h + 2f * PixelScale);
+                placed.Add(box);
+                text.Color = z.Outcome == Report.RoomOutcome.NotAssessed ? TextBright : ZoneColor(z.Outcome);
+                canvas.DrawRoundRect(box, h * 0.5f, h * 0.5f, bg);
+                canvas.DrawText(label, box.Left + pad, box.MidY + text.TextSize * 0.35f, text);
             }
         }
 

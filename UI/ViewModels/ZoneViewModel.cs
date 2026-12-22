@@ -1,0 +1,90 @@
+using System.ComponentModel;
+using System.Globalization;
+using LightCalcs.Domain;
+using LightCalcs.Report;
+
+namespace LightCalcs.UI.ViewModels
+{
+    /// <summary>A row of the Zones page: an escape route or open area, with its verdict from the last run.</summary>
+    public class ZoneViewModel : INotifyPropertyChanged
+    {
+        private readonly CalculationZone _zone;
+        private ZoneAssessment _assessment;
+
+        public ZoneViewModel(CalculationZone zone) { _zone = zone; }
+
+        public CalculationZone GetZone() => _zone;
+
+        public bool IsRoute => _zone.Kind == ZoneKind.EscapeRoute;
+
+        public string ZoneName
+        {
+            get => _zone.Name;
+            set
+            {
+                if (string.IsNullOrWhiteSpace(value) || value.Trim() == _zone.Name) { Changed(nameof(ZoneName)); return; }
+                _zone.Name = value.Trim();
+                Changed(nameof(ZoneName));
+            }
+        }
+
+        public string KindName => IsRoute ? "Escape route" : _zone.Kind == ZoneKind.OpenArea ? "Open area" : "Other";
+
+        /// <summary>Width of an escape route in metres; null (an empty cell) for areas and until it is entered.</summary>
+        public double? RouteWidth
+        {
+            get => IsRoute && _zone.WidthM > 0 ? _zone.WidthM : (double?)null;
+            set
+            {
+                if (IsRoute && value > 0 && value <= 100) _zone.WidthM = value.Value;
+                Changed(nameof(RouteWidth));
+            }
+        }
+
+        /// <summary>Length of a route, floor area of an open area.</summary>
+        public string SizeText => IsRoute
+            ? ZoneGeometry.Length(_zone.CentreLine).ToString("0.0", CultureInfo.InvariantCulture) + " m"
+            : new RoomPolygon { Vertices = _zone.Outline }.Area.ToString("0.0", CultureInfo.InvariantCulture) + " m²";
+
+        /// <summary>The verdict of the shown results on this zone; null when they do not have it.</summary>
+        public ZoneAssessment Assessment
+        {
+            get => _assessment;
+            set
+            {
+                _assessment = value;
+                foreach (string p in new[] { nameof(Verdict), nameof(VerdictDetail), nameof(IsPassed), nameof(IsFailed) }) Changed(p);
+            }
+        }
+
+        public bool IsPassed => _assessment?.Outcome == RoomOutcome.Pass;
+        public bool IsFailed => _assessment?.Outcome == RoomOutcome.Fail;
+        public string Verdict => _assessment == null ? "Not calculated" : IsPassed ? "Pass" : IsFailed ? "Fail" : "Not assessed";
+
+        /// <summary>The numbers behind the verdict with their limits and clauses, or why there is none.</summary>
+        public string VerdictDetail
+        {
+            get
+            {
+                if (_assessment == null)
+                    return IsRoute && !(_zone.WidthM > 0) ? "Enter the route's width and run the calculation" : "Run the calculation to judge it";
+                FieldSummary s = _assessment.Zone.Summary;
+                string values = s == null || s.Count == 0 ? "" : $"Lowest {En1838.Lux(s.Min)} lx, max : min {En1838.Ratio(s.MaxToMinRatio())}";
+                switch (_assessment.Reason)
+                {
+                    case ZoneNotAssessedReason.NoMaintenanceFactor: return values + ". Enter the maintenance factor and run again";
+                    case ZoneNotAssessedReason.NoValues: return "Not every point has a value";
+                    case ZoneNotAssessedReason.NoRule: return values + ". No rule for this kind of zone";
+                }
+                string line = double.IsNaN(_assessment.Zone.CentreLineMin) ? "" : $". On the centre line {En1838.Lux(_assessment.Zone.CentreLineMin)} lx";
+                return string.Format(CultureInfo.InvariantCulture,
+                    "Lowest {0} lx (at least {1:0.0}, cl. {2}), max : min {3} (at most {4:0} : 1, cl. {5}){6}",
+                    En1838.Lux(_assessment.Minimum.Value), _assessment.Minimum.Limit, _assessment.Minimum.Clause,
+                    En1838.Ratio(_assessment.MaxToMin.Value), _assessment.MaxToMin.Limit, _assessment.MaxToMin.Clause, line);
+            }
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+        private void Changed(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+}

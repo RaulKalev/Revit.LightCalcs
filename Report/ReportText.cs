@@ -133,8 +133,8 @@ namespace LightCalcs.Report
             CritCoverage = et ? "Punktinõuded peavad kehtima {0:0} % punktides (halvimad {1:0} % jäetakse välja)." : "Point criteria must hold at {0:0} % of the points (the worst {1:0} % are left out).";
             CritSkipNoLuminaires = et ? "Valgustiteta ruume ei hinnata." : "Rooms without luminaires are not assessed.";
             CritStandard = et
-                ? "Sihtväärtused on projekti omad. LightCalcs ei paku ühegi standardi nõudeid."
-                : "The targets are the project's own. LightCalcs does not supply the requirements of any standard.";
+                ? "Need ruumide sihtväärtused on projekti omad, mitte ühegi standardi nõuded."
+                : "These room targets are the project's own, not the requirements of a standard.";
 
             Method = et ? "Arvutusmeetod" : "Calculation method";
             // The first paragraph is printed only when no reported area has values from a real engine (ReportBuilder.AddMethod)
@@ -153,12 +153,51 @@ namespace LightCalcs.Report
             {
                 "Horisontaalne valgustustihedus on arvutatud ainult otsese valgusega, ilma peegeldusteta. Iga valgusti valgustugevus on võetud selle IES- või LDT-failist ning valgusti on jagatud väikesteks osadeks üle valgusava.",
                 "Seinad varjavad valgust oma kõrguse ulatuses. Klaaspinnad ja uksed on arvestatud läbipaistmatuna. Teisel korrusel olevaid valgusteid ei arvestata.",
-                "Kasutatud on failis antud valgusvoogu. Hooldetegurit ega avariirežiimi valgusvoo tegurit ei ole rakendatud."
+                "Kasutatud on failis antud valgusvoogu. Eraldi avariirežiimi valgusvoo tegurit ei ole rakendatud."
             } : new[]
             {
                 "The horizontal illuminance is calculated from direct light only, without reflections. Each luminaire's intensity comes from its IES or LDT file, and the luminaire is split into small parts over its luminous opening.",
                 "Walls block light up to their height. Glazing and doors are taken as opaque. Luminaires on another level are left out.",
-                "The luminous flux given in the file is used. No maintenance factor and no emergency-mode flux factor is applied."
+                "The luminous flux given in the file is used. No separate emergency-mode flux factor is applied."
+            };
+            MethodWithFactor = et
+                ? "Kõik väärtused on korrutatud ala juures märgitud hooldeteguriga. See peab arvestama ka valgusvoo langust aku nimikestuse lõpuks."
+                : "All values are multiplied by the maintenance factor named with the area. It has to cover the drop in light at the end of the battery's rated duration as well.";
+            MethodWithoutFactor = et
+                ? "Alades, kus hooldetegurit pole märgitud, on väärtused uue paigaldise omad."
+                : "Where an area names no maintenance factor, its values are those of a new installation.";
+
+            ZonesHeading = et ? "Evakuatsiooniteed ja avatud alad (EN 1838)" : "Escape routes and open areas (EN 1838)";
+            Zone = et ? "Tsoon" : "Zone";
+            ZoneWidth = et ? "Laius m" : "Width m";
+            ZoneMinimum = et ? "Väikseim lx" : "Lowest lx";
+            EscapeRoute = et ? "Evakuatsioonitee" : "Escape route";
+            OpenArea = et ? "Avatud ala" : "Open area";
+            OtherZone = et ? "Muu" : "Other";
+            MaintenanceFactor = et ? "Hooldetegur" : "Maintenance factor";
+            FactorNotEntered = et ? "sisestamata" : "not entered";
+            ZonesNote = et
+                ? "Valgustustihedus põrandal hinnatavas osas, hooldetegur {0}. Nõuded: " + En1838.Edition + " (EVS-EN 1838:2025) p 5.1.1 ja 5.1.2 (evakuatsioonitee), 5.2.1 ja 5.2.2 (avatud ala)."
+                : "Illuminance on the floor over the evaluated part, maintenance factor {0}. Requirements: " + En1838.Edition + ", clauses 5.1.1 and 5.1.2 (escape routes), 5.2.1 and 5.2.2 (open areas).";
+            ZonesCaption = et
+                ? "Tsoonide hinnatav osa on piiritletud (roheline vastab, punane ei vasta) ja väikseima väärtuse koht märgitud."
+                : "The evaluated part of each zone is outlined (green passes, red fails) and its lowest value is marked.";
+            ZonesOutside = et
+                ? "Osaliselt väljaspool ala piiri: {0}. Sealsed seinad ja valgustid võivad arvutusest puududa."
+                : "Partly outside the area's boundary: {0}. Walls and luminaires there may be missing from the calculation.";
+            NoFactorReason = et
+                ? "Tsoone ei hinnatud, sest hooldetegur on sisestamata. Standard nõuab hooldeväärtusi."
+                : "Zones were not assessed because no maintenance factor was entered. The standard asks for maintained values.";
+            NoValuesReason = et ? "Tsooni ei hinnatud, sest kõigis punktides pole väärtust." : "A zone was not assessed because not every point has a value.";
+            NoRuleReason = et ? "Seda liiki tsooni LightCalcs ei hinda." : "LightCalcs does not assess this kind of zone.";
+            ZoneMethodParagraphs = et ? new[]
+            {
+                "Evakuatsiooniteed hinnatakse kogu laiuses, välja arvatud ääred: kuni 2 m laiusel teel veerand laiusest kummalgi pool, laiemal 0,5 m kummalgi pool. Avatud alal jäetakse välja 0,5 m laiune äär. Postide alla jäävat põrandat ei arvestata.",
+                "Punktid on põrandal, kuni 0,25 m vahega, ka hinnatava osa servadel. Hinnatakse punktide väikseimat väärtust ning suurima ja väikseima suhet."
+            } : new[]
+            {
+                "Escape routes are evaluated over their width without the borders: a quarter of the width on each side of a route up to 2 m wide, 0.5 m on each side of a wider one. Open areas are evaluated without a 0.5 m border. Floor under columns is left out.",
+                "The points are on the floor, at most 0.25 m apart, and include the edges of the evaluated part. The lowest value and the ratio of the highest to the lowest are judged."
             };
 
             OutsideRooms = et ? "Väljaspool ruume" : "Outside rooms";
@@ -181,6 +220,16 @@ namespace LightCalcs.Report
         public readonly string Method;
         public readonly string[] MethodParagraphs, DirectMethodParagraphs;
         public readonly string OutsideRooms;
+        public readonly string MethodWithFactor, MethodWithoutFactor, ZonesHeading, Zone, ZoneWidth, ZoneMinimum, EscapeRoute, OpenArea,
+            OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason;
+        public readonly string[] ZoneMethodParagraphs;
+
+        public string ZoneKindName(ZoneKind kind) =>
+            kind == ZoneKind.EscapeRoute ? EscapeRoute : kind == ZoneKind.OpenArea ? OpenArea : OtherZone;
+
+        public string NotAssessedReason(ZoneNotAssessedReason reason) =>
+            reason == ZoneNotAssessedReason.NoMaintenanceFactor ? NoFactorReason
+            : reason == ZoneNotAssessedReason.NoValues ? NoValuesReason : NoRuleReason;
 
         /// <summary>The notice on everything made from synthetic test data.</summary>
         public string SyntheticNotice => Language == ReportLanguage.Estonian

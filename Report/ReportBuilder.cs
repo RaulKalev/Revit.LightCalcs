@@ -45,6 +45,9 @@ namespace LightCalcs.Report
         public List<RoomStatistics> Rooms { get; set; } = new List<RoomStatistics>();
         public List<RoomAssessment> Assessments { get; set; } = new List<RoomAssessment>();
 
+        /// <summary>The EN 1838 verdicts on the area's escape routes and open areas.</summary>
+        public List<ZoneAssessment> Zones { get; set; } = new List<ZoneAssessment>();
+
         /// <summary>Whether the area's job carries synthetic test data (harness and tests only).</summary>
         public bool IsSynthetic => QuantityRegistry.AnySynthetic(Area?.Output?.Quantities);
 
@@ -87,6 +90,7 @@ namespace LightCalcs.Report
                     a.Rooms.Add(room);
                     a.Assessments.Add(CriteriaEvaluator.Assess(room, area.Output, req.Criteria, t));
                 }
+                a.Zones = En1838.Assess(area.Output);
                 list.Add(a);
             }
             return list;
@@ -223,6 +227,11 @@ namespace LightCalcs.Report
                            string.Format(Inv, a.Rooms.Count == 1 ? t.AreaSummaryLineOne : t.AreaSummaryLine,
                                a.Rooms.Count, a.PassCount, a.FailCount, a.NotAssessedCount)
                 });
+
+            var judged = areas.Where(a => a.Zones.Count > 0).ToList();
+            if (judged.Count == 0) return;
+            b.Heading(2, t.ZonesHeading, false);
+            b.Add(ZoneTable(judged, areas.Count > 1, t));
         }
 
         // ------------------------------------------------------------------ area
@@ -252,16 +261,20 @@ namespace LightCalcs.Report
             if (!string.IsNullOrWhiteSpace(area.Notes))
                 b.Add(new ParagraphBlock { Text = t.Notes + ": " + area.Notes, Style = ParagraphStyle.Note });
 
+            if (a.Zones.Count > 0) AddZones(b, a, t);
+
             double gridH = input.Settings?.ReceiverHeightM ?? (input.Receivers.Count > 0 ? input.Receivers[0].Position.Z : 0.0);
             var ranges = new Dictionary<ResultQuantity, (double, double)>();
             foreach (ResultQuantity mode in (o.PlanModes ?? new List<ResultQuantity>()).Distinct())
             {
                 if (!output.Has(mode)) continue;
                 PlanFigure fig = PlanFigureBuilder.ForArea(input, output, mode, o.ShowIsolines, o.Language);
+                PlanFigureBuilder.AddZones(fig, input, a.Zones);
                 ranges[mode] = (fig.MinVal, fig.MaxVal);
                 string caption = string.Format(Inv, t.PlanCaption, t.ModeName(mode), gridH);
                 if (fig.Isolines.Count > 0)
                     caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
+                if (fig.Zones.Count > 0) caption += " " + t.ZonesCaption;
                 b.Add(new FigureBlock { Figure = fig, Caption = caption });
             }
 
@@ -286,7 +299,60 @@ namespace LightCalcs.Report
             KV(t.GridSpacing, (s != null ? s.GridSpacingM : spacing).ToString("0.0#", Inv) + " m");
             KV(t.ReceiverHeight, s != null ? s.ReceiverHeightM.ToString("0.0#", Inv) + " m" : "–");
             KV(t.BoundaryOffset, s != null ? s.BoundaryOffsetM.ToString("0.0#", Inv) + " m" : "–");
+            KV(t.MaintenanceFactor, FactorText(input.MaintenanceFactor, t));
             b.Add(kv);
+        }
+
+        static string FactorText(double? factor, ReportText t) =>
+            factor.HasValue ? factor.Value.ToString("0.0##", Inv) : t.FactorNotEntered;
+
+        /// <summary>The EN 1838 table of one area and what it depends on.</summary>
+        static void AddZones(Blocks b, AreaAnalysis a, ReportText t)
+        {
+            b.Heading(2, t.ZonesHeading, false);
+            b.Add(ZoneTable(new[] { a }, false, t));
+            b.Add(new ParagraphBlock
+            {
+                Style = ParagraphStyle.Caption,
+                Text = string.Format(Inv, t.ZonesNote, FactorText(a.Area.Output.MaintenanceFactor, t))
+            });
+            foreach (ZoneNotAssessedReason r in a.Zones.Where(z => z.Outcome == RoomOutcome.NotAssessed).Select(z => z.Reason).Distinct())
+                b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.NotAssessedReason(r) });
+            var outside = a.Zones.Where(z => z.Zone.OutsideCount > 0).Select(z => z.Zone.Name).ToList();
+            if (outside.Count > 0)
+                b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = string.Format(Inv, t.ZonesOutside, string.Join(", ", outside)) });
+        }
+
+        /// <summary>One row per zone: what it is, its lowest value and max : min ratio with the limits, and the verdict.</summary>
+        static TableBlock ZoneTable(IEnumerable<AreaAnalysis> areas, bool groups, ReportText t)
+        {
+            var table = new TableBlock
+            {
+                TextScale = 0.86f,
+                Columns =
+                {
+                    new TableColumn(t.Zone, 2.4f), new TableColumn(t.Type, 1.7f), new TableColumn(t.ZoneWidth, 0.9f, CellAlign.Right),
+                    new TableColumn(t.ZoneMinimum, 1.0f, CellAlign.Right), new TableColumn(t.Target, 1.0f, CellAlign.Right),
+                    new TableColumn(t.CritMaxToMin, 1.1f, CellAlign.Right), new TableColumn(t.Target, 1.0f, CellAlign.Right),
+                    new TableColumn(t.Result, 1.1f)
+                }
+            };
+            foreach (AreaAnalysis a in areas)
+            {
+                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.AreaName }.Concat(Enumerable.Repeat("", 7)).ToArray()) { IsGroup = true });
+                foreach (ZoneAssessment z in a.Zones)
+                {
+                    CellStatus Of(ZoneCheck c) => c == null ? CellStatus.None : c.Passed ? CellStatus.None : CellStatus.Fail;
+                    var row = table.AddRow(z.Zone.Name, t.ZoneKindName(z.Zone.Kind),
+                        z.Zone.WidthM > 0 ? z.Zone.WidthM.ToString("0.0#", Inv) : "–",
+                        En1838.Lux(z.Zone.Summary.Min), z.Minimum == null ? "–" : "≥ " + z.Minimum.Limit.ToString("0.0", Inv),
+                        En1838.Ratio(z.Zone.Summary.MaxToMinRatio()), z.MaxToMin == null ? "–" : "≤ " + CriteriaEvaluator.RatioText(z.MaxToMin.Limit),
+                        CriteriaEvaluator.OutcomeText(z.Outcome, t));
+                    row.Status = new[] { CellStatus.None, CellStatus.None, CellStatus.None, Of(z.Minimum), CellStatus.None, Of(z.MaxToMin), CellStatus.None,
+                        CriteriaEvaluator.OutcomeStatus(z.Outcome) };
+                }
+            }
+            return table;
         }
 
         static void AddWalls(Blocks b, ReportAreaData area, ReportText t)
@@ -512,7 +578,14 @@ namespace LightCalcs.Report
             b.Add(new ParagraphBlock { Text = t.MethodParagraphs[0] });
             if (areas.Any(a => a.IsSynthetic)) b.Add(new ParagraphBlock { Text = t.MethodParagraphs[1] });
             if (areas.Any(a => a.Area?.Output?.Engine == Compute.DirectIlluminanceEngine.EngineId))
+            {
                 foreach (string text in t.DirectMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
+                // Factors entered for some areas only: each area's part of the report names its own
+                if (areas.Any(a => a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.MethodWithFactor });
+                if (areas.Any(a => !a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
+            }
+            if (areas.Any(a => a.Zones.Count > 0))
+                foreach (string text in t.ZoneMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
         }
 
         // ------------------------------------------------------------------ CSV

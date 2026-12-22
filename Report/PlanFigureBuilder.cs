@@ -104,6 +104,36 @@ namespace LightCalcs.Report
             return f;
         }
 
+        /// <summary>
+        /// The zones as drawn on plans (viewer and report): the evaluated part of each, its verdict and its lowest value.
+        /// Zones without a verdict in <paramref name="assessed"/> are drawn as not assessed.
+        /// </summary>
+        public static List<FigureZone> Zones(IEnumerable<CalculationZone> zones, IEnumerable<ZoneAssessment> assessed)
+        {
+            var byId = (assessed ?? new List<ZoneAssessment>()).ToDictionary(z => z.Zone.ZoneId);
+            var list = new List<FigureZone>();
+            foreach (CalculationZone z in zones ?? new List<CalculationZone>())
+            {
+                byId.TryGetValue(z.Id, out ZoneAssessment a);
+                var f = new FigureZone { Name = z.Name, Outcome = a?.Outcome ?? RoomOutcome.NotAssessed };
+                List<Vec2> part = z.Kind == ZoneKind.EscapeRoute
+                    ? ZoneGeometry.Strip(z.CentreLine, ZoneGeometry.EvaluatedHalfWidth(z.WidthM)) : ZoneGeometry.CoreOutline(z.Outline);
+                if (part.Count >= 3) f.Evaluated.Add(part);
+                if (z.Kind == ZoneKind.EscapeRoute) f.CentreLine = new List<Vec2>(z.CentreLine);
+                if (a?.Zone.Summary?.Count > 0)
+                {
+                    f.MinAt = new Vec2(a.Zone.MinAt.X, a.Zone.MinAt.Y);
+                    f.MinText = En1838.Lux(a.Zone.Summary.Min) + " lx";
+                }
+                list.Add(f);
+            }
+            return list;
+        }
+
+        /// <summary>Adds the job's zones to an area figure.</summary>
+        public static void AddZones(PlanFigure f, CalculationJobInput input, List<ZoneAssessment> assessed) =>
+            f.Zones.AddRange(Zones(input.Zones, assessed).Where(z => assessed.Count > 0));
+
         static PlanFigure Base(CalculationJobInput input, CalculationJobOutput output, ResultQuantity mode, (double Min, double Max) range,
             ReportLanguage language)
         {

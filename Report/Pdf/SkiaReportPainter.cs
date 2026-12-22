@@ -746,6 +746,8 @@ namespace LightCalcs.Report.Pdf
 
         const float ValueTextSize = 6.2f;
 
+        static SKColor ZoneInk(RoomOutcome o) => o == RoomOutcome.Pass ? PassInk : o == RoomOutcome.Fail ? FailInk : Ink;
+
         void LayoutFigure(FigureBlock f)
         {
             if (f.Figure == null) return;
@@ -808,6 +810,24 @@ namespace LightCalcs.Report.Pdf
                 foreach (FigureWall w in fig.Walls)
                     c.DrawLine(P(w.A), P(w.B), w.IsOpening ? dash : wall);
 
+            // Escape routes and open areas: the evaluated part in the verdict's colour
+            foreach (FigureZone z in fig.Zones)
+            {
+                SKColor ink = ZoneInk(z.Outcome);
+                using (var edge = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1.3f, Color = ink, IsAntialias = true })
+                using (var halo = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 2.9f, Color = SKColors.White.WithAlpha(200), IsAntialias = true })
+                using (var centre = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f, Color = ink, IsAntialias = true, PathEffect = SKPathEffect.CreateDash(new[] { 4f, 2.5f }, 0) })
+                {
+                    if (z.Evaluated.Count > 0)
+                        using (SKPath path = RingsPath(z.Evaluated, P))
+                        {
+                            c.DrawPath(path, halo);
+                            c.DrawPath(path, edge);
+                        }
+                    for (int i = 1; i < z.CentreLine.Count; i++) c.DrawLine(P(z.CentreLine[i - 1]), P(z.CentreLine[i]), centre);
+                }
+            }
+
             // Places labels must keep clear of: luminaires and room names (contour labels go around them)
             var occupied = new List<SKRect>();
             bool singleRoom = fig.Rooms.Any(r => r.Highlight);
@@ -825,6 +845,24 @@ namespace LightCalcs.Report.Pdf
                         float tw = p.MeasureText(Fit(r.Label, p, Math.Max(40, planW * 0.4f)));
                         occupied.Add(new SKRect(at.X - tw / 2 - 2, at.Y - 8, at.X + tw / 2 + 2, at.Y + 3));
                     }
+
+            // The lowest value of each zone, beside its marker
+            var zoneLabels = new List<(SKPoint At, string Text, float X, float Y, SKColor Ink)>();
+            using (SKPaint p = Text(_bold, 6.6f, Ink))
+                foreach (FigureZone z in fig.Zones.Where(z => z.MinAt.HasValue))
+                {
+                    SKPoint at = P(z.MinAt.Value);
+                    string text = z.Name + ": " + z.MinText;
+                    float tw = p.MeasureText(text);
+                    occupied.Add(new SKRect(at.X - 3, at.Y - 3, at.X + 3, at.Y + 3));
+                    // Right, left, above or below the marker, wherever there is room; else kept inside the plan
+                    var spots = new[] { (at.X + 5, at.Y + 2.4f), (at.X - 5 - tw, at.Y + 2.4f), (at.X - tw / 2, at.Y - 6), (at.X - tw / 2, at.Y + 11), (at.X + 5, at.Y - 7), (at.X + 5, at.Y + 12) };
+                    SKRect Box((float X, float Y) q) => new SKRect(q.X - 2, q.Y - 6.5f, q.X + tw + 2, q.Y + 2);
+                    var spot = spots.Where(q => planRect.Contains(Box(q)) && !occupied.Any(o => o.IntersectsWith(Box(q))))
+                        .Concat(new[] { (Math.Max(planRect.Left + 2, Math.Min(at.X + 5, planRect.Right - tw - 2)), Math.Max(planRect.Top + 8, Math.Min(at.Y + 2.4f, planRect.Bottom - 3))) }).First();
+                    occupied.Add(Box(spot));
+                    zoneLabels.Add((at, text, spot.Item1, spot.Item2, ZoneInk(z.Outcome)));
+                }
 
             // Contour lines and their labels
             if (fig.Isolines.Count > 0)
@@ -939,6 +977,23 @@ namespace LightCalcs.Report.Pdf
                     }
                 }
             }
+            if (zoneLabels.Count > 0)
+                using (SKPaint p = Text(_bold, 6.6f, Ink))
+                using (SKPaint halo = Text(_bold, 6.6f, SKColors.White))
+                using (var dot = new SKPaint { IsAntialias = true })
+                using (var ring = new SKPaint { Color = SKColors.White, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true })
+                {
+                    halo.Style = SKPaintStyle.Stroke;
+                    halo.StrokeWidth = 2.4f;
+                    foreach (var z in zoneLabels)
+                    {
+                        dot.Color = p.Color = z.Ink;
+                        c.DrawRect(SKRect.Create(z.At.X - 2.2f, z.At.Y - 2.2f, 4.4f, 4.4f), dot);
+                        c.DrawRect(SKRect.Create(z.At.X - 2.2f, z.At.Y - 2.2f, 4.4f, 4.4f), ring);
+                        c.DrawText(z.Text, z.X, z.Y, halo);
+                        c.DrawText(z.Text, z.X, z.Y, p);
+                    }
+                }
             c.Restore();
 
             using (var border = new SKPaint { Color = RuleStrong, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f })

@@ -10,7 +10,7 @@ namespace LightCalcs.Compute
 {
     /// <summary>
     /// Direct horizontal illuminance (lx) from the luminaires' photometric files: E = Σ I(C, γ) · cos θ / d², without
-    /// reflected light. This is what an emergency lighting calculation to EN 1838 asks for.
+    /// reflected light, times the job's maintenance factor. This is what an emergency lighting calculation to EN 1838 asks for.
     /// <list type="bullet">
     /// <item><description>
     /// <b>Luminous opening.</b> A luminaire is split into small parts over its luminous opening, each with its share of
@@ -75,13 +75,17 @@ namespace LightCalcs.Compute
             if (walls.Any(w => w.Kind == WallKind.Glazing))
                 output.Warnings.Add("glazing is calculated as opaque");
 
-            List<ReceiverPoint> points = input.Receivers;
+            // The grid's points, then those of each zone
+            var zones = input.ZonePoints ?? new List<ZonePointSet>();
+            int grid = input.Receivers.Count;
+            List<ReceiverPoint> points = input.Receivers.Concat(zones.SelectMany(z => z.Points)).ToList();
+            double factor = input.MaintenanceFactor ?? 1;
             var values = new double[points.Count];
             int[] leftOut = new int[emitters.Count], used = new int[emitters.Count];
             int done = 0, step = Math.Max(1, points.Count / 100);
             Parallel.For(0, points.Count, new ParallelOptions { CancellationToken = token }, i =>
             {
-                double floor = FloorOf(input, points[i]);
+                double floor = FloorOf(input, points[i], i >= grid);
                 double e = 0;
                 for (int k = 0; k < emitters.Count; k++)
                 {
@@ -89,7 +93,7 @@ namespace LightCalcs.Compute
                     Volatile.Write(ref used[k], 1);
                     e += Illuminance(emitters[k], points[i].Position, walls);
                 }
-                values[i] = e;
+                values[i] = e * factor;
                 int n = Interlocked.Increment(ref done);
                 if (n % step == 0) progress?.Report((double)n / points.Count);
             });
@@ -107,19 +111,25 @@ namespace LightCalcs.Compute
 
             output.Status = CalculationStatus.Completed;
             output.Quantities = new List<ResultQuantity> { ResultQuantity.Illuminance };
-            output.Results = points.Select((p, i) => new ReceiverResult
+            output.Results = input.Receivers.Select((p, i) => new ReceiverResult
             {
                 ReceiverIndex = p.Index, Position = p.Position, RoomIndex = p.RoomIndex, Values = new[] { values[i] }
             }).ToList();
             output.ReceiverCount = output.Results.Count;
+            int at = grid;
+            foreach (ZonePointSet z in zones)
+            {
+                output.ZoneResults.Add(new ZoneResult { ZoneId = z.ZoneId, Values = values.Skip(at).Take(z.Points.Count).ToArray() });
+                at += z.Points.Count;
+            }
             progress?.Report(1.0);
             return output;
         }
 
-        static double FloorOf(CalculationJobInput input, ReceiverPoint p) =>
+        static double FloorOf(CalculationJobInput input, ReceiverPoint p, bool onFloor) =>
             input.Rooms != null && p.RoomIndex >= 0 && p.RoomIndex < input.Rooms.Count
                 ? input.Rooms[p.RoomIndex].FloorElevationM
-                : p.Position.Z - (input.Settings?.ReceiverHeightM ?? 0);
+                : p.Position.Z - (onFloor ? 0 : input.Settings?.ReceiverHeightM ?? 0);
 
         // ------------------------------------------------------------------ luminaires
 

@@ -269,12 +269,24 @@
                         </DockPanel>
                     </RadioButton>
                     <RadioButton
+                        x:Name="NavZones"
+                        AutomationProperties.Name="Zones"
+                        Checked="Nav_Checked"
+                        GroupName="Nav"
+                        Style="{StaticResource SidebarItem}"
+                        ToolTip="Escape routes and open areas (Ctrl+3)">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="ExitRun" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Zones" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton
                         x:Name="NavGrid"
                         AutomationProperties.Name="Grid"
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Calculation grid and display settings (Ctrl+3)">
+                        ToolTip="Calculation grid and display settings (Ctrl+4)">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="TuneVariant" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Grid" />
@@ -287,7 +299,7 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Run the calculation (Ctrl+4)">
+                        ToolTip="Run the calculation (Ctrl+5)">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <Border
@@ -323,7 +335,7 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Heatmaps, figures and the Revit view (Ctrl+5)">
+                        ToolTip="Heatmaps, figures and the Revit view (Ctrl+6)">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="ChartBoxOutline" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Results" />
@@ -982,6 +994,164 @@
                     </Border>
                 </Grid>
 
+                <!--  ================= ZONES =================  -->
+                <Grid
+                    x:Name="ZonesPage"
+                    Grid.Row="1"
+                    ui:Motion.Reveal="True"
+                    Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" MinHeight="140" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,12">
+                        <Button
+                            Height="28"
+                            AutomationProperties.Name="Remove the selected zone"
+                            Click="DeleteZone_Click"
+                            DockPanel.Dock="Right"
+                            IsEnabled="{Binding HasSelectedZone}"
+                            Style="{StaticResource Button.Plain.Destructive}"
+                            ToolTip="Remove the selected route or area (you can undo this)">
+                            Remove
+                        </Button>
+                        <WrapPanel>
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="AddEscapeRoute_Click"
+                                Style="{StaticResource Button.Primary}"
+                                ToolTip="Pick the detail lines along the middle of the route in the Revit view (this window hides while you pick)">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="ExitRun" Style="{StaticResource ButtonIconLabel}" />
+                                    <TextBlock Text="Pick escape route" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="AddOpenArea_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Judge the whole room boundary as an open (anti-panic) area">
+                                Whole room as open area
+                            </Button>
+                            <Button
+                                Margin="0,0,0,4"
+                                Click="AddOpenAreaLines_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Pick the detail lines around an open (anti-panic) area in the Revit view">
+                                Pick open area
+                            </Button>
+                        </WrapPanel>
+                    </DockPanel>
+                    <Border
+                        Grid.Row="1"
+                        Margin="0,0,0,12"
+                        Padding="0,2"
+                        Style="{StaticResource Card}">
+                        <DockPanel Style="{StaticResource SettingRow}">
+                            <TextBox
+                                x:Name="MaintenanceFactorBox"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Maintenance factor"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource Input.Number}"
+                                Text="{Binding MaintenanceFactorText, UpdateSourceTrigger=LostFocus}"
+                                ToolTip="Every calculated value is multiplied by it. Routes and areas are judged only when it is entered." />
+                            <StackPanel Style="{StaticResource SettingText}">
+                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Maintenance factor" />
+                                <TextBlock
+                                    ui:FieldHint.For="{Binding ElementName=MaintenanceFactorBox}"
+                                    Style="{StaticResource Type.RowHint}"
+                                    Text="Light left with dirt, ageing and a battery at the end of its duration, 0 to 1" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border
+                        Grid.Row="2"
+                        Padding="0,4"
+                        Style="{StaticResource Surface}">
+                        <Grid>
+                            <DataGrid
+                                AutomationProperties.Name="Escape routes and open areas"
+                                ItemsSource="{Binding Zones}"
+                                SelectedItem="{Binding SelectedZone}"
+                                Style="{StaticResource DataGrid.Edit}"
+                                Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn
+                                        Width="150"
+                                        Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox}"
+                                        ElementStyle="{StaticResource Grid.EditableText}"
+                                        Header="Name" />
+                                    <DataGridTextColumn
+                                        Width="80"
+                                        Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                        <DataGridTextColumn.Header>
+                                            <TextBlock Text="Width (m)" ToolTip="Width of the escape route. Open areas have none." />
+                                        </DataGridTextColumn.Header>
+                                    </DataGridTextColumn>
+                                    <DataGridTemplateColumn Width="110" Header="Result">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding Verdict}">
+                                                    <TextBlock.Style>
+                                                        <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPassed}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn
+                                        Width="100"
+                                        Binding="{Binding KindName, Mode=OneWay}"
+                                        ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                        Header="Type"
+                                        IsReadOnly="True" />
+                                    <DataGridTextColumn
+                                        Width="80"
+                                        Binding="{Binding SizeText, Mode=OneWay}"
+                                        ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                        Header="Size"
+                                        IsReadOnly="True" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <StackPanel
+                                MaxWidth="320"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}">
+                                <materialDesign:PackIcon Kind="ExitRun" Style="{StaticResource EmptyGlyph}" />
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    Style="{StaticResource Type.Heading}"
+                                    Text="No escape routes or open areas yet" />
+                                <TextBlock
+                                    Margin="0,4,0,0"
+                                    Style="{StaticResource Type.Secondary}"
+                                    Text="Add what has to be judged by EN 1838. Draw a route's centre line as detail lines in Revit first."
+                                    TextAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+
                 <!--  ================= ROOM =================  -->
                 <ScrollViewer
                     x:Name="GridPage"
@@ -1116,7 +1286,7 @@
                                 Click="GoToRun_Click"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource Button.Primary}"
-                                ToolTip="Check the setup and calculate (Ctrl+4)">
+                                ToolTip="Check the setup and calculate (Ctrl+5)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="Continue to Run" />
                                     <materialDesign:PackIcon
@@ -1444,6 +1614,45 @@
                                 Style="{StaticResource Type.Secondary}"
                                 Text="{Binding LastRunSummary}" />
 
+                            <StackPanel Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Escape routes and open areas (EN 1838:2024)" />
+                                <Border Padding="0,2" Style="{StaticResource Card}">
+                                    <ItemsControl Focusable="False" ItemsSource="{Binding Zones}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Style="{StaticResource SettingRow}">
+                                                <TextBlock
+                                                    DockPanel.Dock="Right"
+                                                    VerticalAlignment="Center"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding Verdict}">
+                                                    <TextBlock.Style>
+                                                        <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPassed}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <StackPanel Style="{StaticResource SettingText}">
+                                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding ZoneName, Mode=OneWay}" />
+                                                    <TextBlock
+                                                        Style="{StaticResource Type.RowHint}"
+                                                        Text="{Binding VerdictDetail, Mode=OneWay}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+                            </StackPanel>
+
                             <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Heatmap" />
                             <Border Padding="0,2" Style="{StaticResource Card}">
                                 <StackPanel>
@@ -1598,7 +1807,8 @@
                         JobOutput="{Binding LastOutput}"
                         Mode="{Binding SelectedVisualizationMode}"
                         LuminaireGroupsSource="{Binding LuminaireGroups}"
-                        WallGroupsSource="{Binding WallLineGroups}">
+                        WallGroupsSource="{Binding WallLineGroups}"
+                        Zones="{Binding PlanZones}">
                         <ui:PlanViewerControl.Clip>
                             <RectangleGeometry RadiusX="9" RadiusY="9">
                                 <RectangleGeometry.Rect>

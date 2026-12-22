@@ -122,9 +122,21 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// The area's calculation zones (<see cref="AnalysisArea.Zones"/>, deep copies), by
-        /// <see cref="JobInputBuilder.ApplyAreaState"/>. Empty by default; no grid is generated along them yet.
+        /// <see cref="JobInputBuilder.ApplyAreaState"/>. Empty by default.
         /// </summary>
         public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
+
+        /// <summary>
+        /// The floor points of each zone that can be evaluated (<see cref="ZoneGeometry.Points"/>), in the zones' order.
+        /// Separate from <see cref="Receivers"/>, which is a uniform grid.
+        /// </summary>
+        public List<ZonePointSet> ZonePoints { get; set; } = new List<ZonePointSet>();
+
+        /// <summary>
+        /// The area's maintenance factor (<see cref="AnalysisArea.MaintenanceFactor"/>), which the engine multiplies every
+        /// value by; null = not entered (values as new).
+        /// </summary>
+        public double? MaintenanceFactor { get; set; }
 
         /// <summary>
         /// Calculation fidelity. Always Full: no engine offers a draft mode.

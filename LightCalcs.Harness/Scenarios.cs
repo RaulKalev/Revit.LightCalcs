@@ -59,6 +59,7 @@ namespace LightCalcs.Harness
             {
                 NoResults(),
                 DirectScenarios.Corridor(),
+                DirectScenarios.EscapeRoute(),
                 DirectScenarios.Asymmetric(),
                 TwoRooms(),
                 AimedElements(),
