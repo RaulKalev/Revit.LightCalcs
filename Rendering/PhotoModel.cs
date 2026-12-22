@@ -33,6 +33,20 @@ namespace LightCalcs.Rendering
         Luminaire
     }
 
+    /// <summary>What a piece of the model is for the 3D view, which draws the calculated floors, walls and ceilings itself.</summary>
+    public enum PhotoRole
+    {
+        /// <summary>Furniture, fittings and everything else.</summary>
+        Object,
+        /// <summary>A door, a window or a part of a curtain wall: stands in a wall.</summary>
+        Opening,
+        Wall,
+        /// <summary>A floor, a ceiling or a roof.</summary>
+        Slab,
+        /// <summary>A column, a beam or a stair.</summary>
+        Structure
+    }
+
     /// <summary>Triangles of one material, metres.</summary>
     public sealed class PhotoMesh
     {
@@ -41,6 +55,9 @@ namespace LightCalcs.Rendering
         public PhotoPartKind Kind { get; set; }
         /// <summary>The Revit element for a <see cref="PhotoPartKind.Luminaire"/>, otherwise 0.</summary>
         public int ElementId { get; set; }
+        public PhotoRole Role { get; set; }
+        /// <summary>A number of its own for each <see cref="PhotoRole.Opening"/>, otherwise 0.</summary>
+        public int Opening { get; set; }
 
         public List<Vec3> Points { get; } = new List<Vec3>();
         /// <summary>Texture coordinates of each point, feet along the surface; empty when there are none.</summary>

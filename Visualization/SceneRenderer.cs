@@ -44,6 +44,8 @@ namespace LightCalcs.Visualization
         public Vec3 Point { get; internal set; }
         /// <summary>Illuminance there, lx; NaN on a luminaire.</summary>
         public double Lux { get; internal set; }
+        /// <summary>Something of the model stands in front of it.</summary>
+        public bool IsHidden { get; internal set; }
     }
 
     /// <summary>
@@ -83,7 +85,8 @@ namespace LightCalcs.Visualization
             foreach (Seen s in seen)
                 for (int b = s.Top / band; b <= s.Bottom / band; b++) inBand[b].Add(s);
 
-            var colours = new Shader(scene, style);
+            var colours = new SceneShader(scene, style);
+            List<Thing>[] things = Things(scene, camera, colours, w, h, scale, band, bands);
             var pixels = new float[w * h * 3];
             var face = new int[w * h];
             Parallel.For(0, bands, b =>
@@ -118,11 +121,135 @@ namespace LightCalcs.Visualization
                     face[at] = hit[i].Piece.Face;
                     colours.Of(hit[i].Piece, place[i * 2], place[i * 2 + 1], pixels, at * 3);
                 }
+                Draw(things[b], first, rows, w, colours, depth, pixels, face);
             });
             return Finish(pixels, face, w, h, k);
         }
 
-        /// <summary>What is at a pixel of the picture; null for nothing.</summary>
+        // ------------------------------------------------------------------ the model's things
+
+        /// <summary>Instead of the number of a surface, where the model's things are: no lines are drawn around them.</summary>
+        const int Model = int.MinValue;
+
+        /// <summary>A triangle in the picture: 1 / distance, and the light divided by it, are straight across the pixels.</summary>
+        sealed class Thing
+        {
+            public SceneObject Object;
+            public double[] X, Y, Near, Light;
+        }
+
+        static List<Thing>[] Things(SurfaceScene scene, SceneCamera camera, SceneShader colours, int w, int h, double scale, int band, int bands)
+        {
+            var result = new List<Thing>[bands];
+            for (int b = 0; b < bands; b++) result[b] = new List<Thing>();
+            Vec3 f = camera.Forward, r = camera.Right, up = camera.Up, eye = camera.Eye;
+            foreach (SceneObject o in scene.Objects.Where(o => o.IsSeenFrom(eye)).OrderBy(o => o.Transparency))
+            {
+                int n = o.Points.Length / 3;
+                var at = new V[n];
+                var light = new double[n];
+                for (int i = 0; i < n; i++)
+                {
+                    Vec3 p = new Vec3(o.Points[i * 3], o.Points[i * 3 + 1], o.Points[i * 3 + 2]) - eye;
+                    at[i] = new V(Vec3.Dot(p, r), Vec3.Dot(p, up), Vec3.Dot(p, f));
+                    light[i] = colours.PlaceOf(o, o.Light[i]);
+                }
+                var corner = new List<(V At, double Light)>();
+                for (int t = 0; t + 2 < o.Triangles.Length; t += 3)
+                {
+                    corner.Clear();
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int i = o.Triangles[t + k], j = o.Triangles[t + (k + 1) % 3];
+                        V a = at[i], c = at[j];
+                        if (a.Z >= Near) corner.Add((a, light[i]));
+                        if ((a.Z >= Near) == (c.Z >= Near)) continue;
+                        double q = (Near - a.Z) / (c.Z - a.Z);
+                        corner.Add((new V(a.X + (c.X - a.X) * q, a.Y + (c.Y - a.Y) * q, Near), light[i] + (light[j] - light[i]) * q));
+                    }
+                    for (int k = 1; k + 1 < corner.Count; k++)
+                    {
+                        var c = new[] { corner[0], corner[k], corner[k + 1] };
+                        var thing = new Thing
+                        {
+                            Object = o, X = c.Select(q => w * 0.5 + q.At.X / q.At.Z / scale).ToArray(), Y = c.Select(q => h * 0.5 - q.At.Y / q.At.Z / scale).ToArray(),
+                            Near = c.Select(q => 1 / q.At.Z).ToArray(), Light = c.Select(q => q.Light / q.At.Z).ToArray()
+                        };
+                        double top = thing.Y.Min(), bottom = thing.Y.Max();
+                        if (bottom < 0 || top >= h || thing.X.Max() < 0 || thing.X.Min() >= w) continue;
+                        for (int b = (int)Math.Max(0, top) / band; b <= Math.Min(h - 1, bottom) / band; b++) result[b].Add(thing);
+                    }
+                }
+            }
+            return result;
+        }
+
+        static void Draw(List<Thing> things, int first, int rows, int w, SceneShader colours, double[] depth, float[] pixels, int[] face)
+        {
+            foreach (Thing t in things)
+            {
+                double[] x = t.X, y = t.Y;
+                double area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+                if (Math.Abs(area) < 1e-9) continue;
+                int y0 = (int)Math.Max(first, Math.Ceiling(y.Min() - 0.5)), y1 = (int)Math.Min(first + rows - 1, Math.Floor(y.Max() - 0.5));
+                int x0 = (int)Math.Max(0, Math.Ceiling(x.Min() - 0.5)), x1 = (int)Math.Min(w - 1, Math.Floor(x.Max() - 0.5));
+                double clear = t.Object.Transparency;
+                for (int j = y0; j <= y1; j++)
+                    for (int i = x0; i <= x1; i++)
+                    {
+                        double px = i + 0.5, py = j + 0.5;
+                        double b = ((px - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (py - y[0])) / area, c = ((x[1] - x[0]) * (py - y[0]) - (px - x[0]) * (y[1] - y[0])) / area, a = 1 - b - c;
+                        if (a < -1e-9 || b < -1e-9 || c < -1e-9) continue;
+                        double far = 1 / (a * t.Near[0] + b * t.Near[1] + c * t.Near[2]);
+                        int at = (j - first) * w + i, to = j * w + i;
+                        if (far >= depth[at]) continue;
+                        double[] colour = colours.ObjectColour(t.Object, far * (a * t.Light[0] + b * t.Light[1] + c * t.Light[2]));
+                        for (int k = 0; k < 3; k++) pixels[to * 3 + k] = clear > 0 ? Mix(pixels[to * 3 + k], colour[k], clear) : (float)colour[k];
+                        depth[at] = far;                 // also glass, as on a graphics card: a pane has two faces and is drawn once
+                        if (clear > 0) continue;
+                        face[to] = Model;
+                    }
+            }
+        }
+
+        /// <summary>Mixes what is behind glass with the glass as a graphics card does: the shown colours, not the light.</summary>
+        static float Mix(float behind, double glass, double clear) => (float)Math.Pow(Math.Pow(Math.Max(0, behind), 1 / 2.2) * clear + Math.Pow(Math.Max(0, glass), 1 / 2.2) * (1 - clear), 2.2);
+
+        /// <summary>Distance along a pixel's ray to the nearest thing of the model (1 = one metre ahead of the camera); infinity for none.</summary>
+        static double ToThing(SurfaceScene scene, Vec3 eye, Vec3 ray)
+        {
+            double nearest = double.PositiveInfinity;
+            const int chunk = 64 * 3;
+            foreach (SceneObject o in scene.Objects)
+            {
+                if (!o.IsSeenFrom(eye) || o.Transparency > 0.3) continue;
+                float[] box = o.Boxes(chunk), p = o.Points;
+                for (int c = 0; c * 6 < box.Length; c++)
+                {
+                    double from = 0, to = nearest;
+                    for (int k = 0; k < 3 && from <= to; k++)
+                    {
+                        double e = k == 0 ? eye.X : k == 1 ? eye.Y : eye.Z, d = k == 0 ? ray.X : k == 1 ? ray.Y : ray.Z, lo = box[c * 6 + k] - e, hi = box[c * 6 + k + 3] - e;
+                        if (Math.Abs(d) < 1e-12) { if (lo > 0 || hi < 0) to = -1; continue; }
+                        from = Math.Max(from, Math.Min(lo / d, hi / d)); to = Math.Min(to, Math.Max(lo / d, hi / d));
+                    }
+                    if (from > to) continue;
+                    for (int t = c * chunk; t < Math.Min(o.Triangles.Length, (c + 1) * chunk); t += 3)
+                    {
+                        Vec3 P(int i) => new Vec3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+                        Vec3 a = P(o.Triangles[t]), e1 = P(o.Triangles[t + 1]) - a, e2 = P(o.Triangles[t + 2]) - a, q = Vec3.Cross(ray, e2);
+                        double det = Vec3.Dot(e1, q);
+                        if (Math.Abs(det) < 1e-14) continue;
+                        Vec3 s = eye - a, v = Vec3.Cross(s, e1);
+                        double b = Vec3.Dot(s, q) / det, g = Vec3.Dot(ray, v) / det, far = Vec3.Dot(e2, v) / det;
+                        if (b >= 0 && g >= 0 && b + g <= 1 && far > Near && far < nearest) nearest = far;
+                    }
+                }
+            }
+            return nearest;
+        }
+
+        /// <summary>What is at a pixel of the picture; null for nothing. In front of it may be furniture: then <see cref="SceneHit.IsHidden"/>.</summary>
         public static SceneHit Pick(SurfaceScene scene, SceneCamera camera, int width, int height, double x, double y)
         {
             double scale = 2 * Math.Tan(camera.FieldOfViewDeg * Math.PI / 360) / Math.Max(1, height);
@@ -141,6 +268,7 @@ namespace LightCalcs.Visualization
                 nearest = far;
                 best = new SceneHit { Piece = p, Point = at, Lux = p.LuxAt(s, t) };
             }
+            if (best != null) best.IsHidden = ToThing(scene, camera.Eye, ray) < nearest;
             return best;
         }
 
@@ -206,66 +334,13 @@ namespace LightCalcs.Visualization
             return lo <= hi && x0 <= x1;
         }
 
-        // ------------------------------------------------------------------ colours
-
-        /// <summary>Colours as linear light, 0..1.</summary>
-        sealed class Shader
-        {
-            readonly SceneStyle _style;
-            readonly double _exposure;
-            readonly float[] _background;
-            readonly float[][] _gradient;
-
-            // How the surfaces are tinted. Only a look: the calculation knows one reflectance and no colour
-            static readonly double[] FloorTint = { 1.00, 0.90, 0.78 }, WallTint = { 1.00, 0.985, 0.955 }, CeilingTint = { 1, 1, 1 }, GlassTint = { 0.10, 0.16, 0.20 },
-                BodyTint = { 0.42, 0.43, 0.45 }, LitTint = { 1.0, 0.985, 0.94 };
-
-            public Shader(SurfaceScene scene, SceneStyle style)
-            {
-                _style = style;
-                _background = new[] { Linear(style.Background.R), Linear(style.Background.G), Linear(style.Background.B) };
-                double light = 0, area = 0;
-                foreach (ScenePiece p in scene.Pieces.Where(p => p.Lux != null && p.Part != ScenePart.Glazing && p.Part != ScenePart.Ceiling))
-                {
-                    light += p.Reflectance * p.MeanLux * p.AreaM2; area += p.AreaM2;
-                }
-                _exposure = light > 0 ? 0.62 * style.Brightness * area / light : 0;
-                _gradient = Enumerable.Range(0, 1025).Select(i => HeatmapMath.SampleGradient(i / 1024.0)).Select(c => new[] { Linear(c.R), Linear(c.G), Linear(c.B) }).ToArray();
-            }
-
-            public void Background(float[] to, int at) { to[at] = _background[0]; to[at + 1] = _background[1]; to[at + 2] = _background[2]; }
-
-            public void Of(ScenePiece p, double s, double t, float[] to, int at)
-            {
-                if (p.Lux == null)
-                {
-                    double[] tint = p.Part == ScenePart.LuminousOpening ? LitTint : BodyTint;
-                    for (int i = 0; i < 3; i++) to[at + i] = (float)tint[i];
-                    return;
-                }
-                double lux = p.LuxAt(s, t);
-                if (_style.Shading == SceneShading.FalseColours)
-                {
-                    double share = _style.MaxLux > _style.MinLux ? (lux - _style.MinLux) / (_style.MaxLux - _style.MinLux) : 0;
-                    float[] c = _gradient[(int)(1024 * Math.Max(0, Math.Min(1, share)))];
-                    to[at] = c[0]; to[at + 1] = c[1]; to[at + 2] = c[2];
-                    return;
-                }
-                if (p.Part == ScenePart.Glazing) { for (int i = 0; i < 3; i++) to[at + i] = (float)GlassTint[i]; return; }
-                double[] colour = p.Part == ScenePart.Floor ? FloorTint : p.Part == ScenePart.Ceiling ? CeilingTint : WallTint;
-                double x = _exposure * p.Reflectance * lux;
-                // Bright spots run into white softly, as on film
-                for (int i = 0; i < 3; i++) to[at + i] = (float)(1 - Math.Exp(-x * colour[i]));
-            }
-
-            static float Linear(byte v) { double c = v / 255.0; return (float)(c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4)); }
-        }
-
         static readonly byte[] Srgb = Enumerable.Range(0, 4097).Select(i =>
         {
             double c = i / 4096.0;
             return (byte)Math.Round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.Pow(c, 1 / 2.4) - 0.055));
         }).ToArray();
+
+        internal static byte ToSrgb(float v) => Srgb[(int)Math.Max(0, Math.Min(4096, v * 4096))];
 
         /// <summary>Draws a thin line where two surfaces meet and joins the samples of each pixel.</summary>
         static SceneImage Finish(float[] px, int[] face, int w, int h, int k)
@@ -282,7 +357,7 @@ namespace LightCalcs.Visualization
                         for (int i = 0; i < k; i++)
                         {
                             int sx = x * k + i, sy = y * k + j, at = sy * w + sx, f = face[at];
-                            bool edge = (sx + 1 < w && face[at + 1] != f) || (sy + 1 < h && face[at + w] != f);
+                            bool edge = f != Model && ((sx + 1 < w && face[at + 1] != f && face[at + 1] != Model) || (sy + 1 < h && face[at + w] != f && face[at + w] != Model));
                             float m = edge ? line : 1f;
                             r += px[at * 3] * m; g += px[at * 3 + 1] * m; b += px[at * 3 + 2] * m;
                         }
