@@ -67,7 +67,7 @@ namespace LightCalcs.Rendering
             Nvidia.AddRange(await Task.Run(() => ReadNvidia()));
             Program = exe ?? "";
             if (exe == null) return;
-            try { Kernels.AddRange(Directory.GetFiles(Path.Combine(Path.GetDirectoryName(exe), "lib"), "kernel_*").Select(f => $"{Path.GetFileName(f)} ({new FileInfo(f).Length / 1e6:0.0} MB)").OrderBy(n => n, StringComparer.Ordinal)); }
+            try { Kernels.AddRange(Directory.GetFiles(Path.Combine(Path.GetDirectoryName(exe), "lib"), "kernel_*").Select(f => $"{Path.GetFileName(f)} ({(new FileInfo(f).Length / 1e6).ToString("0.0", CultureInfo.InvariantCulture)} MB)").OrderBy(n => n, StringComparer.Ordinal)); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }          // told as "none"
 
             string folder = Path.Combine(Path.GetTempPath(), "LightCalcs", "cardtest_" + Guid.NewGuid().ToString("N").Substring(0, 12));
@@ -297,7 +297,7 @@ namespace LightCalcs.Rendering
             bool Says(string words) => log.IndexOf(words, StringComparison.OrdinalIgnoreCase) >= 0;
             if (Says("driver outdated") || Nvidia.Count > 0 && int.TryParse(Nvidia[0].Driver.Split('.')[0], out int driver) && driver < OldestDriver)
                 return $"its driver is too old. Install NVIDIA driver {OldestDriver} or newer.";
-            if (Says("binary kernel for this graphics card")) return "Cycles has no kernel file for this kind of card.";
+            if (Says("binary kernel for this graphics card")) return Kernels.Count == 0 ? "the kernel files are missing from the Cycles folder. Copy the whole folder again." : "Cycles has no kernel file for this kind of card.";
             if (Says("out of GPU memory") || Says("out of memory")) return "its memory ran out. Close other programs and try again.";
             return (t == null ? "it was not tried" : t.Problem).TrimEnd('.') + ".";
         }

@@ -54,7 +54,7 @@ namespace LightCalcs.UI
                 File.WriteAllText(file, text, new UTF8Encoding(true));
                 _file = file;
                 FolderButton.IsEnabled = true;
-                PlaceText.Text = "Saved: " + file + ". It does not name you or this computer.";
+                PlaceText.Text = "Saved in your Documents: " + Path.GetFileName(file) + ". The log does not name you or this computer.";
             }
             catch (OperationCanceledException) { }               // the window was closed
             catch (Exception e)

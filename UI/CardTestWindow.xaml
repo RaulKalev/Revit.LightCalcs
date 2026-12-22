@@ -88,8 +88,9 @@
             BorderBrush="{DynamicResource Text.Disabled}"
             FontFamily="Consolas"
             Foreground="{DynamicResource Text.Primary}"
-            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollBarVisibility="Disabled"
             IsReadOnly="True"
+            TextWrapping="Wrap"
             VerticalScrollBarVisibility="Auto" />
     </DockPanel>
 </Window>

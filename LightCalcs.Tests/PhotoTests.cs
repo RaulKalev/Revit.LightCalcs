@@ -209,7 +209,10 @@ namespace LightCalcs.Tests
                 return t;
             }
             Assert.Contains("Install NVIDIA driver 580", Test("552.22", "Device driver outdated: CUDA").Verdict());
-            Assert.Contains("no kernel file", Test("610.88", "ERROR: CUDA binary kernel for this graphics card compute capability (12.0) not found.").Verdict());
+            CardTest noKernel = Test("610.88", "ERROR: CUDA binary kernel for this graphics card compute capability (12.0) not found.");
+            Assert.Contains("files are missing", noKernel.Verdict());
+            noKernel.Kernels.AddRange(kernels);
+            Assert.Contains("no kernel file for this kind", noKernel.Verdict());
             CardTest.Trial full = new CardTest.Trial { Problem = "System is out of GPU memory" };
             CardTest small = Test("610.88", "");
             Assert.True(small.IsCardUsed);
