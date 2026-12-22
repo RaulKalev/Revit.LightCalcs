@@ -182,6 +182,8 @@ namespace LightCalcs.Report
             ZonesCaption = et
                 ? "Tsoonide hinnatav osa on piiritletud (roheline vastab, punane ei vasta) ja väikseima väärtuse koht märgitud."
                 : "The evaluated part of each zone is outlined (green passes, red fails) and its lowest value is marked.";
+            ZonesCaptionPlain = et ? "Tsoonide hinnatav osa on piiritletud ja väikseima väärtuse koht märgitud."
+                : "The evaluated part of each zone is outlined and its lowest value is marked.";
             ZonesOutside = et
                 ? "Osaliselt väljaspool ala piiri: {0}. Sealsed seinad ja valgustid võivad arvutusest puududa."
                 : "Partly outside the area's boundary: {0}. Walls and luminaires there may be missing from the calculation.";
@@ -195,11 +197,11 @@ namespace LightCalcs.Report
             ZoneMethodParagraphs = et ? new[]
             {
                 "Evakuatsiooniteed hinnatakse kogu laiuses, välja arvatud ääred: kuni 2 m laiusel teel veerand laiusest kummalgi pool, laiemal 0,5 m kummalgi pool. Avatud alal jäetakse välja 0,5 m laiune äär. Postide alla jäävat põrandat ei arvestata.",
-                "Punktid on põrandal, kuni 0,25 m vahega, ka hinnatava osa servadel. Hinnatakse punktide väikseimat väärtust ning suurima ja väikseima suhet."
+                "Punktid on põrandal, kuni 0,25 m vahega, ka hinnatava osa servadel. Hinnatakse punktide väikseimat väärtust ning suurima ja väikseima suhet. Evakuatsiooniteel arvutatakse suhe mööda keskjoont, avatud alal kogu hinnatavas osas."
             } : new[]
             {
                 "Escape routes are evaluated over their width without the borders: a quarter of the width on each side of a route up to 2 m wide, 0.5 m on each side of a wider one. Open areas are evaluated without a 0.5 m border. Floor under columns is left out.",
-                "The points are on the floor, at most 0.25 m apart, and include the edges of the evaluated part. The lowest value and the ratio of the highest to the lowest are judged."
+                "The points are on the floor, at most 0.25 m apart, and include the edges of the evaluated part. The lowest value and the ratio of the highest to the lowest are judged. The ratio is taken along the centre line of an escape route and over the whole evaluated part of an open area."
             };
 
             OutsideRooms = et ? "Väljaspool ruume" : "Outside rooms";
@@ -223,7 +225,7 @@ namespace LightCalcs.Report
         public readonly string[] MethodParagraphs, DirectMethodParagraphs;
         public readonly string OutsideRooms;
         public readonly string MethodWithFactor, MethodWithoutFactor, ZonesHeading, Zone, ZoneWidth, ZoneMinimum, EscapeRoute, OpenArea,
-            OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason, OutdatedZonesReason;
+            OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesCaptionPlain, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason, OutdatedZonesReason;
         public readonly string[] ZoneMethodParagraphs;
 
         public string ZoneKindName(ZoneKind kind) =>

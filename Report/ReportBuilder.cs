@@ -277,7 +277,7 @@ namespace LightCalcs.Report
                 string caption = string.Format(Inv, t.PlanCaption, t.ModeName(mode), gridH);
                 if (fig.Isolines.Count > 0)
                     caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
-                if (fig.Zones.Count > 0) caption += " " + t.ZonesCaption;
+                if (fig.Zones.Count > 0) caption += " " + (fig.Zones.Any(z => z.Outcome != RoomOutcome.NotAssessed) ? t.ZonesCaption : t.ZonesCaptionPlain);
                 b.Add(new FigureBlock { Figure = fig, Caption = caption });
             }
 
@@ -349,7 +349,7 @@ namespace LightCalcs.Report
                     var row = table.AddRow(z.Zone.Name, t.ZoneKindName(z.Zone.Kind),
                         z.Zone.WidthM > 0 ? z.Zone.WidthM.ToString("0.0#", Inv) : "–",
                         En1838.Lux(z.Zone.Summary.Min), z.Minimum == null ? "–" : "≥ " + z.Minimum.Limit.ToString("0.0", Inv),
-                        En1838.Ratio(z.Zone.Summary.MaxToMinRatio()), z.MaxToMin == null ? "–" : "≤ " + CriteriaEvaluator.RatioText(z.MaxToMin.Limit),
+                        En1838.Ratio(z.Zone.MaxToMinRatio()), z.MaxToMin == null ? "–" : "≤ " + CriteriaEvaluator.RatioText(z.MaxToMin.Limit),
                         CriteriaEvaluator.OutcomeText(z.Outcome, t));
                     row.Status = new[] { CellStatus.None, CellStatus.None, CellStatus.None, Of(z.Minimum), CellStatus.None, Of(z.MaxToMin), CellStatus.None,
                         CriteriaEvaluator.OutcomeStatus(z.Outcome) };

@@ -22,8 +22,18 @@ namespace LightCalcs.Domain
         /// <summary>Lowest, average and highest value over the evaluated part.</summary>
         public FieldSummary Summary { get; set; } = new FieldSummary();
 
-        /// <summary>Lowest value on an escape route's centre line, lx (for information); NaN for areas.</summary>
+        /// <summary>Lowest and highest value on an escape route's centre line, lx; NaN for areas.</summary>
         public double CentreLineMin { get; set; } = double.NaN;
+        public double CentreLineMax { get; set; } = double.NaN;
+
+        /// <summary>
+        /// Highest : lowest value, along the centre line of an escape route and over the whole evaluated part of an area.
+        /// A route without centre line values (a result of an older version, or a line under a column) falls back to
+        /// its evaluated part, where the ratio is never smaller.
+        /// </summary>
+        public double MaxToMinRatio() =>
+            Kind != ZoneKind.EscapeRoute || double.IsNaN(CentreLineMin) || double.IsNaN(CentreLineMax) ? Summary.MaxToMinRatio()
+                : CentreLineMin > 0 ? CentreLineMax / CentreLineMin : double.PositiveInfinity;
 
         /// <summary>Where the lowest value is.</summary>
         public Vec3 MinAt { get; set; }
@@ -45,7 +55,9 @@ namespace LightCalcs.Domain
             for (int i = 0; i < Values.Length; i++) if (Values[i] == Summary.Min) { MinAt = set.Points[i].Position; break; }
             var line = new List<double>();
             foreach (int i in set.CentreLine) line.Add(Values[i]);
-            CentreLineMin = FieldSummary.Of(ResultQuantity.Illuminance, line).Min;
+            FieldSummary centre = FieldSummary.Of(ResultQuantity.Illuminance, line);
+            CentreLineMin = centre.Min;
+            CentreLineMax = centre.Max;
         }
     }
 }

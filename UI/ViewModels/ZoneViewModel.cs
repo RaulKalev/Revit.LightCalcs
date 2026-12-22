@@ -76,18 +76,19 @@ namespace LightCalcs.UI.ViewModels
                 if (_assessment == null)
                     return IsRoute && !(_zone.WidthM > 0) ? "Enter the route's width and run the calculation" : "Run the calculation to judge it";
                 FieldSummary s = _assessment.Zone.Summary;
-                string values = s == null || s.Count == 0 ? "" : $"Lowest {En1838.Lux(s.Min)} lx, max : min {En1838.Ratio(s.MaxToMinRatio())}";
+                string values = s == null || s.Count == 0 ? "" : $"Lowest {En1838.Lux(s.Min)} lx, max : min {En1838.Ratio(_assessment.Zone.MaxToMinRatio())}";
                 switch (_assessment.Reason)
                 {
                     case ZoneNotAssessedReason.NoMaintenanceFactor: return values + ". Enter the maintenance factor and run again";
                     case ZoneNotAssessedReason.NoValues: return "Not every point has a value";
                     case ZoneNotAssessedReason.NoRule: return values + ". No rule for this kind of zone";
                 }
-                string line = double.IsNaN(_assessment.Zone.CentreLineMin) ? "" : $". On the centre line {En1838.Lux(_assessment.Zone.CentreLineMin)} lx";
+                string line = double.IsNaN(_assessment.Zone.CentreLineMin) ? "" : $". Lowest on the centre line {En1838.Lux(_assessment.Zone.CentreLineMin)} lx";
                 return string.Format(CultureInfo.InvariantCulture,
-                    "Lowest {0} lx (at least {1:0.0}, cl. {2}), max : min {3} (at most {4:0} : 1, cl. {5}){6}",
+                    "Lowest {0} lx (at least {1:0.0}, cl. {2}), max : min {3}{7} (at most {4:0} : 1, cl. {5}){6}",
                     En1838.Lux(_assessment.Minimum.Value), _assessment.Minimum.Limit, _assessment.Minimum.Clause,
-                    En1838.Ratio(_assessment.MaxToMin.Value), _assessment.MaxToMin.Limit, _assessment.MaxToMin.Clause, line);
+                    En1838.Ratio(_assessment.MaxToMin.Value), _assessment.MaxToMin.Limit, _assessment.MaxToMin.Clause, line,
+                    line.Length > 0 ? " on the centre line" : "");
             }
         }
 

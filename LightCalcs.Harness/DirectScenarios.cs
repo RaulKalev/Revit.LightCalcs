@@ -102,10 +102,17 @@ namespace LightCalcs.Harness
                     if (centre > 0) Lux("lowest value on the centre line", a.Zone.CentreLineMin, centre);
                     ctx.Assert($"zone '{a.Zone.Name}': the verdict is {outcome}", a.Outcome == outcome, $"{a.Outcome} ({a.Reason})");
                 }
+                void Ratio(string id, double want)
+                {
+                    ZoneCheck c = En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == id).MaxToMin;
+                    ctx.Assert($"zone '{id}': max : min is {want:0.00} (±1 %)", Math.Abs(c.Value / want - 1) <= 0.01, $"{c.Value:0.000}");
+                }
                 ctx.Assert("three zones were calculated", run.Output.ZoneResults.Count == 3, $"{run.Output.ZoneResults.Count}");
                 Zone("short", 3.0201, 4.0601, 0, RoomOutcome.Pass);
                 Zone("long", 0.5085, 4.0601, 0.6184, RoomOutcome.Fail);
                 Zone("open", 0.5085, 4.0601, 0, RoomOutcome.Pass);
+                Ratio("long", 4.0601 / 0.6184);    // along the centre line
+                Ratio("open", 4.0601 / 0.5085);    // over the whole evaluated part
             };
             return s;
         }
