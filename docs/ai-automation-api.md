@@ -3,7 +3,8 @@
 Drives LightCalcs without its window, for an AI agent through the revit_mcp connector (repo `RaulKalev/EULE_MCP`, tools
 `revit_lightcalcs_*`). The code is in `Automation/`: `LightCalcsAutomation` talks to Revit; the rest is Revit-free and unit
 tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a run's settings and its area),
-`AutomationJob` (the running calculation), `AutomationResults` (values and verdicts) and `AutomationLightFile` (a type's light file).
+`AutomationJob` (the running calculation), `AutomationResults` (values and verdicts), `AutomationLightFile` (a type's light file) and
+`AutomationTrialRequest` / `AutomationTrial` (layouts that are not in the model).
 
 ## Calling it
 
@@ -11,7 +12,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 3
+    public static readonly int ApiVersion;                          // 4
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -30,7 +31,7 @@ Every answer has `ok`, `status` (`done`, `refused` = the request must change, `f
 
 None changes the model. `run` changes the project's LightCalcs areas, `job` can cancel and save and `setLightFile` changes the
 light file of a type; the others only read. Version 2 added `run`, `job` and `getResults`, and `lastJob` in `status`;
-version 3 added `setLightFile`.
+version 3 added `setLightFile`; version 4 added `tryLayout`, trials in `job` and `lastJob`, and light files for types that are loaded but not placed.
 
 ### `status`
 
@@ -120,7 +121,7 @@ the project and, as in the window, for the type in other projects that have no f
 
 | Field | |
 |---|---|
-| `type` | "Family : Type" of a luminaire that is in the model. Another one is refused, with `types`. |
+| `type` | "Family : Type" of a luminaire type loaded in the model, placed or not. Another one is refused, with `types`. |
 | `path` | Full path of the IES or LDT file on this computer. The file is read first: one that cannot be used is refused with the reason. |
 | `turnDeg` | 0, 90, 180 or 270: turn of the light about the luminaire's axis. Missing: the type keeps the turn it has. |
 | `category` | As above. |
@@ -129,5 +130,33 @@ Refused, with nothing saved, while the window is open or a job runs. Returns `ty
 whole model), `fileSays` (the names and numbers in the file, to compare with the luminaire in the model), `replacedPath` (the
 file it had, or null), `changedAreas`, `areasToCalculateAgain` (those whose results are now outdated) and `notes` (the file's
 warnings, a direction to check, and that the type counts as ceiling-mounted). The mounting is changed in the window.
+
+### `tryLayout`
+
+Calculates ways to place a luminaire type in one room without placing anything, with the job building, engine and judging of
+`run`. It writes nothing: no area, no job file, no element. Follow it with `job`, which gives the values. To keep results, place the
+chosen layout and `run` the room.
+
+| Field | |
+|---|---|
+| `room` | One room, named as in `listLuminaires`; `level` and `category` as above. |
+| `type` | "Family : Type" loaded in the model, with a light file. Another one is refused, with `types`. |
+| `mountingHeightM` | Height of the insertion points above the room's floor, 0.5-50. |
+| `layouts` | 1 to 12 of `{"columns": 3, "rows": 2}` or `{"points": [{"x": 1.5, "y": 2}]}` (m, the model's internal coordinates). Columns run along the room's longest wall, rows across it, evenly, half a step from the walls; places outside the room are left out. At most 500 luminaires each. |
+| `rotationDeg` | Turn of every luminaire in plan, counter-clockwise from the way the family is drawn. Missing: 0. |
+| `keepTypes` | Types already in the room that stay and give light; `[]` = none. Required when the room has luminaires. |
+| settings | As in `run`, always for `Normal` lighting (`mode` may be missing): `gridSpacingM`, `heightM`, `borderM`, `maintenanceFactor`, reflectances, ceiling and eye height, required values, `withoutVerdict`. |
+
+What only the user can decide comes back as in `run`, with `loadedTypes` when the type is missing. Refused while a job or another
+trial runs; the window may be open. A pendant's light is taken as far below the insertion point as that of the luminaires of its
+type in the model; when there is none, `notes` says so.
+
+Returns what `job` returns for a trial (`jobId`, `state`, `trial` true, `room`, `layoutCount`, `calculated`, times), and `settings`,
+`type`, `keptLuminaires` and `notes`. When it has ended, `job` adds `layouts`: `layout` (its number), `columns`, `rows`, `columnStepM`,
+`rowStepM`, `columnDirectionDeg`, `outsideTheRoom`, `newLuminaires`, the fields of a room in `getResults`, `warnings`, or `error`.
+A layout that did not fail, or the only one, also has `place`: `on` (`level`, `ceilingFace` or `other`), `typeId`, `placementType`,
+`levelName` and `placements` in mm with `rotationDegrees`. On a `level`, `z` is the height above it; for a `ceilingFace` it is 100 mm
+below the mounting height and the face must be within `maxDistanceMm`, so a slab higher up is not taken for the ceiling, and the
+turn is counted as seen from below. Values of a trial are lost when Revit closes; `getResults` does not have them.
 
 A missing light file, maintenance factor or required value is reported, never filled in: the caller must ask the user.
