@@ -36,6 +36,9 @@ namespace LightCalcs.Report
 
         /// <summary>The luminaire closest to (or furthest over) its intensity limit, cd; null when none lights the zone.</summary>
         public ZoneCheck Glare { get; set; }
+
+        /// <summary>Distance in plan to the nearest luminaire that lights a place, metres (infinite when none does). Places only.</summary>
+        public ZoneCheck Nearest { get; set; }
         public ZoneLuminaire GlareAt { get; set; }
 
         /// <summary>The luminaires over their intensity limit.</summary>
@@ -59,6 +62,11 @@ namespace LightCalcs.Report
     /// allows at its height (5.1.3, 5.2.3; routes are taken as level, because the plugin does not know stairs). Limits and clauses were checked
     /// against the text of EVS-EN 1838:2025 on 2026-12-22 (docs/roadmap.md, 7). They are applied only to zones the user marked as an escape route or open area.
     /// <para>
+    /// Clause 4.2: equipment needs 5 lx on its vertical surface. Places (exits, stairs, turns, crossings) have to be lit, without
+    /// a number in the standard. By the project owner's decision (2026-12-22) one passes when a luminaire within 2 m in plan,
+    /// which is what "near" means there, lights it, and the floor has at least the 1 lx of an escape route.
+    /// </para>
+    /// <para>
     /// The standard asks for maintained values, so a run without a maintenance factor is not judged. High-risk task areas
     /// are not judged: their limit depends on the task's normal illuminance, which the plugin does not know.
     /// </para>
@@ -67,6 +75,9 @@ namespace LightCalcs.Report
     {
         public const string Edition = "EN 1838:2024";
         public const double RouteMinimumLx = 1.0, OpenAreaMinimumLx = 0.5, MaxToMinLimit = 40;
+
+        /// <summary>Lowest illuminance on the vertical surface of equipment, and how far "near" reaches in plan (4.2).</summary>
+        public const double EquipmentMinimumLx = 5.0, NearM = 2.0;
 
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -81,10 +92,26 @@ namespace LightCalcs.Report
         {
             var a = new ZoneAssessment { Zone = zone };
             bool route = zone.Kind == ZoneKind.EscapeRoute;
-            if (!route && zone.Kind != ZoneKind.OpenArea) { a.Reason = ZoneNotAssessedReason.NoRule; return a; }
+            if (!route && zone.Kind != ZoneKind.OpenArea && !ZoneResult.IsPoint(zone.Kind)) { a.Reason = ZoneNotAssessedReason.NoRule; return a; }
             if (zone.Summary == null || zone.Summary.Count == 0 || zone.MissingCount > 0) { a.Reason = ZoneNotAssessedReason.NoValues; return a; }
             if (maintenanceFactor == null) { a.Reason = ZoneNotAssessedReason.NoMaintenanceFactor; return a; }
             if (zone.Luminaires == null || zone.ValuesWithoutStrongest == null) { a.Reason = ZoneNotAssessedReason.OlderResult; return a; }
+
+            if (zone.Kind == ZoneKind.Equipment)
+            {
+                double lx = zone.Summary.Min;
+                a.Minimum = new ZoneCheck { Clause = "4.2", Limit = EquipmentMinimumLx, Value = lx, Passed = lx >= EquipmentMinimumLx - 1e-9 };
+                a.Outcome = a.Minimum.Passed ? RoomOutcome.Pass : RoomOutcome.Fail;
+                return a;
+            }
+            if (zone.Kind == ZoneKind.Place)
+            {
+                double m = zone.Nearest == null ? double.PositiveInfinity : zone.NearestM;
+                a.Nearest = new ZoneCheck { Clause = "4.2", Limit = NearM, Value = m, Passed = Math.Round(m, 3) <= NearM };
+                a.Minimum = new ZoneCheck { Clause = "4.2", Limit = RouteMinimumLx, Value = zone.Summary.Min, Passed = zone.Summary.Min >= RouteMinimumLx - 1e-9 };
+                a.Outcome = a.Nearest.Passed && a.Minimum.Passed ? RoomOutcome.Pass : RoomOutcome.Fail;
+                return a;
+            }
 
             double limit = route ? RouteMinimumLx : OpenAreaMinimumLx, ratio = zone.MaxToMinRatio();
             a.Minimum = new ZoneCheck { Clause = route ? "5.1.1" : "5.2.1", Limit = limit, Value = zone.Summary.Min, Passed = zone.Summary.Min >= limit - 1e-9 };
@@ -117,6 +144,9 @@ namespace LightCalcs.Report
         /// <summary>A lowest value with two decimals, cut off rather than rounded, so 0.997 does not read as 1.00.</summary>
         public static string Lux(double v) =>
             double.IsNaN(v) ? "–" : (Math.Floor(v * 100 + 1e-6) / 100).ToString("0.00", Inv);
+
+        /// <summary>A distance with two decimals, rounded up, so 2.003 does not read as 2.00.</summary>
+        public static string Metres(double v) => double.IsNaN(v) || double.IsInfinity(v) ? "–" : (Math.Ceiling(Math.Round(v, 3) * 100 - 1e-6) / 100).ToString("0.00", Inv);
 
         /// <summary>A highest intensity in whole candela, rounded up, so 900.2 does not read as 900.</summary>
         public static string Candela(double v) => Math.Ceiling(v - 1e-6).ToString("0", Inv);

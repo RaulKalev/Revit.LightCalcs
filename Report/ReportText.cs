@@ -185,6 +185,21 @@ namespace LightCalcs.Report
                 : "Zones were not assessed because the result is from an older version. Calculate the area again.";
             EscapeRoute = et ? "Evakuatsioonitee" : "Escape route";
             OpenArea = et ? "Avatud ala" : "Open area";
+            PlacesHeading = et ? "Esiletõstmist nõudvad kohad (EN 1838 p 4.2)" : "Places and equipment to be lit (EN 1838, 4.2)";
+            Place = et ? "Koht" : "Place";
+            PlaceKind = et ? "Koht teel" : "Exit, stairs, turn";
+            EquipmentKind = et ? "Vahend" : "Equipment";
+            PlaceSurface = et ? "Pind" : "Surface";
+            PlaceFloor = et ? "põrand" : "floor";
+            PlaceVertical = et ? "vertikaalne, {0:0.0#} m" : "vertical, {0:0.0#} m";
+            PlaceNearest = et ? "Lähim valgusti m" : "Nearest lum. m";
+            PlacesNote = et
+                ? "Hooldetegur {0}. Vahendi (esmaabi, tuletõrjevahend, teatenupp) vertikaalsel pinnal peab olema vähemalt 5 lx. Väljapääsu, trepi, pöörde ja ristumiskoha juures peab olema valgusti, mis seda kohta valgustab, rõhtsalt kuni 2 m kaugusel, ja põrandal vähemalt 1 lx. Nende kohtade valgustustihedusele standard arvu ei anna; siin on kasutatud evakuatsioonitee nõuet."
+                : "Maintenance factor {0}. Equipment (first aid, fire fighting, call points) needs at least 5 lx on its vertical surface. An exit, stair, turn or crossing needs a luminaire that lights it within 2 m in plan, and at least 1 lx on the floor. The standard gives no illuminance for these places; the one for escape routes is used here.";
+            PlacesCaption = et ? "Kohad ja vahendid on märgitud ruuduga." : "Places and equipment are marked with a square.";
+            PlaceMethod = et
+                ? "Esiletõstmist nõudvad kohad (p 4.2): väljapääsu, trepi, pöörde ja ristumiskoha valgustustihedus arvutatakse põrandal, vahendi oma vertikaalsel pinnal selle kõrgusel ja suunas. Lähim valgusti on lähim, mille otsevalgus kohta jõuab."
+                : "Places and equipment (clause 4.2): the illuminance of an exit, stair, turn or crossing is calculated on the floor, that of equipment on the vertical surface at its height, in the direction it faces. The nearest luminaire is the nearest one whose direct light reaches it.";
             OtherZone = et ? "Muu" : "Other";
             MaintenanceFactor = et ? "Hooldetegur" : "Maintenance factor";
             FactorNotEntered = et ? "sisestamata" : "not entered";
@@ -242,11 +257,13 @@ namespace LightCalcs.Report
         public readonly string OutsideRooms;
         public readonly string MethodWithFactor, MethodWithoutFactor, ZonesHeading, Zone, ZoneWidth, ZoneMinimum, EscapeRoute, OpenArea,
             OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesCaptionPlain, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason, OutdatedZonesReason,
+            PlacesHeading, Place, PlaceKind, EquipmentKind, PlaceSurface, PlaceFloor, PlaceVertical, PlaceNearest, PlacesNote, PlacesCaption, PlaceMethod,
             OlderResultReason, ZoneOneOut, ZoneIntensity, ZoneOneLuminaire, ZoneGlare, ZonesCaptionDark, ZonesCaptionGlare;
         public readonly string[] ZoneMethodParagraphs;
 
         public string ZoneKindName(ZoneKind kind) =>
-            kind == ZoneKind.EscapeRoute ? EscapeRoute : kind == ZoneKind.OpenArea ? OpenArea : OtherZone;
+            kind == ZoneKind.EscapeRoute ? EscapeRoute : kind == ZoneKind.OpenArea ? OpenArea
+            : kind == ZoneKind.Place ? PlaceKind : kind == ZoneKind.Equipment ? EquipmentKind : OtherZone;
 
         public string NotAssessedReason(ZoneNotAssessedReason reason) =>
             reason == ZoneNotAssessedReason.NoMaintenanceFactor ? NoFactorReason

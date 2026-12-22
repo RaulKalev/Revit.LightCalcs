@@ -116,10 +116,16 @@ namespace LightCalcs.Report
             {
                 byId.TryGetValue(z.Id, out ZoneAssessment a);
                 var f = new FigureZone { Name = z.Name, Outcome = a?.Outcome ?? RoomOutcome.NotAssessed };
-                List<Vec2> part = z.Kind == ZoneKind.EscapeRoute
+                bool point = ZoneResult.IsPoint(z.Kind);
+                List<Vec2> part = point ? new List<Vec2>() : z.Kind == ZoneKind.EscapeRoute
                     ? ZoneGeometry.Strip(z.CentreLine, ZoneGeometry.EvaluatedHalfWidth(z.WidthM)) : ZoneGeometry.CoreOutline(z.Outline);
                 if (part.Count >= 3) f.Evaluated.Add(part);
                 if (z.Kind == ZoneKind.EscapeRoute) f.CentreLine = new List<Vec2>(z.CentreLine);
+                // Equipment gets a short line towards where it faces
+                if (point && z.CentreLine.Count > 0) f.CentreLine.Add(z.CentreLine[0]);
+                if (z.Kind == ZoneKind.Equipment && z.CentreLine.Count > 1)
+                    f.CentreLine.Add(z.CentreLine[0] + (z.CentreLine[1] - z.CentreLine[0]).Normalized() * 0.5);
+                if (point && z.CentreLine.Count > 0) f.MinAt = z.CentreLine[0];
                 if (a?.Zone.Summary?.Count > 0)
                 {
                     f.MinAt = new Vec2(a.Zone.MinAt.X, a.Zone.MinAt.Y);

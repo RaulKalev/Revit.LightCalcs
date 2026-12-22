@@ -70,7 +70,8 @@ namespace LightCalcs.UI.ViewModels
                 CalculationZone zone = z.GetZone();
                 results.TryGetValue(zone.Id, out ZoneAssessment a);
                 bool same = a != null && current && !_errors.ContainsKey(nameof(MaintenanceFactorText)) && _lastOutput.MaintenanceFactor == _maintenanceFactor && a.Zone.Kind == zone.Kind &&
-                            (zone.Kind != ZoneKind.EscapeRoute || a.Zone.WidthM == zone.WidthM);
+                            (zone.Kind != ZoneKind.EscapeRoute || a.Zone.WidthM == zone.WidthM) &&
+                            (zone.Kind != ZoneKind.Equipment || a.Zone.HeightM == zone.HeightM);
                 z.Assessment = same ? a : null;
             }
             PlanZones = PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
@@ -96,7 +97,7 @@ namespace LightCalcs.UI.ViewModels
             Zones.Add(row);
             SelectedZone = row;
             SaveSettingsCore();
-            StatusMessage = $"{zone.Name}: {row.SizeText}. {message}";
+            StatusMessage = ZoneResult.IsPoint(zone.Kind) ? $"{zone.Name} added. {message}" : $"{zone.Name}: {row.SizeText}. {message}";
         }
 
         /// <summary>Lets the user pick the detail lines of an escape route's centre line.</summary>
@@ -133,6 +134,62 @@ namespace LightCalcs.UI.ViewModels
             List<Vec2> outline = JobInputBuilder.BoundaryFromWalls(lines);
             if (outline == null || outline.Count < 3) { StatusMessage = "The lines do not enclose an area."; return; }
             AddZone(new CalculationZone { Kind = ZoneKind.OpenArea, Outline = outline, Source = "Detail lines" }, "Open area", "Check its outline in the plan.");
+        }
+
+        /// <summary>Lets the user click places that have to be lit (exits, stairs, turns), one after the other until Esc.</summary>
+        public void AddPlaces(Action hideWindow, Action showWindow)
+        {
+            var picked = new List<Vec2>();
+            string error = PickPoints(hideWindow, showWindow, pick =>
+            {
+                while (true) picked.Add(pick("Click each exit, stair or turn on the floor, inside the room. Press Esc when done."));
+            });
+            foreach (Vec2 p in picked)
+                AddZone(new CalculationZone { Kind = ZoneKind.Place, CentreLine = { p }, Source = "Picked" }, "Place", "Name it in the table.");
+            if (error != null) StatusMessage = error;
+            else if (picked.Count == 0) StatusMessage = "No places were picked.";
+            else if (picked.Count > 1) StatusMessage = $"{picked.Count} places added. Name them in the table.";
+        }
+
+        /// <summary>Lets the user click one piece of equipment and then a point in front of it.</summary>
+        public void AddEquipment(Action hideWindow, Action showWindow)
+        {
+            var picked = new List<Vec2>();
+            string error = PickPoints(hideWindow, showWindow, pick =>
+            {
+                picked.Add(pick("Click the equipment on its wall (first aid, extinguisher, call point)."));
+                picked.Add(pick("Click a point in front of it, in the direction it faces."));
+            });
+            if (error != null) { StatusMessage = error; return; }
+            if (picked.Count < 2) { StatusMessage = "Selection cancelled."; return; }
+            if (Vec2.Distance(picked[0], picked[1]) < 0.01) { StatusMessage = "The two points are the same. Click the equipment, then a point in front of it."; return; }
+            picked[1] = ZoneGeometry.SquareToWall(picked[0], picked[1], WallLineGroups.SelectMany(w => w.GetGroup().Segments));
+            double height = Zones.Where(z => z.IsEquipment).Select(z => z.GetZone().HeightM).LastOrDefault();
+            AddZone(new CalculationZone { Kind = ZoneKind.Equipment, CentreLine = picked, HeightM = height, Source = "Picked" }, "Equipment",
+                height > 0 ? $"Its height is {NumberInput.Format(height)} m, as the one before. Change it in the table if needed." : "Enter its height above the floor in the table.");
+        }
+
+        /// <summary>
+        /// Runs <paramref name="ask"/> with a function that asks for one point in the Revit view (metres), until it ends or the
+        /// user presses Esc. Returns what went wrong, or null.
+        /// </summary>
+        private string PickPoints(Action hideWindow, Action showWindow, Action<Func<string, Vec2>> ask)
+        {
+            if (_uiApp.ActiveUIDocument?.Document == null) return "No active document.";
+            if (!(_uiApp.ActiveUIDocument.ActiveView is ViewPlan)) return "Open a floor plan in Revit first.";
+            try
+            {
+                hideWindow();
+                ask(prompt =>
+                {
+                    Vec3 p = UnitConversion.XyzToVec3(_uiApp.ActiveUIDocument.Selection.PickPoint(prompt));
+                    return new Vec2(p.X, p.Y);
+                });
+                return null;
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return null; }
+            catch (Exception ex) { return $"Pick failed: {ex.Message}"; }
+            finally { showWindow(); }
         }
 
         public void DeleteSelectedZone()

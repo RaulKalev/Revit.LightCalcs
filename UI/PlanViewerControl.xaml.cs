@@ -753,7 +753,7 @@ namespace LightCalcs.UI
             {
                 Vec2? at = z.MinAt ?? (z.CentreLine.Count > 0 ? z.CentreLine[0] : z.Evaluated.Count > 0 ? z.Evaluated[0][0] : (Vec2?)null);
                 if (at == null) continue;
-                string label = z.MinAt.HasValue ? $"{z.Name}: {z.MinText}" : z.Name;
+                string label = z.Label;
                 float h = 18f * PixelScale, pad = 6f * PixelScale;
                 float x = (float)at.Value.X * _zoom + _panX + 9f * PixelScale, y = -(float)at.Value.Y * _zoom + _panY - h * 0.5f;
                 var box = SKRect.Create(x, y, text.MeasureText(label) + 2 * pad, h);

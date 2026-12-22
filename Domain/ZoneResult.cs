@@ -27,7 +27,7 @@ namespace LightCalcs.Domain
     {
         public string ZoneId { get; set; } = "";
 
-        /// <summary>Illuminance (lx) at the points of the zone's <see cref="ZonePointSet"/>, in its order.</summary>
+        /// <summary>Illuminance (lx) on the floor, or on the vertical surface of equipment, at the points of the zone's <see cref="ZonePointSet"/>, in its order.</summary>
         public double[] Values { get; set; } = new double[0];
 
         /// <summary>
@@ -52,6 +52,19 @@ namespace LightCalcs.Domain
 
         /// <summary>Width of an escape route, metres; 0 for areas.</summary>
         public double WidthM { get; set; }
+
+        /// <summary>Height of equipment above the floor, metres; 0 for the others.</summary>
+        public double HeightM { get; set; }
+
+        /// <summary>
+        /// For a place or equipment: the nearest luminaire that lights it and how far it is in plan, metres. Null and NaN
+        /// when nothing lights it.
+        /// </summary>
+        public ZoneLuminaire Nearest { get; set; }
+        public double NearestM { get; set; } = double.NaN;
+
+        /// <summary>Whether it is one point: a place or equipment.</summary>
+        public static bool IsPoint(ZoneKind kind) => kind == ZoneKind.Place || kind == ZoneKind.Equipment;
 
         /// <summary>Lowest, average and highest value over the evaluated part.</summary>
         public FieldSummary Summary { get; set; } = new FieldSummary();
@@ -82,7 +95,16 @@ namespace LightCalcs.Domain
             Name = zone.Name;
             Kind = zone.Kind;
             WidthM = zone.Kind == ZoneKind.EscapeRoute ? zone.WidthM : 0;
+            HeightM = zone.Kind == ZoneKind.Equipment ? zone.HeightM : 0;
             OutsideCount = set.OutsideCount;
+            Nearest = null;
+            NearestM = double.NaN;
+            if (IsPoint(Kind) && Luminaires != null && set.Points.Count == 1)
+                foreach (ZoneLuminaire l in Luminaires)
+                {
+                    double d = Vec2.Distance(new Vec2(l.Position.X, l.Position.Y), new Vec2(set.Points[0].Position.X, set.Points[0].Position.Y));
+                    if (Nearest == null || d < NearestM) { Nearest = l; NearestM = d; }
+                }
             for (int i = 0; i < Values.Length; i++) if (double.IsInfinity(Values[i])) Values[i] = double.NaN;
             Summary = FieldSummary.Of(ResultQuantity.Illuminance, Values);
             MissingCount = Values.Length - Summary.Count;

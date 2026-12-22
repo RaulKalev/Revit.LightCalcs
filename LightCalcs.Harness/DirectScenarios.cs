@@ -90,8 +90,27 @@ namespace LightCalcs.Harness
                 CentreLine = { new Vec2(26, 9), new Vec2(19, 9), new Vec2(19, 14) }
             });
             s.Spec.Zones.Add(new CalculationZone { Id = "open", Name = "Corridor floor", Kind = ZoneKind.OpenArea, Outline = s.Spec.Boundary.ToList() });
+            CalculationZone Point(string id, string name, ZoneKind kind, double height, params Vec2[] at) =>
+                new CalculationZone { Id = id, Name = name, Kind = kind, HeightM = height, CentreLine = at.ToList() };
+            s.Spec.Zones.Add(Point("exit", "Exit", ZoneKind.Place, 0, new Vec2(25.9, 9)));
+            s.Spec.Zones.Add(Point("turn", "Turn", ZoneKind.Place, 0, new Vec2(19, 9)));
+            s.Spec.Zones.Add(Point("extinguisher", "Extinguisher", ZoneKind.Equipment, 1.5, new Vec2(24, 10), new Vec2(24, 9.5)));
+            s.Spec.Zones.Add(Point("call", "Call point", ZoneKind.Equipment, 1.5, new Vec2(23, 10), new Vec2(23, 9.5)));
             s.Checks = (run, ctx) =>
             {
+                // By hand: the test light gives 31.831 cd x cos(gamma), so E = 31.831 x h x (h or distance to the wall) / d^4
+                void At(string id, double lux, double nearest, RoomOutcome outcome)
+                {
+                    ZoneAssessment a = En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == id);
+                    ctx.Assert($"'{id}': {lux * factor:0.000} lx (±0.5 %)", Math.Abs(a.Zone.Summary.Min / (lux * factor) - 1) <= 0.005, $"{a.Zone.Summary.Min:0.0000} lx");
+                    ctx.Assert($"'{id}': the nearest luminaire that lights it is {nearest:0.00} m away", Math.Abs(a.Zone.NearestM - nearest) < 0.001, $"{a.Zone.NearestM:0.000} m");
+                    ctx.Assert($"'{id}': the verdict is {outcome}", a.Outcome == outcome, $"{a.Outcome} ({a.Reason})");
+                }
+                At("exit", 1.9035, 1.9, RoomOutcome.Pass);
+                At("turn", 1.111, 3, RoomOutcome.Fail);                      // bright enough, but no luminaire within 2 m
+                At("extinguisher", 5.7187, 1, RoomOutcome.Pass);
+                At("call", 3.0391, 1.4142, RoomOutcome.Fail);
+
                 void Zone(string id, double min, double max, double centre, RoomOutcome outcome)
                 {
                     ZoneAssessment a = En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == id);
@@ -107,7 +126,7 @@ namespace LightCalcs.Harness
                     ZoneCheck c = En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == id).MaxToMin;
                     ctx.Assert($"zone '{id}': max : min is {want:0.00} (±1 %)", Math.Abs(c.Value / want - 1) <= 0.01, $"{c.Value:0.000}");
                 }
-                ctx.Assert("three zones were calculated", run.Output.ZoneResults.Count == 3, $"{run.Output.ZoneResults.Count}");
+                ctx.Assert("three zones and four points were calculated", run.Output.ZoneResults.Count == 7, $"{run.Output.ZoneResults.Count}");
                 Zone("short", 3.0201, 4.0601, 0, RoomOutcome.Fail);         // one luminaire only
                 Zone("long", 0.5085, 4.0601, 0.6184, RoomOutcome.Fail);
                 Zone("open", 0.5085, 4.0601, 0, RoomOutcome.Pass);

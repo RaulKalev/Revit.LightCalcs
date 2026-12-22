@@ -249,7 +249,7 @@ namespace LightCalcs.Tests
             Assert.Equal(CalculationMode.Emergency, a.Mode);
             Assert.Equal(0, (int)CalculationMode.Emergency);
             Assert.Equal(1, (int)CalculationMode.Normal);
-            Assert.Equal(new[] { 0, 1, 2, 3 }, new[] { ZoneKind.General, ZoneKind.EscapeRoute, ZoneKind.OpenArea, ZoneKind.HighRiskTaskArea }.Select(k => (int)k));
+            Assert.Equal(new[] { 0, 1, 2, 3, 4, 5 }, new[] { ZoneKind.General, ZoneKind.EscapeRoute, ZoneKind.OpenArea, ZoneKind.HighRiskTaskArea, ZoneKind.Place, ZoneKind.Equipment }.Select(k => (int)k));
 
             var z = new CalculationZone();
             Assert.Equal(ZoneKind.General, z.Kind);

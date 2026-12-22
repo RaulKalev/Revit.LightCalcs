@@ -13,6 +13,9 @@ namespace LightCalcs.Domain
         /// <summary>Indices into <see cref="Points"/> of the points on an escape route's centre line; empty for areas.</summary>
         public List<int> CentreLine { get; set; } = new List<int>();
 
+        /// <summary>Direction the points' surface faces; null for the floor.</summary>
+        public Vec3? Normal { get; set; }
+
         /// <summary>How many points lie outside the area's boundary (they are calculated all the same).</summary>
         public int OutsideCount { get; set; }
     }
@@ -44,8 +47,36 @@ namespace LightCalcs.Domain
 
         /// <summary>Whether the zone has what it needs to be evaluated (a route: a line and a width; an area: an outline).</summary>
         public static bool IsComplete(CalculationZone z) =>
-            z != null && (z.Kind == ZoneKind.EscapeRoute ? z.WidthM > 0 && Clean(z.CentreLine, false).Count >= 2
+            z != null && (z.Kind == ZoneKind.Place ? z.CentreLine?.Count > 0
+                : z.Kind == ZoneKind.Equipment ? z.HeightM > 0 && Clean(z.CentreLine, false).Count >= 2
+                : z.Kind == ZoneKind.EscapeRoute ? z.WidthM > 0 && Clean(z.CentreLine, false).Count >= 2
                 : Clean(z.Outline, true).Count >= 3);
+
+        /// <summary>
+        /// The point in front of equipment, moved so that it faces squarely away from the wall it hangs on: Revit's
+        /// snapping can turn a short click by 30°, which changed a result by 38 %. The click only chooses the side, and in a corner the
+        /// wall. A wall counts within 0.3 m; without one <paramref name="front"/> stays as it is.
+        /// </summary>
+        public static Vec2 SquareToWall(Vec2 at, Vec2 front, IEnumerable<WallSegment2D> walls)
+        {
+            const double nearM = 0.3;
+            double length = Vec2.Distance(at, front), squarest = 0.1;                    // a click along the wall chooses no side
+            Vec2 clicked = (front - at).Normalized(), best = front;
+            foreach (WallSegment2D w in walls ?? new List<WallSegment2D>())
+            {
+                Vec2 line = w.End - w.Start;
+                if (line.Length < Same) continue;
+                double t = Math.Max(0, Math.Min(1, Vec2.Dot(at - w.Start, line) / line.LengthSquared));
+                double d = Vec2.Distance(at, w.Start + line * t);
+                if (d > nearM) continue;
+                Vec2 across = new Vec2(-line.Y, line.X).Normalized();
+                double along = Vec2.Dot(across, clicked);
+                if (Math.Abs(along) <= squarest) continue;
+                squarest = Math.Abs(along);
+                best = at + across * (Math.Sign(along) * length);
+            }
+            return best;
+        }
 
         /// <summary>Length of a route's centre line, metres.</summary>
         public static double Length(IList<Vec2> line)
@@ -61,6 +92,20 @@ namespace LightCalcs.Domain
             var set = new ZonePointSet { ZoneId = zone?.Id ?? "" };
             if (!IsComplete(zone)) return set;
             rooms = rooms ?? new List<RoomPolygon>();
+            if (zone.Kind == ZoneKind.Place || zone.Kind == ZoneKind.Equipment)
+            {
+                Vec2 at = zone.CentreLine[0];
+                int under = RoomAt(rooms, at, out bool away);
+                double z = (under >= 0 ? rooms[under].FloorElevationM : 0) + (zone.Kind == ZoneKind.Equipment ? zone.HeightM : 0);
+                set.Points.Add(new ReceiverPoint(new Vec3(at.X, at.Y, z), 0) { RoomIndex = under });
+                set.OutsideCount = away ? 1 : 0;
+                if (zone.Kind == ZoneKind.Equipment)
+                {
+                    Vec2 front = (Clean(zone.CentreLine, false)[1] - at).Normalized();
+                    set.Normal = new Vec3(front.X, front.Y, 0);
+                }
+                return set;
+            }
 
             var plan = new List<Vec2>();
             var seen = new HashSet<(long, long)>();
