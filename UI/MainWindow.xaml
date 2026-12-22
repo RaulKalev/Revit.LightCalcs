@@ -2165,7 +2165,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Legend" />
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Colours in the Revit view" />
                             <Border Style="{StaticResource Card}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>

@@ -24,10 +24,10 @@ namespace LightCalcs.Harness
             ctx.Assert("3D furniture: the calculated values stay as they were", full.Values().SequenceEqual(scene.Values()) && scene.Objects.Count == 0 && scene.Pieces.All(p => p.Holes == null), "");
 
             const int w = 960, h = 600;
-            (double min, double max) = SceneRenderer.Range(scene);
-            foreach (var (name, camera, shading) in new[] { ("inside", inside, SceneShading.Light), ("inside_colours", inside, SceneShading.FalseColours), ("over", over, SceneShading.Light) })
+            ScenePlane plane = ScenePlane.Of(scene, PlanPicture.Of(run.Output, ResultQuantity.Illuminance, null));
+            foreach (var (name, camera, shading) in new[] { ("inside", inside, SceneShading.Light), ("inside_colours", inside, SceneShading.FalseColours), ("over", over, SceneShading.Light), ("over_colours", over, SceneShading.FalseColours) })
             {
-                var style = new SceneStyle { Shading = shading, MinLux = min, MaxLux = max, Background = new Rgba(0x1A, 0x1A, 0x1C), Samples = 2 };
+                var style = new SceneStyle { Shading = shading, Plane = plane, Background = new Rgba(0x54, 0x54, 0x54), Samples = 2 };
                 SceneImage cpu = SceneRenderer.Render(full, camera, w, h, style);
                 watch.Restart();
                 List<SceneMesh> meshes = SceneGeometry.Build(full, style);
@@ -123,8 +123,9 @@ namespace LightCalcs.Harness
             var colour = Enumerable.Range(0, w * h * 3).Select(i => (double)(i % 3 == 0 ? back.B : i % 3 == 1 ? back.G : back.R)).ToArray();
             double scale = 2 * Math.Tan(camera.FieldOfViewDeg * Math.PI / 360) / h;
             const double near = 0.03;
-            foreach (SceneMesh m in meshes)
+            foreach (SceneMesh drawn in meshes)
             {
+                SceneMesh m = drawn.IsLines ? Strips(drawn, camera, near, k * scale) : drawn;
                 if (m.Object != null && !m.Object.IsSeenFrom(camera.Eye)) continue;
                 for (int t = 0; t < m.Triangles.Length; t += 3)
                 {
@@ -156,6 +157,7 @@ namespace LightCalcs.Harness
                                 int at = py * w + px;
                                 if (far >= depth[at]) continue;
                                 double q = far * (a * z[0] * v[0].Q + b * z[1] * v[1].Q + g * z[2] * v[2].Q);
+                                if (m.IsValue) q = SceneGeometry.PlaceOf(q);
                                 int s = 4 * Math.Max(0, Math.Min(SceneGeometry.Shades - 1, (int)(q * SceneGeometry.Shades)));
                                 double o = m.Colours[s + 3] / 255.0;
                                 for (int i3 = 0; i3 < 3; i3++) colour[at * 3 + i3] = colour[at * 3 + i3] * (1 - o) + m.Colours[s + i3] * o;
@@ -163,6 +165,19 @@ namespace LightCalcs.Harness
                             }
                     }
                 }
+            }
+            // A line is as wide as a pixel wherever it is
+            SceneMesh Strips(SceneMesh lines, SceneCamera from, double nearest, double lineWidth)
+            {
+                var points = new List<float>();
+                foreach (Vec3[] t in new SceneMark { Points = lines.Points, Corners = lines.Triangles, IsLines = true }.Shapes(from, nearest, lineWidth))
+                    foreach (Vec3 p in t)
+                    {
+                        Vec3 at = from.Eye + from.Right * p.X + from.Up * p.Y + from.Forward * p.Z;
+                        points.Add((float)at.X); points.Add((float)at.Y); points.Add((float)at.Z);
+                    }
+                int n = points.Count / 3;
+                return new SceneMesh { Points = points.ToArray(), Triangles = Enumerable.Range(0, n).ToArray(), Place = Enumerable.Repeat(0.5f, n).ToArray(), Colours = lines.Colours, IsTwoSided = true };
             }
             var bytes = new byte[width * height * 4];
             for (int i = 0; i < width * height; i++)

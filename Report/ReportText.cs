@@ -72,7 +72,7 @@ namespace LightCalcs.Report
                 : "Note: this area's inputs changed after it was calculated. The results may be out of date; run the area again.";
             NotCalculated = et ? "Ala pole arvutatud." : "This area has not been calculated.";
             Notes = et ? "Märkused" : "Notes";
-            PlanCaption = et ? "{0} arvutuskõrgusel {1:0.0#} m. Värviskaala P2–P98." : "{0} at calculation height {1:0.0#} m. Colour range P2–P98.";
+            PlanCaption = et ? "{0} arvutuskõrgusel {1:0.0#} m." : "{0} at calculation height {1:0.0#} m.";
             IsolinesCaption = et ? " Samajooned: {0}." : " Contour lines: {0}.";
 
             Inputs = et ? "Lähteandmed" : "Inputs";

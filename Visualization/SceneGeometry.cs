@@ -11,12 +11,16 @@ namespace LightCalcs.Visualization
     {
         /// <summary>x, y, z of each corner, metres.</summary>
         public float[] Points { get; internal set; }
-        /// <summary>Place of each corner in <see cref="Colours"/>, 0..1.</summary>
+        /// <summary>Place of each corner in <see cref="Colours"/>, 0..1; with <see cref="IsValue"/> its value.</summary>
         public float[] Place { get; internal set; }
         public int[] Triangles { get; internal set; }
         /// <summary><see cref="SceneGeometry.Shades"/> colours: blue, green, red, opacity.</summary>
         public byte[] Colours { get; internal set; }
         public bool IsTransparent { get; internal set; }
+        /// <summary>False colours: <see cref="Place"/> holds values (lx or cd/m²), whose place is <see cref="SceneGeometry.PlaceOf"/> at each pixel.</summary>
+        public bool IsValue { get; internal set; }
+        /// <summary>Lines a pixel wide: <see cref="Triangles"/> holds the two ends of each.</summary>
+        public bool IsLines { get; internal set; }
         /// <summary>Seen from behind too (the model's things; a room's surface is not).</summary>
         public bool IsTwoSided { get; internal set; }
         /// <summary>Set for doors and windows, which are hidden with their walls (<see cref="SceneObject.IsSeenFrom"/>).</summary>
@@ -31,10 +35,13 @@ namespace LightCalcs.Visualization
     public static class SceneGeometry
     {
         /// <summary>Colours in a row.</summary>
-        public const int Shades = 2048;
+        public const int Shades = 8192;
 
-        /// <summary>A row of false colours goes from this many ranges below the smallest value to above the largest, so values beyond the range keep their place.</summary>
-        const double Below = 0.5, Wide = 5;
+        /// <summary>A row of false colours goes from the first value to the second, evenly in the logarithm: beyond them the colour does not change.</summary>
+        public const double LeastValue = 0.05, MostValue = 20000;
+
+        /// <summary>Where a value is in a row of false colours. The graphics card's program does the same (<c>Direct3DView</c>).</summary>
+        public static double PlaceOf(double value) => Math.Max(0, Math.Min(1, Math.Log(Math.Max(value, LeastValue) / LeastValue) / Math.Log(MostValue / LeastValue)));
 
         /// <summary>Width of the lines where surfaces meet, metres.</summary>
         const double LineM = 0.006;
@@ -44,12 +51,24 @@ namespace LightCalcs.Visualization
             var shader = new SceneShader(scene, style);
             var meshes = new List<SceneMesh>();
             bool colours = style.Shading == SceneShading.FalseColours;
-            foreach (IGrouping<ScenePart, ScenePiece> part in scene.Pieces.GroupBy(p => colours && p.Lux != null ? ScenePart.Floor : p.Part))
+            ScenePlane plane = style.ShownPlane;
+            foreach (IGrouping<ScenePart, ScenePiece> part in (plane == null ? scene.Pieces : scene.Pieces.Concat(plane.Pieces))
+                         .GroupBy(p => colours && p.Lux != null && p.Part != ScenePart.CalculationSurface ? ScenePart.Floor : p.Part))
             {
                 var m = new Builder();
-                foreach (ScenePiece p in part) m.Add(p, lux => Place(shader, style, p, lux));
-                bool range = colours && part.First().Lux != null;
-                meshes.Add(m.Finish(range ? Row(q => shader.FalseColour(q * Wide - Below)) : Row(q => shader.Surface(part.Key, q)), false));
+                bool isValue = colours && part.First().Lux != null;
+                foreach (ScenePiece p in part) m.Add(p, lux => p.Lux == null ? 0.5f : (float)(isValue ? shader.ValueOf(p, lux) : shader.PlaceOf(p, lux)));
+                SceneMesh made = m.Finish(isValue ? ValueRow(style.Scale, shader.IsSeamless(part.Key)) : Row(q => shader.Surface(part.Key, q)), false);
+                made.IsValue = isValue;
+                meshes.Add(made);
+            }
+            foreach (SceneMark mark in plane?.Marks ?? new List<SceneMark>())
+            {
+                double[] ink = SceneShader.Linear(mark.Colour);
+                meshes.Add(new SceneMesh
+                {
+                    Points = mark.Points, Triangles = mark.Corners, Place = Enumerable.Repeat(0.5f, mark.Points.Length / 3).ToArray(), Colours = Row(q => ink), IsLines = mark.IsLines, IsTwoSided = true
+                });
             }
             meshes.Add(Lines(scene));
             foreach (SceneObject o in scene.Objects.OrderBy(o => o.Transparency))
@@ -61,11 +80,16 @@ namespace LightCalcs.Visualization
             return meshes.Where(m => m.Triangles.Length > 0).OrderBy(m => m.IsTransparent).ToList();
         }
 
-        static float Place(SceneShader shader, SceneStyle style, ScenePiece p, double lux)
+        /// <summary>The false colours as they are, by the logarithm of their value.</summary>
+        static byte[] ValueRow(FalseColourScale scale, bool seamless)
         {
-            if (p.Lux == null) return 0.5f;
-            if (style.Shading != SceneShading.FalseColours) return (float)shader.PlaceOf(p, lux);
-            return (float)Math.Max(0, Math.Min(1, (shader.Share(lux) + Below) / Wide));
+            var row = new byte[Shades * 4];
+            for (int i = 0; i < Shades; i++)
+            {
+                Rgba c = scale.ColourOf(LeastValue * Math.Pow(MostValue / LeastValue, (i + 0.5) / Shades), seamless);
+                row[i * 4] = c.B; row[i * 4 + 1] = c.G; row[i * 4 + 2] = c.R; row[i * 4 + 3] = 255;
+            }
+            return row;
         }
 
         static byte[] Row(Func<double, double[]> colour, double opacity = 1)

@@ -22,18 +22,18 @@ namespace LightCalcs.Harness
             FloorIsTheEngines(run, scene, ctx, seconds);
 
             const int w = 960, h = 600;
-            (double min, double max) = SceneRenderer.Range(scene);
+            ScenePlane plane = ScenePlane.Of(scene, PlanPicture.Of(run.Output, ResultQuantity.Illuminance, null));
             SceneCamera over = SceneCamera.Overview(scene, (double)w / h), top = SceneCamera.Top(scene, (double)w / h);
             int room = Enumerable.Range(0, scene.Rooms.Count).OrderByDescending(i => scene.Rooms[i].Area).First();
             SceneCamera inside = SceneCamera.Inside(scene, room);
             var views = new List<(string Name, SceneCamera Camera, SceneShading Shading)>
             {
                 ("light", over, SceneShading.Light), ("colours", over, SceneShading.FalseColours),
-                ("inside", inside, SceneShading.Light), ("inside_colours", inside, SceneShading.FalseColours), ("top", top, SceneShading.FalseColours)
+                ("inside", inside, SceneShading.Light), ("inside_colours", inside, SceneShading.FalseColours), ("seamless", over, SceneShading.FalseColours), ("top", top, SceneShading.FalseColours)
             };
             foreach (var (name, camera, shading) in views)
             {
-                var style = new SceneStyle { Shading = shading, MinLux = min, MaxLux = max, Background = new Rgba(255, 0, 255) };
+                var style = new SceneStyle { Shading = shading, Plane = plane, IsSeamless = name == "seamless", Background = new Rgba(255, 0, 255) };
                 SceneImage img = SceneRenderer.Render(scene, camera, w, h, style);
                 double empty = Share(img, (r, g, b) => r > 250 && g < 5 && b > 250);
                 bool closed = run.Input.Walls.All(x => !x.IsOpening);
@@ -44,7 +44,7 @@ namespace LightCalcs.Harness
                 }
                 if (!images) continue;
                 string file = Path.Combine(dir, $"scene_{name}.png");
-                style.Background = new Rgba(0x1A, 0x1A, 0x1C);
+                style.Background = new Rgba(0x54, 0x54, 0x54);
                 Save(SceneRenderer.Render(scene, camera, w, h, style), file);
                 image(file);
             }
@@ -59,8 +59,24 @@ namespace LightCalcs.Harness
             SceneHit hit = SceneRenderer.Pick(scene, top, w, h, w / 2.0 + Vec3.Dot(d, top.Right) / far / scale, h / 2.0 - Vec3.Dot(d, top.Up) / far / scale);
             ctx.Assert("3D: the point under the cursor is the one drawn there", hit != null && hit.Piece.Part == ScenePart.Floor && Vec3.Distance(hit.Point, new Vec3(at.X, at.Y, r.FloorElevationM)) < 0.01,
                 hit == null ? "nothing" : hit.Point.ToString());
+            PlaneIsTheResult(run, plane, ctx);
 
             FurnitureChecks.Run(run, scene, inside, over, room, dir, images, ctx, image);
+        }
+
+        /// <summary>The calculation surface in the 3D view has the calculated values at the calculated points.</summary>
+        static void PlaneIsTheResult(ScenarioRun run, ScenePlane plane, CheckContext ctx)
+        {
+            int k = run.Output.IndexOf(ResultQuantity.Illuminance), all = 0;
+            double worst = 0;
+            foreach (ReceiverResult r in run.Output.Results)
+            {
+                ScenePiece p = plane.Pieces.FirstOrDefault(q => q.Contains((r.Position.X - q.At.X) / q.U.X, (r.Position.Y - q.At.Y) / q.V.Y));
+                if (p == null || double.IsNaN(r.ValueAt(k))) continue;
+                all++;
+                worst = Math.Max(worst, Math.Abs(p.LuxAt((r.Position.X - p.At.X) / p.U.X, (r.Position.Y - p.At.Y) / p.V.Y) - r.ValueAt(k)) / Math.Max(1e-9, run.Output.SummaryOf(ResultQuantity.Illuminance).Max));
+            }
+            ctx.Assert("3D: the calculation surface shows the calculated values", all > 0 && worst < 0.04, $"{all} points, largest difference {worst:P2} of the highest value");
         }
 
         /// <summary>The engine itself, run on floor points that are no points of the scene, gives what the scene shows there.</summary>

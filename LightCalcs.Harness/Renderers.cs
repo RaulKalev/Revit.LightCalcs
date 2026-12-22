@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using LightCalcs.Domain;
 using LightCalcs.Report;
+using LightCalcs.Report.Pdf;
+using SkiaSharp;
 using LightCalcs.Visualization;
 
 namespace LightCalcs.Harness
@@ -38,21 +40,11 @@ namespace LightCalcs.Harness
     }
 
     /// <summary>
-    /// Draws what the in-panel viewer (PlanViewerControl) shows, using the same
-    /// HeatmapMath range / grid / gradient code and the viewer's colours and layout.
+    /// Draws what the plan viewer (PlanViewerControl) shows with the same painter: isolines, false colours or a value chart, and the
+    /// colour scale under it.
     /// </summary>
     public static class ViewerImage
     {
-        static readonly Rgba BgColor     = new Rgba(0x1F, 0x1F, 0x1F);
-        static readonly Rgba WallColor   = new Rgba(0xAA, 0xBB, 0xCC);
-        static readonly Rgba LuminaireFill = new Rgba(0x40, 0x90, 0xFF, 200);
-        static readonly Rgba LuminaireRing = new Rgba(0x80, 0xB8, 0xFF);
-        static readonly Rgba DirColor    = new Rgba(0xFF, 0xFF, 0x60, 200);
-        static readonly Rgba LegendBg    = new Rgba(0x18, 0x18, 0x18, 0xCC);
-        static readonly Rgba TextBright  = new Rgba(0xEE, 0xEE, 0xEE);
-        static readonly Rgba TextDim     = new Rgba(0xAA, 0xAA, 0xAA);
-        static readonly Rgba NoticeColor = new Rgba(0xFF, 0xB0, 0x40);
-
         /// <summary>
         /// The legend header as the plugin viewer draws it: synthetic test data on as many lines as its notice needs
         /// ("SYNTHETIC TEST DATA" / "NOT A LIGHTING RESULT"), any other quantity on one line.
@@ -68,136 +60,44 @@ namespace LightCalcs.Harness
 
         public const int Width = 1000, Height = 720;
 
-        public static void Render(CalculationJobInput input, CalculationJobOutput output,
-            ResultQuantity mode, double gridSpacing, string title, string path)
+        /// <summary>One picture for each way to show the result; returns the files.</summary>
+        public static List<string> Render(CalculationJobInput input, CalculationJobOutput output, ResultQuantity mode, string title, string dir)
         {
-            var results = output.Results;
-            double[] vals = output.ValuesOf(mode);
-            var (minVal, maxVal) = HeatmapMath.ComputeViewerRange(vals, mode);
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, minVal, maxVal - minVal, gridSpacing, QuantityRegistry.Get(mode));
-
-            var img = new Raster(Width, Height, BgColor);
-            var view = ViewTransform.Fit(ContentPoints(input, output), 0, 0, Width, Height);
-
-            // Heatmap: bilinear sampling of the one-pixel-per-cell bitmap, like
-            // SKFilterQuality.Medium does when the viewer scales it into worldRect.
-            if (grid != null)
-            {
-                var (sx0, sy1) = view.ToScreen(grid.WorldLeft, grid.WorldBottom);
-                var (sx1, sy0) = view.ToScreen(grid.WorldRight, grid.WorldTop);
-                double texW = (grid.WorldRight - grid.WorldLeft) / grid.Cols;
-                double texH = (grid.WorldTop - grid.WorldBottom) / grid.Rows;
-                for (int py = Math.Max(0, (int)sy0); py < Math.Min(Height, (int)Math.Ceiling(sy1)); py++)
+            var files = new List<string>();
+            PlanPicture picture = PlanPicture.Of(output, mode, null);
+            using (var painter = new PlanPainter(picture))
+            using (SKTypeface face = SkiaReportPainter.ResolveTypeface(SKFontStyle.Normal))
+            using (SKTypeface bold = SkiaReportPainter.ResolveTypeface(SKFontStyle.Bold))
+                foreach (var (display, name, sheet) in new[] { (PlanDisplay.Isolines, "isolines", PlanSheet.White), (PlanDisplay.FalseColours, "colours", PlanSheet.White), (PlanDisplay.ValueChart, "values", PlanSheet.White),
+                             (PlanDisplay.ValueChart, "dark", PlanSheet.On(new SKColor(0x1A, 0x1A, 0x1C))), (PlanDisplay.None, "dark_empty", PlanSheet.On(new SKColor(0x1A, 0x1A, 0x1C))) })
                 {
-                    for (int px = Math.Max(0, (int)sx0); px < Math.Min(Width, (int)Math.Ceiling(sx1)); px++)
+                    const int top = 40, bar = 40;
+                    const float unit = 1;
+                    ViewTransform fit = ViewTransform.Fit(ContentPoints(input, output), 0, top, Width, Height - top - bar);
+                    var view = new PlanView(fit.Zoom, fit.PanX, fit.PanY);
+                    using (var bmp = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Opaque)))
+                    using (var canvas = new SKCanvas(bmp))
+                    using (var ink = new SKPaint { Typeface = face, IsAntialias = true, TextSize = 13, Color = sheet.Line })
                     {
-                        double wx = (px + 0.5 - view.PanX) / view.Zoom;
-                        double wy = -(py + 0.5 - view.PanY) / view.Zoom;
-                        double u = (wx - grid.WorldLeft) / texW - 0.5;
-                        double v = (wy - grid.WorldBottom) / texH - 0.5;
-                        if (u < -0.5 || v < -0.5 || u > grid.Cols - 0.5 || v > grid.Rows - 0.5) continue;
-                        img.Blend(px, py, SampleBilinear(grid, u, v));
+                        canvas.Clear(sheet.Paper);
+                        PlanPainter.DrawWalls(canvas, view, input.Walls.Where(w => !w.IsOpening).Select(w => (w.Start, w.End, 2 * w.HalfThicknessM)), unit, sheet);
+                        painter.Draw(canvas, view, display, unit, PlanPainter.MeasureNames(picture, view, unit, bold), sheet: sheet);
+                        painter.OnSheet(canvas, view, display, sheet, s =>
+                        {
+                            PlanPainter.DrawLuminaires(canvas, view, input.Sources.Select(LuminaireArticle.OutlineOrPlace), unit, s);
+                            PlanPainter.DrawNames(canvas, picture, view, unit, bold, s);
+                        });
+                        ColourBarPainter.Draw(canvas, new SKRect(20, Height - bar + 4, Width - 20, Height - bar + 4 + ColourBarPainter.Height), picture.Colours, false, unit, face, new SKColor(0x80, 0x80, 0x80), mode == ResultQuantity.Illuminance);
+                        canvas.DrawText($"{title}: {QuantityRegistry.Get(mode).ShortName}, {name}, {output.Results.Count} points", 10, 18, ink);
+                        if (Notice(mode) != null) { ink.Color = new SKColor(0xC0, 0x50, 0x00); canvas.DrawText(Notice(mode), 10, 35, ink); }
+                        string path = System.IO.Path.Combine(dir, $"viewer_{mode}_{name}.png");
+                        using (SKImage i = SKImage.FromBitmap(bmp))
+                        using (SKData d = i.Encode(SKEncodedImageFormat.Png, 90))
+                        using (var fs = System.IO.File.Create(path)) d.SaveTo(fs);
+                        files.Add(path);
                     }
                 }
-            }
-
-            // Walls: 2 px strokes
-            foreach (var w in input.Walls)
-            {
-                var (ax, ay) = view.ToScreen(w.Start.X, w.Start.Y);
-                var (bx, by) = view.ToScreen(w.End.X, w.End.Y);
-                img.Line(ax, ay, bx, by, WallColor, 2);
-            }
-
-            // Luminaires: circle + aim indicator for horizontal facing
-            double radiusPx = Math.Max(0.25 * view.Zoom, 8);
-            foreach (var s in input.Sources)
-            {
-                var (cx, cy) = view.ToScreen(s.Position.X, s.Position.Y);
-                double dx = s.FacingDirection.X, dy = s.FacingDirection.Y;
-                double hLen = Math.Sqrt(dx * dx + dy * dy);
-                if (hLen > 0.15)
-                {
-                    double k = radiusPx * 2.5 / hLen;
-                    img.Line(cx, cy, cx + dx * k, cy - dy * k, DirColor, 1.5);
-                }
-                img.FillCircle(cx, cy, radiusPx, LuminaireFill);
-                img.StrokeCircle(cx, cy, radiusPx, LuminaireRing, 1.5);
-            }
-
-            DrawLegend(img, mode, minVal, maxVal);
-            DrawScaleBar(img, view);
-
-            img.Text(10, 10, title, TextBright, 2);
-            img.Text(10, 30, $"VIEWER  MODE {mode}  RANGE {Fmt(minVal, mode)} TO {Fmt(maxVal, mode)}  " +
-                             $"(P2-P98)  {results.Count} POINTS", TextDim);
-            if (Notice(mode) != null) img.Text(10, 44, Notice(mode), NoticeColor);
-            img.SavePng(path);
-        }
-
-        static Rgba SampleBilinear(HeatmapGrid g, double u, double v)
-        {
-            int x0 = (int)Math.Floor(u), y0 = (int)Math.Floor(v);
-            double fx = u - x0, fy = v - y0;
-            double r = 0, gg = 0, b = 0, a = 0;
-            void Acc(int x, int y, double w)
-            {
-                x = Math.Max(0, Math.Min(g.Cols - 1, x));
-                y = Math.Max(0, Math.Min(g.Rows - 1, y));
-                int i = y * g.Cols + x;
-                if (!g.Filled[i]) return;               // transparent texel
-                Rgba c = g.Pixels[i];
-                double aa = c.A / 255.0 * w;             // premultiplied accumulate
-                r += c.R * aa; gg += c.G * aa; b += c.B * aa; a += aa;
-            }
-            Acc(x0, y0, (1 - fx) * (1 - fy));
-            Acc(x0 + 1, y0, fx * (1 - fy));
-            Acc(x0, y0 + 1, (1 - fx) * fy);
-            Acc(x0 + 1, y0 + 1, fx * fy);
-            if (a <= 1e-9) return new Rgba(0, 0, 0, 0);
-            return new Rgba((byte)Math.Round(r / a), (byte)Math.Round(gg / a), (byte)Math.Round(b / a),
-                            (byte)Math.Round(Math.Min(1, a) * 255));
-        }
-
-        /// <summary>Port of PlanViewerControl.DrawLegend (8 swatches, max at top).</summary>
-        static void DrawLegend(Raster img, ResultQuantity mode, double minVal, double maxVal)
-        {
-            Rgba[] colors = HeatmapMath.ViewerLegendColors(QuantityRegistry.Get(mode));
-            QuantityInfo info = QuantityRegistry.Get(mode);
-            string[] title = LegendTitleLines(info);   // the raster font prints it in capitals
-
-            const int swW = 16, swH = 18, gap = 2, pad = 8, panelW = 130;
-            int ox = Width - panelW - 6 - pad, oy = 54;
-            int titleH = 12 * title.Length;
-            int totalH = (swH + gap) * colors.Length + pad + 2 + titleH;
-            img.FillRect(ox - pad, oy - pad, ox + panelW + pad, oy + totalH, LegendBg);
-            for (int li = 0; li < title.Length; li++)
-                img.Text(ox, oy - 2 + 12 * li, title[li], info.IsSyntheticTestData ? NoticeColor : TextDim);
-
-            int rowStart = oy + titleH;
-            for (int i = colors.Length - 1; i >= 0; i--)
-            {
-                int row = colors.Length - 1 - i;
-                int sy = rowStart + row * (swH + gap);
-                img.FillRect(ox, sy, ox + swW, sy + swH, colors[i]);
-                double lo = minVal + (maxVal - minVal) * i / colors.Length;
-                double hi = minVal + (maxVal - minVal) * (i + 1) / colors.Length;
-                string label = HeatmapMath.ViewerLegendLabel(lo, hi, info);
-                img.Text(ox + swW + 6, sy + 5, label, TextBright);
-            }
-        }
-
-        static void DrawScaleBar(Raster img, ViewTransform view)
-        {
-            double[] nice = { 0.5, 1, 2, 5, 10, 20, 50, 100 };
-            double metres = nice.FirstOrDefault(m => m * view.Zoom >= 80);
-            if (metres == 0) metres = nice.Last();
-            double px = metres * view.Zoom;
-            int x0 = 20, y0 = Height - 24;
-            img.Line(x0, y0, x0 + px, y0, TextDim, 2);
-            img.Line(x0, y0 - 5, x0, y0 + 5, TextDim, 2);
-            img.Line(x0 + px, y0 - 5, x0 + px, y0 + 5, TextDim, 2);
-            img.Text(x0, y0 - 16, $"{metres:0.#} M", TextDim);
+            return files;
         }
 
         internal static IEnumerable<(double x, double y)> ContentPoints(CalculationJobInput input, CalculationJobOutput output)

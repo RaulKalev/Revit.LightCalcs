@@ -293,7 +293,7 @@ namespace LightCalcs.Report
             {
                 SurfaceScene scene = SceneOf(a, t, token, out string problem);
                 if (scene != null || problem.Length > 0) b.Heading(2, t.Scenes, false);
-                if (scene != null) AddScene(b, scene, -1, t);
+                if (scene != null) AddScene(b, scene, output, -1, t);
                 else if (problem.Length > 0) b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = problem });
             }
 
@@ -347,7 +347,7 @@ namespace LightCalcs.Report
                 if (!plans || !output.Has(mode)) continue;
                 PlanFigure fig = PlanFigureBuilder.ForArea(input, output, mode, o.ShowIsolines, o.Language);
                 PlanFigureBuilder.AddZones(fig, input, a.Zones);
-                ranges[mode] = (fig.MinVal, fig.MaxVal);
+                ranges[mode] = PlanFigureBuilder.Range(output, mode);
                 string caption = mode == ResultQuantity.Ugr
                     ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(mode), input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM)
                     : string.Format(Inv, t.PlanCaption, t.ModeName(mode), gridH);

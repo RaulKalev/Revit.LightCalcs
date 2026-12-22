@@ -89,12 +89,22 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Report pages** (the PDF): white A4/A3 portrait pages, Segoe UI, a 10 pt accent band on the cover, section
   headings with a short accent rule, the project and section in the header, title, revision, date and page numbers
   in the footer, contents with links, tables with a light header band and hairlines, pass/fail cells in the status
-  colours, plans with the viewer's colour range, room outlines, walls, luminaires (blue, labelled L1…), contour lines
-  with labels that keep clear of room names and luminaires, a legend and a scale bar.
-- The plan viewer follows the appearance (canvas, walls, legend and text colours come from the `Viewer.*` keys).
-  Its tools (Fit, Probe, Contour lines, Clear pins) are icon buttons on one floating bar, top left, clear of the
-  legend; Probe and Contour lines show the accent fill while they are on. Contour lines are the report's (traced per
-  room at round levels of the colour range, labelled in screen space).
+  colours, plans in the plan viewer's false colours or on its pale paper, room outlines, walls, luminaires (blue,
+  labelled L1…), isolines with labels that keep clear of room names and luminaires, a legend and a scale bar.
+- **Results look as in DIALux evo**, so that who knows that program reads them at once. Only the
+  background of the plan and the 3D view follows the appearance (`Viewer.CanvasBrush`); the calculation surfaces look as
+  in DIALux in each. Walls are thin double lines, room names blue, luminaires outlines to scale: black and blue on light
+  paper and on the surfaces, light grey and light blue on dark paper (`PlanSheet`). The report is always on white.
+  - *Isolines* (the start), *False colours* and *Value chart* are three buttons; the one that is on shows the accent
+    fill, and a click on it leaves the plan without results. The choice is remembered (`ui.json`).
+  - Isolines are black with their values written along them, five for each room, on pale yellow. A value chart has a blue
+    + at each point with its value, the lowest and highest ringed, and leaves points out when they would run together.
+  - False colours are fixed: the same colour is the same illuminance in every room. Their scale is a bar along the
+    bottom with two handles (1 and 3000 lx) that can be dragged to other colours, shared by the plan and the 3D view
+    until the window closes. In 3D the bar also switches between lx and cd/m² and between seamless and stepped colours.
+  - Not as in DIALux: isolines on the darkest colours are white, since black could not be read there.
+  - UGR has no scale of its own in DIALux; it keeps green to red over its P2–P98 range.
+- The plan's tools (Fit, Probe, the three pictures, Clear pins) are icon buttons on one floating bar, top left.
 - **Plan viewer motion**: dragging tracks the pointer 1:1 at any display scaling (mouse DIPs are converted to the
   Skia surface's pixels) and a flick glides on and slows down; the wheel zoom settles smoothly around the cursor
   in steps proportional to the wheel delta (precision touchpads zoom finely); *Fit* and new content animate to

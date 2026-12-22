@@ -7,12 +7,12 @@ using LightCalcs.Visualization;
 
 namespace LightCalcs.Report
 {
-    /// <summary>Builds the plan figures of a report from a job: the same grid, colours and range as the viewer.</summary>
+    /// <summary>Builds the plan figures of a report from a job: the same picture as the viewer's.</summary>
     public static class PlanFigureBuilder
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        /// <summary>The colour range the viewer uses for this job and quantity (P2–P98).</summary>
+        /// <summary>The range of the colours of a quantity without a fixed scale (P2–P98); illuminance has one (<see cref="FalseColourScale"/>).</summary>
         public static (double Min, double Max) Range(CalculationJobOutput output, ResultQuantity mode)
         {
             return HeatmapMath.ComputeViewerRange(output.ValuesOf(mode), mode);
@@ -25,7 +25,7 @@ namespace LightCalcs.Report
         public static PlanFigure ForArea(CalculationJobInput input, CalculationJobOutput output, ResultQuantity mode, bool isolines,
             ReportLanguage language = ReportLanguage.English)
         {
-            PlanFigure f = Base(input, output, mode, Range(output, mode), language);
+            PlanFigure f = Base(input, output, mode, language);
             var extent = new Extent();
             foreach (RoomPolygon r in output.Rooms ?? new List<RoomPolygon>())
                 foreach (Vec2 v in r.Vertices) extent.Add(v);
@@ -33,31 +33,20 @@ namespace LightCalcs.Report
             foreach (ComputeSource s in input.Sources) extent.Add(new Vec2(s.Position.X, s.Position.Y));
             extent.Apply(f, 0.6);
             AddRooms(f, output, -1);
-            int[] cellRoom = CellRooms(f.Grid, output);
-            if (f.Grid != null)
-            {
-                var rooms = output.Rooms ?? new List<RoomPolygon>();
-                for (int ri = 0; ri < rooms.Count; ri++)
-                    AddRoomLayer(f, cellRoom, ri, rooms[ri]);
-                // Receivers in no room (or a job without rooms) are drawn unclipped
-                bool loose = Enumerable.Range(0, cellRoom.Length).Any(i => f.Grid.Filled[i] && cellRoom[i] == -1);
-                if (rooms.Count == 0 || loose)
-                    f.Layers.Add(new HeatmapLayer { Grid = rooms.Count == 0 ? f.Grid : HeatmapMath.MaskGrid(f.Grid, i => cellRoom[i] == -1) });
-            }
-            if (isolines) AddIsolines(f, mode, cellRoom, null);
+            Show(f, PlanPicture.Of(output, mode, null, null, Range(output, mode)), isolines);
             return f;
         }
 
         /// <summary>
-        /// One room, cropped to it with a margin: its heatmap (clipped to the room), the walls and luminaires around it,
-        /// optional contour lines and optional grid values (a value chart, with the heatmap faint underneath).
-        /// <paramref name="range"/> is the area's range, so colours mean the same in every room of the area.
+        /// One room, cropped to it with a margin: its false colours, the walls and luminaires around it,
+        /// optional contour lines and optional grid values (a value chart, without colours).
+        /// <paramref name="range"/> is the range of the colours of a quantity without a fixed scale.
         /// </summary>
         public static PlanFigure ForRoom(CalculationJobInput input, CalculationJobOutput output, RoomStatistics room,
             ResultQuantity mode, (double Min, double Max) range, bool values, bool isolines,
             ReportLanguage language = ReportLanguage.English)
         {
-            PlanFigure f = Base(input, output, mode, range, language);
+            PlanFigure f = Base(input, output, mode, language);
             RoomPolygon poly = room.RoomIndex >= 0 && room.RoomIndex < output.Rooms.Count ? output.Rooms[room.RoomIndex] : null;
             var extent = new Extent();
             if (poly != null)
@@ -66,17 +55,13 @@ namespace LightCalcs.Report
                 extent.Add(new Vec2(output.Results[i].Position.X, output.Results[i].Position.Y));
             extent.Apply(f, 1.0);
             AddRooms(f, output, room.RoomIndex);
-            int[] cellRoom = CellRooms(f.Grid, output);
-            if (f.Grid != null)
-            {
-                if (poly != null) AddRoomLayer(f, cellRoom, room.RoomIndex, poly);
-                else f.Layers.Add(new HeatmapLayer { Grid = HeatmapMath.MaskGrid(f.Grid, i => cellRoom[i] == room.RoomIndex) });
-            }
-            if (isolines) AddIsolines(f, mode, cellRoom, room.RoomIndex);
+            Show(f, PlanPicture.Of(output, mode, null, room.RoomIndex, range), isolines);
 
-            if (values && f.Grid != null)
+            if (values && f.Picture.Surfaces.Count > 0)
             {
-                f.HeatmapOpacity = 0.35;
+                f.ShowColours = false;
+                f.Legend.Clear();
+                double xMin = room.ResultIndices.Min(i => output.Results[i].Position.X), yMin = room.ResultIndices.Min(i => output.Results[i].Position.Y);
                 int k = output.IndexOf(mode);
                 ReceiverResult min = null, max = null;
                 foreach (int i in room.ResultIndices)
@@ -94,8 +79,8 @@ namespace LightCalcs.Report
                     {
                         Position = new Vec2(r.Position.X, r.Position.Y),
                         Text = ReportText.Format(mode, r.ValueAt(k)),
-                        Col = HeatmapMath.Quantise(r.Position.X, f.Grid.XMin, f.Grid.Spacing),
-                        Row = HeatmapMath.Quantise(r.Position.Y, f.Grid.YMin, f.Grid.Spacing),
+                        Col = HeatmapMath.Quantise(r.Position.X, xMin, f.Spacing),
+                        Row = HeatmapMath.Quantise(r.Position.Y, yMin, f.Spacing),
                         IsMin = ReferenceEquals(r, min),
                         IsMax = ReferenceEquals(r, max) && !ReferenceEquals(r, min)
                     });
@@ -142,19 +127,12 @@ namespace LightCalcs.Report
         public static void AddZones(PlanFigure f, CalculationJobInput input, List<ZoneAssessment> assessed) =>
             f.Zones.AddRange(Zones(input.Zones, assessed).Where(z => assessed.Count > 0));
 
-        static PlanFigure Base(CalculationJobInput input, CalculationJobOutput output, ResultQuantity mode, (double Min, double Max) range,
-            ReportLanguage language)
+        static PlanFigure Base(CalculationJobInput input, CalculationJobOutput output, ResultQuantity mode, ReportLanguage language)
         {
             // Synthetic test data says so in the legend of every figure, in the report's language
             string legend = QuantityRegistry.Get(mode).IsSyntheticTestData ? new ReportText(language).SyntheticNotice : ReportText.ModeShort(mode);
-            var f = new PlanFigure { Mode = mode, LegendTitle = legend, MinVal = range.Min, MaxVal = range.Max };
-            if (output.Results.Count > 0)
-            {
-                double[] vals = output.ValuesOf(mode);
-                double spacing = HeatmapMath.ViewerGridSpacing(output.Results);
-                // Two spare cells around the receivers, so room layers can grow out to the walls
-                f.Grid = HeatmapMath.Pad(HeatmapMath.BuildViewerGrid(output.Results, vals, range.Min, range.Max - range.Min, spacing, QuantityRegistry.Get(mode)), 2);
-            }
+            var f = new PlanFigure { Mode = mode, LegendTitle = legend };
+            if (output.Results.Count > 0) f.Spacing = HeatmapMath.ViewerGridSpacing(output.Results);
 
             foreach (ComputeWall w in input.Walls ?? new List<ComputeWall>())
                 f.Walls.Add(new FigureWall
@@ -175,22 +153,14 @@ namespace LightCalcs.Report
                 });
             }
 
-            f.Legend.AddRange(Legend(mode, range));
             return f;
         }
 
-        /// <summary>The colours of a range with their values, highest first.</summary>
-        public static List<LegendEntry> Legend(ResultQuantity mode, (double Min, double Max) range)
+        static void Show(PlanFigure f, PlanPicture picture, bool isolines)
         {
-            var legend = new List<LegendEntry>();
-            Rgba[] colors = HeatmapMath.ViewerLegendColors(QuantityRegistry.Get(mode));
-            int n = colors.Length;
-            for (int i = n - 1; i >= 0; i--)
-            {
-                double lo = range.Min + (range.Max - range.Min) * i / n, hi = range.Min + (range.Max - range.Min) * (i + 1) / n;
-                legend.Add(new LegendEntry { Color = colors[i], Label = HeatmapMath.ViewerLegendLabel(lo, hi, mode) });
-            }
-            return legend;
+            f.Picture = picture;
+            f.Legend.AddRange(picture.Legend());
+            if (isolines) f.Isolines.AddRange(picture.Isolines());
         }
 
         /// <summary>Label of the luminaire at index <paramref name="i"/> in the job (L1, L2, ...), used in figures and tables.</summary>
@@ -252,7 +222,9 @@ namespace LightCalcs.Report
             if (Math.Abs(a) > 1e-9)
             {
                 var c = new Vec2(cx / (3 * a), cy / (3 * a));
-                if (r.ContainsPoint(c)) return c;
+                // The middle of an L-shaped room lies outside it or close to a wall: take the place with the most room round it
+                Vec2 widest = Widest(r, c, out double clear);
+                return r.ContainsPoint(c) && WorkingPlane.ToWalls(r, c) >= clear * 0.6 || clear <= 0 ? c : widest;
             }
             var mine = output.Results.Where(x => RoomStatisticsCalculator.RoomOf(x, output.Rooms) == roomIndex).ToList();
             if (mine.Count > 0)
@@ -266,61 +238,20 @@ namespace LightCalcs.Report
             return v.Count > 0 ? v[0] : Vec2.Zero;
         }
 
-        /// <summary>Room index (into the job's rooms) of each grid cell's receiver; -1 for empty cells and cells in no room.</summary>
-        public static int[] CellRooms(HeatmapGrid grid, CalculationJobOutput output)
+        /// <summary>The point of a room farthest from its walls; of those about as far, the nearest to <paramref name="middle"/>.</summary>
+        static Vec2 Widest(RoomPolygon r, Vec2 middle, out double clear)
         {
-            if (grid == null) return new int[0];
-            var cells = Enumerable.Repeat(-1, grid.Cols * grid.Rows).ToArray();
-            foreach (ReceiverResult r in output.Results)
-            {
-                int c = HeatmapMath.Quantise(r.Position.X, grid.XMin, grid.Spacing), row = HeatmapMath.Quantise(r.Position.Y, grid.YMin, grid.Spacing);
-                if ((uint)c < (uint)grid.Cols && (uint)row < (uint)grid.Rows)
-                    cells[row * grid.Cols + c] = RoomStatisticsCalculator.RoomOf(r, output.Rooms);
-            }
-            return cells;
-        }
-
-        /// <summary>A room's own cells, grown two cells outward and clipped to its outline, so its colours reach its walls.</summary>
-        static void AddRoomLayer(PlanFigure f, int[] cellRoom, int roomIndex, RoomPolygon room)
-        {
-            if (!cellRoom.Contains(roomIndex) || room.Vertices.Count < 3) return;
-            HeatmapGrid own = HeatmapMath.MaskGrid(f.Grid, i => cellRoom[i] == roomIndex);
-            f.Layers.Add(new HeatmapLayer { Grid = HeatmapMath.Dilate(own, 2), ClipRings = room.Rings().Select(r => r.ToList()).ToList() });
-        }
-
-        /// <summary>Contour lines of each room on its own (or of one room), so no line runs along a wall between rooms.</summary>
-        static void AddIsolines(PlanFigure f, ResultQuantity mode, int[] cellRoom, int? onlyRoom)
-        {
-            if (f.Grid == null) return;
-            f.Isolines.AddRange(Isolines(f.Grid, cellRoom, mode, f.MinVal, f.MaxVal, onlyRoom));
-        }
-
-        /// <summary>
-        /// Contour lines of a job's grid at the round levels of the range (<see cref="HeatmapMath.ContourLevels"/>),
-        /// traced per room so no line runs along a wall between rooms. Also used by the plan viewer.
-        /// </summary>
-        public static List<FigureIsoline> Isolines(HeatmapGrid grid, CalculationJobOutput output, ResultQuantity mode, double min, double max) =>
-            Isolines(grid, CellRooms(grid, output), mode, min, max, null);
-
-        static List<FigureIsoline> Isolines(HeatmapGrid grid, int[] cellRoom, ResultQuantity mode, double min, double max, int? onlyRoom)
-        {
-            var result = new List<FigureIsoline>();
-            if (grid?.Values == null) return result;
-            var rooms = onlyRoom.HasValue ? new List<int> { onlyRoom.Value }
-                : Enumerable.Range(0, cellRoom.Length).Where(i => grid.Filled[i]).Select(i => cellRoom[i]).Distinct().ToList();
-            var grids = rooms.Select(ri => HeatmapMath.MaskGrid(grid, i => cellRoom[i] == ri)).ToList();
-            foreach (double level in HeatmapMath.ContourLevels(min, max, mode))
-            {
-                var lines = grids.SelectMany(g => HeatmapMath.Contour(g, level)).ToList();
-                if (lines.Count == 0) continue;
-                result.Add(new FigureIsoline
+            const int steps = 40;
+            Vec2 lo = r.BoundsMin, hi = r.BoundsMax;
+            var inside = new List<(Vec2 At, double Clear)>();
+            for (int i = 1; i < steps; i++)
+                for (int k = 1; k < steps; k++)
                 {
-                    Level = level,
-                    Label = level.ToString(QuantityRegistry.Get(mode).ContourLabelFormat, Inv),
-                    Lines = lines
-                });
-            }
-            return result;
+                    var p = new Vec2(lo.X + (hi.X - lo.X) * i / steps, lo.Y + (hi.Y - lo.Y) * k / steps);
+                    if (r.ContainsPoint(p)) inside.Add((p, WorkingPlane.ToWalls(r, p)));
+                }
+            double most = clear = inside.Count > 0 ? inside.Max(p => p.Clear) : 0;
+            return inside.Count == 0 ? middle : inside.Where(p => p.Clear >= most * 0.9).OrderBy(p => Vec2.Distance(p.At, middle)).First().At;
         }
 
         class Extent

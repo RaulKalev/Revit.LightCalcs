@@ -21,7 +21,7 @@ namespace LightCalcs.Harness
             output.Quantities.Where(q => QuantityRegistry.IsRegistered(q) && QuantityRegistry.Get(q).Selectable).ToArray();
 
         public static void Run(CalculationJobInput input, CalculationJobOutput output,
-            double viewerGridSpacing, CheckContext ctx)
+            CheckContext ctx)
         {
             var results = output.Results;
 
@@ -65,11 +65,11 @@ namespace LightCalcs.Harness
             foreach (ResultQuantity mode in HeatmapModes(output))
             {
                 double[] vals = output.ValuesOf(mode);
-                CheckViewer(results, vals, mode, viewerGridSpacing, viewerFailures);
+                CheckViewer(output, vals, mode, viewerFailures);
                 CheckRevit(output, vals, mode, revitFailures, legendFailures);
             }
 
-            ctx.Assert("viewer: every receiver gets its own pixel in its gradient colour (all modes)",
+            ctx.Assert("viewer: every point has the colour of its value and isolines lie on theirs (all modes)",
                 viewerFailures.Count == 0, string.Join("; ", viewerFailures.Take(6)));
             ctx.Assert("revit: filled-region strips tile every receiver cell exactly once in its band (all modes)",
                 revitFailures.Count == 0, string.Join("; ", revitFailures.Take(6)));
@@ -77,47 +77,54 @@ namespace LightCalcs.Harness
                 legendFailures.Count == 0, string.Join("; ", legendFailures.Take(6)));
         }
 
-        static void CheckViewer(List<ReceiverResult> results, double[] vals, ResultQuantity mode,
-            double spacing, List<string> failures)
+        static void CheckViewer(CalculationJobOutput output, double[] vals, ResultQuantity mode, List<string> failures)
         {
             var (min, max) = HeatmapMath.ComputeViewerRange(vals, mode);
             if (!(max > min)) { failures.Add($"{mode}: empty range"); return; }
 
-            HeatmapGrid grid = HeatmapMath.BuildViewerGrid(results, vals, min, max - min, spacing, QuantityRegistry.Get(mode));
-            int filled = grid.Filled.Count(f => f);
             int withValue = vals.Count(IsFinite);
-            if (grid.Collisions > 0 || grid.OutOfBounds > 0 || filled != withValue)
-                failures.Add($"{mode}: {grid.Collisions} collisions, {grid.OutOfBounds} out of bounds, " +
-                             $"{filled}/{withValue} pixels filled at spacing {spacing}");
+            PlanPicture picture = PlanPicture.Of(output, mode, null);
+            if (picture.Surfaces.Sum(s => s.Values.Count(v => v.Text.Length > 0)) != withValue) failures.Add($"{mode}: not one value for each of the {withValue} points");
 
-            // Each receiver's pixel carries exactly the gradient colour of its value (points without one stay empty)
-            int wrong = 0;
-            for (int i = 0; i < results.Count; i++)
+            // Each point has the colour of its value; one without a value has none
+            int wrong = 0, outside = 0, edge = 0;
+            List<RoomPolygon> rooms = output.Rooms ?? new List<RoomPolygon>();
+            var surfaces = picture.Surfaces.ToDictionary(s => s.Room);
+            for (int i = 0; i < output.Results.Count; i++)
             {
-                if (!IsFinite(vals[i])) continue;
-                int col = (int)Math.Round((results[i].Position.X - grid.XMin) / grid.Spacing);
-                int row = (int)Math.Round((results[i].Position.Y - grid.YMin) / grid.Spacing);
-                Rgba expect = HeatmapMath.SampleGradient((vals[i] - min) / (max - min), QuantityRegistry.Get(mode));
-                Rgba got = grid.Pixels[row * grid.Cols + col];
+                var at = new Vec2(output.Results[i].Position.X, output.Results[i].Position.Y);
+                if (!surfaces.TryGetValue(RoomStatisticsCalculator.RoomOf(output.Results[i], rooms), out PlanSurface s)) { if (IsFinite(vals[i])) outside++; continue; }
+                if (!IsFinite(vals[i])) { if (s.Contains(at)) wrong++; continue; }
+                if (!s.Contains(at) && !new[] { new Vec2(1e-6, 1e-6), new Vec2(-1e-6, 1e-6), new Vec2(1e-6, -1e-6), new Vec2(-1e-6, -1e-6) }.Any(d => s.Contains(at + d)))
+                {
+                    // A point on a partition's own line, or by the corner of a column, is no part of the drawn surface
+                    if (s.Room < 0 || WorkingPlane.ToWalls(rooms[s.Room], at) >= 1.4143 * (output.BoundaryOffsetM ?? 0)) outside++;
+                    continue;
+                }
+                int band = picture.Colours.BandOf(vals[i]);
+                double from = picture.Colours.From[band], to = band + 1 < picture.Colours.From.Length ? picture.Colours.From[band + 1] : double.MaxValue, near = Math.Max(Math.Abs(vals[i]) * 1e-3, 1e-6);
+                if (vals[i] - from < near && band > 0 || to - vals[i] < near) { edge++; continue; }
+                Rgba got = s.Bands.Where(b => PlanPicture.Inside(b.Rings, at)).Select(b => b.Colour).DefaultIfEmpty(s.Lowest).Last(), expect = picture.Colours.Colours[band];
                 if (got.R != expect.R || got.G != expect.G || got.B != expect.B) wrong++;
             }
-            if (wrong > 0 && grid.Collisions == 0)
-                failures.Add($"{mode}: {wrong} pixels in the wrong colour");
+            if (wrong > 0) failures.Add($"{mode}: {wrong} points in the wrong colour");
+            if (outside > 0) failures.Add($"{mode}: {outside} points outside the drawn surface");
 
-            // Largest value is drawn at the green end, smallest at the red end; the other way round when lower is better (UGR)
-            bool up = QuantityRegistry.Get(mode).HigherIsBetter;
-            double[] finite = vals.Where(IsFinite).ToArray();
-            int iMax = Array.IndexOf(vals, finite.Max()), iMin = Array.IndexOf(vals, finite.Min());
-            Rgba green = HeatmapMath.ViewerGradientStops[HeatmapMath.ViewerGradientStops.Length - 1], red = HeatmapMath.ViewerGradientStops[0];
-            Rgba top = up ? green : red, bottom = up ? red : green;
-            Rgba cMax = HeatmapMath.SampleGradient((vals[iMax] - min) / (max - min), QuantityRegistry.Get(mode));
-            Rgba cMin = HeatmapMath.SampleGradient((vals[iMin] - min) / (max - min), QuantityRegistry.Get(mode));
-            // Only when the extremes lie outside the displayed range (the usual case; not when
-            // a near-flat field was widened around its midpoint)
-            if (vals[iMax] >= max && (cMax.G != top.G || cMax.R != top.R))
-                failures.Add($"{mode}: largest value not drawn at its end of the colours");
-            if (vals[iMin] <= min && (cMin.R != bottom.R || cMin.G != bottom.G))
-                failures.Add($"{mode}: smallest value not drawn at its end of the colours");
+            // Isolines: on their value, on the surface, and at values that lie in the room
+            foreach (PlanSurface s in picture.Surfaces)
+                foreach (FigureIsoline l in s.Lines)
+                {
+                    if (l.Level <= s.Min || l.Level >= s.Max) failures.Add($"{mode}: isoline {l.Label} outside {s.Min} to {s.Max}");
+                    if (l.Lines.SelectMany(p => p).Any(p => Math.Abs(s.ValueAt(p) - l.Level) > 0.02 * (s.Max - s.Min) + 1e-9)) failures.Add($"{mode}: isoline {l.Label} beside its value");
+                }
+
+            // UGR: the lowest is drawn green, the highest red, as lower is better
+            if (mode != ResultQuantity.Illuminance)
+            {
+                bool up = QuantityRegistry.Get(mode).HigherIsBetter;
+                Rgba first = picture.Colours.Colours.First(), last = picture.Colours.Colours.Last();
+                if ((up ? last.G : first.G) <= (up ? last.R : first.R)) failures.Add($"{mode}: the good end of the colours is not green");
+            }
         }
 
         static void CheckRevit(CalculationJobOutput output, double[] vals, ResultQuantity mode,

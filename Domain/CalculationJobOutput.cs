@@ -158,6 +158,9 @@ namespace LightCalcs.Domain
         /// <summary>The maintenance factor all values include; null = none was entered.</summary>
         public double? MaintenanceFactor { get; set; }
 
+        /// <summary>Width of the strip along the walls that was left out of the calculation, metres; null in older results.</summary>
+        public double? BoundaryOffsetM { get; set; }
+
         /// <summary>
         /// The room polygons used for this analysis.
         /// Passed through for visualization purposes.

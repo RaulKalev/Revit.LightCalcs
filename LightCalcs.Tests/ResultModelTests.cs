@@ -89,12 +89,13 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
-        public void Registry_Illuminance_IsLuxWithFixedContoursAndNoCategories()
+        public void Registry_Illuminance_IsLuxWithStandardIsolinesAndNoCategories()
         {
             QuantityInfo e = QuantityRegistry.Get(ResultQuantity.Illuminance);
             Assert.Equal("E", e.Key);
             Assert.Equal("lx", e.Unit);
-            Assert.Equal(new[] { 0.5, 1.0, 5.0, 10.0 }, e.FixedContourLevels);
+            Assert.True(e.HasStandardIsolines);
+            Assert.Null(e.FixedContourLevels);
             Assert.False(e.HasCategories);
             Assert.Equal(-1, e.CategoryOf(3));
             Assert.Equal("", e.CategoryNameOf(3));
@@ -104,7 +105,6 @@ namespace LightCalcs.Tests
             Assert.Equal("12.3 lx", e.FormatWithUnit(12.34));
             Assert.Equal("–", e.Format(double.NaN));
             Assert.Equal("12,3", e.Format(12.34, new CultureInfo("et-EE")));
-            Assert.Equal(new[] { 1.0, 5.0 }, HeatmapMath.ContourLevels(0.7, 8, ResultQuantity.Illuminance));
             Assert.Equal("Illuminance E (lx)", new ReportText(ReportLanguage.English).ModeName(ResultQuantity.Illuminance));
             Assert.Equal("Valgustustihedus E (lx)", new ReportText(ReportLanguage.Estonian).ModeName(ResultQuantity.Illuminance));
             Assert.Equal("E lx", ReportText.ModeShort(ResultQuantity.Illuminance));
