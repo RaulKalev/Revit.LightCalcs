@@ -27,6 +27,10 @@ namespace LightCalcs.Domain
         public string FamilyName { get; set; }
         public string TypeName { get; set; }
 
+        /// <summary>"Family : Type" as shown to the user and written into jobs.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public string DisplayName => $"{FamilyName} : {TypeName}";
+
         /// <summary>
         /// All instances of this type.
         /// </summary>

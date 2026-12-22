@@ -18,7 +18,7 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>Header of the detail card.</summary>
-        public string DisplayName => $"{FamilyName} : {TypeName}";
+        public string DisplayName => _group.DisplayName;
 
         public string TypeKey => _group.TypeKey;
         public string FamilyName => _group.FamilyName;

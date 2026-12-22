@@ -129,20 +129,11 @@ namespace LightCalcs.Harness
         }).ToList();
 
         /// <summary>
-        /// Build the job input with the same steps and order as
-        /// MainViewModel.SelectBoundary + StartJob.
+        /// Build the job input as the plugin does: the scene as an area, then <see cref="JobInputBuilder.FromArea"/>.
         /// </summary>
         public CalculationJobInput BuildInput()
         {
             var segments = WallSegments();
-
-            // --- Sources (MainViewModel: "Build sources") ---
-            var instances = Instances();
-            var sources = new List<ComputeSource>();
-            for (int i = 0; i < Luminaires.Count; i++)
-            {
-                sources.Add(JobInputBuilder.BuildSource(instances[i], Luminaires[i].Mapping, LuminaireTypeName(Luminaires[i])));
-            }
 
             // --- Boundary (MainViewModel.SelectBoundary) ---
             List<Vec2> boundary = ModelRoomPolygons.Count > 0 ? ModelRoomPolygons[0].Vertices : Boundary;
@@ -164,50 +155,43 @@ namespace LightCalcs.Harness
 
             if (ModelRoomPolygons.Count > 0) rooms = ModelRoomPolygons.Select(r => r.Clone()).ToList();
 
-            // --- Rooms, receivers, enclosure, ceiling height (MainViewModel.StartJob) ---
-            var enclosingSegs = segments.Where((seg, i) =>
-                JobInputBuilder.IsEnclosing(Walls[i].CatalogType(), Walls[i].HeightM)).ToList();
-            var settings = new AnalysisSettings
+            // One group per luminaire and per wall, so the job keeps the spec's order
+            var area = new AnalysisArea
             {
-                GridSpacingM = GridSpacingM,
-                ReceiverHeightM = ReceiverHeightM,
-                BoundaryOffsetM = BoundaryOffsetM
-            };
-            var built = JobInputBuilder.BuildRoomsAndReceivers(rooms, enclosingSegs, settings);
-            rooms = built.Rooms;
-            var receivers = built.Receivers;
-            RoomDetector.ComputeEnclosureRatios(rooms, enclosingSegs);
-
-            JobInputBuilder.ApplyCeilingHeights(rooms, instances.Where((inst, i) =>
-                !JobInputBuilder.IsAimAdjustable(Luminaires[i].Mapping.Mounting)));
-
-            var walls = new List<ComputeWall>();
-            for (int i = 0; i < segments.Count; i++)
-                walls.Add(JobInputBuilder.ToComputeWall(segments[i], Walls[i].CatalogType(), Walls[i].HeightM));
-
-            var input = new CalculationJobInput
-            {
-                JobId = "harness_" + Name,
-                AreaId = Name,
-                AreaName = Name,
+                Id = Name,
+                Name = Name,
+                BoundaryRooms = rooms,
                 Settings = new AnalysisSettings
                 {
                     GridSpacingM = GridSpacingM, ReceiverHeightM = ReceiverHeightM, BoundaryOffsetM = BoundaryOffsetM
                 },
-                Sources = sources,
-                Receivers = receivers,
-                Rooms = rooms,
-                Walls = walls,
-                Quality = Quality
+                LuminaireGroups = Instances().Select((inst, i) => new LuminaireTypeGroup
+                {
+                    TypeKey = Luminaires[i].Mapping.TypeKey,
+                    FamilyName = LuminaireFamily,
+                    TypeName = LuminaireTypeName(Luminaires[i]).Substring(LuminaireFamily.Length + 3),
+                    Mapping = Luminaires[i].Mapping,
+                    Instances = new List<LuminaireInstance> { inst }
+                }).ToList(),
+                WallGroups = segments.Select((seg, i) => new WallLineGroup
+                {
+                    LineStyleName = Walls[i].WallType,
+                    WallType = Walls[i].CatalogType(),
+                    HeightM = Walls[i].HeightM,
+                    SegmentCount = 1,
+                    TotalLengthM = seg.Length,
+                    Segments = new List<WallSegment2D> { seg }
+                }).ToList(),
+                Zones = Zones, MaintenanceFactor = MaintenanceFactor, Mode = Mode, Normal = Normal
             };
-            // As MainViewModel.StartJob: the area's mode, maintenance factor and zones
-            JobInputBuilder.ApplyAreaState(input, new AnalysisArea { Name = Name, Zones = Zones, MaintenanceFactor = MaintenanceFactor, Mode = Mode, Normal = Normal });
-            return input;
+            return JobInputBuilder.FromArea(area, "harness_" + Name, "", "", Quality);
         }
+
+        const string LuminaireFamily = "Harness element";
 
         /// <summary>"Family : Type" the plugin would record for an element of this spec.</summary>
         public static string LuminaireTypeName(LuminaireSpec s) =>
-            "Harness element : " + (string.IsNullOrEmpty(s.Mapping.TypeKey) ? s.Mapping.Mounting.ToString() : s.Mapping.TypeKey);
+            LuminaireFamily + " : " + (string.IsNullOrEmpty(s.Mapping.TypeKey) ? s.Mapping.Mounting.ToString() : s.Mapping.TypeKey);
 
         /// <summary>The walls as the line-style groups the plugin keeps (one group per wall type and height).</summary>
         public List<WallLineGroup> WallGroups()

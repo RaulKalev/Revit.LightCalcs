@@ -151,7 +151,7 @@ namespace LightCalcs.UI.ViewModels
                 }
 
                 var keys = _roomItems.Where(r => r.IsUsed).Select(r => r.Key).ToList();
-                List<ModelRoom> rooms = new RevitRoomReader(doc).Read(keys).Where(r => r.ToPolygon() != null).ToList();
+                List<ModelRoom> rooms = new AreaModelReader(doc).ReadRooms(keys);
                 int lost = keys.Count - rooms.Count;
                 if (lost > 0 && rooms.Count == 0)
                 {
@@ -209,13 +209,8 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         private LuminaireSyncResult FollowRoomLuminaires(Document doc, IReadOnlyCollection<RoomPolygon> before)
         {
-            var now = DetectedRooms.Where(r => r.IsModelRoom).ToList();
-            Dictionary<int, Vec3> positions = new RevitDataCollector(doc).LuminairePositions(LuminaireCategoryName);
-            List<int> found = RoomLuminaires.In(now, positions, new RevitRoomReader(doc).FloorBetween());
             bool sameProject = FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _);
-            var current = sameProject ? LuminaireGroups.SelectMany(g => g.GetGroup().Instances).ToList() : new List<LuminaireInstance>();
-            List<int> wanted = RoomLuminaires.Follow(current, before, now, positions, found);
-            FileLogger.Log($"Luminaires of the rooms: {found.Count} of {positions.Count} in {LuminaireCategoryName}; list {current.Count} -> {wanted.Count}");
+            List<int> wanted = new AreaModelReader(doc).LuminairesOfRooms(ShownArea(), before, sameProject);
             return ReadLuminaires(doc, wanted, sameProject);
         }
 
