@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows only: opens and closes the 3D view many times without Revit. Build the plugin (Release, net8.0-windows) first. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="LightCalcs"><HintPath>..\bin\Release\net8.0-windows\LightCalcs.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>
