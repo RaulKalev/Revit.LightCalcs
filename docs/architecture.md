@@ -10,7 +10,7 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `Commands/` | `LightCalcsCommand` (opens the window) | no | no |
 | `App.cs` | ribbon button, native Skia preload | no | yes |
 | `Domain/` | job input/output, `ResultQuantity`/`QuantityRegistry`, areas, rooms, walls, grid, luminaires, `ModelRoom` (Revit Rooms as plain data), `RoomLuminaires` (which luminaires are in them), `JobInputBuilder`, `RunPreflight`, `CalculationZone`, `NormalLighting`, IFC wall reading | yes | yes |
-| `Compute/` | `ICalculationEngine`, `JobRunner`, `LightingEngine` (picks by mode), `DirectIlluminanceEngine`, `RoomLightingEngine` with `RoomRadiosity` and `GlareRating`, `UnavailableEngine` | yes | yes |
+| `Compute/` | `ICalculationEngine`, `JobRunner`, `LightingEngine` (picks by mode), `DirectIlluminanceEngine`, `RoomLightingEngine` with `RoomRadiosity` and `GlareRating`, `SurfaceSceneBuilder` (light on the surfaces for the 3D view), `UnavailableEngine` | yes | yes |
 | `Photometry/` | `PhotometricData`, `PhotometricFileReaders` with `IesReader` and `EulumdatReader`, `LightDistribution` (candela at any angle), `PhotometryLibrary` (cached files), `PhotometricFileStamp` | yes | yes |
 | `Visualization/HeatmapMath.cs` | colour range, gradient, grid placement, strip merging, contour lines, legend bands | yes | yes |
 | `Visualization/ZoneDrawing.cs` | how zones, their labels and verdicts are drawn in a Revit plan: lines, markers, label places at the view's scale | yes | yes |
@@ -18,14 +18,14 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `Report/` | `ReportBuilder` (two layouts: room by room, by area), `LuminaireArticle`, `RoomStatistics`, `CriteriaEvaluator`, `PlanFigureBuilder`, `ReportSettings`, `ReportText` (EN/ET), `ReportDocument` | yes | yes |
 | `Report/Pdf/` | `SkiaReportPainter`, `PdfReportWriter` (SkiaSharp) | yes (needs Skia) | yes |
 | `IO/` | `ProjectStore`, `SettingsStore`, `JobSerializer`, `FileLogger` | yes | yes |
-| `UI/` | `MainWindow`, `MainViewModel`, `PlanViewerControl`, `ReportWindow`, themes, converters | no | no |
+| `UI/` | `MainWindow`, `MainViewModel`, `PlanViewerControl`, `SceneViewerControl`, `ReportWindow`, themes, converters | no | no |
 
 Side projects, not part of the plugin DLL (the main `LightCalcs.csproj` removes their folders):
 
 | Project | What it compiles from the plugin | Purpose |
 |---|---|---|
-| `LightCalcs.Tests` (xunit) | `Domain/`, `Photometry/`, `Compute/`, `Visualization/HeatmapMath.cs`, `Report/*.cs` (not `Report/Pdf`), and from `IO/` only `FileLogger`, `SettingsStore`, `ProjectStore`, `JobSerializer` | unit tests |
-| `LightCalcs.Harness` | `Domain/`, `Photometry/`, `Compute/`, `HeatmapMath`, `Report/*.cs`, `Report/Pdf/*.cs`, `IO/FileLogger`, `IO/JobSerializer` | scenarios, PNGs, PDF reports, plus its own `SyntheticFieldEngine` |
+| `LightCalcs.Tests` (xunit) | `Domain/`, `Photometry/`, `Compute/`, `Visualization/HeatmapMath.cs` and `Scene*.cs`, `Report/*.cs` (not `Report/Pdf`), and from `IO/` only `FileLogger`, `SettingsStore`, `ProjectStore`, `JobSerializer` | unit tests |
+| `LightCalcs.Harness` | `Domain/`, `Photometry/`, `Compute/`, `HeatmapMath`, `Scene*.cs`, `Report/*.cs`, `Report/Pdf/*.cs`, `IO/FileLogger`, `IO/JobSerializer` | scenarios, PNGs, PDF reports, plus its own `SyntheticFieldEngine` |
 | `LightCalcs.CompileCheck` | every plugin `.cs` (all of the above plus `Revit/`, `UI/`, `Commands/`, `App.cs`) against NuGet reference assemblies, with `XamlStubs.cs` and generated `XamlIcons.g.cs` | proves the Revit and WPF code compiles for net48 and net8.0-windows without Revit |
 | `scripts/` | `selftest.sh` runs all layers (the harness in English and with the Estonian report); `xamlcheck.py` checks XAML | |
 

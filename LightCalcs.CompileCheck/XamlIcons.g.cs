@@ -7,6 +7,7 @@ namespace LightCalcs.CompileCheck
         internal static readonly MaterialDesignThemes.Wpf.PackIconKind[] Used =
         {
             MaterialDesignThemes.Wpf.PackIconKind.AlertCircle,
+            MaterialDesignThemes.Wpf.PackIconKind.ArrowCollapseDown,
             MaterialDesignThemes.Wpf.PackIconKind.ArrowRight,
             MaterialDesignThemes.Wpf.PackIconKind.AutoFix,
             MaterialDesignThemes.Wpf.PackIconKind.CeilingLight,
@@ -21,6 +22,7 @@ namespace LightCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.CloseCircle,
             MaterialDesignThemes.Wpf.PackIconKind.ContentCopy,
             MaterialDesignThemes.Wpf.PackIconKind.CrosshairsGps,
+            MaterialDesignThemes.Wpf.PackIconKind.CubeOutline,
             MaterialDesignThemes.Wpf.PackIconKind.CursorDefaultClickOutline,
             MaterialDesignThemes.Wpf.PackIconKind.DatabaseExportOutline,
             MaterialDesignThemes.Wpf.PackIconKind.ExitRun,
@@ -28,8 +30,11 @@ namespace LightCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.FitToScreenOutline,
             MaterialDesignThemes.Wpf.PackIconKind.FloorPlan,
             MaterialDesignThemes.Wpf.PackIconKind.FolderOpenOutline,
+            MaterialDesignThemes.Wpf.PackIconKind.Human,
+            MaterialDesignThemes.Wpf.PackIconKind.ImagePlusOutline,
             MaterialDesignThemes.Wpf.PackIconKind.InformationOutline,
             MaterialDesignThemes.Wpf.PackIconKind.LightbulbOutline,
+            MaterialDesignThemes.Wpf.PackIconKind.PaletteOutline,
             MaterialDesignThemes.Wpf.PackIconKind.PencilOutline,
             MaterialDesignThemes.Wpf.PackIconKind.PinOffOutline,
             MaterialDesignThemes.Wpf.PackIconKind.PlayCircleOutline,

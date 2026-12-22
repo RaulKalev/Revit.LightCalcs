@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LightCalcs.Compute;
 using LightCalcs.Domain;
 using LightCalcs.Visualization;
 
@@ -237,6 +238,21 @@ namespace LightCalcs.Report
 
         /// <summary>Largest height as a share of the page's content height.</summary>
         public float MaxHeightFraction { get; set; } = 0.62f;
+    }
+
+    /// <summary>A picture of rooms in three dimensions, drawn from the calculation when the page is painted.</summary>
+    public class SceneBlock : ReportBlock
+    {
+        public SurfaceScene Scene { get; set; }
+        public SceneCamera Camera { get; set; }
+        public SceneStyle Style { get; set; }
+
+        /// <summary>Width of the picture divided by its height.</summary>
+        public double Aspect { get; set; } = 1.6;
+        public float MaxHeightFraction { get; set; } = 0.36f;
+        public string Caption { get; set; } = "";
+        public string LegendTitle { get; set; } = "";
+        public List<LegendEntry> Legend { get; set; } = new List<LegendEntry>();
     }
 
     /// <summary>

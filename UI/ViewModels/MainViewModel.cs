@@ -758,6 +758,24 @@ namespace LightCalcs.UI.ViewModels
             if (_project != null) ProjectStore.Save(_project);
         }
 
+        /// <summary>
+        /// Keeps a picture of the 3D view beside the project files and adds it to the report's picture pages. It stays as it is when
+        /// the area is calculated again, so the caption tells the time of the calculation. Returns what to tell the user.
+        /// </summary>
+        public string AddReportPicture(byte[] png, string caption)
+        {
+            if (_project == null) return "There is no project to add the picture to.";
+            string dir = System.IO.Path.Combine(ProjectStore.Folder, "pictures");
+            System.IO.Directory.CreateDirectory(dir);
+            string path = System.IO.Path.Combine(dir, $"view_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
+            System.IO.File.WriteAllBytes(path, png);
+            string when = _lastOutput == null ? "" : ", " + _lastOutput.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            _project.ProjectInfo.Images.Add(new Report.ReportImage { Path = path, Caption = caption + when });
+            _project.ReportOptions.IncludeImages = true;
+            SaveProject();
+            return "Added to the report's pictures" + (_project.ReportOptions.Layout == Report.ReportLayout.RoomByRoom ? "." : " (shown in the room-by-room report).");
+        }
+
         // ========================= PROJECT ORIGIN =========================
 
         private string _layoutProjectKey, _layoutProjectName, _luminairesProjectKey, _luminairesProjectName;

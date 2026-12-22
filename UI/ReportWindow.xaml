@@ -575,6 +575,13 @@
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeScenes}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="The rooms in 3D: how they look, and the illuminance on every surface in colours">
+                                    <TextBlock Text="3D views" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeValueCharts}"
                                     Style="{StaticResource Input.Check}">
                                     <TextBlock Text="Value charts (numbers on the grid, per room)" TextWrapping="Wrap" />

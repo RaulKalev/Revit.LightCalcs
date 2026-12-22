@@ -175,14 +175,22 @@ namespace LightCalcs.Report
                 });
             }
 
+            f.Legend.AddRange(Legend(mode, range));
+            return f;
+        }
+
+        /// <summary>The colours of a range with their values, highest first.</summary>
+        public static List<LegendEntry> Legend(ResultQuantity mode, (double Min, double Max) range)
+        {
+            var legend = new List<LegendEntry>();
             Rgba[] colors = HeatmapMath.ViewerLegendColors(QuantityRegistry.Get(mode));
             int n = colors.Length;
             for (int i = n - 1; i >= 0; i--)
             {
                 double lo = range.Min + (range.Max - range.Min) * i / n, hi = range.Min + (range.Max - range.Min) * (i + 1) / n;
-                f.Legend.Add(new LegendEntry { Color = colors[i], Label = HeatmapMath.ViewerLegendLabel(lo, hi, mode) });
+                legend.Add(new LegendEntry { Color = colors[i], Label = HeatmapMath.ViewerLegendLabel(lo, hi, mode) });
             }
-            return f;
+            return legend;
         }
 
         /// <summary>Label of the luminaire at index <paramref name="i"/> in the job (L1, L2, ...), used in figures and tables.</summary>

@@ -91,6 +91,17 @@ namespace LightCalcs.Report
             "X ja Y on mõõdetud ruumi vasakust alumisest nurgast (väikseim X ja Y), kõrgus põrandast. Nurk 0° = +X, vastupäeva.");
         public string Angle => L("Angle", "Nurk");
 
+        public string Scenes => L("3D views", "3D-vaated");
+        public string SceneInside => L("View into the room.", "Vaade ruumi.");
+        public string SceneAbove => L("View from above; the ceiling and the nearest walls are left out.", "Vaade ülalt; lagi ja lähimad seinad on ära jäetud.");
+        public string SceneLightNote => L("The brightness follows the calculated light and the reflectances; colours and the shape of the luminaires are only indicative, and furniture is not shown.",
+            "Heledus tuleneb arvutatud valgusest ja peegeldusteguritest; värvid ja valgustite kuju on tinglikud ning mööblit ei näidata.");
+        public string SceneDirectNote => L("The brightness follows the calculated direct light, without reflections, so real rooms look brighter; colours and the shape of the luminaires are only indicative.",
+            "Heledus tuleneb arvutatud otsesest valgusest ilma peegeldusteta, seega paistab tegelik ruum heledam; värvid ja valgustite kuju on tinglikud.");
+        public string SceneColours => L("Illuminance on the floor, walls and ceiling themselves, not on the calculation plane, so it differs from the values in the tables. Colour range P2–P98.",
+            "Valgustustihedus põrandal, seintel ja laes endil, mitte arvutustasandil, seega erineb see tabelite väärtustest. Värviskaala P2–P98.");
+        public string NoScene => L("No 3D view: {0}", "3D-vaadet pole: {0}");
+
         public string CalculationObjects => L("Calculation objects", "Arvutuse objektid");
         public string Properties => L("Object", "Objekt");
         public string ObjectsCaption => L("Where the calculation objects lie.", "Arvutuse objektide asukohad.");

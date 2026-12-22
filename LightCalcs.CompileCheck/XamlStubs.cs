@@ -15,8 +15,18 @@ namespace LightCalcs.UI
             WallCardHeight = null, WallCardSegment = null, WallCardGroup = null;
         public void InitializeComponent() { }
     }
+    public partial class SceneViewerControl
+    {
+        internal SkiaSharp.Views.WPF.SKElement SkCanvas = null;
+        internal Button OverviewBtn = null, TopBtn = null, InsideBtn = null, ColoursBtn = null, PictureBtn = null;
+        internal TextBlock MessageText = null, ReadingText = null;
+        internal Border ReadingFrame = null;
+        public void InitializeComponent() { }
+    }
     public partial class MainWindow
     {
+        internal SceneViewerControl SceneViewer = null;
+        internal RadioButton PlanTab = null, SceneTab = null;
         internal PlanViewerControl PlanViewer = null;
         internal ListBox LinksListBox = null;
         internal ComboBox CategoryCombo = null, AreaCombo = null;
