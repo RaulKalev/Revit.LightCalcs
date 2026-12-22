@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using LightCalcs.Domain;
+using LightCalcs.Report;
 using LightCalcs.Visualization;
 
 namespace LightCalcs.Harness
@@ -223,14 +224,32 @@ namespace LightCalcs.Harness
 
         public const int Width = 1000, Height = 720;
 
-        public static void Render(CalculationJobInput input, CalculationJobOutput output,
-            ResultQuantity mode, double? minValueThreshold, string title, string path)
+        /// <summary>Fills what is inside an odd number of <paramref name="loops"/>, pixel by pixel.</summary>
+        static void FillLoops(Raster img, ViewTransform view, List<List<Vec2>> loops, Rgba c)
         {
+            var s = loops.Select(l => l.Select(v => view.ToScreen(v.X, v.Y)).ToList()).ToList();
+            int x0 = (int)s.Min(l => l.Min(p => p.X)), x1 = (int)s.Max(l => l.Max(p => p.X)), y0 = (int)s.Min(l => l.Min(p => p.Y)), y1 = (int)s.Max(l => l.Max(p => p.Y));
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    bool inside = false;
+                    foreach (var l in s)
+                        for (int i = 0, j = l.Count - 1; i < l.Count; j = i++)
+                            if (l[i].Y > y + 0.5 != l[j].Y > y + 0.5 && x + 0.5 < l[i].X + (y + 0.5 - l[i].Y) / (l[j].Y - l[i].Y) * (l[j].X - l[i].X)) inside = !inside;
+                    if (inside) img.FillRect(x, y, x + 1, y + 1, c);
+                }
+        }
+
+        /// <summary>With <paramref name="zones"/> on top; without a heatmap when <paramref name="mode"/> is null ("Draw zones only").</summary>
+        public static ZoneDrawingPlan Render(CalculationJobInput input, CalculationJobOutput output,
+            ResultQuantity? shown, double? minValueThreshold, string title, string path, List<FigureZone> zones, ReportLanguage language)
+        {
+            ResultQuantity mode = shown ?? output.Quantities[0];
             // The legend lives in the plugin panel, not in the Revit view, so keep it off the plot.
             const int legendW = 230;
             var img = new Raster(Width, Height, Paper);
             var view = ViewTransform.Fit(ViewerImage.ContentPoints(input, output), 0, 0, Width - legendW, Height);
-            FilledRegionPlan plan = HeatmapMath.PlanFilledRegions(output, mode, minValueThreshold);
+            FilledRegionPlan plan = shown == null ? null : HeatmapMath.PlanFilledRegions(output, mode, minValueThreshold);
 
             int regions = 0;
             if (plan != null)
@@ -262,6 +281,36 @@ namespace LightCalcs.Harness
                 img.Line(cx, cy - 4, cx, cy + 4, Ink, 1);
             }
 
+            // The zones, at the scale where the plan's labels are as wide as this image's letters
+            double scale = (Raster.GlyphW + 1) / (view.Zoom * ZoneDrawing.CharWidth * ZoneDrawing.TextMm / 1000);
+            ZoneDrawingPlan zonePlan = ZoneDrawing.Plan(zones, scale, new ReportText(language), input.Sources.Select(s => new Vec2(s.Position.X, s.Position.Y)), null, plan != null);
+            foreach (List<List<Vec2>> h in zonePlan.Halos) FillLoops(img, view, h, Paper);
+            foreach (ZoneLine l in zonePlan.Lines)
+            {
+                var (ax, ay) = view.ToScreen(l.A.X, l.A.Y);
+                var (bx, by) = view.ToScreen(l.B.X, l.B.Y);
+                img.Line(ax, ay, bx, by, ZoneDrawing.Ink(l.Outcome), l.IsCentre ? 1.5 : 3);
+            }
+            foreach (ZoneRing r in zonePlan.Rings)
+            {
+                var (cx, cy) = view.ToScreen(r.Center.X, r.Center.Y);
+                img.StrokeCircle(cx, cy, r.Radius * view.Zoom, ZoneDrawing.Ink(r.Outcome), 3);
+            }
+            foreach (ZoneFill f in zonePlan.Fills)
+                foreach (List<Vec2> q in f.Squares)
+                {
+                    var (ax, ay) = view.ToScreen(q[0].X, q[2].Y);
+                    var (bx, by) = view.ToScreen(q[2].X, q[0].Y);
+                    img.FillRect(ax, ay, bx, by, ZoneDrawing.Ink(f.Outcome));
+                }
+            foreach (ZoneLabel l in zonePlan.Labels)
+            {
+                var (ax, ay) = view.ToScreen(l.Left, l.Bottom + l.Height);
+                var (bx, by) = view.ToScreen(l.Left + l.Width, l.Bottom);
+                img.FillRect(ax, ay, bx, by, Paper);
+                img.Text(ax + 1, (ay + by - Raster.GlyphH) / 2, l.Text, ZoneDrawing.Ink(l.Outcome));
+            }
+
             if (plan != null)
             {
                 // The plugin panel's legend for this quantity (FilledRegionRenderer.GetLegendBands), under its title
@@ -281,12 +330,13 @@ namespace LightCalcs.Harness
             }
 
             img.Text(10, 10, title, Ink, 2);
-            img.Text(10, 30, plan == null
+            img.Text(10, 30, shown == null ? $"REVIT ZONES ONLY  {zones.Count} ZONES" : plan == null
                 ? $"REVIT FILLED REGIONS  MODE {mode}  NOTHING TO DRAW"
                 : $"REVIT FILLED REGIONS  MODE {mode}  RANGE {ViewerImage.Fmt(plan.MinVal, mode)} TO " +
                   $"{ViewerImage.Fmt(plan.MaxVal, mode)} (MIN-MAX)  {regions} REGIONS", Dim);
             if (ViewerImage.Notice(mode) != null) img.Text(10, 44, ViewerImage.Notice(mode), Alert);
             img.SavePng(path);
+            return zonePlan;
         }
     }
 }

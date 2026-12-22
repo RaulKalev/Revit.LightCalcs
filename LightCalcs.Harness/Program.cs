@@ -9,6 +9,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using LightCalcs.Domain;
 using LightCalcs.IO;
+using LightCalcs.Report;
 using LightCalcs.Visualization;
 
 namespace LightCalcs.Harness
@@ -235,10 +236,17 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                             ViewerImage.Render(run.Input, run.Output, mode, HeatmapMath.ViewerGridSpacing(run.Output.Results), sc.Spec.Name, file);
                             report.Images.Add(Rel(outDir, file));
                         }
+                        List<FigureZone> zones = PlanFigureBuilder.Zones(run.Input.Zones, En1838.Assess(run.Output));
                         foreach (var mode in sc.RevitModes ?? run.Output.Quantities.ToArray())
                         {
                             string file = Path.Combine(dir, $"revit_{mode}.png");
-                            RevitImage.Render(run.Input, run.Output, mode, null, sc.Spec.Name, file);
+                            RevitImage.Render(run.Input, run.Output, mode, null, sc.Spec.Name, file, zones, _reportLang);
+                            report.Images.Add(Rel(outDir, file));
+                        }
+                        if (zones.Count > 0)
+                        {
+                            string file = Path.Combine(dir, "revit_zones.png");
+                            VisualChecks.Zones(zones, RevitImage.Render(run.Input, run.Output, null, null, sc.Spec.Name, file, zones, _reportLang), ctx);
                             report.Images.Add(Rel(outDir, file));
                         }
                     }

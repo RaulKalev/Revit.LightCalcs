@@ -1093,7 +1093,7 @@
                                 Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn
-                                        Width="102"
+                                        Width="116"
                                         Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
@@ -1116,7 +1116,7 @@
                                             <TextBlock Text="Height" ToolTip="Height of equipment above the floor in metres. The others have none." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="114" Header="Result">
+                                    <DataGridTemplateColumn Width="100" Header="Result">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">
@@ -1706,7 +1706,7 @@
                                             Click="ClearVisualization_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain.Destructive}"
-                                            ToolTip="Delete the heatmap regions from the active Revit view">
+                                            ToolTip="Delete what LightCalcs drew in the active Revit view">
                                             Remove from view
                                         </Button>
                                         <WrapPanel>
@@ -1715,8 +1715,16 @@
                                                 Click="Visualize_Click"
                                                 IsEnabled="{Binding HasResults}"
                                                 Style="{StaticResource Button.Primary}"
-                                                ToolTip="Draw the heatmap as filled regions in the active Revit view">
+                                                ToolTip="Draw the heatmap, with the zones and their verdicts on top, in the active plan view">
                                                 Draw in Revit view
+                                            </Button>
+                                            <Button
+                                                Margin="0,0,8,0"
+                                                Click="VisualizeZones_Click"
+                                                Style="{StaticResource Button.Plain}"
+                                                ToolTip="Draw the zones and their verdicts without the heatmap in the active plan view"
+                                                Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
+                                                Draw zones only
                                             </Button>
                                             <Button
                                                 Click="ImportResults_Click"

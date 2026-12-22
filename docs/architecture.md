@@ -13,7 +13,8 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `Compute/` | `ICalculationEngine`, `JobRunner`, `DirectIlluminanceEngine`, `UnavailableEngine` | yes | yes |
 | `Photometry/` | `PhotometricData`, `PhotometricFileReaders` with `IesReader` and `EulumdatReader`, `LightDistribution` (candela at any angle), `PhotometryLibrary` (cached files), `PhotometricFileStamp` | yes | yes |
 | `Visualization/HeatmapMath.cs` | colour range, gradient, grid placement, strip merging, contour lines, legend bands | yes | yes |
-| `Visualization/FilledRegionRenderer.cs` | draws the strips as filled regions in a plan view | no | yes |
+| `Visualization/ZoneDrawing.cs` | how zones, their labels and verdicts are drawn in a Revit plan: lines, markers, label places at the view's scale | yes | yes |
+| `Visualization/FilledRegionRenderer.cs`, `ZoneRenderer.cs` | draw the strips as filled regions and the zones as detail lines, regions and text notes in a plan view | no | yes |
 | `Report/` | `ReportBuilder`, `RoomStatistics`, `CriteriaEvaluator`, `PlanFigureBuilder`, `ReportSettings`, `ReportText` (EN/ET), `ReportDocument` | yes | yes |
 | `Report/Pdf/` | `SkiaReportPainter`, `PdfReportWriter` (SkiaSharp) | yes (needs Skia) | yes |
 | `IO/` | `ProjectStore`, `SettingsStore`, `JobSerializer`, `FileLogger` | yes | yes |
@@ -83,6 +84,7 @@ Every box that draws a value takes its unit, number format, colour range, legend
 | Extracted native Skia library | `%LocalAppData%\RK Tools\LightCalcs\native\` | `App.cs` |
 | Log | `Documents\LightCalcs_Debug.log` | `IO/FileLogger.cs` |
 | Heatmap in a view | filled regions of types named `LightCalcs_<key>_<lo>-<hi> <unit> #n` (only types with exactly this case-sensitive prefix are the plugin's) | `Visualization/FilledRegionRenderer.cs` |
+| Zones in a view | detail lines, text notes and filled regions whose line style or type is named `LightCalcs_Zone <verdict>` (same prefix rule); colours are set only when a style is created, so changes made in the model stay | `Visualization/ZoneRenderer.cs` |
 
 Rules: enums persisted as integers are append-only; the Extensible Storage GUIDs never change; new per-area state is written in `CaptureArea`, read in `ApplyArea`, deep-copied in `AnalysisArea.DeepCopy`, normalised in `LightCalcsProject.Normalise` and hashed in `AreaFingerprint` when it changes results. Loading is tolerant: missing fields get defaults.
 

@@ -87,7 +87,7 @@ DIALux 13.2's "middle area" fits the full 2 m width better than the 2024 band, a
 
 Still to do:
 
-- Zone outlines and verdicts in the Revit view (the viewer and the report have them).
+- The Revit view holds the drawing of one area at a time: drawing another area in the same view replaces it.
 - A colour scale for lux that is not linear (0.5 lx on a route next to much brighter spots).
 - Glare on stairs, where table 3 holds at every angle (every route is taken as level), and the double limits of high-risk task areas.
 - Places and equipment (4.2) read from the model's families instead of clicked, and corridors from lift doors to the nearest route.
