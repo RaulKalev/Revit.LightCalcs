@@ -199,6 +199,9 @@ namespace LightCalcs.Tests
             Assert.Equal(0.603, open.Summary.Min, 2);                     // the corner 0.5 m from both walls
             Assert.True(route.CentreLineMin >= route.Summary.Min);
             Assert.True(double.IsNaN(open.CentreLineMin));
+            Assert.Equal(route.CentreLineMax / route.CentreLineMin, route.MaxToMinRatio(), 9);
+            Assert.True(route.MaxToMinRatio() < route.Summary.MaxToMinRatio());
+            Assert.Equal(open.Summary.MaxToMinRatio(), open.MaxToMinRatio(), 9);
             Assert.Null(o.MaintenanceFactor);
         }
 
@@ -210,7 +213,7 @@ namespace LightCalcs.Tests
             Assert.Equal(0.8, less.MaintenanceFactor);
             Assert.Equal(full.Results[0].Values[0] * 0.8, less.Results[0].Values[0], 9);
             Assert.Equal(full.ZoneResults[0].Summary.Min * 0.8, less.ZoneResults[0].Summary.Min, 9);
-            Assert.Equal(full.ZoneResults[0].Summary.MaxToMinRatio(), less.ZoneResults[0].Summary.MaxToMinRatio(), 6);
+            Assert.Equal(full.ZoneResults[0].MaxToMinRatio(), less.ZoneResults[0].MaxToMinRatio(), 6);
         }
 
         class BadEngine : ICalculationEngine
@@ -262,6 +265,21 @@ namespace LightCalcs.Tests
             ZoneAssessment a = En1838.Assess(Result(kind, min, max, (min + max) / 2), 0.8);
             Assert.Equal(expected, a.Outcome);
             Assert.Equal(kind == ZoneKind.EscapeRoute ? "5.1.1" : "5.2.1", a.Minimum.Clause);
+        }
+
+        // 5.1.2 asks for the ratio along the centre line of a route, 5.2.2 over the whole open area
+        [Theory]
+        [InlineData(ZoneKind.EscapeRoute, 1.5, 60, RoomOutcome.Pass)]
+        [InlineData(ZoneKind.EscapeRoute, 1.5, 60.1, RoomOutcome.Fail)]
+        [InlineData(ZoneKind.OpenArea, 1.5, 60, RoomOutcome.Fail)]
+        public void Verdict_RatioOfARouteIsAlongItsCentreLine(ZoneKind kind, double lineMin, double lineMax, RoomOutcome expected)
+        {
+            ZoneResult z = Result(kind, 1.0, lineMin, lineMax);
+            z.CentreLineMin = lineMin;
+            z.CentreLineMax = lineMax;
+            ZoneAssessment a = En1838.Assess(z, 0.8);
+            Assert.Equal(expected, a.Outcome);
+            Assert.Equal(1.0, a.Minimum.Value);
         }
 
         [Fact]

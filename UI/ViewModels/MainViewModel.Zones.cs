@@ -35,7 +35,7 @@ namespace LightCalcs.UI.ViewModels
                 string text = (value ?? "").Trim();
                 bool number = NumberInput.TryParse(text, out double v);
                 bool ok = InRange(nameof(MaintenanceFactorText), text.Length == 0 ? 1 : number ? v : double.NaN, 0.01, 1, "");
-                _maintenanceFactor = ok && number ? v : (double?)null;
+                if (ok) _maintenanceFactor = number ? v : (double?)null;   // a wrong entry keeps the last valid factor stored
                 _maintenanceFactorText = ok && number ? NumberInput.Format(v) : text;
                 OnPropertyChanged(nameof(MaintenanceFactorText));
                 RefreshZones();
@@ -69,7 +69,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 CalculationZone zone = z.GetZone();
                 results.TryGetValue(zone.Id, out ZoneAssessment a);
-                bool same = a != null && current && _lastOutput.MaintenanceFactor == _maintenanceFactor && a.Zone.Kind == zone.Kind &&
+                bool same = a != null && current && !_errors.ContainsKey(nameof(MaintenanceFactorText)) && _lastOutput.MaintenanceFactor == _maintenanceFactor && a.Zone.Kind == zone.Kind &&
                             (zone.Kind != ZoneKind.EscapeRoute || a.Zone.WidthM == zone.WidthM);
                 z.Assessment = same ? a : null;
             }

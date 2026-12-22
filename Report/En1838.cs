@@ -40,10 +40,10 @@ namespace LightCalcs.Report
     }
 
     /// <summary>
-    /// Judges escape routes and open areas by EN 1838:2024 (in Estonia EVS-EN 1838:2025): the illuminance on the floor over
-    /// the evaluated part (<see cref="ZoneGeometry"/>) and its max : min ratio. The limits and clause numbers come from
-    /// published summaries of the standard; the standard's own text was not at hand (docs/roadmap.md, 7). They are applied
-    /// only to zones the user marked as an escape route or open area.
+    /// Judges escape routes and open areas by EN 1838:2024 (in Estonia EVS-EN 1838:2025): the lowest illuminance
+    /// on the floor over the evaluated part (<see cref="ZoneGeometry"/>), and the max : min ratio, which is taken along the
+    /// centre line of a route (5.1.2) and over the evaluated part of an open area (5.2.2). Limits and clauses were checked
+    /// against the text of EVS-EN 1838:2025 on 2026-12-22 (docs/roadmap.md, 7). They are applied only to zones the user marked as an escape route or open area.
     /// <para>
     /// The standard asks for maintained values, so a run without a maintenance factor is not judged. High-risk task areas
     /// are not judged: their limit depends on the task's normal illuminance, which the plugin does not know.
@@ -64,7 +64,7 @@ namespace LightCalcs.Report
             if (zone.Summary == null || zone.Summary.Count == 0 || zone.MissingCount > 0) { a.Reason = ZoneNotAssessedReason.NoValues; return a; }
             if (maintenanceFactor == null) { a.Reason = ZoneNotAssessedReason.NoMaintenanceFactor; return a; }
 
-            double limit = route ? RouteMinimumLx : OpenAreaMinimumLx, ratio = zone.Summary.MaxToMinRatio();
+            double limit = route ? RouteMinimumLx : OpenAreaMinimumLx, ratio = zone.MaxToMinRatio();
             a.Minimum = new ZoneCheck { Clause = route ? "5.1.1" : "5.2.1", Limit = limit, Value = zone.Summary.Min, Passed = zone.Summary.Min >= limit - 1e-9 };
             a.MaxToMin = new ZoneCheck { Clause = route ? "5.1.2" : "5.2.2", Limit = MaxToMinLimit, Value = ratio, Passed = ratio <= MaxToMinLimit + 1e-9 };
             a.Outcome = a.Minimum.Passed && a.MaxToMin.Passed ? RoomOutcome.Pass : RoomOutcome.Fail;

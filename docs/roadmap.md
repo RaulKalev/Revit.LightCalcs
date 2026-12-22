@@ -58,10 +58,10 @@ The Zones page adds escape routes (detail lines along the middle, plus a width) 
 
 | | Evaluated part | Minimum | Max : min |
 |---|---|---|---|
-| Escape route | without 1/4 of the width on each side up to 2 m wide, without 0.5 m on each side when wider | 1 lx (5.1.1) | 40 : 1 (5.1.2) |
-| Open area | without a 0.5 m border | 0.5 lx (5.2.1) | 40 : 1 (5.2.2) |
+| Escape route | without 1/4 of the width on each side up to 2 m wide, without 0.5 m on each side when wider | 1 lx (5.1.1) | 40 : 1 along the centre line (5.1.2) |
+| Open area | without a 0.5 m border | 0.5 lx (5.2.1) | 40 : 1 over the evaluated part (5.2.2) |
 
-**The standard's own text was not at hand.** The rules and clause numbers come from published summaries (the iTeh catalogue page of EN 1838:2024 and two lighting testers' guides, read in December 2026). Check them against the purchased standard before a report is used as proof of compliance. The 2013 edition differs: 1 lx on the centre line and 0.5 lx over the middle half.
+The rules were checked against the text of EVS-EN 1838:2025 (chapter 4, 5.1, 5.2 and annex B) on 2026-12-22. It confirmed the limits, clauses and borders, direct light only (chapter 4) and a point spacing finer than annex B asks for; it corrected the ratio of a route, which counts along its centre line only. The standard is copyrighted: keep its text and file out of the repository. The 2013 edition differs: 1 lx on the centre line and 0.5 lx over the middle half.
 
 No verdict without a maintenance factor, which has to cover the light lost at the end of the battery's duration too. The engine multiplies every value by it.
 
@@ -79,7 +79,12 @@ Still to do:
 
 - Zone outlines and verdicts in the Revit view (the viewer and the report have them).
 - A colour scale for lux that is not linear (0.5 lx on a route next to much brighter spots).
-- The rest of the standard: the level reached after 5 s and 60 s, disability glare, vertical illuminance at first aid and fire-fighting equipment, colour rendering.
+- Disability glare: the highest intensity between 60° and 90° from the vertical against table 3 (by mounting height), for both kinds of zone (5.1.3, 5.2.3). The light files already hold what it needs.
+- Points of emphasis (4.2): exits, stairs, turns and crossings, and 5 lx vertically at first aid, fire-fighting equipment and call points.
+- At least two luminaires for every part of a route (5.1.8).
+- A route across an open area that is not marked out: at least 2 m wide, without 0.5 m at its start and end (5.2.1). LightCalcs evaluates its ends too, which is stricter.
+- A reminder that rooms over 60 m² need open-area lighting (5.2.1).
+- Shown as facts of the luminaires, not calculated: the level after 5 s and 60 s, 1 h duration, colour rendering of at least 40.
 - Limits reviewed by a lighting engineer.
 
 ## Later: normal lighting
