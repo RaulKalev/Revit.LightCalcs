@@ -177,11 +177,13 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         public bool IsEngineAvailable => _jobRunner.Engine.IsAvailable;
 
-        /// <summary>Run all areas: nothing running and an engine that can run.</summary>
-        public bool CanRunAll => CanEditAreas && IsEngineAvailable;
+        /// <summary>Run all areas: nothing running, an engine that can run and no wrong entry.</summary>
+        public bool CanRunAll => CanEditAreas && IsEngineAvailable && !HasErrors;
 
-        /// <summary>Tooltip of Run all areas: what it does, or why it is disabled (the engine's reason).</summary>
-        public string RunAllToolTip => IsEngineAvailable
+        private const string InvalidEntryReason = "Some values are not valid. Correct the marked fields on the Grid or Zones page first.";
+
+        /// <summary>Tooltip of Run all areas: what it does, or why it is disabled (a wrong entry, or the engine's reason).</summary>
+        public string RunAllToolTip => HasErrors ? InvalidEntryReason : IsEngineAvailable
             ? "Run every area of the project in turn; areas that cannot run are skipped"
             : _jobRunner.Engine.UnavailableReason;
 
@@ -483,7 +485,13 @@ namespace LightCalcs.UI.ViewModels
 
         private static string RunSummary(CalculationJobOutput output) =>
             $"{output.ReceiverCount} points | " + QuantitySummaryText(output) +
-            "Time: " + (output.ComputeTimeSeconds < 0.01 ? "under 0.01 s" : $"{output.ComputeTimeSeconds:F2} s");
+            "Time: " + RunTime(output);
+
+        private static string RunTime(CalculationJobOutput output) =>
+            output == null ? "" : output.ComputeTimeSeconds < 0.01 ? "under 0.01 s" : $"{output.ComputeTimeSeconds:F2} s";
+
+        /// <summary>How long the shown results took.</summary>
+        public string LastRunTime => RunTime(_lastOutput);
 
         /// <summary>
         /// "E lx: 0.5–12.0 lx | " — one part per quantity the registry summarises,
@@ -520,6 +528,8 @@ namespace LightCalcs.UI.ViewModels
         {
             if (_project == null || _isRunning || _runQueue != null) return;
             if (!IsEngineAvailable) { StatusMessage = _jobRunner.Engine.UnavailableReason; return; }
+            // Going through the areas reloads the shown one, which would replace the wrong entry by the stored value
+            if (HasErrors) { StatusMessage = InvalidEntryReason; return; }
             var wanted = new HashSet<string>(areaIds);
             if (wanted.Count == 0) return;
             SaveSettingsCore();
@@ -871,6 +881,8 @@ namespace LightCalcs.UI.ViewModels
             {
                 ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(property));
                 OnPropertyChanged(nameof(HasErrors));
+                OnPropertyChanged(nameof(CanRunAll));
+                OnPropertyChanged(nameof(RunAllToolTip));
                 RefreshPreflight();
             }
             return ok;
@@ -1785,6 +1797,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 _lastOutput = value;
                 OnPropertyChanged(nameof(LastOutput));
+                OnPropertyChanged(nameof(LastRunTime));
                 OnPropertyChanged(nameof(HasResults));
                 OnPropertyChanged(nameof(AvailableVisualizationModes));
                 OnPropertyChanged(nameof(ResultSummaryRows));
