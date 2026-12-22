@@ -17,8 +17,8 @@ namespace LightCalcs.UI.ViewModels
         public AreaResultStatus Status { get; private set; } = AreaResultStatus.NotCalculated;
 
         /// <summary>
-        /// "Calculated 3 Nov 14:05", "Changed since calculated", "Not calculated"; with both lightings "Emergency calculated,
-        /// normal changed". <see cref="Status"/> is the shown lighting's.
+        /// "Calculated 3 Nov 14:05", "Changed since calculated", "Not calculated"; with both lightings "Both calculated" or
+        /// "Emergency calculated, normal changed". <see cref="Status"/> is the shown lighting's.
         /// </summary>
         public string StatusText { get; private set; } = "";
 
@@ -50,7 +50,10 @@ namespace LightCalcs.UI.ViewModels
             if (a.Other != null)
             {
                 AreaResultStatus other = otherOnDisk ? a.In(a.Other.Mode).ResultStatus : AreaResultStatus.NotCalculated;
-                StatusText = $"{LightingName(a.Mode)} {Short(Status)}, {LightingName(a.Other.Mode).ToLowerInvariant()} {Short(other)}";
+                if (other != Status)
+                    StatusText = $"{LightingName(a.Mode)} {Short(Status)}, {LightingName(a.Other.Mode).ToLowerInvariant()} {Short(other)}";
+                else if (Status != AreaResultStatus.NotCalculated)
+                    StatusText = "Both " + Short(Status);
             }
             int luminaires = a.LuminaireGroups.Where(g => g.Mapping?.IsLeftOut != true).Sum(g => g.Instances.Count);
             double m2 = a.BoundaryRooms.Sum(r => r.Area);

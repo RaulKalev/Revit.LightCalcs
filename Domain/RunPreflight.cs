@@ -56,6 +56,9 @@ namespace LightCalcs.Domain
 
         /// <summary>What the run calculates, with the settings of normal lighting and of the grid.</summary>
         public CalculationMode Mode { get; set; }
+
+        /// <summary>Whether the area keeps its other lighting too, so what this run leaves out is calculated there.</summary>
+        public bool HasOtherLighting { get; set; }
         public NormalLighting Normal { get; set; } = new NormalLighting();
         public double GridSpacingM { get; set; }
         public double ReceiverHeightM { get; set; }
@@ -243,9 +246,9 @@ namespace LightCalcs.Domain
                     "The required average is a maintained value, so the rooms are not judged without the factor.", "Grid"));
 
             int zones = input.Zones?.Count ?? 0;
-            if (zones > 0)
+            if (zones > 0 && !input.HasOtherLighting)
                 items.Add(Warning($"{zones} zone{Plural(zones)} left out",
-                    "Escape routes and open areas are calculated only with emergency lighting. Use a separate area for them.", "Grid"));
+                    "Escape routes and open areas are calculated only with emergency lighting. Choose Emergency on the Grid page to calculate them; the normal results stay.", "Grid"));
             if (items.Count == before)
                 items.Add(Ok("Normal lighting", FormattableString.Invariant(
                     $"Reflectances {n.CeilingReflectance * 100:0.#} / {n.WallReflectance * 100:0.#} / {n.FloorReflectance * 100:0.#} %") +

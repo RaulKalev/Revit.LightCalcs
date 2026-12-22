@@ -840,6 +840,7 @@ namespace LightCalcs.UI.ViewModels
                 Zones = Zones.Select(z => z.GetZone()).ToList(),
                 MaintenanceFactor = _maintenanceFactor,
                 Mode = _mode,
+                HasOtherLighting = _project?.ActiveArea?.Other != null,
                 Normal = _normal,
                 GridSpacingM = GridSpacing,
                 ReceiverHeightM = ReceiverHeight,

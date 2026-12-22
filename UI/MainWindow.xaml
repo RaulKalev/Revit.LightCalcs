@@ -493,15 +493,19 @@
                                                 Foreground="{DynamicResource Text.Tertiary}"
                                                 Kind="CircleOutline" />
                                             <TextBlock
-                                                Margin="10,0,0,0"
                                                 VerticalAlignment="Center"
-                                                DockPanel.Dock="Right"
-                                                Style="{StaticResource Type.Caption}"
-                                                Text="{Binding StatusText}" />
-                                            <TextBlock
-                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Left"
                                                 Text="{Binding Name}"
                                                 TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                x:Name="StatusLabel"
+                                                Margin="10,0,0,0"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Style="{StaticResource Type.Caption}"
+                                                Text="{Binding StatusText}"
+                                                TextTrimming="CharacterEllipsis"
+                                                TextWrapping="NoWrap" />
                                         </DockPanel>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsCurrent}" Value="True">
@@ -511,6 +515,9 @@
                                             <DataTrigger Binding="{Binding IsOutdated}" Value="True">
                                                 <Setter TargetName="StatusGlyph" Property="Kind" Value="AlertCircle" />
                                                 <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsHighlighted, RelativeSource={RelativeSource AncestorType={x:Type ComboBoxItem}}, FallbackValue=False}" Value="True">
+                                                <Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource Text.OnAccent}" />
                                             </DataTrigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>
