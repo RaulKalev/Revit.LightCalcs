@@ -51,8 +51,11 @@ namespace LightCalcs.Domain
         public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
         public double? MaintenanceFactor { get; set; }
 
-        /// <summary>Settings fields that currently hold a value out of range.</summary>
+        /// <summary>Fields of the Grid page that currently hold a value out of range.</summary>
         public int InvalidFieldCount { get; set; }
+
+        /// <summary>Whether the maintenance factor on the Zones page is not a number or out of range.</summary>
+        public bool InvalidMaintenanceFactor { get; set; }
 
         /// <summary>Whether the calculation engine can run (<c>ICalculationEngine.IsAvailable</c>).</summary>
         public bool EngineAvailable { get; set; } = true;
@@ -174,8 +177,10 @@ namespace LightCalcs.Domain
 
             if (input.InvalidFieldCount > 0)
                 items.Add(Blocker("Some values are not valid",
-                    $"{input.InvalidFieldCount} field{Plural(input.InvalidFieldCount)} on the Grid or Zones page " +
+                    $"{input.InvalidFieldCount} field{Plural(input.InvalidFieldCount)} on the Grid page " +
                     $"need{(input.InvalidFieldCount == 1 ? "s" : "")} a value in range.", "Grid"));
+            if (input.InvalidMaintenanceFactor)
+                items.Add(Blocker("The maintenance factor is not valid", "Enter a value from 0.01 to 1, or leave it empty.", "Zones"));
 
             return items;
         }

@@ -57,15 +57,19 @@ namespace LightCalcs.UI.ViewModels
             OnInputCollectionChanged(sender, e);
         }
 
-        /// <summary>Gives each zone its verdict from the shown results, unless its width or the factor changed since.</summary>
+        /// <summary>
+        /// Gives each zone its verdict from the shown results, unless any input of the area (luminaires, walls, zones, the factor)
+        /// changed since. The area's status follows a change after the delayed save, so the width and the factor are compared here as well.
+        /// </summary>
         private void RefreshZones()
         {
+            bool current = Areas.FirstOrDefault(i => i.Id == _project?.ActiveArea?.Id)?.IsCurrent == true;
             var results = En1838.Assess(_lastOutput).ToDictionary(a => a.Zone.ZoneId);
             foreach (ZoneViewModel z in Zones)
             {
                 CalculationZone zone = z.GetZone();
                 results.TryGetValue(zone.Id, out ZoneAssessment a);
-                bool same = a != null && _lastOutput.MaintenanceFactor == _maintenanceFactor && a.Zone.Kind == zone.Kind &&
+                bool same = a != null && current && _lastOutput.MaintenanceFactor == _maintenanceFactor && a.Zone.Kind == zone.Kind &&
                             (zone.Kind != ZoneKind.EscapeRoute || a.Zone.WidthM == zone.WidthM);
                 z.Assessment = same ? a : null;
             }

@@ -581,7 +581,7 @@ namespace LightCalcs.UI
             DrawLodBadge(canvas, w, h);
             DrawScaleBar(canvas, w, h);
             DrawContourLabels(canvas);
-            DrawZoneLabels(canvas);
+            DrawZoneLabels(canvas, w);
             DrawPinLabels(canvas, w, h);
             DrawAimHint(canvas);
             PositionWallCard();
@@ -735,7 +735,7 @@ namespace LightCalcs.UI
         }
 
         // Name and lowest value beside the marker, or the name at the zone's first point before there are values (screen-space)
-        void DrawZoneLabels(SKCanvas canvas)
+        void DrawZoneLabels(SKCanvas canvas, float width)
         {
             if (Zones == null || Zones.Count == 0) return;
             using var text = new SKPaint { TextSize = 11f * PixelScale, IsAntialias = true, Typeface = SKTypeface.FromFamilyName("Segoe UI") ?? SKTypeface.Default };
@@ -749,6 +749,9 @@ namespace LightCalcs.UI
                 float h = 18f * PixelScale, pad = 6f * PixelScale;
                 float x = (float)at.Value.X * _zoom + _panX + 9f * PixelScale, y = -(float)at.Value.Y * _zoom + _panY - h * 0.5f;
                 var box = SKRect.Create(x, y, text.MeasureText(label) + 2 * pad, h);
+                // At the right edge the label goes to the left of its point, as far as it fits
+                float over = box.Right + 4f * PixelScale - width;
+                if (over > 0) box.Offset(-Math.Max(0, Math.Min(box.Width + 18f * PixelScale, box.Left - 4f * PixelScale)), 0);
                 // Zones that share their lowest point get their labels under each other
                 while (placed.Any(p => p.IntersectsWith(box))) box.Offset(0, h + 2f * PixelScale);
                 placed.Add(box);

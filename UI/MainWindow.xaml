@@ -1024,7 +1024,7 @@
                                 ToolTip="Pick the detail lines along the middle of the route in the Revit view (this window hides while you pick)">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="ExitRun" Style="{StaticResource ButtonIconLabel}" />
-                                    <TextBlock Text="Pick escape route" />
+                                    <TextBlock Text="Pick route" />
                                 </StackPanel>
                             </Button>
                             <Button
@@ -1032,7 +1032,7 @@
                                 Click="AddOpenArea_Click"
                                 Style="{StaticResource Button.Secondary}"
                                 ToolTip="Judge the whole room boundary as an open (anti-panic) area">
-                                Whole room as open area
+                                Room as open area
                             </Button>
                             <Button
                                 Margin="0,0,0,4"
@@ -1093,7 +1093,7 @@
                                             <TextBlock Text="Width (m)" ToolTip="Width of the escape route. Open areas have none." />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="110" Header="Result">
+                                    <DataGridTemplateColumn Width="140" Header="Result">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">

@@ -203,6 +203,8 @@ namespace LightCalcs.Report
         {
             b.Heading(1, t.Summary, !samePage);
             b.Add(new ParagraphBlock { Text = t.SummaryIntro, Style = ParagraphStyle.Note });
+            foreach (AreaAnalysis a in areas.Where(a => a.Area.Status == AreaResultStatus.Outdated))
+                b.Add(new ParagraphBlock { Text = (areas.Count > 1 ? a.Area.AreaName + ": " : "") + t.Outdated, Style = ParagraphStyle.Warning });
             List<SummaryColumn> cols = SummaryColumns(o, t);
             var table = new TableBlock { TextScale = 0.86f };
             table.Columns.AddRange(cols.Select(c => c.Column));

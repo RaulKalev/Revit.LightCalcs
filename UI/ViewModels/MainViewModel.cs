@@ -285,6 +285,7 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
             OnPropertyChanged(nameof(ActiveAreaStatus));
+            RefreshZones();
         }
 
         /// <summary>One line about the active area's results, for the Run and Results pages.</summary>
@@ -765,7 +766,8 @@ namespace LightCalcs.UI.ViewModels
                     .Select(g => $"{g.DisplayName}: {g.PhotometryProblem}").ToList(),
                 Zones = Zones.Select(z => z.GetZone()).ToList(),
                 MaintenanceFactor = _maintenanceFactor,
-                InvalidFieldCount = _errors.Count,
+                InvalidFieldCount = _errors.Keys.Count(k => k != nameof(MaintenanceFactorText)),
+                InvalidMaintenanceFactor = _errors.ContainsKey(nameof(MaintenanceFactorText)),
                 EngineAvailable = _jobRunner.Engine.IsAvailable,
                 EngineUnavailableReason = _jobRunner.Engine.UnavailableReason
             });

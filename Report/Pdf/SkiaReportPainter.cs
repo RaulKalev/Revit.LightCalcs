@@ -990,6 +990,8 @@ namespace LightCalcs.Report.Pdf
                         dot.Color = p.Color = z.Ink;
                         c.DrawRect(SKRect.Create(z.At.X - 2.2f, z.At.Y - 2.2f, 4.4f, 4.4f), dot);
                         c.DrawRect(SKRect.Create(z.At.X - 2.2f, z.At.Y - 2.2f, 4.4f, 4.4f), ring);
+                        using (var plate = new SKPaint { Color = SKColors.White.WithAlpha(215), IsAntialias = true })
+                            c.DrawRoundRect(new SKRect(z.X - 2, z.Y - 6.2f, z.X + p.MeasureText(z.Text) + 2, z.Y + 1.9f), 1.5f, 1.5f, plate);
                         c.DrawText(z.Text, z.X, z.Y, halo);
                         c.DrawText(z.Text, z.X, z.Y, p);
                     }

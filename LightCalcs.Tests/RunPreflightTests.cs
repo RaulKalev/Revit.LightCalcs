@@ -169,5 +169,16 @@ namespace LightCalcs.Tests
             Assert.False(RunPreflight.CanRun(items));
             Assert.Contains(items, i => i.IsBlocker && i.FixPage == "Grid" && i.Detail.StartsWith("2 fields"));
         }
+
+        [Fact]
+        public void InvalidMaintenanceFactor_BlocksAndLeadsToZones()
+        {
+            var input = Valid();
+            input.InvalidMaintenanceFactor = true;
+            var items = RunPreflight.Check(input);
+            Assert.False(RunPreflight.CanRun(items));
+            Assert.Contains(items, i => i.IsBlocker && i.FixPage == "Zones");
+            Assert.DoesNotContain(items, i => i.FixPage == "Grid");
+        }
     }
 }
