@@ -42,6 +42,7 @@ namespace LightCalcs.UI
         SurfaceScene _bare;                  // the calculated surfaces alone
         CalculationJobInput _input;          // the job the scene was made from
         SceneCamera _camera;
+        Func<SurfaceScene, double, SceneCamera> _whole;   // makes the view of everything again for another window size, until the user moves it
         SceneShading _shading = SceneShading.Light;
         ScenePlane _plane;                   // the calculation surfaces with their isolines
         FalseColourScale _scale = FalseColourScale.Standard;
@@ -120,6 +121,7 @@ namespace LightCalcs.UI
             _card.Wheeled += Wheel;
             _card.Failed += Say;
             SizeChanged += (s, e) => PlaceTools();
+            SkCanvas.SizeChanged += (s, e) => FitWhole();
             SkCanvas.LostMouseCapture += (s, e) => _isTurning = _isPanning = false;
             Unloaded += (s, e) => { StopCounting(); _loading?.Cancel(); _photoWork?.Cancel(); };
             ScaleBar.ScaleChanged += (scale, isFinal) => { if (isFinal) ShowScale(scale); OnScaleChanged?.Invoke(scale, isFinal); };
@@ -240,11 +242,31 @@ namespace LightCalcs.UI
             if (scene != null)
             {
                 ScaleBar.ShowChoices(ScaleBar.IsSeamless, ScaleBar.IsLuminance, scene.HasReflections);
-                if (_camera == null) { _insideRoom = -1; _camera = SceneCamera.Overview(scene, Aspect); }
+                if (_camera == null) { _insideRoom = -1; _whole = Overview; _camera = _whole(scene, Aspect); }
+                else if (_whole != null) _camera = _whole(scene, Aspect);
             }
             UpdateTools();
             ShowReading(null);
             MakeModels();
+        }
+
+        static SceneCamera Overview(SurfaceScene scene, double aspect) => SceneCamera.Overview(scene, aspect);
+
+        /// <summary>
+        /// Everything stays in view when the window gets its size after the scene is there, or another one. A
+        /// photorealistic picture keeps the view it was made from.
+        /// </summary>
+        void FitWhole()
+        {
+            if (_whole == null || _scene == null || _photo != null || _photoWork != null) return;
+            _camera = _whole(_scene, Aspect);
+            _card.Look(_camera);
+        }
+
+        void LookAtWhole(Func<SurfaceScene, double, SceneCamera> whole)
+        {
+            Look(whole(_scene, Aspect), -1);
+            _whole = whole;
         }
 
         double Aspect => SkCanvas.ActualWidth > 1 && SkCanvas.ActualHeight > 1 ? SkCanvas.ActualWidth / SkCanvas.ActualHeight : 1.5;
@@ -264,6 +286,7 @@ namespace LightCalcs.UI
         /// <summary>The view moved: the photorealistic picture is no longer of it.</summary>
         void Moved()
         {
+            _whole = null;
             DropPhoto();
             if (!_moving.IsRunning) { _frameTimes.Clear(); _lastFrame = 0; _moving.Restart(); }
             _card.Look(_camera);
@@ -398,7 +421,7 @@ namespace LightCalcs.UI
                 case Key.Down: _camera.Turn(0, _camera.IsInside ? -step : step); break;
                 case Key.Add: case Key.OemPlus: _camera.Zoom(0.85); break;
                 case Key.Subtract: case Key.OemMinus: _camera.Zoom(1 / 0.85); break;
-                case Key.Home: Look(SceneCamera.Overview(_scene, Aspect), -1); break;
+                case Key.Home: LookAtWhole(Overview); e.Handled = true; return;
                 default: return;
             }
             Moved();
@@ -445,6 +468,7 @@ namespace LightCalcs.UI
         {
             if (camera == null) return;
             _camera = camera;
+            _whole = null;
             _insideRoom = insideRoom;
             DropPhoto();
             _card.Look(_camera);
@@ -467,9 +491,9 @@ namespace LightCalcs.UI
             if (ScaleFrame != null) ScaleFrame.Visibility = colours && _scene != null ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        void Overview_Click(object sender, RoutedEventArgs e) => Look(SceneCamera.Overview(_scene, Aspect), -1);
+        void Overview_Click(object sender, RoutedEventArgs e) => LookAtWhole(Overview);
 
-        void Top_Click(object sender, RoutedEventArgs e) => Look(SceneCamera.Top(_scene, Aspect), -1);
+        void Top_Click(object sender, RoutedEventArgs e) => LookAtWhole(SceneCamera.Top);
 
         /// <summary>Stands in the next room that has a place to stand; the first is the one with the most luminaires.</summary>
         void Inside_Click(object sender, RoutedEventArgs e)
