@@ -103,7 +103,7 @@ namespace LightCalcs.Automation
         public const int MaxLayouts = 12;
 
         private static readonly string[] OwnFields = { "room", "type", "mountingHeightM", "rotationDeg", "keepTypes", "layouts" };
-        private static readonly string[] NotForTrials = { "rooms", "area", "areaName", "leaveOutTypes" };
+        private static readonly string[] NotForTrials = { "rooms", "area", "areaName", "leaveOutTypes", "zones" };
 
         /// <summary>The settings, as for a run of the room.</summary>
         public AutomationRunRequest Run { get; private set; }

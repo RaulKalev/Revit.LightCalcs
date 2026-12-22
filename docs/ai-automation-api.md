@@ -4,8 +4,8 @@ Drives LightCalcs without its window, for an AI agent through the revit_mcp conn
 `revit_lightcalcs_*`). The code is in `Automation/`: `LightCalcsAutomation` talks to Revit; the rest is Revit-free and unit
 tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a run's settings and its area),
 `AutomationJob` (the running calculation), `AutomationResults` (values and verdicts), `AutomationLightFile` (a type's light file) and
-`AutomationTrialRequest` / `AutomationTrial` (layouts that are not in the model), `AutomationReportRequest` / `AutomationReport` (the PDF) and
-`AutomationDrawing` (results in a plan view).
+`AutomationTrialRequest` / `AutomationTrial` (layouts that are not in the model), `AutomationReportRequest` / `AutomationReport` (the PDF),
+`AutomationDrawing` (results in a plan view) and `AutomationZones` (escape routes and open areas).
 
 ## Calling it
 
@@ -13,7 +13,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 5
+    public static readonly int ApiVersion;                          // 6
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -30,10 +30,10 @@ Every answer has `ok`, `status` (`done`, `refused` = the request must change, `f
 
 ## Operations
 
-Only `draw` changes the model. `run` changes the project's LightCalcs areas, `job` can cancel and save and `setLightFile` changes the
+Only `draw` changes the model. `run` and `setZones` change the project's LightCalcs areas, `job` can cancel and save and `setLightFile` changes the
 light file of a type; `report` writes a file; the others only read. Version 2 added `run`, `job` and `getResults`, and `lastJob` in `status`;
 version 3 added `setLightFile`; version 4 added `tryLayout`, trials in `job` and `lastJob`, and light files for types that are loaded but not placed;
-version 5 added `report` and `draw`, and reports in `job` and `lastJob`.
+version 5 added `report` and `draw`, and reports in `job` and `lastJob`; version 6 added `setZones`, and `zones` in `run`.
 
 ### `status`
 
@@ -85,6 +85,7 @@ calculated by the window's code, and the area is saved, so the window shows it a
 | `requiredAverageLx`, `requiredUniformity`, `highestUgr`, `utilisationProfile` | Normal only. At least one value is required unless the area has one or `withoutVerdict` is set. |
 | `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. |
 | `withoutVerdict` | The user agreed to values without a pass or fail. |
+| `zones` | Emergency only: escape routes and open areas to add or change, as in `setZones`. |
 
 Refused, with nothing saved: an open window, a job still running, an unknown field, a value out of the window's range, a
 room that is gone, and whatever would stop the run in the window. What only the user can decide comes back in one answer:
@@ -132,6 +133,33 @@ Refused, with nothing saved, while the window is open or a job runs. Returns `ty
 whole model), `fileSays` (the names and numbers in the file, to compare with the luminaire in the model), `replacedPath` (the
 file it had, or null), `changedAreas`, `areasToCalculateAgain` (those whose results are now outdated) and `notes` (the file's
 warnings, a direction to check, and that the type counts as ceiling-mounted). The mounting is changed in the window.
+
+### `setZones`
+
+Adds escape routes and open areas to an area, changes or removes them, or, with neither `zones` nor `remove`, only gives those it has.
+Both of the area's lightings share them; emergency lighting is judged on them by EN 1838. Calculate the area afterwards. To calculate
+rooms with their zones in one step, give `zones` to `run`.
+
+| Field | |
+|---|---|
+| `area` | The area, by id or name. |
+| `zones` | A list of zones, at most 200, each with the fields below. |
+| `remove` | Names of zones to take away. |
+
+| Zone field | |
+|---|---|
+| `name` | A zone of this name in the area is changed and keeps what is not given; another name adds a zone. Missing: the room's name, else "Escape route 1" and so on. |
+| `kind` | `EscapeRoute` or `OpenArea`. Required for a new zone. Places and equipment are added in the window; they can be read and removed here. |
+| `room` | An open area that covers one of the area's rooms (key, number, "number name" or name) and follows it. A room is one open area: a second one under another name is refused. |
+| `points` | Instead: `[{"x": 1.5, "y": 2}]`, along the middle of a route (2 or more) or around an open area (3 or more). In m, in the model's internal coordinates, as `rooms` gives the outlines. |
+| `lineIds` | Instead: element ids of detail or model lines along the middle of a route, joined end to end, or closed around an open area. The shape is copied, so the lines can go afterwards. |
+| `widthM` | The route's width, 0.1-100. Required for a route, never assumed: how much of it is judged depends on it. |
+
+Refused, with nothing saved: an open window or a running job, a shape that is wholly outside the area's rooms or too small for a calculation
+point, and a width that is not known (`missing`). Reading works with the window open.
+
+Returns `zones` (`name`, `kind`, `source`, `points`, `widthM`, `lengthM` and `judgedWidthM` or `areaM2`, `calculationPoints`, `outsideTheRooms`: how many
+of these lie outside), `rooms` with their `outline`, `added`, `changed`, `removed`, `emergencyResults`, `areasToCalculateAgain` and `notes`.
 
 ### `tryLayout`
 

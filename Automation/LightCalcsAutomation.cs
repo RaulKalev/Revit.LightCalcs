@@ -25,7 +25,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 5;
+        public static readonly int ApiVersion = 6;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -52,6 +52,7 @@ namespace LightCalcs.Automation
                     case OpTryLayout: return TryLayout(app.ActiveUIDocument, request);
                     case OpReport: return WriteReport(doc, request);
                     case OpDraw: return Draw(app.ActiveUIDocument, request);
+                    case OpSetZones: return SetZones(doc, request);
                     default: return Status(doc);
                 }
             }
@@ -182,6 +183,9 @@ namespace LightCalcs.Automation
             List<MissingSetting> missing = run.ApplyTo(area, isNew);
             List<RoomPolygon> before = area.BoundaryRooms.Where(r => r.IsModelRoom).ToList();
             if (rooms.Count > 0) AutomationAreas.TakeRooms(area, rooms);
+            run.Zones?.ApplyTo(area, LinesOf(doc), missing);
+            if (area.Mode == CalculationMode.Emergency && area.Zones.Count == 0)
+                notes.Add("The area has no escape route or open area, so nothing is judged by EN 1838. Give 'zones' to add them.");
             // An area drawn by hand has no rooms to follow: its luminaires are the ones picked
             List<int> wanted = rooms.Count > 0 ? reader.LuminairesOfRooms(area, before, true)
                 : area.LuminaireGroups.SelectMany(g => g.Instances).Select(i => i.ElementId).Distinct().ToList();
@@ -222,6 +226,48 @@ namespace LightCalcs.Automation
             data["notes"] = new JArray(notes.Concat(items.Where(i => i.IsWarning).Select(i => i.Title + ". " + i.Detail)));
             return Done(ApiVersion, $"Started '{area.Name}': {input.Sources.Count} luminaire(s), {input.Receivers.Count} calculation point(s).", data);
         }
+
+        /// <summary>
+        /// Adds escape routes and open areas to an area, changes or removes them, or only tells the ones it has. The area has to be
+        /// calculated afterwards; its emergency results are outdated until then.
+        /// </summary>
+        private static string SetZones(Document doc, JObject request)
+        {
+            AutomationZones wanted = AutomationZones.Parse(request);
+            if (wanted.Changes) RequireFreeToChange();
+            LightCalcsProject project = StoredProject(doc);
+            AnalysisArea area = AutomationAreas.Find(project, wanted.Area);
+            var missing = new List<MissingSetting>();
+            wanted.ApplyTo(area, LinesOf(doc), missing);
+            if (missing.Count > 0)
+                throw new AutomationRefusedException($"Nothing was changed. Ask the user for {string.Join("; ", missing.Select(m => m.Field))}.",
+                    new JObject { ["missing"] = new JArray(missing.Select(m => new JObject { ["field"] = m.Field, ["why"] = m.Why })) });
+            if (wanted.Changes) ProjectStore.Save(project);
+
+            JObject data = AutomationZones.Row(area);
+            data["areaId"] = area.Id;
+            data["areaName"] = area.Name;
+            if (wanted.Changes)
+            {
+                data["added"] = new JArray(wanted.Added);
+                data["changed"] = new JArray(wanted.Changed);
+                data["removed"] = new JArray(wanted.Remove);
+            }
+            AnalysisArea emergency = area.In(CalculationMode.Emergency);
+            data["emergencyResults"] = emergency.ResultStatus.ToString();
+            data["areasToCalculateAgain"] = new JArray(wanted.Changes && emergency.ResultStatus == AreaResultStatus.Outdated ? new[] { area.Name } : new string[0]);
+            data["notes"] = new JArray(RunPreflight.Check(RunPreflight.InputFor(emergency, KeyOf(doc))).Where(i => i.IsWarning && i.FixPage == "Zones").Select(i => i.Title + ". " + i.Detail));
+            data["windowOpen"] = LightCalcsCommand.IsWindowOpen;
+            return Done(ApiVersion, $"'{area.Name}' has {area.Zones.Count} zone(s).", data);
+        }
+
+        /// <summary>Reads lines of the model by element id, as picking them on the Zones page does.</summary>
+        private static Func<List<int>, List<WallSegment2D>> LinesOf(Document doc) => ids =>
+        {
+            List<WallSegment2D> lines = new RevitDataCollector(doc).ReadBoundaryLines(ids, out List<int> found, out _).SelectMany(g => g.Segments).ToList();
+            var lost = ids.Except(found).ToList();
+            return lost.Count == 0 ? lines : throw new AutomationRefusedException($"These elements are no lines of the open model: {string.Join(", ", lost)}.");
+        };
 
         /// <summary>LightCalcs' files can be changed: no window holds its own copy of them and no job is about to write to them.</summary>
         private static void RequireFreeToChange()
