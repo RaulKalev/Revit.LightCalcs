@@ -249,6 +249,8 @@ namespace LightCalcs.UI
 
         private void ToggleTheme_Click(object sender, RoutedEventArgs e) => _theme.ToggleTheme();
 
+        private void CardTest_Click(object sender, RoutedEventArgs e) => new CardTestWindow { Owner = this }.ShowDialog();
+
         // ------------------------------------------------------------------ keyboard
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)

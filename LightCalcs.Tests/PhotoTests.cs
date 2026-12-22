@@ -192,6 +192,58 @@ namespace LightCalcs.Tests
             Assert.Equal(1, o.MissingPictures);
         }
 
+        [Fact]
+        public void TheCardTest_SaysWhatIsWrong()
+        {
+            string[] kernels = { "kernel_sm_86.cubin.zst (3.2 MB)", "kernel_sm_89.cubin.zst (3.2 MB)", "kernel_sm_120.cubin.zst (4.3 MB)" };
+            Assert.Equal("kernel_sm_120.cubin.zst", CardTest.KernelFor("12.0", kernels));
+            Assert.Equal("kernel_sm_89.cubin.zst", CardTest.KernelFor("8.9", kernels));
+            Assert.Equal("kernel_sm_86.cubin.zst", CardTest.KernelFor("8.7", kernels));
+            Assert.Null(CardTest.KernelFor("7.5", kernels));
+            Assert.Null(CardTest.KernelFor("[N/A]", kernels));
+
+            CardTest Test(string driver, string problem, bool processor = true)
+            {
+                var t = new CardTest { Program = "cycles.exe", Card = new CardTest.Trial { Problem = problem }, Processor = new CardTest.Trial { Problem = processor ? "" : "broken" } };
+                t.Nvidia.AddRange(CardTest.CardsOf($"0, NVIDIA RTX A2000, {driver}, 6138, 812, 8.6\r\n"));
+                return t;
+            }
+            Assert.Contains("Install NVIDIA driver 580", Test("552.22", "Device driver outdated: CUDA").Verdict());
+            Assert.Contains("no kernel file", Test("610.88", "ERROR: CUDA binary kernel for this graphics card compute capability (12.0) not found.").Verdict());
+            CardTest.Trial full = new CardTest.Trial { Problem = "System is out of GPU memory" };
+            CardTest small = Test("610.88", "");
+            Assert.True(small.IsCardUsed);
+            small.CardFull = full;
+            Assert.False(small.IsCardUsed);
+            Assert.Contains("memory ran out", small.Verdict());
+            small.CardFull = new CardTest.Trial { Seconds = 14.6 };
+            small.MeanOff = 0.0001; small.PixelOff = 0.002;
+            Assert.Equal("The NVIDIA RTX A2000 is used and works correctly: a test picture took 15 s.", small.Verdict());
+            small.PixelOff = 0.3;
+            Assert.Contains("differs", small.Verdict());
+            Assert.Contains("could not make", Test("610.88", "x", processor: false).Verdict());
+            Assert.Contains("not on this computer", new CardTest().Verdict());
+            Assert.Contains("No NVIDIA", new CardTest { Program = "x", Card = full, Processor = new CardTest.Trial() }.Verdict());
+
+            CardTest.Note(small.Nvidia, "0, 2400, 97"); CardTest.Note(small.Nvidia, "0, 2100, 12"); CardTest.Note(small.Nvidia, "[N/A]");
+            string log = small.Text(new DateTime(2026, 1, 2));
+            Assert.Contains("up to 2400 MB in use, up to 97 % busy", log);
+            Assert.Equal(@"%USERPROFILE%\x (user) on (computer), marinated", CardTest.Nameless(@"C:\Users\mari\x Mari on PC-17, marinated", @"C:\Users\mari", "mari", "PC-17"));
+        }
+
+        [Fact]
+        public void TheCardTestsRoom_HasLightPictureMetalAndGlass()
+        {
+            XElement s = XDocument.Load(CardTest.WriteScene(_dir, 480, 270)).Root;
+            Assert.Equal(2, s.Elements("transform").Count(t => t.Descendants("state").Any()));
+            Assert.True(File.Exists(s.Descendants("ies_light").First().Attribute("filename").Value));
+            Assert.True(File.Exists(Path.Combine(_dir, s.Descendants("image_texture").Single().Attribute("filename").Value)));
+            Assert.Single(s.Descendants("glass_bsdf"));
+            var a = new PhotoPicture(1, 2, new float[] { 1, 1, 1, 1, 1, 1 });
+            Assert.Equal((0, 0), CardTest.Compare(a, a));
+            Assert.Equal(1, CardTest.Compare(new PhotoPicture(1, 2, new float[] { 2, 2, 2, 2, 2, 2 }), a).Mean, 9);
+        }
+
         [Theory]
         [InlineData(0)]
         [InlineData(3)]

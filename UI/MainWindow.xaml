@@ -196,8 +196,31 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!--  Footer: appearance toggle  -->
+                <!--  Footer: graphics card test, appearance toggle  -->
                 <StackPanel Margin="0,0,0,12" DockPanel.Dock="Bottom">
+                    <Button
+                        Height="32"
+                        Margin="8,0"
+                        Padding="10,0"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        AutomationProperties.Name="Graphics card test"
+                        Click="CardTest_Click"
+                        Style="{StaticResource Button.Plain}"
+                        ToolTip="Graphics card test: which card this computer has and whether the pictures really use it, with a log to send on">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon
+                                Width="16"
+                                Height="16"
+                                VerticalAlignment="Center"
+                                Foreground="{DynamicResource Text.Secondary}"
+                                Kind="ExpansionCardVariant" />
+                            <TextBlock
+                                Foreground="{DynamicResource Text.Secondary}"
+                                Style="{StaticResource SidebarLabel}"
+                                Text="Graphics card test" />
+                        </StackPanel>
+                    </Button>
                     <Button
                         x:Name="ThemeButton"
                         Height="32"

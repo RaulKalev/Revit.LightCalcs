@@ -21,6 +21,9 @@ namespace LightCalcs.Rendering
         /// <summary>Set once a picture failed on the card, so the next ones do not try it again.</summary>
         static bool _cardFailed;
 
+        /// <summary>The card made a picture after all (<see cref="CardTest"/>), so the next ones try it again.</summary>
+        internal static void CardWorks() => _cardFailed = false;
+
         /// <summary>Where the program is looked for: beside the plugin, then in the user's LightCalcs folder.</summary>
         public static IEnumerable<string> Places()
         {
@@ -39,6 +42,8 @@ namespace LightCalcs.Rendering
             public string Problem = "";
             /// <summary>Pictures of materials that could not be read.</summary>
             public int MissingPictures;
+            /// <summary>Everything the program printed.</summary>
+            public string Log = "";
         }
 
         /// <summary>
@@ -66,7 +71,7 @@ namespace LightCalcs.Rendering
         internal static string Arguments(string scene, string exr, int width, int height, int samples, string device) => string.Format(CultureInfo.InvariantCulture,
             "--background --device {0} --samples {1} --log-level info --width {2} --height {3} --output \"{4}\" \"{5}\"", device, samples, width, height, exr, scene);
 
-        static Task<Outcome> Run(string exe, string arguments, string exr, CancellationToken token, Action<double> progress) => Task.Run(() =>
+        internal static Task<Outcome> Run(string exe, string arguments, string exr, CancellationToken token, Action<double> progress) => Task.Run(() =>
         {
             var log = new StringBuilder();
             using (var process = new Process
@@ -122,7 +127,7 @@ namespace LightCalcs.Rendering
         internal static Outcome Judge(int exitCode, bool written, string log)
         {
             string[] lines = log.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).ToArray();
-            var o = new Outcome { MissingPictures = lines.Count(l => l.Contains("Image file") && l.Contains("does not exist")) };
+            var o = new Outcome { Log = log, MissingPictures = lines.Count(l => l.Contains("Image file") && l.Contains("does not exist")) };
             string bad = lines.FirstOrDefault(l => l.Contains("ERROR") || l.StartsWith("Unknown") || l.Contains("Failed to create image file"));
             if (bad != null) o.Problem = bad;
             else if (exitCode != 0) o.Problem = $"it stopped with code {exitCode}. {lines.LastOrDefault()}";
