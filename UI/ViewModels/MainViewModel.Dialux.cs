@@ -38,6 +38,14 @@ namespace LightCalcs.UI.ViewModels
             if (HasErrors) throw new InvalidOperationException(InvalidEntryReason);
             AnalysisArea shown = _project?.ActiveArea ?? throw new InvalidOperationException("No active document.");
             LightCalcsProject project = _project;
+            // The luminaires as they are in Revit now, also when they were moved there or changes were undone since the area read them
+            if (CanRefreshLuminaires && FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _))
+                await AskRevit(project, doc =>
+                {
+                    DialuxExport last = project.DialuxExports.LastOrDefault(e => e.AreaId == shown.Id);
+                    if (last?.Before == null || !TakeUndone(doc, last, AsInModel(new RevitDataCollector(doc), last, out _))) TakePlaced(doc, new List<int>(), new List<int>(), null);
+                    return true;
+                });
             AnalysisArea area = ShownArea();
             area.Id = shown.Id;
             area.Name = shown.Name;
@@ -103,15 +111,35 @@ namespace LightCalcs.UI.ViewModels
         private Task<DialuxReading> BesideRevit(LightCalcsProject project, DialuxComparison comparison) => AskRevit(project, doc =>
         {
             var collector = new RevitDataCollector(doc);
-            Dictionary<string, LuminaireInstance> now = collector.CollectLuminairesById(comparison.Sent.Versions().SelectMany(v => v.Luminaires).Select(l => l.Key).Distinct(), "", out _).ToDictionary(l => l.Key);
-            DialuxExport asIn = comparison.Sent.AsIn(now);                 // an earlier one when the changes were undone in Revit
-            if (asIn != comparison.Sent) comparison = DialuxComparison.Of(asIn, comparison.Project);
+            DialuxExport asIn = AsInModel(collector, comparison.Sent, out Dictionary<string, LuminaireInstance> now);
+            if (asIn != comparison.Sent)
+            {
+                TakeUndone(doc, comparison.Sent, asIn);
+                comparison = DialuxComparison.Of(asIn, comparison.Project);
+            }
             var reading = new DialuxReading { Comparison = comparison, Project = project, Types = collector.LoadedTypes(LuminaireCategoryName) };
             foreach (SentLuminaire l in comparison.Sent.Luminaires)
                 if (!now.TryGetValue(l.Key, out LuminaireInstance here)) reading.GoneInRevit.Add(l.Key);
                 else if (DialuxComparison.IsMovedSince(l, here)) reading.MovedInRevit.Add(l.Key);
             return reading;
         });
+
+        /// <summary>The version of an export the model agrees with: an earlier one when the changes were undone in Revit.</summary>
+        private static DialuxExport AsInModel(RevitDataCollector collector, DialuxExport export, out Dictionary<string, LuminaireInstance> now)
+        {
+            now = collector.CollectLuminairesById(export.Versions().SelectMany(v => v.Luminaires).Select(l => l.Key).Distinct(), "", out _).ToDictionary(l => l.Key);
+            return export.AsIn(now);
+        }
+
+        /// <summary>After an undo in Revit: the area gets back the luminaires that are in the model again. False when it has nothing to follow.</summary>
+        private bool TakeUndone(Document doc, DialuxExport newest, DialuxExport asIn)
+        {
+            if (asIn == newest || _project?.ActiveArea?.Id != newest.AreaId) return false;
+            List<int> NotIn(DialuxExport these, DialuxExport those) => these.Luminaires.Select(l => l.Key).Except(those.Luminaires.Select(l => l.Key))
+                .Select(k => LuminaireKeys.TryParse(k, out string link, out int id) && link.Length == 0 ? id : 0).Where(id => id != 0).ToList();
+            TakePlaced(doc, NotIn(asIn, newest), NotIn(newest, asIn), null);
+            return true;
+        }
 
         /// <summary>Makes the chosen changes in the model, takes the luminaires into their area and remembers them, so that the next project is compared with this.</summary>
         public Task<DialuxApplied> ApplyDialux(DialuxReading reading, IReadOnlyCollection<DialuxChange> changes, Func<DialuxChange, string> typeOf) => AskRevit(reading.Project, doc =>

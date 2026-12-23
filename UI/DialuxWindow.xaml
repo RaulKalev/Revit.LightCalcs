@@ -121,7 +121,7 @@
                     <TextBlock
                         Margin="4,0,4,8"
                         Style="{StaticResource Type.Secondary}"
-                        Text="{t:T 'In DIALux evo choose File, Import, STF file. The luminaires come in as stand-ins. Replace each one with the real luminaire: the table tells which is which. The free DIALux takes light files only from its member manufacturers.'}"
+                        Text="{t:T 'In DIALux evo choose File, Import, STF file. The luminaires come in as stand-ins. On the Light page select one of each and choose Replace all luminaires of this type: the table tells which is which. Answer Yes when DIALux asks to recalculate the installation position, or the light may end up above the ceiling. The free DIALux takes light files only from its member manufacturers.'}"
                         TextWrapping="Wrap" />
                     <Border Padding="0,4" Style="{StaticResource Surface}">
                         <DataGrid
