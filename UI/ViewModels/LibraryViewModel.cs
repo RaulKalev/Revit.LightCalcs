@@ -36,7 +36,7 @@ namespace LightCalcs.UI.ViewModels
             _main = main;
             _manufacturer = AllMakers;
             _target = target;
-            _preferred = target?.PhotometricFilePath;
+            _preferred = LightFileParts.First(target?.PhotometricFilePath);
             Show(_all);
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Linq;
 
 namespace LightCalcs.Photometry
 {
@@ -31,12 +32,28 @@ namespace LightCalcs.Photometry
         {
             if (string.IsNullOrWhiteSpace(path)) return Failed(PhotometricReadStatus.ReadFailed, "No photometric file is chosen.");
             string stamp = PhotometricFileStamp.Of(path);
+            if (LightFileParts.IsSeveral(path)) return LoadParts(path, stamp);
             if (stamp == PhotometricFileStamp.Missing)
                 return Failed(PhotometricReadStatus.ReadFailed, $"'{path}' cannot be found or opened.");
             if (Cache.TryGetValue(path, out Entry e) && e.Stamp == stamp) return e.Photometry;
 
             LoadedPhotometry loaded = Read(path, out bool opened);
             if (opened) Cache[path] = new Entry { Stamp = stamp, Photometry = loaded };
+            return loaded;
+        }
+
+        /// <summary>The light of a luminaire's parts together (<see cref="LightFileParts"/>).</summary>
+        static LoadedPhotometry LoadParts(string path, string stamp)
+        {
+            if (Cache.TryGetValue(path, out Entry e) && e.Stamp == stamp) return e.Photometry;
+            var parts = LightFileParts.Split(path).Select(Load).ToList();
+            if (parts.Count == 0) return Load("");
+            LoadedPhotometry unusable = parts.FirstOrDefault(p => p.Problem != null);
+            if (unusable != null) return unusable;
+            PhotometricData all = LightFileParts.Combine(parts.Select(p => p.Result.Data).ToList(), out string problem);
+            if (all == null) return Failed(PhotometricReadStatus.ReadFailed, problem);
+            var loaded = new LoadedPhotometry { Result = new PhotometricReadResult { Status = parts[0].Result.Status, Data = all }, Distribution = new LightDistribution(all) };
+            Cache[path] = new Entry { Stamp = stamp, Photometry = loaded };
             return loaded;
         }
 

@@ -221,6 +221,7 @@ namespace LightCalcs.Tests
             Assert.Empty(Warnings(i => i.GridSpacingM = 0.69));
             Assert.Equal(new[] { "1 luminaire above the ceiling" }, Warnings(i => i.Normal.CeilingHeightM = 2.5));
             Assert.Equal(new[] { "No required values" }, Warnings(i => i.Normal = new NormalLighting()));
+            Assert.Equal(new[] { "No required values", "No maintenance factor" }, Warnings(i => { i.Normal = new NormalLighting(); i.MaintenanceFactor = null; }));
             Assert.Equal(new[] { "No maintenance factor" }, Warnings(i => i.MaintenanceFactor = null));
             Assert.Empty(Warnings(i => { i.MaintenanceFactor = null; i.Normal = Required(null, 0.6); }));
             Assert.Equal(new[] { "1 zone left out" }, Warnings(i => i.Zones.Add(new CalculationZone { Kind = ZoneKind.EscapeRoute })));

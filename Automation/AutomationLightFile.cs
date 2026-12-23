@@ -29,11 +29,11 @@ namespace LightCalcs.Automation
         {
             RefuseUnknown(json, Fields);
             // Explorer's "Copy as path" puts the path in quotes
-            var r = new AutomationLightFile { Type = Text(json, "type"), FilePath = Text(json, "path").Trim('"').Trim() };
+            var r = new AutomationLightFile { Type = Text(json, "type"), FilePath = LightFileParts.Join(LightFileParts.Split(Text(json, "path")).Select(p => p.Trim('"').Trim())) };
             if (r.Type.Length == 0) throw new AutomationRefusedException("Give 'type' as \"Family : Type\".");
             if (r.FilePath.Length == 0) throw new AutomationRefusedException("Give 'path': the user's IES or LDT file for this type. None is assumed.");
-            if (r.FilePath.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || !Path.IsPathRooted(r.FilePath))
-                throw new AutomationRefusedException($"'{r.FilePath}' is no full path. Give the whole path, with its folder.");
+            foreach (string file in LightFileParts.Split(r.FilePath).Where(f => f.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || !Path.IsPathRooted(f)))
+                throw new AutomationRefusedException($"'{file}' is no full path. Give the whole path, with its folder.");
 
             JToken turn = json["turnDeg"];
             if (turn != null && turn.Type != JTokenType.Null)
@@ -64,7 +64,8 @@ namespace LightCalcs.Automation
             string before = mapping.PhotometricFilePath ?? "";
             int turnBefore = mapping.PhotometryTurnDeg;
             mapping.PhotometricFilePath = FilePath;
-            mapping.PhotometryTurnDeg = TurnDeg ?? turnBefore;
+            LightDirection fits = LightDirection.Of(group.Instances, mapping);
+            mapping.PhotometryTurnDeg = TurnDeg ?? fits?.TurnDeg ?? turnBefore;
 
             List<AnalysisArea> changed = project?.ShareLightFile(mapping, null) ?? new List<AnalysisArea>();
             LuminaireTypeMapping kept = mapping.Clone();
@@ -77,6 +78,10 @@ namespace LightCalcs.Automation
             bool turns = data.Symmetry != PhotometricSymmetry.Rotational;
             if (turns && TurnDeg == null)
                 notes.Add($"The light is not the same in all directions and 'turnDeg' was not given: {mapping.PhotometryTurnDeg} is used. Check the direction in the model.");
+            if (fits != null && !fits.Fits(mapping.PhotometryTurnDeg))
+                notes.Add($"The family's body is long the other way than the luminaire of the light file. A 'turnDeg' of {fits.TurnDeg} would make them match.");
+            if (LightFileParts.NotChosenBeside(FilePath) is List<string> others && others.Count > 0)
+                notes.Add($"The folder has another light file of the same product: {string.Join(", ", others.Select(Path.GetFileName))}. If the luminaire has more than one light part, ask the user and give all files in 'path', with '|' between them; the same file twice for two equal parts.");
             if (mapping.Mounting == MountingType.Ceiling)
                 notes.Add("The type is taken as ceiling-mounted, facing down. If it is on a wall, the user changes that on the Luminaires page.");
             return new JObject

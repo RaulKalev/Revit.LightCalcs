@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using LightCalcs.Photometry;
 
 namespace LightCalcs.Domain
 {
@@ -32,6 +33,7 @@ namespace LightCalcs.Domain
         /// </summary>
         public static string ToStored(string path, string folder)
         {
+            if (LightFileParts.IsSeveral(path)) return string.Join(PartsSeparator, LightFileParts.Split(path).Select(p => ToStored(p, folder)));
             path = Slashes(path);
             string root = Slashes(folder).TrimEnd('\\') + "\\";
             return root.Length > 1 && path.Length > root.Length && path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? path.Substring(root.Length) : path;
@@ -40,6 +42,11 @@ namespace LightCalcs.Domain
         /// <summary>The file a type names, on this computer; empty when it is not there.</summary>
         public static string Locate(string stored, string folder)
         {
+            if (LightFileParts.IsSeveral(stored))
+            {
+                var parts = LightFileParts.Split(stored).Select(p => Locate(p, folder)).ToList();
+                return parts.Contains("") ? "" : LightFileParts.Join(parts);   // a part of the light would be too little
+            }
             stored = Slashes(stored);
             if (stored.Length == 0) return "";
             bool full = stored[0] == '\\' || (stored.Length > 1 && stored[1] == ':');
@@ -55,6 +62,8 @@ namespace LightCalcs.Domain
 
         /// <summary>A turn as the plugin knows it: a value typed by hand that is none of them counts as 0.</summary>
         public static int ToTurn(int deg) => deg == 90 || deg == 180 || deg == 270 ? deg : 0;
+
+        static readonly string PartsSeparator = " " + LightFileParts.Separator + " ";
 
         static string Slashes(string path) => (path ?? "").Trim().Replace('/', '\\');
 

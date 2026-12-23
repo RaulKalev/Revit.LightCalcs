@@ -1037,9 +1037,20 @@
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="{t:T 'Type'}"
                                         IsReadOnly="True" />
-                                    <DataGridTemplateColumn Width="200" Header="{t:T 'Light file (IES, LDT)'}">
+                                    <DataGridTemplateColumn Width="224" Header="{t:T 'Light file (IES, LDT)'}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
+                                                <DockPanel>
+                                                <Button
+                                                    AutomationProperties.Name="{t:T 'Add a light part'}"
+                                                    Click="AddLightPart_Click"
+                                                    DockPanel.Dock="Right"
+                                                    Padding="4,0"
+                                                    Style="{StaticResource Button.Plain}"
+                                                    ToolTip="{t:T 'Add the file of another light part of the same luminaire, such as the one that lights up. The light of all files is added together. The same file twice means two equal parts; choosing the file anew removes the parts'}"
+                                                    Visibility="{Binding CanAddLightPart, Converter={StaticResource BoolToVis}}">
+                                                    <materialDesign:PackIcon Width="16" Height="16" Kind="Plus" />
+                                                </Button>
                                                 <Button
                                                     AutomationProperties.Name="{t:T 'Light distribution file'}"
                                                     Click="ChoosePhotometry_Click"
@@ -1062,6 +1073,7 @@
                                                             TextTrimming="CharacterEllipsis" />
                                                     </DockPanel>
                                                 </Button>
+                                                </DockPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>

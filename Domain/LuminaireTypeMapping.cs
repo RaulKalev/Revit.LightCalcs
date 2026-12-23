@@ -43,7 +43,8 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Full path of the photometric file (IES LM-63 or EULUMDAT/LDT) for this type, chosen on the Luminaires page;
-        /// empty = none, and then the area cannot be calculated.
+        /// empty = none, and then the area cannot be calculated. A luminaire with several light parts names the file of each
+        /// (<see cref="Photometry.LightFileParts"/>).
         /// </summary>
         public string PhotometricFilePath { get; set; } = "";
 

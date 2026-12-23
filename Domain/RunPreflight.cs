@@ -60,6 +60,15 @@ namespace LightCalcs.Domain
         /// </summary>
         public List<string> PhotometryProblems { get; set; } = new List<string>();
 
+        /// <summary>Types whose body is long the other way than their light file's luminaire, with the turn that corrects it.</summary>
+        public List<(string Type, int TurnDeg)> CrosswiseTypes { get; set; } = new List<(string, int)>();
+
+        /// <summary>Types whose folder holds another light file of the same product, which may be the luminaire's second light part.</summary>
+        public List<(string Type, string File)> OtherLightParts { get; set; } = new List<(string, string)>();
+
+        /// <summary>Length of the room outlines taken as walls only because nothing else encloses the rooms (<see cref="ModelRooms.OutlineName"/>), metres.</summary>
+        public double AssumedWallM { get; set; }
+
         /// <summary>The area's escape routes and open areas, and its maintenance factor (null = not entered).</summary>
         public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
         public double? MaintenanceFactor { get; set; }
@@ -125,6 +134,7 @@ namespace LightCalcs.Domain
             bool Included(LuminaireInstance i) => JobInputBuilder.IsIncluded(i, area.GroupFilter);
             var hanging = used.Where(g => g.Mapping?.Mounting != MountingType.WallMounted && g.Mapping?.LightAboveM == null).SelectMany(g => g.Instances).Where(Included).ToList();
             var drops = hanging.Select(i => JobInputBuilder.PendantDropM(i, MountingType.Ceiling)).Where(d => d > 0).ToList();
+            var lit = used.Where(g => g.Instances.Any(Included)).ToList();
             bool outdoors = area.Mode == CalculationMode.Exterior;
             List<RoomPolygon> grounds = area.BoundaryRooms.Where(r => r.Vertices.Count >= 3).ToList();
             List<WallSegment2D> walls = outdoors ? area.WallGroups.Where(JobInputBuilder.IsEnclosing).SelectMany(g => g.Segments).ToList() : null;
@@ -150,9 +160,14 @@ namespace LightCalcs.Domain
                 LayoutProjectName = area.LayoutProjectName,
                 LuminairesProjectKey = area.LuminairesProjectKey,
                 LuminairesProjectName = area.LuminairesProjectName,
-                PhotometryProblems = used.Where(g => g.Instances.Any(Included))
+                PhotometryProblems = lit
                     .Select(g => (g.DisplayName, Photometry.PhotometryLibrary.Load(g.Mapping?.PhotometricFilePath ?? "").Problem))
                     .Where(p => p.Problem != null).Select(p => $"{p.DisplayName}: {p.Problem}").ToList(),
+                CrosswiseTypes = lit.Select(g => (g.DisplayName, Fit: LightDirection.Of(g.Instances, g.Mapping), g.Mapping))
+                    .Where(x => x.Fit != null && !x.Fit.Fits(x.Mapping.PhotometryTurnDeg)).Select(x => (x.DisplayName, x.Fit.TurnDeg)).ToList(),
+                OtherLightParts = lit.Select(g => (g.DisplayName, File: Photometry.LightFileParts.NotChosenBeside(g.Mapping?.PhotometricFilePath).FirstOrDefault()))
+                    .Where(x => x.File != null).Select(x => (x.DisplayName, Photometry.LightFileParts.Names(x.File))).ToList(),
+                AssumedWallM = area.WallGroups.Where(g => g.LineStyleName == ModelRooms.OutlineName && g.UserEdited == false).Sum(g => g.TotalLengthM),
                 Zones = area.Zones.ToList(),
                 MaintenanceFactor = area.MaintenanceFactor,
                 Mode = area.Mode,
@@ -195,6 +210,10 @@ namespace LightCalcs.Domain
                 else
                     items.Add(Ok("Room boundary",
                         $"{area:F0} m², {input.WallLineStyleCount} wall line style{Plural(input.WallLineStyleCount)}"));
+
+                if (input.AssumedWallM > 0)
+                    items.Add(Warning("Rooms without walls",
+                        $"Only room separation lines enclose them, so {input.AssumedWallM:F0} m of outline is taken as solid walls. If it is open or glass, change 'Room outline without walls' in the walls table.", "Model"));
 
                 var floors = input.Boundary.Where(r => r.Vertices.Count >= 3).Select(r => r.LevelElevationM ?? r.FloorElevationM).ToList();
                 if (floors.Max() - floors.Min() > ModelRooms.FloorToleranceM)
@@ -256,6 +275,13 @@ namespace LightCalcs.Domain
                     photometry.Count == 1 ? "A luminaire type has no light distribution" : $"{photometry.Count} luminaire types have no light distribution",
                     "Choose an IES or LDT file for each type, or untick the types that do not belong to this lighting. " + string.Join(" ", photometry.Take(3)) +
                     (photometry.Count > 3 ? $" And {photometry.Count - 3} more." : ""), "Luminaires"));
+
+            foreach (var (type, turn) in input.CrosswiseTypes)
+                items.Add(Warning("The light lies across the luminaire",
+                    $"'{type}': the family is long one way and the luminaire of its light file the other. Set its light turn to {turn}° on the Luminaires page.", "Luminaires"));
+            foreach (var (type, file) in input.OtherLightParts)
+                items.Add(Warning("A luminaire may have a second light part",
+                    $"'{type}': the folder also has '{file}' of the same product. If the luminaire has two light parts, add it on the Luminaires page, or only part of the light is calculated.", "Luminaires"));
 
             // ── Do the luminaires belong to the boundary? ──
             if (hasBoundary && included.Count > 0)
@@ -336,8 +362,11 @@ namespace LightCalcs.Domain
             CheckSpacing(input, items, grounds, ExteriorLighting.LargestSpacingM);
 
             if (!e.HasRequirements)
+            {
                 items.Add(Warning("No required values",
                     "The area is calculated, but not judged. Choose what it is used for, or enter the values from EN 12464-2 or the brief.", "Grid"));
+                WithoutFactor(input, items);
+            }
             else if (e.NeedsFactor && input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
                 items.Add(Warning("No maintenance factor",
                     "The required average is a maintained value, so the area is not judged without the factor.", "Grid"));
@@ -346,6 +375,14 @@ namespace LightCalcs.Domain
             if (items.Count == before)
                 items.Add(Ok("Outdoor lighting", FormattableString.Invariant($"Eye height {e.EyeHeightM:0.##} m, ground reflectance {e.GroundReflectance * 100:0.#} %") +
                     (input.MaintenanceFactor is double f ? $", maintenance factor {NumberInput.Format(f)}" : "")));
+        }
+
+        /// <summary>Nothing is judged, but the lux values are still read: without a factor they are too high for a used installation.</summary>
+        static void WithoutFactor(PreflightInput input, List<PreflightItem> items)
+        {
+            if (input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
+                items.Add(Warning("No maintenance factor",
+                    "The lux values will be those of a new installation. Enter the factor to get the values that remain as the installation ages.", "Grid"));
         }
 
         /// <summary>Whether the grid is as fine as the standard asks.</summary>
@@ -409,8 +446,11 @@ namespace LightCalcs.Domain
             }
 
             if (!n.HasRequirements)
+            {
                 items.Add(Warning("No required values",
                     "The rooms are calculated, but not judged. Choose what they are used for, or enter the values from EN 12464-1 or the brief.", "Grid"));
+                WithoutFactor(input, items);
+            }
             else if (n.NeedsFactor && input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
                 items.Add(Warning("No maintenance factor",
                     "The required average is a maintained value, so the rooms are not judged without the factor.", "Grid"));

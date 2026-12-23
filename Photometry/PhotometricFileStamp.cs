@@ -23,6 +23,11 @@ namespace LightCalcs.Photometry
         public static string Of(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return "";
+            if (LightFileParts.IsSeveral(path))
+            {
+                var stamps = LightFileParts.Split(path).Select(Of).ToList();
+                return stamps.Contains(Missing) ? Missing : string.Join("+", stamps);
+            }
             try
             {
                 var info = new FileInfo(path);

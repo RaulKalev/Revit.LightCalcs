@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using LightCalcs.Photometry;
 using LightCalcs.Report.Pdf;
 using LightCalcs.UI.Language;
 using LightCalcs.UI.ViewModels;
@@ -115,7 +116,7 @@ namespace LightCalcs.UI
             };
             if (type.PhotometricFilePath.Length > 0)
             {
-                string dir = Path.GetDirectoryName(type.PhotometricFilePath);
+                string dir = Path.GetDirectoryName(LightFileParts.First(type.PhotometricFilePath));
                 if (Directory.Exists(dir)) dialog.InitialDirectory = dir;
             }
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;

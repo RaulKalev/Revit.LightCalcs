@@ -25,7 +25,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 10;
+        public static readonly int ApiVersion = 11;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -460,7 +460,7 @@ namespace LightCalcs.Automation
             string type = (string)data["type"]["type"];
             if (SettingsStore.Load().LuminaireMappings?.Any(m => m.TypeKey == type && m.PhotometricFilePath == chosen.FilePath) != true)
                 throw new InvalidOperationException("the light file could not be saved in the user's settings.");
-            return Done(ApiVersion, $"'{type}' now uses {System.IO.Path.GetFileName(chosen.FilePath)}.", data);
+            return Done(ApiVersion, $"'{type}' now uses {Photometry.LightFileParts.Names(chosen.FilePath)}.", data);
         }
 
         /// <summary>The rooms with these keys as they are now; refuses when one cannot be read, so no area is calculated in part.</summary>

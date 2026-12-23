@@ -13,7 +13,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 10
+    public static readonly int ApiVersion;                          // 11
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -38,7 +38,8 @@ version 7 added `listProfiles`, and room types, task areas and cylindrical, wall
 version 8 added `luminaireLinks` in `listRooms`, `listLuminaires`, `run` and `tryLayout`, and `linkedLuminaires` and `linkedElementIds` in the answers;
 version 9 added the zone kind `HighRiskTaskArea` with `heightM` and `taskLx`;
 version 10 added the mode `Exterior` (outdoor lighting, EN 12464-2) for areas set up in the window: `run` with `area` calculates one again, and
-`getResults`, `draw` (quantity `OutdoorGlare`) and `report` take it.
+`getResults`, `draw` (quantity `OutdoorGlare`) and `report` take it;
+version 11 takes several light parts in `path` of `setLightFile`, and turns the light of a long luminaire along its family when `turnDeg` is missing.
 
 A type without a light file chosen in LightCalcs uses the one its shared parameters name in the model (`LightCalcs_Valgusfail`), when it is on this
 computer. `setLightFile` does not write these parameters; the window's *Save on types* does.
@@ -150,8 +151,8 @@ the project, also for areas made later. Other projects do not get it: the same f
 | Field | |
 |---|---|
 | `type` | "Family : Type" of a luminaire type loaded in the model, placed or not. Another one is refused, with `types`. |
-| `path` | Full path of the IES or LDT file on this computer. The file is read first: one that cannot be used is refused with the reason. |
-| `turnDeg` | 0, 90, 180 or 270: turn of the light about the luminaire's axis. Missing: the type keeps the turn it has. |
+| `path` | Full path of the IES or LDT file on this computer. The file is read first: one that cannot be used is refused with the reason. A luminaire with several light parts takes the file of each, with a vertical bar (U+007C) between them; the same file twice means two equal parts. |
+| `turnDeg` | 0, 90, 180 or 270: turn of the light about the luminaire's axis. Missing: the type keeps the turn it has, or gets the one that lays a long luminaire of the file along a long family. |
 | `category` | As above. |
 
 Refused, with nothing saved, while the window is open or a job runs. Returns `type` (as in `listLuminaires`, `count` in the
