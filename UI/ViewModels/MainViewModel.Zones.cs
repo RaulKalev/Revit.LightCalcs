@@ -8,6 +8,7 @@ using LightCalcs.Report;
 using LightCalcs.IO;
 using LightCalcs.Revit;
 using LightCalcs.Visualization;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -141,6 +142,7 @@ namespace LightCalcs.UI.ViewModels
         {
             bool Taken(string name) => Zones.Any(z => string.Equals(z.ZoneName, name, StringComparison.OrdinalIgnoreCase));
             int n = 1;
+            stem = UiText.T(stem);
             while (Taken(stem + " " + n)) n++;
             // A zone made from a room comes with the room's name
             if (string.IsNullOrEmpty(zone.Name) || Taken(zone.Name)) zone.Name = stem + " " + n;
@@ -244,7 +246,7 @@ namespace LightCalcs.UI.ViewModels
                 hideWindow();
                 ask(prompt =>
                 {
-                    Vec3 p = UnitConversion.XyzToVec3(_uiApp.ActiveUIDocument.Selection.PickPoint(prompt));
+                    Vec3 p = UnitConversion.XyzToVec3(_uiApp.ActiveUIDocument.Selection.PickPoint(UiText.T(prompt)));
                     return new Vec2(p.X, p.Y);
                 });
                 return null;
@@ -282,7 +284,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 hideWindow();
                 picked = _uiApp.ActiveUIDocument.Selection.PickObjects(
-                    Autodesk.Revit.UI.Selection.ObjectType.Element, new DetailLineSelectionFilter(), prompt);
+                    Autodesk.Revit.UI.Selection.ObjectType.Element, new DetailLineSelectionFilter(), UiText.T(prompt));
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {

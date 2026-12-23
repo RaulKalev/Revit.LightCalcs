@@ -2,9 +2,10 @@
     x:Class="LightCalcs.UI.LibraryWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:t="clr-namespace:LightCalcs.UI.Language"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
-    Title="Luminaire library"
+    Title="{t:T 'Luminaire library'}"
     Width="1280"
     Height="820"
     MinWidth="960"
@@ -43,11 +44,11 @@
         </Grid.ColumnDefinitions>
 
         <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
-            <TextBlock Style="{StaticResource Type.Title}" Text="Luminaire library" />
+            <TextBlock Style="{StaticResource Type.Title}" Text="{t:T 'Luminaire library'}" />
             <TextBlock
                 Margin="0,2,0,0"
                 Style="{StaticResource Type.Secondary}"
-                Text="{Binding Subtitle}"
+                Text="{Binding Subtitle, Converter={StaticResource Tr}}"
                 TextTrimming="CharacterEllipsis" />
         </StackPanel>
 
@@ -68,25 +69,23 @@
                         Click="ReadAgain_Click"
                         IsEnabled="{Binding IsIdle}"
                         Style="{StaticResource Button.Secondary}"
-                        ToolTip="Read the folder again after files were added or changed"
-                        Visibility="{Binding HasFolder, Converter={StaticResource BoolToVis}}">
-                        Read again
-                    </Button>
+                        ToolTip="{t:T 'Read the folder again after files were added or changed'}"
+                        Visibility="{Binding HasFolder, Converter={StaticResource BoolToVis}}"
+                        Content="{t:T 'Read again'}" />
                     <Button
                         Click="LinkFolder_Click"
                         Style="{StaticResource Button.Secondary}"
-                        ToolTip="The folder with your IES and LDT files. It is remembered for every project; its files are only read">
-                        Choose folder…
-                    </Button>
+                        ToolTip="{t:T 'The folder with your IES and LDT files. It is remembered for every project; its files are only read'}"
+                        Content="{t:T 'Choose folder…'}" />
                 </StackPanel>
                 <StackPanel Style="{StaticResource SettingText}">
-                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Folder of light files" />
+                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Folder of light files'}" />
                     <TextBlock
                         Style="{StaticResource Type.RowHint}"
-                        Text="{Binding FolderText}"
+                        Text="{Binding FolderText, Converter={StaticResource Tr}}"
                         TextTrimming="CharacterEllipsis"
                         TextWrapping="NoWrap"
-                        ToolTip="{Binding FolderText}" />
+                        ToolTip="{Binding FolderText, Converter={StaticResource Tr}}" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -97,16 +96,16 @@
                 <ComboBox
                     Width="210"
                     Margin="8,0,0,0"
-                    AutomationProperties.Name="Manufacturer"
+                    AutomationProperties.Name="{t:T 'Manufacturer'}"
                     DockPanel.Dock="Right"
                     ItemsSource="{Binding Manufacturers}"
                     SelectedItem="{Binding SelectedManufacturer}"
                     Style="{StaticResource Input.Combo}" />
                 <TextBox
                     x:Name="SearchBox"
-                    AutomationProperties.Name="Search luminaires"
+                    AutomationProperties.Name="{t:T 'Search luminaires'}"
                     Style="{StaticResource Input.Text}"
-                    Tag="Search by name, article number, folder or file"
+                    Tag="{t:T 'Search by name, article number, folder or file'}"
                     Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=200}" />
             </DockPanel>
             <DockPanel Margin="0,8,0,0" DockPanel.Dock="Bottom">
@@ -114,18 +113,17 @@
                     Click="StopReading_Click"
                     DockPanel.Dock="Right"
                     Style="{StaticResource Button.Plain}"
-                    Visibility="{Binding IsReading, Converter={StaticResource BoolToVis}}">
-                    Stop
-                </Button>
+                    Visibility="{Binding IsReading, Converter={StaticResource BoolToVis}}"
+                    Content="{t:T 'Stop'}" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock
                         AutomationProperties.LiveSetting="Polite"
                         Style="{StaticResource Type.Caption}"
-                        Text="{Binding StatusText}"
+                        Text="{Binding StatusText, Converter={StaticResource Tr}}"
                         TextTrimming="CharacterEllipsis" />
                     <ProgressBar
                         Margin="0,4,0,0"
-                        AutomationProperties.Name="Reading the light files"
+                        AutomationProperties.Name="{t:T 'Reading the light files'}"
                         Maximum="1"
                         Minimum="0"
                         Style="{StaticResource Progress.Bar}"
@@ -137,7 +135,7 @@
                 <Grid>
                     <DataGrid
                         x:Name="LuminaireList"
-                        AutomationProperties.Name="Luminaires in the folder"
+                        AutomationProperties.Name="{t:T 'Luminaires in the folder'}"
                         ItemsSource="{Binding Luminaires}"
                         MouseDoubleClick="LuminaireList_MouseDoubleClick"
                         SelectedItem="{Binding Selected}"
@@ -147,7 +145,7 @@
                             <DataGridTemplateColumn
                                 Width="*"
                                 MinWidth="150"
-                                Header="Luminaire"
+                                Header="{t:T 'Luminaire'}"
                                 SortMemberPath="Name">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -160,7 +158,7 @@
                                                 DockPanel.Dock="Left"
                                                 Foreground="{DynamicResource Status.Warning}"
                                                 Kind="AlertCircle"
-                                                ToolTip="{Binding Problem}"
+                                                ToolTip="{Binding Problem, Converter={StaticResource Tr}}"
                                                 Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
                                             <!--  Types of one series often differ only at the end of the name  -->
                                             <TextBlock
@@ -176,12 +174,12 @@
                                 Width="120"
                                 Binding="{Binding Manufacturer}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                Header="Manufacturer" />
+                                Header="{t:T 'Manufacturer'}" />
                             <DataGridTextColumn
                                 Width="100"
                                 Binding="{Binding ArticleNumber}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                Header="Article no." />
+                                Header="{t:T 'Article no.'}" />
                             <DataGridTextColumn
                                 Width="64"
                                 Binding="{Binding FluxLm, StringFormat={}{0:0}}"
@@ -196,16 +194,16 @@
                                 Width="60"
                                 Binding="{Binding Efficacy, StringFormat={}{0:0}}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                Header="lm/W" />
+                                Header="{t:T 'lm/W'}" />
                             <DataGridTextColumn
                                 Width="72"
                                 Binding="{Binding ColorTemperature}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                Header="Colour" />
+                                Header="{t:T 'Colour'}" />
                             <DataGridTextColumn
                                 Width="150"
                                 Binding="{Binding Subfolder}"
-                                Header="Folder">
+                                Header="{t:T 'Folder'}">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style BasedOn="{StaticResource Grid.ReadOnlyText}" TargetType="{x:Type TextBlock}">
                                         <Setter Property="ToolTip" Value="{Binding Subfolder}" />
@@ -224,11 +222,11 @@
                         <TextBlock
                             HorizontalAlignment="Center"
                             Style="{StaticResource Type.Heading}"
-                            Text="{Binding EmptyTitle}" />
+                            Text="{Binding EmptyTitle, Converter={StaticResource Tr}}" />
                         <TextBlock
                             Margin="0,4,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="{Binding EmptyText}"
+                            Text="{Binding EmptyText, Converter={StaticResource Tr}}"
                             TextAlignment="Center"
                             TextWrapping="Wrap" />
                     </StackPanel>
@@ -246,7 +244,7 @@
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Style="{StaticResource Type.Secondary}"
-                    Text="Choose a luminaire to see its data"
+                    Text="{t:T 'Choose a luminaire to see its data'}"
                     Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}" />
                 <ScrollViewer
                     Focusable="False"
@@ -267,7 +265,7 @@
                         <Image
                             MaxHeight="170"
                             Margin="0,12,0,0"
-                            AutomationProperties.Name="Picture of the luminaire"
+                            AutomationProperties.Name="{t:T 'Picture of the luminaire'}"
                             Source="{Binding Picture}"
                             StretchDirection="DownOnly"
                             Visibility="{Binding HasPicture, Converter={StaticResource BoolToVis}}" />
@@ -275,13 +273,13 @@
                             x:Name="PolarCanvas"
                             Height="200"
                             Margin="0,12,0,0"
-                            AutomationProperties.Name="Polar curve of the light distribution"
+                            AutomationProperties.Name="{t:T 'Polar curve of the light distribution'}"
                             PaintSurface="PolarCanvas_PaintSurface"
                             SizeChanged="PolarCanvas_SizeChanged"
                             Visibility="{Binding HasPolar, Converter={StaticResource BoolToVis}}" />
                         <ItemsControl
                             Margin="0,12,0,0"
-                            AutomationProperties.Name="Data of the luminaire"
+                            AutomationProperties.Name="{t:T 'Data of the luminaire'}"
                             Focusable="False"
                             ItemsSource="{Binding Sheet}">
                             <ItemsControl.ItemTemplate>
@@ -312,7 +310,7 @@
                             Margin="0,10,0,0"
                             Foreground="{DynamicResource Status.Warning}"
                             Style="{StaticResource Type.Secondary}"
-                            Text="{Binding Remarks}"
+                            Text="{Binding Remarks, Converter={StaticResource Tr}}"
                             TextWrapping="Wrap"
                             Visibility="{Binding Remarks, Converter={StaticResource NotEmptyToVis}}" />
                         <Button
@@ -320,9 +318,8 @@
                             HorizontalAlignment="Left"
                             Click="ShowFile_Click"
                             Style="{StaticResource Button.Plain}"
-                            ToolTip="{Binding Selected.FilePath}">
-                            Show the file in its folder
-                        </Button>
+                            ToolTip="{Binding Selected.FilePath}"
+                            Content="{t:T 'Show the file in its folder'}" />
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
@@ -337,26 +334,23 @@
                 Click="OtherFile_Click"
                 DockPanel.Dock="Left"
                 Style="{StaticResource Button.Secondary}"
-                ToolTip="A light file that is not in the folder"
-                Visibility="{Binding HasTarget, Converter={StaticResource BoolToVis}}">
-                Other file…
-            </Button>
+                ToolTip="{t:T 'A light file that is not in the folder'}"
+                Visibility="{Binding HasTarget, Converter={StaticResource BoolToVis}}"
+                Content="{t:T 'Other file…'}" />
             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                 <Button
                     Margin="0,0,8,0"
                     IsCancel="True"
-                    Style="{StaticResource Button.Secondary}">
-                    Close
-                </Button>
+                    Style="{StaticResource Button.Secondary}"
+                    Content="{t:T 'Close'}" />
                 <Button
                     Click="Use_Click"
                     IsDefault="True"
                     IsEnabled="{Binding CanUse}"
                     Style="{StaticResource Button.Primary}"
-                    ToolTip="Give this light file to the type"
-                    Visibility="{Binding HasTarget, Converter={StaticResource BoolToVis}}">
-                    Use this luminaire
-                </Button>
+                    ToolTip="{t:T 'Give this light file to the type'}"
+                    Visibility="{Binding HasTarget, Converter={StaticResource BoolToVis}}"
+                    Content="{t:T 'Use this luminaire'}" />
             </StackPanel>
         </DockPanel>
     </Grid>

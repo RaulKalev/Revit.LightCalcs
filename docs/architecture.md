@@ -85,7 +85,7 @@ Every box that draws a value takes its unit, number format, colour range, legend
 | Luminaire rotation correction | per-element Extensible Storage, schema `LightCalcsLuminaireRotation` | `Revit/LuminaireRotationStorage.cs` |
 | User settings, linked light file folder and luminaire type library (mounting everywhere, light file only in the project it was chosen in) | `%AppData%\RK Tools\LightCalcs\settings.json` | `IO/SettingsStore.cs` |
 | Job input and output (results) | `%AppData%\RK Tools\LightCalcs\jobs\` | `IO/JobSerializer.cs`; results are not stored in the model |
-| Window state, theme, last page | `%LocalAppData%\RK Tools\LightCalcs\ui.json` | `UI/Themes/ThemeManager.cs` |
+| Window state, theme, language, changed shortcuts, last page | `%LocalAppData%\RK Tools\LightCalcs\ui.json` | `UI/Themes/ThemeManager.cs` |
 | Extracted native Skia library | `%LocalAppData%\RK Tools\LightCalcs\native\` | `App.cs` |
 | Log | `Documents\LightCalcs_Debug.log` | `IO/FileLogger.cs` |
 | Heatmap in a view | filled regions of types named `LightCalcs_<key>_<lo>-<hi> <unit> #n` (only types with exactly this case-sensitive prefix are the plugin's) | `Visualization/FilledRegionRenderer.cs` |

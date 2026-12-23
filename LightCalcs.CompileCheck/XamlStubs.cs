@@ -36,13 +36,25 @@ namespace LightCalcs.UI
         internal TextBox AreaNameBox = null;
         internal Grid RootGrid = null, LuminairesPage = null, ZonesPage = null;
         internal ColumnDefinition SidebarColumn = null, PageColumn = null;
-        internal TextBlock DocumentTitleText = null, ThemeText = null, PageTitleText = null, PageSubtitleText = null;
-        internal PackIcon ThemeIcon = null, MaximizeIcon = null;
-        internal Button ThemeButton = null, MaximizeButton = null;
+        internal TextBlock DocumentTitleText = null, PageTitleText = null, PageSubtitleText = null;
+        internal PackIcon MaximizeIcon = null;
+        internal Button SettingsButton = null, ContinueToRunButton = null, UndoButton = null, MaximizeButton = null;
         internal RadioButton NavModel = null, NavLuminaires = null, NavZones = null, NavGrid = null, NavLayout = null, NavRun = null, NavResults = null;
         internal ScrollViewer ModelPage = null, GridPage = null, LayoutPage = null, RunPage = null, ResultsPage = null;
         internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null;
         internal DockPanel TitleArea = null, StatusLine = null;
+        public void InitializeComponent() { }
+    }
+    public partial class SettingsWindow
+    {
+        internal ComboBox LanguageCombo = null, ThemeCombo = null;
+        internal TextBlock LanguageHint = null, ShortcutHint = null, PageTitleText = null;
+        internal RadioButton NavGeneral = null, NavKeys = null, NavSceneKeys = null, NavCard = null;
+        internal ScrollViewer GeneralPage = null, KeysPage = null, SceneKeysPage = null, CardPage = null;
+        internal Border SidebarBorder = null;
+        internal Grid RootGrid = null, ContentGrid = null;
+        internal Button ResetAllButton = null;
+        internal StackPanel WindowRows = null, SceneRows = null;
         public void InitializeComponent() { }
     }
     public partial class CardTestWindow

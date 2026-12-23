@@ -9,6 +9,7 @@ using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using SkiaSharp.Views.WPF;
 using LightCalcs.Visualization;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI
 {
@@ -38,7 +39,7 @@ namespace LightCalcs.UI
 
         public ColourScaleBar()
         {
-            AutomationProperties.SetName(this, "Colour scale");
+            AutomationProperties.SetName(this, UiText.T("Colour scale"));
             _reset = Tool(new PackIcon { Width = 16, Height = 16, Kind = PackIconKind.Restore }, "Standard colour scale", "Back to the standard colour scale", () => Move(FalseColourScale.Standard, true));
             _unit = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) };
             _unit.SetResourceReference(StyleProperty, "Type.Caption");
@@ -81,15 +82,15 @@ namespace LightCalcs.UI
                 _dragged = 0;
                 if (_bands is FalseColourScale scale) ScaleChanged?.Invoke(scale, true);
             };
-            _bar.ToolTip = "Drag a handle to move the value 1 or 3000 lx to another colour";
+            _bar.ToolTip = UiText.T("Drag a handle to move the value 1 or 3000 lx to another colour");
             Update();
         }
 
         Button Tool(object content, string name, string tip, Action click)
         {
-            var b = new Button { Content = content, Cursor = Cursors.Arrow, ToolTip = tip };
-            if (content is string text) { b.Content = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(8, 0, 8, 0) }; b.Width = double.NaN; }
-            AutomationProperties.SetName(b, name);
+            var b = new Button { Content = content, Cursor = Cursors.Arrow, ToolTip = UiText.T(tip) };
+            if (content is string text) { b.Content = new TextBlock { Text = UiText.T(text), FontSize = 12, Margin = new Thickness(8, 0, 8, 0) }; b.Width = double.NaN; }
+            AutomationProperties.SetName(b, UiText.T(name));
             b.SetResourceReference(StyleProperty, "ViewerTool");
             b.Click += (s, e) => click();
             return b;
@@ -110,7 +111,7 @@ namespace LightCalcs.UI
             IsSeamless = isSeamless;
             IsLuminance = isLuminance && hasLuminance;
             _luminance.IsEnabled = hasLuminance;
-            _luminance.ToolTip = hasLuminance ? "Luminance: the light the surfaces reflect, cd/m²" : "Luminance needs normal lighting, where the surfaces' reflectances are known";
+            _luminance.ToolTip = UiText.T(hasLuminance ? "Luminance: the light the surfaces reflect, cd/m²" : "Luminance needs normal lighting, where the surfaces' reflectances are known");
             ToolTipService.SetShowOnDisabled(_luminance, true);
             Update();
         }

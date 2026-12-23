@@ -1,0 +1,303 @@
+<Window
+    x:Class="LightCalcs.UI.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:t="clr-namespace:LightCalcs.UI.Language"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    xmlns:ui="clr-namespace:LightCalcs.UI"
+    Title="{t:T 'Settings'}"
+    Width="860"
+    Height="640"
+    MinWidth="700"
+    MinHeight="420"
+    Background="{DynamicResource Window.Background}"
+    ShowInTaskbar="False"
+    TextOptions.TextFormattingMode="Display"
+    UseLayoutRounding="True"
+    WindowStartupLocation="CenterOwner">
+    <!--  The main window's frame and layout: sidebar with the sections, title area with the caption button, status line  -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome
+            CaptionHeight="52"
+            CornerRadius="0"
+            GlassFrameThickness="0,0,0,1"
+            NonClientFrameEdges="None"
+            ResizeBorderThickness="6"
+            UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!--  Palette + materials are inserted at runtime by ThemeManager; styles use DynamicResource  -->
+                <ResourceDictionary Source="pack://application:,,,/LightCalcs;component/UI/Themes/DarkTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/LightCalcs;component/UI/Themes/LightCalcsStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid
+        x:Name="RootGrid"
+        Background="{DynamicResource Window.Background}"
+        TextElement.FontFamily="{StaticResource Font.Text}"
+        TextElement.FontSize="{StaticResource FontSize.Body}"
+        TextElement.Foreground="{DynamicResource Text.Primary}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!--  ============ Sidebar ============  -->
+        <Border
+            x:Name="SidebarBorder"
+            MinWidth="212"
+            Background="{DynamicResource Sidebar.Material}"
+            BorderBrush="{DynamicResource Sidebar.Edge}"
+            BorderThickness="0,0,1,0">
+            <DockPanel LastChildFill="False">
+                <StackPanel
+                    Height="52"
+                    Margin="18,0,12,0"
+                    DockPanel.Dock="Top"
+                    Orientation="Horizontal">
+                    <Border
+                        Width="26"
+                        Height="26"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource Accent}"
+                        CornerRadius="7">
+                        <materialDesign:PackIcon
+                            Width="16"
+                            Height="16"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Text.OnAccent}"
+                            Kind="CogOutline" />
+                    </Border>
+                    <StackPanel Margin="20,0,0,0" VerticalAlignment="Center">
+                        <TextBlock FontWeight="SemiBold" Text="{t:T 'Settings'}" />
+                        <TextBlock
+                            FontSize="{StaticResource FontSize.Caption}"
+                            Foreground="{DynamicResource Text.Tertiary}"
+                            Text="LightCalcs" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel
+                    Margin="0,6,0,0"
+                    AutomationProperties.Name="{t:T 'Pages'}"
+                    DockPanel.Dock="Top"
+                    KeyboardNavigation.DirectionalNavigation="Cycle"
+                    KeyboardNavigation.TabNavigation="Once">
+                    <RadioButton
+                        x:Name="NavGeneral"
+                        AutomationProperties.Name="{t:T 'General'}"
+                        Checked="Nav_Checked"
+                        GroupName="SettingsNav"
+                        IsChecked="True"
+                        Style="{StaticResource SidebarItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="TuneVariant" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="{t:T 'General'}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton
+                        x:Name="NavKeys"
+                        AutomationProperties.Name="{t:T 'Keyboard shortcuts'}"
+                        Checked="Nav_Checked"
+                        GroupName="SettingsNav"
+                        Style="{StaticResource SidebarItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="KeyboardOutline" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="{t:T 'Keyboard shortcuts'}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton
+                        x:Name="NavSceneKeys"
+                        AutomationProperties.Name="{t:T 'Shortcuts of the 3D view'}"
+                        Checked="Nav_Checked"
+                        GroupName="SettingsNav"
+                        Style="{StaticResource SidebarItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="CubeOutline" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="{t:T 'Shortcuts of the 3D view'}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton
+                        x:Name="NavCard"
+                        AutomationProperties.Name="{t:T 'Graphics card'}"
+                        Checked="Nav_Checked"
+                        GroupName="SettingsNav"
+                        Style="{StaticResource SidebarItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="ExpansionCard" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="{t:T 'Graphics card'}" />
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!--  ============ Content column ============  -->
+        <Grid x:Name="ContentGrid" Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="52" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <DockPanel Background="Transparent">
+                <Button
+                    VerticalAlignment="Top"
+                    AutomationProperties.Name="{t:T 'Close'}"
+                    DockPanel.Dock="Right"
+                    IsCancel="True"
+                    Style="{StaticResource CaptionCloseButton}"
+                    ToolTip="{t:T 'Close'}">
+                    <materialDesign:PackIcon Width="14" Height="14" Kind="WindowClose" />
+                </Button>
+                <TextBlock
+                    x:Name="PageTitleText"
+                    Margin="24,0,12,0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource Type.Title}"
+                    Text="{t:T 'General'}"
+                    TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <Grid Grid.Row="1" Margin="24,6,14,0">
+                <ScrollViewer
+                    x:Name="GeneralPage"
+                    ui:Motion.Reveal="True"
+                    Style="{StaticResource PageScroll}">
+                    <StackPanel Margin="0,0,0,16">
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="LanguageCombo"
+                                        Width="180"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Language'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Language_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="English" Tag="en" />
+                                        <ComboBoxItem Content="Eesti" Tag="et" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Language'}" />
+                                        <TextBlock
+                                            x:Name="LanguageHint"
+                                            AutomationProperties.LiveSetting="Polite"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'The window opens again in the new language. The report has its own language choice.'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="ThemeCombo"
+                                        Width="180"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Appearance'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Theme_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="{t:T 'Dark appearance'}" />
+                                        <ComboBoxItem Content="{t:T 'Light appearance'}" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Appearance'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer
+                    x:Name="KeysPage"
+                    ui:Motion.Reveal="True"
+                    Style="{StaticResource PageScroll}"
+                    Visibility="Collapsed">
+                    <StackPanel Margin="0,0,0,16">
+                        <DockPanel Margin="0,0,0,10">
+                            <Button
+                                x:Name="ResetAllButton"
+                                VerticalAlignment="Center"
+                                Click="ResetAll_Click"
+                                Content="{t:T 'Restore all'}"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource Button.Plain}"
+                                ToolTip="{t:T 'Back to the standard keys everywhere'}" />
+                            <TextBlock
+                                Margin="4,0,12,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource Type.Secondary}"
+                                Text="{t:T 'Click the keys of an action to change them.'}"
+                                TextWrapping="Wrap" />
+                        </DockPanel>
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <StackPanel x:Name="WindowRows" />
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer
+                    x:Name="SceneKeysPage"
+                    ui:Motion.Reveal="True"
+                    Style="{StaticResource PageScroll}"
+                    Visibility="Collapsed">
+                    <StackPanel Margin="0,0,0,16">
+                        <TextBlock
+                            Margin="4,0,0,10"
+                            Style="{StaticResource Type.Secondary}"
+                            Text="{t:T 'They work after a click in the 3D view. ZF, ZE, ZA and the mouse always work as in Revit.'}"
+                            TextWrapping="Wrap" />
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <StackPanel x:Name="SceneRows" />
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer
+                    x:Name="CardPage"
+                    ui:Motion.Reveal="True"
+                    Style="{StaticResource PageScroll}"
+                    Visibility="Collapsed">
+                    <StackPanel Margin="0,0,0,16">
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <Button
+                                        VerticalAlignment="Center"
+                                        Click="CardTest_Click"
+                                        Content="{t:T 'Open the test'}"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Button.Secondary}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Graphics card test'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Which card this computer has and whether the pictures really use it, with a log to send on'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+            <!--  Tells what to press while keys are asked for, and why keys did not do: always in sight, wherever the list is  -->
+            <StackPanel
+                Grid.Row="2"
+                MinHeight="34"
+                Margin="24,6,24,6"
+                Orientation="Horizontal">
+                <materialDesign:PackIcon
+                    Width="15"
+                    Height="15"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Foreground="{Binding Foreground, ElementName=ShortcutHint}"
+                    Kind="InformationOutline" />
+                <TextBlock
+                    x:Name="ShortcutHint"
+                    VerticalAlignment="Center"
+                    AutomationProperties.LiveSetting="Polite"
+                    Foreground="{DynamicResource Text.Secondary}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

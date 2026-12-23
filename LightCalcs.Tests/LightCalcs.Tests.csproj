@@ -59,6 +59,10 @@
     <Compile Include="../Automation/Automation*.cs" />
     <!-- The zone rows: no WPF or Revit types -->
     <Compile Include="../UI/ViewModels/ZoneViewModel.cs" />
+    <!-- The window's languages and keyboard shortcuts: no WPF types -->
+    <Compile Include="../UI/Language/UiText.cs" />
+    <Compile Include="../UI/Language/EstonianTexts.cs" />
+    <Compile Include="../UI/Shortcuts/ShortcutMap.cs" />
   </ItemGroup>
 
   <!-- Computed test photometry of the project's test model (no real luminaire) -->

@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using LightCalcs.UI.ViewModels;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI
 {
@@ -120,8 +121,8 @@ namespace LightCalcs.UI
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = title,
-                Filter = "Images (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
+                Title = UiText.T(title),
+                Filter = UiText.T("Images (*.png;*.jpg;*.jpeg)") + "|*.png;*.jpg;*.jpeg",
                 CheckFileExists = true,
                 Multiselect = several
             };
@@ -160,7 +161,7 @@ namespace LightCalcs.UI
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Save the report",
+                Title = UiText.T("Save the report"),
                 Filter = "PDF (*.pdf)|*.pdf",
                 DefaultExt = ".pdf",
                 InitialDirectory = _vm.DefaultFolder(),
@@ -173,28 +174,28 @@ namespace LightCalcs.UI
             var button = sender as Button;
             if (button != null) button.IsEnabled = false;
             OpenButton.Visibility = Visibility.Collapsed;
-            ExportStatus.Text = "Saving the report…";
+            ExportStatus.Text = UiText.T("Saving the report…");
             Cursor = Cursors.Wait;
             try
             {
                 int pages = await _vm.ExportAsync(dialog.FileName, CsvCheck.IsChecked == true);
                 _lastPdf = dialog.FileName;
-                ExportStatus.Text = $"Saved {pages} page{(pages == 1 ? "" : "s")}: {dialog.FileName}" +
-                    (CsvCheck.IsChecked == true ? " (and CSV tables)" : "");
+                ExportStatus.Text = UiText.T($"Saved {pages} page{(pages == 1 ? "" : "s")}: {dialog.FileName}" +
+                    (CsvCheck.IsChecked == true ? " (and CSV tables)" : ""));
                 OpenButton.Visibility = Visibility.Visible;
             }
             catch (IOException ex)
             {
-                ExportStatus.Text = "Could not write the file. Is it open in another program? " + ex.Message;
+                ExportStatus.Text = UiText.T("Could not write the file. Is it open in another program? " + ex.Message);
             }
             catch (UnauthorizedAccessException)
             {
-                ExportStatus.Text = "That folder cannot be written to. Choose another one.";
+                ExportStatus.Text = UiText.T("That folder cannot be written to. Choose another one.");
             }
             catch (Exception ex)
             {
                 IO.FileLogger.Log($"Report export failed: {ex}");
-                ExportStatus.Text = "The report could not be saved: " + ex.Message;
+                ExportStatus.Text = UiText.T("The report could not be saved: " + ex.Message);
             }
             finally
             {
@@ -212,7 +213,7 @@ namespace LightCalcs.UI
             }
             catch (Exception ex)
             {
-                ExportStatus.Text = "The PDF could not be opened: " + ex.Message;
+                ExportStatus.Text = UiText.T("The PDF could not be opened: " + ex.Message);
             }
         }
 

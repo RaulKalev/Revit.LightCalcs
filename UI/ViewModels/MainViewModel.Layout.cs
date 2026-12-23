@@ -12,6 +12,7 @@ using LightCalcs.Domain;
 using LightCalcs.IO;
 using LightCalcs.Report;
 using LightCalcs.Revit;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -39,7 +40,7 @@ namespace LightCalcs.UI.ViewModels
             List<string> missed = option.Assessment.Results.Where(r => !r.Passed).Select(r => $"{r.Name} {r.Value} ({r.Target})").ToList();
             if (missed.Count > 0) Detail += ". Not met: " + string.Join("; ", missed);
             RoomOutcome outcome = option.Assessment.Outcome;
-            Verdict = CriteriaEvaluator.OutcomeText(outcome, new ReportText(ReportLanguage.English));
+            Verdict = CriteriaEvaluator.OutcomeText(outcome, UiText.ReportWords);
             IsPassed = outcome == RoomOutcome.Pass;
             IsFailed = outcome == RoomOutcome.Fail;
         }
