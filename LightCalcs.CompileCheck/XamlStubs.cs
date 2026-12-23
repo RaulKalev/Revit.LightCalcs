@@ -61,6 +61,13 @@ namespace LightCalcs.UI
         internal Button AgainButton = null, CopyButton = null, FolderButton = null;
         public void InitializeComponent() { }
     }
+    public partial class LibraryWindow
+    {
+        internal SkiaSharp.Views.WPF.SKElement PolarCanvas = null;
+        internal DataGrid LuminaireList = null;
+        internal TextBox SearchBox = null;
+        public void InitializeComponent() { }
+    }
     public partial class ReportWindow
     {
         internal SkiaSharp.Views.WPF.SKElement PreviewCanvas = null;

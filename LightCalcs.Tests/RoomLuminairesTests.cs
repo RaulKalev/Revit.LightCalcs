@@ -79,10 +79,34 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void ALightFile_IsNotCarriedToAnotherProject_ButTheMountingIs()
+        {
+            var library = new List<LuminaireTypeMapping> { Type("old.ldt", 90) };           // settings from before: no project known
+            LuminaireTypeMapping In(string key) => LuminaireTypeMapping.InProject(library, key).Single();
+            Assert.Equal(("", 0), (In("A").PhotometricFilePath, In("A").PhotometryTurnDeg));
+
+            Type("a.ldt", 90, false, MountingType.WallMounted).KeepIn(library, "A");
+            Assert.Equal("A", Assert.Single(library).ProjectKey);
+            Assert.Equal(("a.ldt", 90), (In("a").PhotometricFilePath, In("a").PhotometryTurnDeg));
+            Assert.Equal(("", 0, MountingType.WallMounted), (In("B").PhotometricFilePath, In("B").PhotometryTurnDeg, In("B").Mounting));
+            Assert.Null(In("B").ProjectKey);
+            Assert.Equal("", new LightCalcsProject { ProjectKey = "B" }.KnownMappings(library).Single().PhotometricFilePath);
+
+            // Each project keeps its own; no file does not replace one
+            Type("b.ldt").KeepIn(library, "B");
+            Type("").KeepIn(library, "A");
+            Assert.Equal(("a.ldt", "b.ldt", ""), (In("A").PhotometricFilePath, In("B").PhotometricFilePath, In("C").PhotometricFilePath));
+
+            LuminaireTypeMapping.CopyProject(library, "A", "A2");                           // Save As
+            Assert.Equal(("a.ldt", "a.ldt"), (In("A").PhotometricFilePath, In("A2").PhotometricFilePath));
+        }
+
+        [Fact]
         public void NewLuminaires_StartFromTheProjectsLightFile_ThenTheLibrarys()
         {
             var library = new[] { Type("library.ldt"), new LuminaireTypeMapping { TypeKey = "Other : X", PhotometricFilePath = "x.ies" } };
             LightCalcsProject p = Project(Type(""), Type("project.ldt", 180));
+            foreach (LuminaireTypeMapping m in library) m.ProjectKey = p.ProjectKey;
             var known = p.KnownMappings(library);
             Assert.Equal("project.ldt", known.Single(m => m.TypeKey == "Exit : 3W").PhotometricFilePath);
             Assert.Equal("x.ies", known.Single(m => m.TypeKey == "Other : X").PhotometricFilePath);

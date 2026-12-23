@@ -291,6 +291,8 @@ namespace LightCalcs.UI.ViewModels
             {
                 _project.ProjectKey = key;
                 _project.ProjectName = name;
+                LuminaireTypeMapping.CopyProject(_savedMappings, oldKey, key);
+                ScheduleSave();
                 ProjectStore.Save(_project);
                 if (!string.IsNullOrEmpty(oldKey) && oldKey.IndexOfAny(new[] { '\\', '/' }) < 0)
                     try { System.IO.File.Delete(ProjectStore.PathFor(oldKey)); } catch { }
@@ -1720,8 +1722,15 @@ namespace LightCalcs.UI.ViewModels
             };
         }
 
-        /// <summary>What new luminaires start from: the settings of their type in this project, else in the user's library.</summary>
-        private List<LuminaireTypeMapping> KnownMappings() => _project?.KnownMappings(_savedMappings) ?? _savedMappings;
+        /// <summary>The folder of light files the user linked (the same in every project); empty = none.</summary>
+        public string LuminaireLibraryFolder
+        {
+            get => _userSettings.LuminaireLibraryFolder ?? "";
+            set { _userSettings.LuminaireLibraryFolder = value ?? ""; OnPropertyChanged(nameof(LuminaireLibraryFolder)); ScheduleSave(); }
+        }
+
+        /// <summary>What new luminaires start from: the settings of their type in this project; the light file is never another project's.</summary>
+        private List<LuminaireTypeMapping> KnownMappings() => _project?.KnownMappings(_savedMappings) ?? LuminaireTypeMapping.InProject(_savedMappings, null);
 
         /// <summary>
         /// Keeps the settings of every type in the list, so a type that leaves it (all its luminaires deleted,
@@ -1729,13 +1738,7 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         private void RememberMappings()
         {
-            foreach (LuminaireGroupViewModel g in LuminaireGroups)
-            {
-                LuminaireTypeMapping m = g.GetMapping();
-                LuminaireTypeMapping kept = m.WithFileOf(_savedMappings.FirstOrDefault(x => x.TypeKey == m.TypeKey)).Clone();
-                _savedMappings.RemoveAll(x => x.TypeKey == m.TypeKey);
-                _savedMappings.Add(kept);
-            }
+            foreach (LuminaireGroupViewModel g in LuminaireGroups) g.GetMapping().KeepIn(_savedMappings, _project?.ProjectKey);
         }
 
         /// <summary>Shows <paramref name="groups"/> as the luminaire list; the selected type stays selected.</summary>

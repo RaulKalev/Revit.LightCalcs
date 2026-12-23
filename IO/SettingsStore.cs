@@ -16,6 +16,9 @@ namespace LightCalcs.IO
     {
         public AnalysisSettings AnalysisSettings { get; set; } = new AnalysisSettings();
         public List<LuminaireTypeMapping> LuminaireMappings { get; set; } = new List<LuminaireTypeMapping>();
+
+        /// <summary>The folder of the user's light files, shown in the luminaire library; empty = none linked.</summary>
+        public string LuminaireLibraryFolder { get; set; } = "";
     }
 
     /// <summary>

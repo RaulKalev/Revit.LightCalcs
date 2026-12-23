@@ -377,18 +377,18 @@ namespace LightCalcs.UI
         private void ChoosePhotometry_Click(object sender, RoutedEventArgs e)
         {
             if (!((sender as FrameworkElement)?.DataContext is LuminaireGroupViewModel row)) return;
-            var dialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = UiText.T("Light distribution of {0}", row.DisplayName),
-                Filter = UiText.T("Photometric files (*.ies;*.ldt)") + "|*.ies;*.ldt",
-                CheckFileExists = true
-            };
-            if (row.PhotometricFilePath.Length > 0)
-            {
-                string dir = System.IO.Path.GetDirectoryName(row.PhotometricFilePath);
-                if (System.IO.Directory.Exists(dir)) dialog.InitialDirectory = dir;
-            }
-            if (dialog.ShowDialog(this) == true) row.PhotometricFilePath = dialog.FileName;
+            // Without a linked folder there is nothing to choose from but the disk
+            if (_vm.LuminaireLibraryFolder.Length > 0) { OpenLibrary(row); return; }
+            string file = LibraryWindow.AskFile(this, row);
+            if (file != null) row.PhotometricFilePath = file;
+        }
+
+        private void LuminaireLibrary_Click(object sender, RoutedEventArgs e) => OpenLibrary(_vm.SelectedLuminaireGroup);
+
+        private void OpenLibrary(LuminaireGroupViewModel type)
+        {
+            var library = new LibraryWindow(_vm, type) { Owner = this };
+            if (library.ShowDialog() == true && type != null) type.PhotometricFilePath = library.ChosenFile;
         }
 
         // ============ Model page ============

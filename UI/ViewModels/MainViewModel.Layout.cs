@@ -269,9 +269,7 @@ namespace LightCalcs.UI.ViewModels
             }
             else
             {
-                LuminaireTypeMapping kept = type.GetMapping().Clone();
-                _savedMappings.RemoveAll(m => m.TypeKey == kept.TypeKey);
-                _savedMappings.Add(kept);
+                type.GetMapping().KeepIn(_savedMappings, _project?.ProjectKey);
                 ShareLightFile(type);
                 ScheduleSave();
             }

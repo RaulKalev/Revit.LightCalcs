@@ -166,7 +166,7 @@ namespace LightCalcs.Report
             if (noPower.Count > 0 && report.NoPowerNoted.Add(string.Join("\n", noPower))) b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = string.Format(Inv, t.MissingPower, string.Join(", ", noPower)) });
         }
 
-        static List<KeyValuePair<string, string>> ArticleItems(LuminaireArticle a, ReportText t, bool full)
+        internal static List<KeyValuePair<string, string>> ArticleItems(LuminaireArticle a, ReportText t, bool full)
         {
             var items = new List<KeyValuePair<string, string>>();
             void KV(string k, string v) { if (!string.IsNullOrWhiteSpace(v) && v != "–") items.Add(new KeyValuePair<string, string>(k, v)); }
@@ -179,7 +179,7 @@ namespace LightCalcs.Report
             if (!full) return items;
             PhotometricData d = a.Photometry?.Result?.Data;
             KV(t.Efficacy, PerWatt(a.Efficacy));
-            KV(t.ColorTemperature, int.TryParse(a.ColorTemperature, out int _) ? a.ColorTemperature + " K" : a.ColorTemperature);
+            KV(t.ColorTemperature, a.ColorTemperature);
             KV(t.ColorRendering, a.ColorRendering);
             if (d != null)
             {

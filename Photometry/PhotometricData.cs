@@ -183,6 +183,11 @@ namespace LightCalcs.Photometry
         public double LuminousLengthM { get; set; }
         public double LuminousHeightM { get; set; }
 
+        /// <summary>Outer size of the luminaire in metres, only to be shown; 0 = not given (IES files have none). Width 0 with a length = a diameter.</summary>
+        public double HousingLengthM { get; set; }
+        public double HousingWidthM { get; set; }
+        public double HousingHeightM { get; set; }
+
         /// <summary>The symmetry the file declares.</summary>
         public PhotometricSymmetry Symmetry { get; set; } = PhotometricSymmetry.Unknown;
 

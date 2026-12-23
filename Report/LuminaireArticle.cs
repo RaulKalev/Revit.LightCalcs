@@ -47,30 +47,44 @@ namespace LightCalcs.Report
 
         public static LuminaireArticle Of(ComputeSource s)
         {
-            string path = s.Mapping?.PhotometricFilePath ?? "";
-            var a = new LuminaireArticle
-            {
-                TypeName = string.IsNullOrEmpty(s.TypeName) ? s.Mapping?.TypeKey ?? "" : s.TypeName,
-                FilePath = path,
-                IsWallMounted = s.Mapping?.Mounting == MountingType.WallMounted,
-                Photometry = path.Length == 0 ? null : PhotometryLibrary.Load(path)
-            };
+            string path = s.Mapping?.PhotometricFilePath ?? "", type = string.IsNullOrEmpty(s.TypeName) ? s.Mapping?.TypeKey ?? "" : s.TypeName;
+            LuminaireArticle a = Of(path, path.Length == 0 ? null : PhotometryLibrary.Load(path), type);
+            a.TypeName = type;
+            a.IsWallMounted = s.Mapping?.Mounting == MountingType.WallMounted;
+            if (!a.IsWallMounted && a.Photometry?.Distribution != null) a.Glare = GlareTable.For(a.Photometry);
+            return a;
+        }
+
+        /// <summary>The product of a light file alone, without a type in the model; its name is the file's when the file gives none.</summary>
+        /// <param name="withGlare">Also works out UGR, which takes much longer than the rest.</param>
+        public static LuminaireArticle OfFile(string path, LoadedPhotometry photometry, bool withGlare)
+        {
+            LuminaireArticle a = Of(path, photometry, Path.GetFileNameWithoutExtension(path));
+            if (withGlare && photometry?.Distribution != null) a.Glare = GlareTable.For(photometry);
+            return a;
+        }
+
+        static LuminaireArticle Of(string path, LoadedPhotometry photometry, string fallbackName)
+        {
+            var a = new LuminaireArticle { FilePath = path, Photometry = photometry };
             PhotometricData d = a.Data;
-            if (d == null || a.Photometry.Distribution == null) { a.Name = a.TypeName; return a; }
+            if (d == null || a.Photometry.Distribution == null) { a.Name = fallbackName; return a; }
 
             string Meta(params string[] keys) => keys.Select(k => d.Metadata.TryGetValue(k, out string v) ? OneLine(v) : "").FirstOrDefault(v => v.Length > 0) ?? "";
             a.Manufacturer = Meta("MANUFAC");
             a.ArticleNumber = Meta("LUMCAT");
+            // Some makers' programs write the name of the field where no number was given
+            if (string.Equals(a.ArticleNumber, "luminaire number", StringComparison.OrdinalIgnoreCase)) a.ArticleNumber = "";
             a.Name = Meta("LUMINAIRE");
-            if (a.Name.Length == 0) a.Name = a.TypeName;
+            if (a.Name.Length == 0) a.Name = fallbackName;
             PhotometricLampSet set = d.LampSets?.FirstOrDefault();
             a.Lamp = set != null ? OneLine((set.LampCount > 1 ? set.LampCount.ToString(Inv) + " × " : "") + set.LampType) : Meta("LAMP");
             a.ColorTemperature = OneLine(set?.ColorTemperature);
+            if (int.TryParse(a.ColorTemperature, NumberStyles.None, Inv, out int _)) a.ColorTemperature += " K";
             a.ColorRendering = OneLine(set?.ColorRendering);
             a.PowerW = d.InputPowerW > 0 ? d.InputPowerW : null;
             a.FluxLm = a.Photometry.Distribution.FluxLm();
             a.ImagePath = PictureBeside(path);
-            if (!a.IsWallMounted) a.Glare = GlareTable.For(a.Photometry);
             return a;
         }
 

@@ -30,7 +30,8 @@ VIEWS = [(os.path.join(UI, 'MainWindow.xaml'), os.path.join(UI, 'MainWindow.xaml
          (os.path.join(UI, 'SceneViewerControl.xaml'), os.path.join(UI, 'SceneViewerControl.xaml.cs')),
          (os.path.join(UI, 'ReportWindow.xaml'), os.path.join(UI, 'ReportWindow.xaml.cs')),
          (os.path.join(UI, 'SettingsWindow.xaml'), os.path.join(UI, 'SettingsWindow.xaml.cs')),
-         (os.path.join(UI, 'CardTestWindow.xaml'), os.path.join(UI, 'CardTestWindow.xaml.cs'))]
+         (os.path.join(UI, 'CardTestWindow.xaml'), os.path.join(UI, 'CardTestWindow.xaml.cs')),
+         (os.path.join(UI, 'LibraryWindow.xaml'), os.path.join(UI, 'LibraryWindow.xaml.cs'))]
 STUBS = os.path.join(ROOT, 'LightCalcs.CompileCheck', 'XamlStubs.cs')
 ICONS_OUT = os.path.join(ROOT, 'LightCalcs.CompileCheck', 'XamlIcons.g.cs')
 
@@ -147,7 +148,7 @@ for xaml, cs in VIEWS:
         if target_types.get(m.group(2)) != want:
             problems.append(f'{name}: {m.group(1)} {m.group(2)} must target {want}')
 
-    handler_attrs = r'Click|Checked|Unchecked|MouseDown|MouseMove|MouseUp|MouseWheel|PaintSurface|DragCompleted|MouseLeftButtonDown|KeyDown|LostKeyboardFocus|SizeChanged|SelectionChanged'
+    handler_attrs = r'Click|Checked|Unchecked|MouseDown|MouseMove|MouseUp|MouseWheel|PaintSurface|DragCompleted|MouseLeftButtonDown|KeyDown|LostKeyboardFocus|SizeChanged|SelectionChanged|MouseDoubleClick'
     for m in re.finditer(r'\b(?:' + handler_attrs + r')="(\w+)"', text):
         if not re.search(r'void\s+' + m.group(1) + r'\s*\(', code):
             problems.append(f'{name}: event handler {m.group(1)} is missing from {rel(cs)}')

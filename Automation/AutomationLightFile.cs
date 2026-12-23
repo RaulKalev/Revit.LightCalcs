@@ -50,9 +50,10 @@ namespace LightCalcs.Automation
         /// <summary>
         /// Gives the type the file in <paramref name="project"/> (null when it has no areas yet) and in the user's
         /// <paramref name="library"/>, and returns the answer. <paramref name="inModel"/>: the luminaire types loaded in
-        /// the model, placed or not, with the settings they have now.
+        /// the model, placed or not, with the settings they have now. <paramref name="projectKey"/>: the model, because the
+        /// library's light files belong to the project they were chosen in.
         /// </summary>
-        public JObject ApplyTo(LightCalcsProject project, List<LuminaireTypeMapping> library, IReadOnlyCollection<LuminaireTypeGroup> inModel)
+        public JObject ApplyTo(LightCalcsProject project, List<LuminaireTypeMapping> library, IReadOnlyCollection<LuminaireTypeGroup> inModel, string projectKey)
         {
             LuminaireTypeGroup group = inModel.FirstOrDefault(g => g.TypeKey == Type)
                 ?? inModel.FirstOrDefault(g => string.Equals(g.TypeKey, Type, StringComparison.OrdinalIgnoreCase))
@@ -66,15 +67,9 @@ namespace LightCalcs.Automation
             mapping.PhotometryTurnDeg = TurnDeg ?? turnBefore;
 
             List<AnalysisArea> changed = project?.ShareLightFile(mapping, null) ?? new List<AnalysisArea>();
-            LuminaireTypeMapping kept = library.FirstOrDefault(m => m.TypeKey == mapping.TypeKey);
-            if (kept == null)
-            {
-                kept = mapping.Clone();
-                kept.IsLeftOut = false;
-                library.Add(kept);
-            }
-            kept.PhotometricFilePath = mapping.PhotometricFilePath;
-            kept.PhotometryTurnDeg = mapping.PhotometryTurnDeg;
+            LuminaireTypeMapping kept = mapping.Clone();
+            kept.IsLeftOut = false;
+            kept.KeepIn(library, projectKey);
 
             JObject row = TypeRow(new LuminaireTypeGroup { TypeKey = group.TypeKey, Mapping = mapping, Instances = group.Instances }, false);
             PhotometricData data = PhotometryLibrary.Load(FilePath).Result.Data;

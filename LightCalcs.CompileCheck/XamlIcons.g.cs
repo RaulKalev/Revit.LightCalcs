@@ -10,6 +10,7 @@ namespace LightCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.ArrowCollapseDown,
             MaterialDesignThemes.Wpf.PackIconKind.ArrowRight,
             MaterialDesignThemes.Wpf.PackIconKind.AutoFix,
+            MaterialDesignThemes.Wpf.PackIconKind.BookOpenVariant,
             MaterialDesignThemes.Wpf.PackIconKind.CameraOutline,
             MaterialDesignThemes.Wpf.PackIconKind.CeilingLight,
             MaterialDesignThemes.Wpf.PackIconKind.ChartBoxOutline,

@@ -927,6 +927,7 @@
                                 ToolTip="{t:T 'Click luminaires in linked Revit models one by one (this window hides while you pick). For the luminaires of whole rooms, tick the model below instead'}"
                                 Content="{t:T 'Pick in links'}" />
                             <Button
+                                Margin="0,0,8,0"
                                 AutomationProperties.Name="{t:T 'Refresh luminaires from the model'}"
                                 Click="RefreshLuminaires_Click"
                                 IsEnabled="{Binding CanRefreshLuminaires}"
@@ -935,6 +936,15 @@
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
                                     <TextBlock Text="{t:T 'Refresh'}" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Click="LuminaireLibrary_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'The light files of a folder you link, with the data of each luminaire. Choose one there for the selected type'}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="BookOpenVariant" Style="{StaticResource ButtonIconLabel}" />
+                                    <TextBlock Text="{t:T 'Luminaire library'}" />
                                 </StackPanel>
                             </Button>
                         </WrapPanel>

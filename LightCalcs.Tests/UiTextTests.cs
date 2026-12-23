@@ -45,6 +45,10 @@ namespace LightCalcs.Tests
         public void PlaceLeftOutOfATranslationHoldsOnlyAnEnding() => Assert.Contains("12 m²", UiText.T("6 luminaires · 12 m²"));
 
         [Fact]
+        public void TextPutTogetherFromParts() => Assert.Equal("5 valgusfaili 742-st, 3 ei saa kasutada; 171 ühesugust koopiat jäeti välja",
+            UiText.T("5 of 742 light files, 3 cannot be used; 171 identical copies not shown"));
+
+        [Fact]
         public void RoomTypesHaveTheirOwnNames()
         {
             foreach (RoomProfile p in RoomProfiles.All) Assert.False(string.IsNullOrWhiteSpace(UiText.T(p.Name)));

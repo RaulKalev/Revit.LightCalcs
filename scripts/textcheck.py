@@ -20,7 +20,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 TABLE = os.path.join(ROOT, 'UI', 'Language', 'EstonianTexts.cs')
 
 # The same in every language
-SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', '×', '3D', 'A4', 'A3', 'English', 'Eesti', 'cd/m²', 'lm', 'Segoe UI', 'Arial', 'E lx', 'Eesti keel'}
+SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', '×', '3D', 'A4', 'A3', 'English', 'Eesti', 'cd/m²', 'lm', 'Segoe UI', 'Arial', 'E lx', 'Eesti keel', 'lm/W'}
 
 # Code whose texts reach the window
 SOURCES = ['UI/*.cs', 'UI/Shortcuts/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs', 'Domain/RunPreflight.cs', 'Domain/WallLineGroup.cs', 'Domain/IfcWallBuilder.cs',
@@ -44,13 +44,13 @@ DEVELOPER = {
     '{0} {1}, LightCalcs build {2}', 'could not be read: {0}', ', driver {0}.{1}.{2}.{3}', '{0}, {1} MB of its own{2}', 'Drawn by {0} (Direct3D {1})',
     'NOT drawn by a graphics card but by the processor ({0})',
     # parts of a text that is in the table whole
-    ' is', 's are', ' or ', ', nor any above it.', 'average', 'uniformity', 'cylindrical', 'walls', 'ceiling',
+    ', {0} cannot be used', '; {0} identical copies not shown', ' is', 's are', ' or ', ', nor any above it.', 'average', 'uniformity', 'cylindrical', 'walls', 'ceiling',
     'This family is placed on a ceiling, and there is none {0} above the floor', '. The ceiling is at {0}: enter that as the mounting height.',
     # numbers with units only
     '{0} cm', '{0} m²', '{0}, {1} m²', '{0} m² · {1} {2}', ' · {0} m²', '{0} luminaire{1}{2}',
     ' centre line', 'Zone {0}{1}',
 }
-DEVELOPER_TEXT = re.compile(r'(Ctrl|Alt|Shift)\+|(Page|Scene)[A-Z]\w+$|(Left|Right|Up|Down|Home|End|Insert|Delete|Space| arrow)$|/select,|static const float|\ncbuffer|--background|Progress\\s|\[LightCalcs\]|\'\{0\}\' \{1\} m², \{2\} pts')
+DEVELOPER_TEXT = re.compile(r'(Text|Surface|Accent|Status)\.\w+$|(Ctrl|Alt|Shift)\+|(Page|Scene)[A-Z]\w+$|(Left|Right|Up|Down|Home|End|Insert|Delete|Space| arrow)$|/select,|static const float|\ncbuffer|--background|Progress\\s|\[LightCalcs\]|\'\{0\}\' \{1\} m², \{2\} pts')
 
 ATTRIBUTE = re.compile(r'(?<![\w.:])(Text|Content|Header|ToolTip|Title|Tag|AutomationProperties\.Name|AutomationProperties\.HelpText)="([^"{][^"]*)"')
 SETTER = re.compile(r'(Property="(?:Text|ToolTip|Content|Header|AutomationProperties\.Name)"\s+Value)="([^"{][^"]*)"')
