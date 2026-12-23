@@ -110,7 +110,7 @@ The same area is also written room by room (`rooms.pdf`, `rooms_pNN.png`, with a
 
 `TaskAreaTests.cs` covers the room types, the points and outlines of task areas, their verdict and that of their surroundings, walls and ceiling, the report and the automation. `RoomLightingTests.cs` compares the calculated values with `scripts/room_reference.py areas` (a minute or two; `areas 200000` takes 10 s).
 
-`PhotometricFileTests.cs` covers the IES and EULUMDAT readers: files written from a known intensity function in every symmetry and read back at every angle, factors and units, damaged files, and the flux against closed forms. `LuminaireLibraryTests.cs` covers the linked folder: subfolders, files that cannot be used, changed files, the search and the data sheet.
+`PhotometricFileTests.cs` covers the IES and EULUMDAT readers: files written from a known intensity function in every symmetry and read back at every angle, factors and units, damaged files, and the flux against closed forms. `LuminaireLibraryTests.cs` covers the linked folder: subfolders, files that cannot be used, identical copies, changed files, the search and the data sheet.
 
 ### Adding a built-in scenario
 

@@ -111,8 +111,9 @@ namespace LightCalcs.UI.ViewModels
             get
             {
                 if (_status.Length > 0 || !HasFolder) return _status;
-                int shown = Luminaires.Count, bad = _all.Count(l => l.Problem != null);
-                return (shown == _all.Count ? $"{shown} light files" : $"{shown} of {_all.Count} light files") + (bad > 0 ? $", {bad} cannot be used" : "");
+                int shown = Luminaires.Count, bad = _all.Count(l => l.Problem != null), copies = _all.Sum(l => l.Copies.Count);
+                return (shown == _all.Count ? $"{shown} light files" : $"{shown} of {_all.Count} light files") + (bad > 0 ? $", {bad} cannot be used" : "")
+                    + (copies > 0 ? $"; {copies} identical copies not shown" : "");
             }
         }
 
@@ -166,7 +167,7 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(Manufacturers));
             SelectedManufacturer = maker;
             OnPropertyChanged(nameof(Luminaires));
-            Selected = all.FirstOrDefault(l => string.Equals(l.FilePath, _preferred, StringComparison.OrdinalIgnoreCase) && IsShown(l));
+            Selected = all.FirstOrDefault(l => l.IsFile(_preferred) && IsShown(l));
         }
 
         // ---- The chosen luminaire

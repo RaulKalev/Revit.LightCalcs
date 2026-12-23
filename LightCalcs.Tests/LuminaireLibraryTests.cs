@@ -46,6 +46,20 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void FilesWithTheSameContent_AreListedOnce_AndFoundByEitherFolder()
+        {
+            string copy = Path.Combine(_root, "Maker", "same.ldt");
+            File.Copy(Path.Combine(_root, "a.ldt"), copy);
+            LibraryLuminaire a = Read().Single(l => l.IsFile(copy));
+            Assert.Equal(Path.Combine(_root, "a.ldt"), a.FilePath);
+            Assert.Equal(new[] { copy }, a.Copies);
+            Assert.True(a.Matches("same.ldt", ""));
+            Assert.False(a.Matches("LightCalcsLibrary_", ""));      // the library's own folder is not searched
+            File.Delete(copy);
+            Assert.Empty(Read().Single(l => l.FileName == "a.ldt").Copies);
+        }
+
+        [Fact]
         public void AChangedFileIsReadAgain()
         {
             Assert.NotNull(Read().Single(l => l.FileName == "broken.ldt").Problem);

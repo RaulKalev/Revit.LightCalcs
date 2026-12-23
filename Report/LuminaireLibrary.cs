@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using LightCalcs.Photometry;
@@ -29,7 +30,15 @@ namespace LightCalcs.Report
         /// <summary>Why the file cannot be used, or null.</summary>
         public string Problem { get; private set; }
 
+        /// <summary>Other files of the folder with the very same content; the list shows them as this one.</summary>
+        public IReadOnlyList<string> Copies { get; internal set; } = new string[0];
+
+        /// <summary>Whether <paramref name="path"/> is this file or one of its copies.</summary>
+        public bool IsFile(string path) => string.Equals(FilePath, path, StringComparison.OrdinalIgnoreCase) || Copies.Contains(path, StringComparer.OrdinalIgnoreCase);
+
+        internal string ContentHash { get; private set; } = "";
         string _search = "";
+        int _rootLength;
 
         internal static LibraryLuminaire Of(string root, string path)
         {
@@ -43,17 +52,29 @@ namespace LightCalcs.Report
                 Subfolder = folder.Length > root.Length ? folder.Substring(root.Length).Trim('\\', '/') : "",
                 Name = a.Name, Manufacturer = a.Manufacturer, ArticleNumber = a.ArticleNumber, ColorTemperature = a.ColorTemperature,
                 FluxLm = a.FluxLm, PowerW = a.PowerW, Efficacy = a.Efficacy,
-                Problem = a.Photometry.Problem
+                Problem = a.Photometry.Problem,
+                ContentHash = a.Photometry.Problem == null ? Hash(path) : ""
             };
+            l._rootLength = root.Length;
             l._search = string.Join("\n", l.Name, l.Manufacturer, l.ArticleNumber, l.Subfolder, l.FileName);
             return l;
         }
 
-        /// <summary>Whether every word of <paramref name="search"/> is in the name, manufacturer, article number, folder or file name.</summary>
+        static string Hash(string path)
+        {
+            try
+            {
+                using (SHA256 sha = SHA256.Create())
+                using (FileStream s = File.OpenRead(path)) return Convert.ToBase64String(sha.ComputeHash(s));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return ""; }       // then it is a file of its own
+        }
+
+        /// <summary>Whether every word of <paramref name="search"/> is in the name, manufacturer, article number, folder or file name (also of a copy).</summary>
         public bool Matches(string search, string manufacturer) =>
             (string.IsNullOrEmpty(manufacturer) || string.Equals(Manufacturer, manufacturer, StringComparison.OrdinalIgnoreCase)) &&
             (search ?? "").Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-                .All(w => _search.IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0);
+                .All(w => _search.IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0 || Copies.Any(c => c.IndexOf(w, Math.Min(_rootLength, c.Length), StringComparison.CurrentCultureIgnoreCase) >= 0));
     }
 
     /// <summary>
@@ -71,8 +92,8 @@ namespace LightCalcs.Report
         static readonly ConcurrentDictionary<string, Entry> Known = new ConcurrentDictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// Reads every light file under <paramref name="folder"/>, in name order. Files that cannot be used are in the list with
-        /// their problem. Reports how many of how many files are read.
+        /// Reads every light file under <paramref name="folder"/>, in name order. Files with the same content are listed once (makers'
+        /// packages hold the same file in several folders). Files that cannot be used are in the list with their problem. Reports how many of how many files are read.
         /// </summary>
         public static List<LibraryLuminaire> Read(string folder, CancellationToken cancel, Action<int, int> progress = null)
         {
@@ -85,7 +106,14 @@ namespace LightCalcs.Report
                 read[i] = One(folder, files[i]);
                 progress?.Invoke(Interlocked.Increment(ref done), files.Count);
             });
-            return read.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(l => l.FilePath, StringComparer.OrdinalIgnoreCase).ToList();
+            var once = new List<LibraryLuminaire>();
+            foreach (IGrouping<string, LibraryLuminaire> same in read.GroupBy(l => l.ContentHash.Length > 0 ? l.ContentHash : l.FilePath))
+            {
+                List<LibraryLuminaire> copies = same.OrderBy(l => l.FilePath, StringComparer.OrdinalIgnoreCase).ToList();
+                copies[0].Copies = copies.Skip(1).Select(l => l.FilePath).ToArray();
+                once.Add(copies[0]);
+            }
+            return once.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(l => l.FilePath, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         static LibraryLuminaire One(string root, string path)
