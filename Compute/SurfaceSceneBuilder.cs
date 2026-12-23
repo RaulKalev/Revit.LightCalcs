@@ -276,7 +276,7 @@ namespace LightCalcs.Compute
             int face = -1 - 3 * (scene.Pieces.Count + 1);
             void Add(Vec3 centre, Vec3 u, Vec3 v, Vec3 normal, ScenePart part, bool ellipse, int id) => scene.Pieces.Add(new ScenePiece
             {
-                At = centre - u * 0.5 - v * 0.5, U = u, V = v, Normal = normal, Part = part, Room = room, Face = id, ElementId = m.Source.ElementId, IsRound = ellipse, AreaM2 = u.Length * v.Length
+                At = centre - u * 0.5 - v * 0.5, U = u, V = v, Normal = normal, Part = part, Room = room, Face = id, LuminaireKey = m.Source.LuminaireKey, IsRound = ellipse, AreaM2 = u.Length * v.Length
             });
             Add(front, m.C0 * a, m.C90 * b, m.Axis, ScenePart.LuminousOpening, round, face);
             Add(back, m.C0 * a, m.C90 * b, -m.Axis, ScenePart.Luminaire, round, face - 1);

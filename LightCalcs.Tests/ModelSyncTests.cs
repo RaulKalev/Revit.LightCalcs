@@ -38,7 +38,7 @@ namespace LightCalcs.Tests
             var current = new[] { Group(Wall, MountingType.WallMounted, Read(1, 0, 0), Read(2, 5, 0)) };
             var fresh = new[] { Read(1, 3, 4), Read(2, 5, 0) };
 
-            var r = ModelSync.MergeLuminaires(current, fresh, new[] { 1, 2 }, null);
+            var r = ModelSync.MergeLuminaires(current, fresh, new[] { "1", "2" }, null);
 
             var g = Assert.Single(r.Groups);
             Assert.Same(current[0].Mapping, g.Mapping);
@@ -58,7 +58,7 @@ namespace LightCalcs.Tests
 
             // Moved to the opposite wall: the family now faces West.
             var fresh = new[] { Read(1, 10, 0, modelAimDeg: 180) };
-            var r = ModelSync.MergeLuminaires(current, fresh, new[] { 1 }, null);
+            var r = ModelSync.MergeLuminaires(current, fresh, new[] { "1" }, null);
 
             var s = r.Groups[0].Instances[0];
             Assert.Equal(30, s.AimOffsetDeg);
@@ -72,7 +72,7 @@ namespace LightCalcs.Tests
             var current = new[] { Group(Wall, MountingType.WallMounted, Read(1, 0, 0, offset: 30)) };
             var fresh = new[] { Read(1, 0, 0, modelAimDeg: 90, offset: -45) };
 
-            var s = ModelSync.MergeLuminaires(current, fresh, new[] { 1 }, null).Groups[0].Instances[0];
+            var s = ModelSync.MergeLuminaires(current, fresh, new[] { "1" }, null).Groups[0].Instances[0];
 
             Assert.Equal(-45, s.AimOffsetDeg);
             Assert.Equal(45, AimDeg(s), 6);
@@ -84,7 +84,7 @@ namespace LightCalcs.Tests
             var current = new[] { Group(Wall, MountingType.WallMounted, Read(1, 0, 0, modelAimDeg: 0)) };
             var fresh = new[] { Read(1, 0, 0, modelAimDeg: 90) };
 
-            var s = ModelSync.MergeLuminaires(current, fresh, new[] { 1 }, null).Groups[0].Instances[0];
+            var s = ModelSync.MergeLuminaires(current, fresh, new[] { "1" }, null).Groups[0].Instances[0];
 
             Assert.Null(s.AimOffsetDeg);
             Assert.Equal(90, AimDeg(s), 6);
@@ -98,9 +98,9 @@ namespace LightCalcs.Tests
                 Group(Wall, MountingType.WallMounted, Read(1, 0, 0)),
                 Group(Ceiling, MountingType.Ceiling, Read(2, 5, 5, Ceiling))
             };
-            var r = ModelSync.MergeLuminaires(current, new[] { Read(1, 0, 0) }, new[] { 1, 2 }, null);
+            var r = ModelSync.MergeLuminaires(current, new[] { Read(1, 0, 0) }, new[] { "1", "2" }, null);
 
-            Assert.Equal(new[] { 2 }, r.MissingIds);
+            Assert.Equal(new[] { "2" }, r.MissingIds);
             Assert.Equal(new[] { Wall }, r.Groups.Select(g => g.TypeKey));
         }
 
@@ -114,7 +114,7 @@ namespace LightCalcs.Tests
             };
             var fresh = new[] { Read(1, 0, 0), Read(2, 1, 0, Ceiling), Read(3, 5, 5, Ceiling) };
 
-            var r = ModelSync.MergeLuminaires(current, fresh, new[] { 1, 2, 3 }, null);
+            var r = ModelSync.MergeLuminaires(current, fresh, new[] { "1", "2", "3" }, null);
 
             Assert.Equal(1, r.Retyped);
             var ceiling = r.Groups.Single(g => g.TypeKey == Ceiling);
@@ -128,7 +128,7 @@ namespace LightCalcs.Tests
             var saved = new[] { new LuminaireTypeMapping { TypeKey = Ceiling, Mounting = MountingType.WallMounted } };
             var fresh = new[] { Read(1, 0, 0, Ceiling), Read(2, 0, 0, "Other : X") };
 
-            var r = ModelSync.MergeLuminaires(null, fresh, new[] { 1, 2 }, saved);
+            var r = ModelSync.MergeLuminaires(null, fresh, new[] { "1", "2" }, saved);
 
             LuminaireTypeMapping taken = r.Groups.Single(g => g.TypeKey == Ceiling).Mapping;
             Assert.Equal(MountingType.WallMounted, taken.Mounting);

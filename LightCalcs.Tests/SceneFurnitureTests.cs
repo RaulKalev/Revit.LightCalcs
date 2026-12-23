@@ -119,7 +119,7 @@ namespace LightCalcs.Tests
         {
             PhotoMesh body = Box(new Vec3(2.8, 1.8, 2.8), new Vec3(3.2, 2.2, 3));
             body.Kind = PhotoPartKind.Luminaire;
-            body.ElementId = 7;
+            body.LuminaireKey = "7";
             SurfaceScene s = SceneFurnisher.Furnish(Room(), Model(body));
             Assert.DoesNotContain(s.Pieces, p => p.Part == ScenePart.Luminaire);
             Assert.Equal(2.797, s.Pieces.Single(p => p.Part == ScenePart.LuminousOpening).At.Z, 3);

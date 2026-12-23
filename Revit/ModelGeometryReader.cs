@@ -20,10 +20,10 @@ namespace LightCalcs.Revit
         public ModelGeometryReader(Document doc) => _doc = doc;
 
         /// <param name="min">The part of the model to read, metres.</param>
-        /// <param name="luminaires">Elements that are the calculation's luminaires.</param>
+        /// <param name="luminaires">The calculation's luminaires (<see cref="LuminaireInstance.Key"/>).</param>
         /// <param name="like">The view whose phase is shown; may be null.</param>
         /// <param name="wanted">For the 3D view: whether something between two corners (metres) is needed. Fewer triangles are read then; null reads all of it finely.</param>
-        public PhotoModel Read(Vec3 min, Vec3 max, ICollection<int> luminaires, View like, Func<Vec3, Vec3, bool> wanted = null)
+        public PhotoModel Read(Vec3 min, Vec3 max, ICollection<string> luminaires, View like, Func<Vec3, Vec3, bool> wanted = null)
         {
             if (_doc.IsReadOnly) throw new InvalidOperationException("The model is read-only.");
             if (_doc.IsModifiable) throw new InvalidOperationException("Revit is in the middle of a change.");
@@ -33,7 +33,7 @@ namespace LightCalcs.Revit
                 try
                 {
                     View3D view = TemporaryView(min, max, like);
-                    var context = new Reader(_doc, new HashSet<int>(luminaires), wanted);
+                    var context = new Reader(_doc, new HashSet<string>(luminaires), wanted);
                     using (var exporter = new CustomExporter(_doc, context) { IncludeGeometricObjects = false, ShouldStopOnError = false }) exporter.Export(view);
                     return context.Model;
                 }
@@ -68,19 +68,21 @@ namespace LightCalcs.Revit
         class Reader : IExportContext
         {
             readonly Document _host;
-            readonly HashSet<int> _luminaires;
+            readonly HashSet<string> _luminaires;
+            // The link instance the elements are in: empty in the open model, null in a link of a link
+            readonly Stack<string> _links = new Stack<string>(new[] { "" });
             readonly Stack<Transform> _at = new Stack<Transform>(new[] { Transform.Identity });
             readonly Stack<Document> _docs = new Stack<Document>();
             readonly Func<Vec3, Vec3, bool> _wanted;
-            readonly Stack<(PhotoPartKind Kind, int Id, PhotoRole Role, int Opening, int Element)> _what =
-                new Stack<(PhotoPartKind, int, PhotoRole, int, int)>(new[] { (PhotoPartKind.Other, 0, PhotoRole.Object, 0, 0) });
-            readonly Dictionary<(string, PhotoPartKind, int, PhotoRole, int), PhotoMesh> _meshes = new Dictionary<(string, PhotoPartKind, int, PhotoRole, int), PhotoMesh>();
+            readonly Stack<(PhotoPartKind Kind, string Id, PhotoRole Role, int Opening, int Element)> _what =
+                new Stack<(PhotoPartKind, string, PhotoRole, int, int)>(new[] { (PhotoPartKind.Other, "", PhotoRole.Object, 0, 0) });
+            readonly Dictionary<(string, PhotoPartKind, string, PhotoRole, int), PhotoMesh> _meshes = new Dictionary<(string, PhotoPartKind, string, PhotoRole, int), PhotoMesh>();
             int _openings;
             string _material = "";
 
             public PhotoModel Model { get; } = new PhotoModel();
 
-            public Reader(Document host, HashSet<int> luminaires, Func<Vec3, Vec3, bool> wanted) { _host = host; _luminaires = luminaires; _wanted = wanted; _docs.Push(host); }
+            public Reader(Document host, HashSet<string> luminaires, Func<Vec3, Vec3, bool> wanted) { _host = host; _luminaires = luminaires; _wanted = wanted; _docs.Push(host); }
 
             public bool Start() => true;
             public void Finish() { }
@@ -103,12 +105,13 @@ namespace LightCalcs.Revit
                 Roles.TryGetValue(kind, out PhotoRole role);
                 if (!IsWanted(element, role)) return RenderNodeAction.Skip;
                 var within = _what.Peek();
+                string luminaire = _links.Peek() == null ? "" : LuminaireKeys.Of(_links.Peek(), value);
                 // Inside a luminaire of the calculation its nested parts belong to it
                 if (within.Kind == PhotoPartKind.Luminaire) _what.Push((within.Kind, within.Id, within.Role, within.Opening, value));
-                else if (ReferenceEquals(doc, _host) && _luminaires.Contains(value)) _what.Push((PhotoPartKind.Luminaire, value, PhotoRole.Object, 0, value));
+                else if (_luminaires.Contains(luminaire)) _what.Push((PhotoPartKind.Luminaire, luminaire, PhotoRole.Object, 0, value));
                 else if (role == PhotoRole.Opening || within.Role == PhotoRole.Opening)
-                    _what.Push((PhotoPartKind.Other, 0, PhotoRole.Opening, within.Role == PhotoRole.Opening ? within.Opening : ++_openings, value));
-                else _what.Push((role == PhotoRole.Object ? PhotoPartKind.Other : PhotoPartKind.RoomSurface, 0, role, 0, value));
+                    _what.Push((PhotoPartKind.Other, "", PhotoRole.Opening, within.Role == PhotoRole.Opening ? within.Opening : ++_openings, value));
+                else _what.Push((role == PhotoRole.Object ? PhotoPartKind.Other : PhotoPartKind.RoomSurface, "", role, 0, value));
                 return RenderNodeAction.Proceed;
             }
 
@@ -146,11 +149,21 @@ namespace LightCalcs.Revit
 
             public RenderNodeAction OnLinkBegin(LinkNode node)
             {
+                _links.Push(_links.Count > 1 ? null : LinkIdOf(node));
                 _at.Push(_at.Peek().Multiply(node.GetTransform()));
                 _docs.Push(node.GetDocument() ?? _docs.Peek());
                 return RenderNodeAction.Proceed;
             }
-            public void OnLinkEnd(LinkNode node) { _at.Pop(); _docs.Pop(); }
+            public void OnLinkEnd(LinkNode node) { _at.Pop(); _docs.Pop(); _links.Pop(); }
+
+            /// <summary>The unique id of the open model's link instance a node stands for: the element being read, else the one of its model and place.</summary>
+            string LinkIdOf(LinkNode node)
+            {
+                if (_host.GetElement(RevitCompat.ToElementId(_what.Peek().Element)) is RevitLinkInstance own) return own.UniqueId;
+                using (var collector = new FilteredElementCollector(_host))
+                    return collector.OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>()
+                        .FirstOrDefault(l => l.GetLinkDocument()?.Equals(node.GetDocument()) == true && l.GetTotalTransform().AlmostEqual(node.GetTransform()))?.UniqueId;
+            }
 
             public void OnMaterial(MaterialNode node)
             {
@@ -210,11 +223,11 @@ namespace LightCalcs.Revit
 
             public void OnPolymesh(PolymeshTopology mesh)
             {
-                (PhotoPartKind kind, int id, PhotoRole role, int opening, _) = _what.Peek();
+                (PhotoPartKind kind, string id, PhotoRole role, int opening, _) = _what.Peek();
                 var key = (_material, kind, id, role, opening);
                 if (!_meshes.TryGetValue(key, out PhotoMesh m))
                 {
-                    _meshes[key] = m = new PhotoMesh { Material = _material, Kind = kind, ElementId = id, Role = role, Opening = opening };
+                    _meshes[key] = m = new PhotoMesh { Material = _material, Kind = kind, LuminaireKey = id, Role = role, Opening = opening };
                     Model.Meshes.Add(m);
                 }
                 int first = m.Points.Count;

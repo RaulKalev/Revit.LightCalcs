@@ -66,7 +66,10 @@ namespace LightCalcs.Domain
         public int Added { get; set; }
 
         /// <summary>Luminaires in the list that are no longer in the model.</summary>
-        public List<int> MissingIds { get; set; } = new List<int>();
+        public List<string> MissingIds { get; set; } = new List<string>();
+
+        /// <summary>Luminaires kept as they were because their linked model is not loaded.</summary>
+        public int NotLoaded { get; set; }
 
         /// <summary>Luminaires that keep an aim correction made in the viewer.</summary>
         public int AimsKept { get; set; }
@@ -87,26 +90,28 @@ namespace LightCalcs.Domain
         /// a group without a light file its file), else defaults. A luminaire the model has no aim correction for keeps the one it had in the list, and so do the
         /// luminaires in <paramref name="listAimWins"/> (aimed since the model was last written).
         /// <paramref name="wantedIds"/> are the luminaires that should be there; those not in
-        /// <paramref name="fresh"/> are reported missing.
+        /// <paramref name="fresh"/> are reported missing, but for those of <paramref name="notLoaded"/> (in a link that is not
+        /// loaded), which stay as the list has them. All are <see cref="LuminaireInstance.Key"/>s.
         /// </summary>
         public static LuminaireSyncResult MergeLuminaires(IEnumerable<LuminaireTypeGroup> current, IEnumerable<LuminaireInstance> fresh,
-            IEnumerable<int> wantedIds, IEnumerable<LuminaireTypeMapping> savedMappings, ICollection<int> listAimWins = null)
+            IEnumerable<string> wantedIds, IEnumerable<LuminaireTypeMapping> savedMappings, ICollection<string> listAimWins = null,
+            ICollection<string> notLoaded = null)
         {
             var currentGroups = (current ?? Enumerable.Empty<LuminaireTypeGroup>()).ToList();
-            var oldById = new Dictionary<int, LuminaireInstance>();
+            var oldById = new Dictionary<string, LuminaireInstance>();
             foreach (var g in currentGroups)
                 foreach (var inst in g.Instances)
-                    oldById[inst.ElementId] = inst;
+                    oldById[inst.Key] = inst;
 
             var result = new LuminaireSyncResult();
-            var seen = new HashSet<int>();
+            var seen = new HashSet<string>();
             var instances = new List<LuminaireInstance>();
             foreach (LuminaireInstance inst in fresh ?? Enumerable.Empty<LuminaireInstance>())
             {
-                if (inst == null || !seen.Add(inst.ElementId)) continue;
+                if (inst == null || !seen.Add(inst.Key)) continue;
                 instances.Add(inst);
 
-                if (!oldById.TryGetValue(inst.ElementId, out LuminaireInstance old))
+                if (!oldById.TryGetValue(inst.Key, out LuminaireInstance old))
                 {
                     result.Added++;
                     if (inst.AimOffsetDeg != null) result.AimsKept++;
@@ -120,18 +125,28 @@ namespace LightCalcs.Domain
 
                 // The model's stored correction wins, unless the list's is newer than the model's (an aim that
                 // could not be stored yet: <paramref name="listAimWins"/>); a luminaire without one keeps the list's.
-                bool listWins = listAimWins != null && listAimWins.Contains(inst.ElementId);
+                bool listWins = old.AimKeptHere || listAimWins != null && listAimWins.Contains(inst.Key);
                 if (old.AimOffsetDeg != null && (inst.AimOffsetDeg == null || listWins))
                 {
                     inst.AimOffsetDeg = old.AimOffsetDeg;
+                    inst.AimKeptHere = old.AimKeptHere;
                     LuminaireAim.ApplyOffset(inst);
                 }
                 if (inst.AimOffsetDeg != null) result.AimsKept++;
             }
 
-            foreach (int id in wantedIds ?? Enumerable.Empty<int>())
-                if (!seen.Contains(id) && !result.MissingIds.Contains(id))
-                    result.MissingIds.Add(id);
+            foreach (string id in wantedIds ?? Enumerable.Empty<string>())
+            {
+                if (seen.Contains(id) || result.MissingIds.Contains(id)) continue;
+                if (notLoaded?.Contains(id) == true && oldById.TryGetValue(id, out LuminaireInstance kept))
+                {
+                    seen.Add(id);
+                    instances.Add(kept);
+                    result.NotLoaded++;
+                    if (kept.AimOffsetDeg != null) result.AimsKept++;
+                }
+                else result.MissingIds.Add(id);
+            }
 
             var mappings = (savedMappings ?? Enumerable.Empty<LuminaireTypeMapping>()).ToList();
             result.Groups = GroupByType(instances, typeKey =>

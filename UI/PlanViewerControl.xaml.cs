@@ -112,7 +112,7 @@ namespace LightCalcs.UI
         /// Called when the user finishes dragging a luminaire's aim direction.
         /// Arguments: (ElementId, newAngleDegrees).
         /// </summary>
-        public Action<int, double> OnLuminaireRotated { get; set; }
+        public Action<string, double> OnLuminaireRotated { get; set; }
 
         // ── Flattened geometry caches ──────────────────────────────────────
         readonly List<WallSegment2D>   _walls    = new List<WallSegment2D>();
@@ -1002,7 +1002,7 @@ namespace LightCalcs.UI
                 double startDeg = Math.Atan2(_rotateStartFacing.Y, _rotateStartFacing.X) * 180.0 / Math.PI;
                 double turned = Math.Abs(Math.IEEERemainder(angleDeg - startDeg, 360));
                 // A click without a drag aims nothing (no model change, no undo entry)
-                if (turned > 0.5) OnLuminaireRotated?.Invoke(_rotatingLum.ElementId, angleDeg);
+                if (turned > 0.5) OnLuminaireRotated?.Invoke(_rotatingLum.Key, angleDeg);
                 else _rotatingLum.FacingDirection = _rotateStartFacing;
                 _rotatingLum = null;
                 SkCanvas.ReleaseMouseCapture();

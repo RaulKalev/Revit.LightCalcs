@@ -17,15 +17,15 @@ namespace LightCalcs.Tests
 
         static LuminaireInstance At(int id, double x, double y, double z = 2.8) => new LuminaireInstance { ElementId = id, TypeKey = "Exit : 3W", Position = new Vec3(x, y, z) };
 
-        static List<int> In(RoomPolygon[] rooms, params LuminaireInstance[] l) =>
-            RoomLuminaires.In(rooms, l.ToDictionary(i => i.ElementId, i => i.Position), (p, floor) => false);
+        static List<string> In(RoomPolygon[] rooms, params LuminaireInstance[] l) =>
+            RoomLuminaires.In(rooms, l.ToDictionary(i => i.Key, i => i.Position), (p, floor) => false);
 
         [Fact]
         public void In_TakesTheOnesInsideAndOnTheWalls_NotTheNeighbours()
         {
             LuminaireInstance inside = At(1, 2, 1), onWall = At(2, 4.0, 1), otherSide = At(3, 4.1, 1), next = At(4, 6, 1), below = At(5, 2, 1, -0.5);
-            Assert.Equal(new[] { 1, 2 }, In(new[] { A }, inside, onWall, otherSide, next, below));
-            Assert.Equal(new[] { 1, 2, 3, 4 }, In(new[] { A, B }, inside, onWall, otherSide, next, below));
+            Assert.Equal(new[] { "1", "2" }, In(new[] { A }, inside, onWall, otherSide, next, below));
+            Assert.Equal(new[] { "1", "2", "3", "4" }, In(new[] { A, B }, inside, onWall, otherSide, next, below));
         }
 
         [Fact]
@@ -33,26 +33,26 @@ namespace LightCalcs.Tests
         {
             RoomPolygon room = A.Clone();
             room.Holes.Add(new List<Vec2> { new Vec2(1, 1), new Vec2(2, 1), new Vec2(2, 2), new Vec2(1, 2) });
-            Assert.Equal(new[] { 2 }, In(new[] { room }, At(1, 1.5, 1.5), At(2, 3, 1.5)));
+            Assert.Equal(new[] { "2" }, In(new[] { room }, At(1, 1.5, 1.5), At(2, 3, 1.5)));
 
-            var positions = new Dictionary<int, Vec3> { [1] = new Vec3(2, 1, 2.8), [2] = new Vec3(2, 1, 6) };
-            Assert.Equal(new[] { 1 }, RoomLuminaires.In(new[] { A }, positions, (p, floor) => p.Z > floor + 3.5));
+            var positions = new Dictionary<string, Vec3> { ["1"] = new Vec3(2, 1, 2.8), ["2"] = new Vec3(2, 1, 6) };
+            Assert.Equal(new[] { "1" }, RoomLuminaires.In(new[] { A }, positions, (p, floor) => p.Z > floor + 3.5));
         }
 
         [Fact]
         public void Follow_AddsAndRemovesWithTheRooms_AndKeepsTheOnesPickedOutside()
         {
             var list = new[] { At(9, 20, 20), At(1, 2, 1) };
-            var model = new[] { At(9, 20, 20), At(1, 2, 1), At(4, 6, 1) }.ToDictionary(i => i.ElementId, i => i.Position);
+            var model = new[] { At(9, 20, 20), At(1, 2, 1), At(4, 6, 1) }.ToDictionary(i => i.Key, i => i.Position);
             RoomPolygon[] none = { }, a = { A }, ab = { A, B }, b = { B };
 
-            Assert.Equal(new[] { 9, 1, 4 }, RoomLuminaires.Follow(list, a, ab, model, new[] { 1, 4 }));
-            Assert.Equal(new[] { 9, 4 }, RoomLuminaires.Follow(list, a, b, model, new[] { 4 }));
-            Assert.Equal(new[] { 9 }, RoomLuminaires.Follow(list, a, none, model, new int[0]));
+            Assert.Equal(new[] { "9", "1", "4" }, RoomLuminaires.Follow(list, a, ab, model, new[] { "1", "4" }));
+            Assert.Equal(new[] { "9", "4" }, RoomLuminaires.Follow(list, a, b, model, new[] { "4" }));
+            Assert.Equal(new[] { "9" }, RoomLuminaires.Follow(list, a, none, model, new string[0]));
 
             // Moved out of the room in the model: it goes when the same room is read again
-            model[1] = new Vec3(15, 1, 2.8);
-            Assert.Equal(new[] { 9 }, RoomLuminaires.Follow(list, a, a, model, new int[0]));
+            model["1"] = new Vec3(15, 1, 2.8);
+            Assert.Equal(new[] { "9" }, RoomLuminaires.Follow(list, a, a, model, new string[0]));
         }
 
         static LightCalcsProject Project(params LuminaireTypeMapping[] perArea)
@@ -91,7 +91,7 @@ namespace LightCalcs.Tests
 
             // A type already in the area without a file gets it too, and keeps its own mounting
             var current = new LuminaireTypeGroup { TypeKey = "Exit : 3W", Mapping = Type("", 0, false, MountingType.WallMounted), Instances = { At(1, 1, 1) } };
-            LuminaireTypeMapping merged = ModelSync.MergeLuminaires(new[] { current }, new[] { At(1, 1, 1) }, new[] { 1 }, known).Groups.Single().Mapping;
+            LuminaireTypeMapping merged = ModelSync.MergeLuminaires(new[] { current }, new[] { At(1, 1, 1) }, new[] { "1" }, known).Groups.Single().Mapping;
             Assert.Equal(("project.ldt", 180, MountingType.WallMounted), (merged.PhotometricFilePath, merged.PhotometryTurnDeg, merged.Mounting));
         }
 

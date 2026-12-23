@@ -943,6 +943,13 @@
                                 </StackPanel>
                             </Button>
                             <Button
+                                Margin="0,0,8,0"
+                                Click="PickLinkedLuminaire_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Click luminaires in linked Revit models one by one (this window hides while you pick). For the luminaires of whole rooms, tick the model below instead">
+                                Pick in links
+                            </Button>
+                            <Button
                                 AutomationProperties.Name="Refresh luminaires from the model"
                                 Click="RefreshLuminaires_Click"
                                 IsEnabled="{Binding CanRefreshLuminaires}"
@@ -961,23 +968,58 @@
                         Margin="0,0,0,12"
                         Padding="0,2"
                         Style="{StaticResource Card}">
-                        <DockPanel Style="{StaticResource SettingRow}">
-                            <ComboBox
-                                x:Name="CategoryCombo"
-                                Width="220"
-                                VerticalAlignment="Center"
-                                AutomationProperties.Name="Luminaire category"
-                                DisplayMemberPath="Label"
-                                DockPanel.Dock="Right"
-                                ItemsSource="{Binding LuminaireCategoryOptions}"
-                                SelectedValue="{Binding LuminaireCategoryName}"
-                                SelectedValuePath="Key"
-                                Style="{StaticResource Input.Combo}" />
-                            <StackPanel Style="{StaticResource SettingText}">
-                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Luminaire category" />
-                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding PickedLuminaireSummary}" />
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <ComboBox
+                                    x:Name="CategoryCombo"
+                                    Width="220"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Luminaire category"
+                                    DisplayMemberPath="Label"
+                                    DockPanel.Dock="Right"
+                                    ItemsSource="{Binding LuminaireCategoryOptions}"
+                                    SelectedValue="{Binding LuminaireCategoryName}"
+                                    SelectedValuePath="Key"
+                                    Style="{StaticResource Input.Combo}" />
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Luminaire category" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding PickedLuminaireSummary}" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <!--  Linked models with luminaires in the rooms; none is taken by itself, a luminaire is often in two models  -->
+                            <StackPanel
+                                Margin="12,4,12,8"
+                                Visibility="{Binding HasLuminaireLinks, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Luminaires from linked models" />
+                                <TextBlock Style="{StaticResource Type.RowHint}" Text="Tick a model to add its luminaires in the rooms. A luminaire that is in both models would count twice" />
+                                <ItemsControl
+                                    Margin="0,4,0,0"
+                                    AutomationProperties.Name="Luminaires from linked models"
+                                    Focusable="False"
+                                    ItemsSource="{Binding LuminaireLinks}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,4">
+                                                <TextBlock
+                                                    Margin="12,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    DockPanel.Dock="Right"
+                                                    Style="{StaticResource Type.Secondary}"
+                                                    Text="{Binding CountText}"
+                                                    TextWrapping="NoWrap" />
+                                                <CheckBox
+                                                    AutomationProperties.Name="{Binding Name}"
+                                                    IsChecked="{Binding IsUsed}"
+                                                    Style="{StaticResource Input.Check}">
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                </CheckBox>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
-                        </DockPanel>
+                        </StackPanel>
                     </Border>
 
                     <Border

@@ -25,7 +25,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 7;
+        public static readonly int ApiVersion = 8;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -95,7 +95,8 @@ namespace LightCalcs.Automation
             RoomListResult floor = RoomsOf(ui, Text(request, "level"), out string level);
             var rooms = ModelRooms.InOrder(floor.Rooms, r => r).Where(r => r.Title.IndexOf(find, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
 
-            Dictionary<string, List<int>> luminaires = new AreaModelReader(ui.Document).LuminairesByRoom(rooms.Select(r => r.Key), category);
+            List<LuminaireLink> links = LinksOf(ui.Document, request);
+            Dictionary<string, List<string>> luminaires = new AreaModelReader(ui.Document).LuminairesByRoom(rooms.Select(r => r.Key), category);
             var data = new JObject
             {
                 ["level"] = level, ["luminaireCategory"] = category, ["notEnclosed"] = floor.NotEnclosed, ["unloadedLinks"] = floor.UnloadedLinks,
@@ -103,7 +104,9 @@ namespace LightCalcs.Automation
                 {
                     JObject row = RoomRow(r);
                     // A room without a usable outline has no count
-                    row["luminaires"] = luminaires.TryGetValue(r.Key, out List<int> ids) ? ids.Count : (int?)null;
+                    bool known = luminaires.TryGetValue(r.Key, out List<string> ids);
+                    row["luminaires"] = known ? RoomLuminaires.OfUsed(ids, links).Count : (int?)null;
+                    if (known && LeftInLinks(ids, links) is JObject left) row["linkedLuminaires"] = left;
                     return row;
                 }))
             };
@@ -121,12 +124,14 @@ namespace LightCalcs.Automation
             List<ModelRoom> rooms = wanted.Count > 0 ? PickRooms(floor.Rooms, wanted) : ModelRooms.InOrder(floor.Rooms, r => r).ToList();
 
             var reader = new AreaModelReader(doc);
-            Dictionary<string, List<int>> byRoom = reader.LuminairesByRoom(rooms.Select(r => r.Key), category);
-            List<int> all = byRoom.Values.SelectMany(ids => ids).Distinct().ToList();
+            List<LuminaireLink> links = LinksOf(doc, request);
+            Dictionary<string, List<string>> inRooms = reader.LuminairesByRoom(rooms.Select(r => r.Key), category);
+            Dictionary<string, List<string>> byRoom = inRooms.ToDictionary(r => r.Key, r => RoomLuminaires.OfUsed(r.Value, links));
+            List<string> all = byRoom.Values.SelectMany(ids => ids).Distinct().ToList();
             List<LuminaireTypeMapping> library = SettingsStore.Load().LuminaireMappings;
             List<LuminaireTypeGroup> types = reader.ReadLuminaires(new AnalysisArea(), all, true,
                 StoredProject(doc)?.KnownMappings(library) ?? library).Groups;
-            var typeOf = types.SelectMany(g => g.Instances).ToDictionary(i => i.ElementId, i => i.TypeKey);
+            var typeOf = types.SelectMany(g => g.Instances).ToDictionary(i => i.Key, i => i.TypeKey);
 
             bool withIds = Flag(request, "includeElementIds");
             var data = new JObject
@@ -137,9 +142,10 @@ namespace LightCalcs.Automation
                 ["rooms"] = new JArray(rooms.Select(r =>
                 {
                     JObject row = RoomRow(r);
-                    if (!byRoom.TryGetValue(r.Key, out List<int> ids)) { row["luminaires"] = null; return row; }
+                    if (!byRoom.TryGetValue(r.Key, out List<string> ids)) { row["luminaires"] = null; return row; }
                     row["luminaires"] = new JObject(ids.Where(typeOf.ContainsKey).GroupBy(id => typeOf[id]).OrderBy(g => g.Key)
                         .Select(g => new JProperty(g.Key, g.Count())));
+                    if (LeftInLinks(inRooms[r.Key], links) is JObject left) row["linkedLuminaires"] = left;
                     return row;
                 }))
             };
@@ -195,11 +201,22 @@ namespace LightCalcs.Automation
             if (area.Mode == CalculationMode.Emergency && area.Zones.Count == 0)
                 notes.Add("The area has no escape route or open area, so nothing is judged by EN 1838. Give 'zones' to add them.");
             // An area drawn by hand has no rooms to follow: its luminaires are the ones picked
-            List<int> wanted = rooms.Count > 0 ? reader.LuminairesOfRooms(area, before, true)
-                : area.LuminaireGroups.SelectMany(g => g.Instances).Select(i => i.ElementId).Distinct().ToList();
+            if (run.LuminaireLinks != null && rooms.Count == 0)
+                throw new AutomationRefusedException($"The area '{area.Name}' is not made of rooms: its luminaires are the ones picked in the window, so 'luminaireLinks' does not apply.");
+            List<string> wanted;
+            if (rooms.Count > 0)
+            {
+                List<string> dropped = TakeLinks(doc, area, run.LuminaireLinks);
+                RoomLuminaireResult found = reader.LuminairesOfRooms(area, before, true, dropped);
+                wanted = found.Wanted;
+                area.LuminaireLinks = found.Links;
+                notes.AddRange(LinkNotes(found.Links));
+            }
+            else wanted = area.LuminaireGroups.SelectMany(g => g.Instances).Select(i => i.Key).Distinct().ToList();
             LuminaireSyncResult read = reader.ReadLuminaires(area, wanted, true, known);
             area.LuminaireGroups = read.Groups;
             if (read.MissingIds.Count > 0) notes.Add($"{read.MissingIds.Count} luminaire(s) of the area are no longer in the model.");
+            if (read.NotLoaded > 0) notes.Add($"{read.NotLoaded} luminaire(s) are used as they were read last: their linked model is not loaded.");
             area.LayoutProjectKey = area.LuminairesProjectKey = key;
             area.LayoutProjectName = area.LuminairesProjectName = doc.Title;
 
@@ -286,6 +303,22 @@ namespace LightCalcs.Automation
             AutomationJob.Last?.TrySave();
         }
 
+        /// <summary>The model's links; used are those the request names, none when it names none.</summary>
+        private static List<LuminaireLink> LinksOf(Document doc, JObject request) =>
+            UseLinks(new RevitDataCollector(doc).Links(), AutomationRunRequest.LinkNames(request) ?? new List<string>());
+
+        /// <summary>Gives the area the links a request names (null = it keeps its own) and returns the ones it used before and does not now.</summary>
+        private static List<string> TakeLinks(Document doc, AnalysisArea area, List<string> names)
+        {
+            if (names == null) return new List<string>();
+            var before = area.LuminaireLinks.Where(l => l.IsUsed).Select(l => l.Id).ToList();
+            area.LuminaireLinks = UseLinks(new RevitDataCollector(doc).Links(), names);
+            return before.Except(area.LuminaireLinks.Where(l => l.IsUsed).Select(l => l.Id)).ToList();
+        }
+
+        private static IEnumerable<string> LinkNotes(IEnumerable<LuminaireLink> links) => links.Where(l => !l.IsUsed && l.Count > 0)
+            .Select(l => $"{l.Count} luminaire(s) in the rooms are in the linked model '{l.Name}' and take no part. Give 'luminaireLinks' to take them; ask the user, since the same luminaire can be in both models.");
+
         private static void RequireNothingRunning()
         {
             JObject running = AutomationTrial.Last?.IsRunning == true ? AutomationTrial.Last.Row(true) : AutomationJob.Last?.IsRunning == true ? AutomationJob.Last.Row() : null;
@@ -325,10 +358,13 @@ namespace LightCalcs.Automation
             AutomationAreas.TakeRooms(area, new List<ModelRoom> { room });
             area.LayoutProjectKey = area.LuminairesProjectKey = key;
             area.LayoutProjectName = area.LuminairesProjectName = doc.Title;
-            area.LuminaireGroups = reader.ReadLuminaires(area, reader.LuminairesOfRooms(area, new List<RoomPolygon>(), true), true, known).Groups;
+            TakeLinks(doc, area, wanted.Run.LuminaireLinks);
+            RoomLuminaireResult found = reader.LuminairesOfRooms(area, new List<RoomPolygon>(), true);
+            area.LuminaireLinks = found.Links;
+            area.LuminaireGroups = reader.ReadLuminaires(area, found.Wanted, true, known).Groups;
             var inRoom = area.LuminaireGroups.ToList();
             List<MissingSetting> missing = wanted.ApplyTo(area);
-            var notes = new List<string>();
+            var notes = LinkNotes(found.Links).ToList();
             if (LightCalcsCommand.IsWindowOpen) notes.Add("The LightCalcs window is open: its latest light file choices may not be in this trial.");
             var gone = wanted.KeepTypes == null ? new List<LuminaireTypeGroup>() : inRoom.Except(area.LuminaireGroups).ToList();
             if (gone.Count > 0)
@@ -402,7 +438,7 @@ namespace LightCalcs.Automation
             settings.LuminaireMappings = settings.LuminaireMappings ?? new List<LuminaireTypeMapping>();
             LightCalcsProject project = StoredProject(doc);
             string category = Category(doc, request);
-            List<int> all = new RevitDataCollector(doc).LuminairePositions(category).Keys.ToList();
+            List<string> all = new RevitDataCollector(doc).LuminairePositions(category).Keys.ToList();
             List<LuminaireTypeGroup> types = new AreaModelReader(doc).ReadLuminaires(new AnalysisArea(), all, true,
                 project?.KnownMappings(settings.LuminaireMappings) ?? settings.LuminaireMappings).Groups;
             // A type can get its file before the first one is placed, so that a layout of it can be tried

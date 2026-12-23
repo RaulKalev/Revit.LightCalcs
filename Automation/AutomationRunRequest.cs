@@ -23,7 +23,7 @@ namespace LightCalcs.Automation
         private static readonly string[] Fields = new[]
         {
             "operation", "rooms", "level", "category", "areaName", "area", "mode", "gridSpacingM", "heightM", "borderM",
-            "maintenanceFactor", "leaveOutTypes", "withoutVerdict", "zones"
+            "maintenanceFactor", "leaveOutTypes", "luminaireLinks", "withoutVerdict", "zones"
         }.Concat(NormalOnly).ToArray();
 
         /// <summary>Every field a run request can have.</summary>
@@ -60,6 +60,9 @@ namespace LightCalcs.Automation
         /// <summary>Luminaire types that take no part; null = not given.</summary>
         public List<string> LeaveOutTypes { get; private set; }
 
+        /// <summary>Linked models whose luminaires in the rooms take part, by name; null = not given.</summary>
+        public List<string> LuminaireLinks { get; private set; }
+
         /// <summary>Escape routes and open areas to add to the area or change in it; null = not given.</summary>
         public AutomationZones Zones { get; private set; }
 
@@ -93,6 +96,7 @@ namespace LightCalcs.Automation
                 Profile = AutomationTaskAreas.Profile(Text(json, "profile")),
                 TaskAreas = AutomationTaskAreas.ParseList(json["taskAreas"]),
                 LeaveOutTypes = IsGiven(json, "leaveOutTypes") ? Texts(json, "leaveOutTypes") : null,
+                LuminaireLinks = LinkNames(json),
                 WithoutVerdict = Flag(json, "withoutVerdict"),
                 Zones = AutomationZones.ParseList(json["zones"])
             };
@@ -115,6 +119,9 @@ namespace LightCalcs.Automation
                 if (string.Equals(text, m.ToString(), StringComparison.OrdinalIgnoreCase)) return m;
             throw new AutomationRefusedException($"Unknown mode '{text}'. Modes: Emergency, Normal.");
         }
+
+        /// <summary>The "luminaireLinks" of a request; null when it is missing.</summary>
+        public static List<string> LinkNames(JObject json) => IsGiven(json, "luminaireLinks") ? Texts(json, "luminaireLinks") : null;
 
         private static bool IsGiven(JObject json, string name) => json[name] != null && json[name].Type != JTokenType.Null;
 

@@ -591,7 +591,7 @@ namespace LightCalcs.UI
         static string KeyOf(CalculationJobInput input) => (input.ProjectKey ?? "") + "|" +
             string.Join("|", input.Rooms.Select(r => FormattableString.Invariant($"{r.FloorElevationM:0.###};{r.CeilingHeightM:0.###};") +
                 string.Join(";", r.Vertices.Select(v => FormattableString.Invariant($"{v.X:0.###},{v.Y:0.###}"))))) + "|" +
-            FormattableString.Invariant($"{input.Normal?.CeilingHeightM}|") + string.Join(",", input.Sources.Select(s => s.ElementId));
+            FormattableString.Invariant($"{input.Normal?.CeilingHeightM}|") + string.Join(",", input.Sources.Select(s => s.LuminaireKey));
 
         /// <summary>The shown view as a PNG with its caption: the photorealistic picture, or the 3D view drawn larger.</summary>
         async Task<(byte[] Png, string Caption)> TakePicture()
