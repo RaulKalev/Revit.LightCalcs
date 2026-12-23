@@ -30,7 +30,7 @@
                         MouseMove="Canvas_MouseMove"
                         MouseUp="Canvas_MouseUp"
                         MouseLeave="Canvas_MouseLeave"
-                        Cursor="Hand"
+                        Cursor="Arrow"
                         Focusable="True"/>
 
         <Border x:Name="ToolsFrame"
@@ -45,7 +45,7 @@
                         Click="Overview_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Overview: all rooms from above, at an angle">
+                        ToolTip="Overview: all rooms from above, at an angle (ZF, or double-click with the wheel). The mouse works as in Revit: wheel to zoom, wheel held down to move, with Shift to turn about the last clicked point">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="CubeOutline" />
                 </Button>
                 <Button x:Name="TopBtn"

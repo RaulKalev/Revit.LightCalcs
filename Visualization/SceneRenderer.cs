@@ -283,8 +283,7 @@ namespace LightCalcs.Visualization
         /// <summary>What is at a pixel of the picture; null for nothing. In front of it may be furniture: then <see cref="SceneHit.IsHidden"/>.</summary>
         public static SceneHit Pick(SurfaceScene scene, SceneCamera camera, int width, int height, double x, double y, ScenePlane plane = null)
         {
-            double scale = 2 * Math.Tan(camera.FieldOfViewDeg * Math.PI / 360) / Math.Max(1, height);
-            Vec3 ray = camera.Forward + camera.Right * ((x - width * 0.5) * scale) + camera.Up * ((height * 0.5 - y) * scale);
+            Vec3 ray = camera.Ray(x, y, width, height);
             SceneHit best = null;
             double nearest = double.MaxValue;
             foreach (ScenePiece p in plane == null ? scene.Pieces : scene.Pieces.Concat(plane.Pieces))
@@ -301,6 +300,16 @@ namespace LightCalcs.Visualization
             }
             if (best != null) best.IsHidden = ToThing(scene, camera.Eye, ray) * (1 - Nearer(0, true)) < nearest;
             return best;
+        }
+
+        /// <summary>The seen point at a pixel, on a surface or on a thing in front of it; null for nothing.</summary>
+        public static Vec3? PointAt(SurfaceScene scene, SceneCamera camera, int width, int height, double x, double y)
+        {
+            SceneHit hit = Pick(scene, camera, width, height, x, y);
+            if (hit != null && !hit.IsHidden) return hit.Point;
+            Vec3 ray = camera.Ray(x, y, width, height);
+            double far = ToThing(scene, camera.Eye, ray);
+            return double.IsInfinity(far) ? (Vec3?)null : camera.Eye + ray * far;
         }
 
         static List<Seen> Project(IEnumerable<ScenePiece> pieces, SceneCamera camera, int w, int h, double scale)

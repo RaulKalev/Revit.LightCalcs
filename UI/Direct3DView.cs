@@ -92,11 +92,11 @@ namespace LightCalcs.UI
             {
                 case 0x84: return (IntPtr)1;                                            // hit test: the mouse is ours
                 case 0x14: return (IntPtr)1;                                            // no background, it would flicker
-                case 0x20: SetCursor(LoadCursor(IntPtr.Zero, (IntPtr)32649)); return (IntPtr)1;
+                case 0x20: SetCursor(LoadCursor(IntPtr.Zero, (IntPtr)32512)); return (IntPtr)1;
                 case 0x0F: ValidateRect(hwnd, IntPtr.Zero); Draw(); return IntPtr.Zero;
                 case 0x201: case 0x203: Press(lParam, MouseButton.Left, msg == 0x203); return IntPtr.Zero;
                 case 0x204: case 0x206: Press(lParam, MouseButton.Right, false); return IntPtr.Zero;
-                case 0x207: case 0x209: Press(lParam, MouseButton.Middle, false); return IntPtr.Zero;
+                case 0x207: case 0x209: Press(lParam, MouseButton.Middle, msg == 0x209); return IntPtr.Zero;
                 case 0x202: case 0x205: case 0x208: ReleaseCapture(); return IntPtr.Zero; // the next one tells that it ended
                 case 0x215: Released?.Invoke(); return IntPtr.Zero;
                 case 0x200:
