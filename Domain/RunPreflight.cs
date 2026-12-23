@@ -382,9 +382,9 @@ namespace LightCalcs.Domain
 
             if (input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
                 items.Add(Warning("No maintenance factor",
-                    "The illuminance is calculated, but escape routes and open areas are not judged by EN 1838 without it.", "Zones"));
+                    "The illuminance is calculated, but the zones are not judged by EN 1838 without it.", "Zones"));
             if (items.Count == before && input.MaintenanceFactor != null && !input.InvalidMaintenanceFactor)
-                items.Add(Ok("Escape routes and open areas",
+                items.Add(Ok("Zones",
                     $"{zones.Count} zone{Plural(zones.Count)}, maintenance factor {NumberInput.Format(input.MaintenanceFactor.Value)}"));
         }
 

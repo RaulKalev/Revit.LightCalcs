@@ -419,7 +419,7 @@ namespace LightCalcs.Tests
         static List<PreflightItem> Checklist(double? factor, params CalculationZone[] zones) => RunPreflight.Check(new PreflightInput
         {
             Boundary = Room((0, 0), (6, 0), (6, 6), (0, 6)), WallLineStyleCount = 1, Zones = zones.ToList(), MaintenanceFactor = factor
-        }).Where(i => i.FixPage == "Zones" || i.Title == "Escape routes and open areas").ToList();
+        }).Where(i => i.FixPage == "Zones" || i.Title == "Zones").ToList();
 
         [Fact]
         public void Checklist_SaysWhatKeepsAZoneFromBeingJudged()

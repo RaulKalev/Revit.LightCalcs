@@ -880,8 +880,8 @@ namespace LightCalcs.Report.Pdf
                     string text = z.Label;
                     float tw = p.MeasureText(text);
                     occupied.Add(new SKRect(at.X - 3, at.Y - 3, at.X + 3, at.Y + 3));
-                    // Right, left, above or below the marker, wherever there is room; else kept inside the plan
-                    var spots = new[] { (at.X + 5, at.Y + 2.4f), (at.X - 5 - tw, at.Y + 2.4f), (at.X - tw / 2, at.Y - 6), (at.X - tw / 2, at.Y + 11), (at.X + 5, at.Y - 7), (at.X + 5, at.Y + 12) };
+                    // Right, left, above or below the marker, wherever there is room, a row further when several share it; else kept inside the plan
+                    var spots = new[] { (at.X + 5, at.Y + 2.4f), (at.X - 5 - tw, at.Y + 2.4f), (at.X - tw / 2, at.Y - 6), (at.X - tw / 2, at.Y + 11), (at.X + 5, at.Y - 7), (at.X + 5, at.Y + 12), (at.X + 5, at.Y + 21), (at.X - 5 - tw, at.Y + 12), (at.X - 5 - tw, at.Y - 7), (at.X + 5, at.Y - 16) };
                     SKRect Box((float X, float Y) q) => new SKRect(q.X - 2, q.Y - 6.5f, q.X + tw + 2, q.Y + 2);
                     var spot = spots.Where(q => planRect.Contains(Box(q)) && !occupied.Any(o => o.IntersectsWith(Box(q))))
                         .Concat(new[] { (Math.Max(planRect.Left + 2, Math.Min(at.X + 5, planRect.Right - tw - 2)), Math.Max(planRect.Top + 8, Math.Min(at.Y + 2.4f, planRect.Bottom - 3))) }).First();

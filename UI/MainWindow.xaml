@@ -1205,6 +1205,7 @@
                         <Grid>
                             <DataGrid
                                 AutomationProperties.Name="{t:T 'Zones'}"
+                                HorizontalScrollBarVisibility="Hidden"
                                 ItemsSource="{Binding Zones}"
                                 SelectedItem="{Binding SelectedZone}"
                                 Style="{StaticResource DataGrid.Edit}"
@@ -1218,7 +1219,7 @@
                                         ElementStyle="{StaticResource Grid.EditableText}"
                                         Header="{t:T 'Name'}" />
                                     <DataGridTextColumn
-                                        Width="54"
+                                        Width="50"
                                         Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
@@ -1227,7 +1228,7 @@
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
-                                        Width="58"
+                                        Width="56"
                                         Binding="{Binding ZoneHeight, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
@@ -1236,7 +1237,7 @@
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
-                                        Width="62"
+                                        Width="56"
                                         Binding="{Binding TaskLux, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
@@ -1270,7 +1271,7 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn
-                                        Width="78"
+                                        Width="88"
                                         Binding="{Binding KindName, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="{t:T 'Type'}"
