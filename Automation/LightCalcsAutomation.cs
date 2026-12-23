@@ -84,7 +84,7 @@ namespace LightCalcs.Automation
         private static string ListProfiles(JObject request)
         {
             RefuseUnknown(request, new[] { "operation" });
-            return Done(ApiVersion, $"{RoomProfiles.All.Count} room types of {RoomProfiles.Edition}, from public summaries: the user picks one and checks it against the standard.",
+            return Done(ApiVersion, $"{RoomProfiles.All.Count} room types of {RoomProfiles.Edition}, basic values: the user picks one. Rows {string.Join(", ", RoomProfiles.All.Where(p => p.OnFloor).Select(p => p.Key))} count on the floor (height 0).",
                 new JObject { ["edition"] = RoomProfiles.Edition, ["profiles"] = AutomationTaskAreas.Profiles() });
         }
 

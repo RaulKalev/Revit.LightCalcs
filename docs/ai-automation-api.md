@@ -126,7 +126,8 @@ calculate the area again to take in model changes.
 ### `listProfiles`
 
 No fields. Returns `edition` and `profiles`: `profile` (the row of the standard's tables), `name`, `nameEt` and the required values under the
-names of `run`. They come from public summaries (docs/roadmap.md, section 8), so tell the user to check them against the standard.
+names of `run`. They are the standard's basic values, checked against it (docs/roadmap.md, section 8). The
+message names the rows that count on the floor, such as corridors and stairs: their calculation height should be 0.
 
 ### `setLightFile`
 

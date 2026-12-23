@@ -29,6 +29,7 @@ namespace LightCalcs.Tests
         {
             Assert.Equal(RoomProfiles.All.Count, RoomProfiles.All.Select(p => p.Key).Distinct().Count());
             Assert.All(RoomProfiles.All, p => Assert.True(p.AverageLx >= p.CylindricalLx && p.WallLx >= p.CeilingLx && p.Uniformity >= 0.4 && p.HighestUgr <= 28, p.Key));
+            Assert.Equal(new[] { "44.19", "44.20", "9.1", "9.2", "9.4" }, RoomProfiles.All.Where(p => p.OnFloor).Select(p => p.Key));
             var n = new NormalLighting();
             Assert.False(n.HasRequirements);
             Assert.Null(RoomProfiles.Of(n));

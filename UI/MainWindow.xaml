@@ -1667,7 +1667,7 @@
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="Room type" />
                                         <TextBlock
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Fills in the values from public summaries of EN 12464-1:2021. Check them against the standard"
+                                            Text="Fills in the basic values of EN 12464-1:2021. Demanding work or special use can need more"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
