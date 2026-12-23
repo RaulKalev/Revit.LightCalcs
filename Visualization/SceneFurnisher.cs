@@ -18,6 +18,9 @@ namespace LightCalcs.Visualization
         /// <summary>How far around a room something still belongs to it, metres: a window sits in the depth of its wall.</summary>
         public const double WallM = 0.65;
 
+        /// <summary>How far above a ceiling the model is read, metres: the boxes of grilles and recessed luminaires.</summary>
+        const double AboveM = 0.6;
+
         /// <summary>Distance between the places in a room where the light for the furniture is calculated, metres.</summary>
         const double LightM = 0.5;
 
@@ -30,7 +33,7 @@ namespace LightCalcs.Visualization
             if (used.Count == 0) throw new InvalidOperationException("The calculation has no rooms to show.");
             double[] heights = RoomLightingEngine.Heights(rooms, normal ?? new NormalLighting());
             return (new Vec3(used.Min(i => rooms[i].BoundsMin.X) - WallM, used.Min(i => rooms[i].BoundsMin.Y) - WallM, used.Min(i => rooms[i].FloorElevationM) - 0.2),
-                    new Vec3(used.Max(i => rooms[i].BoundsMax.X) + WallM, used.Max(i => rooms[i].BoundsMax.Y) + WallM, used.Max(i => rooms[i].FloorElevationM + heights[i]) + 0.3));
+                    new Vec3(used.Max(i => rooms[i].BoundsMax.X) + WallM, used.Max(i => rooms[i].BoundsMax.Y) + WallM, used.Max(i => rooms[i].FloorElevationM + heights[i]) + AboveM));
         }
 
         /// <summary>Whether something between two corners can be in or at one of the rooms.</summary>
@@ -50,26 +53,222 @@ namespace LightCalcs.Visualization
                 Rooms = scene.Rooms, CeilingHeights = scene.CeilingHeights, HasReflections = scene.HasReflections, MaintenanceFactor = scene.MaintenanceFactor, LightAt = scene.LightAt,
                 Pieces = Luminaires(scene, model)
             };
-            Dictionary<int, List<Face>> openings = CutOpenings(result, model);
+            var shown = new Dictionary<PhotoMesh, Shown>();
+            foreach (var element in Elements(model.Meshes.Where(m => m.Role != PhotoRole.Opening && m.Role != PhotoRole.Slab && m.Role != PhotoRole.Void)).AsParallel().Select(e => (Meshes: e, How: HowToShow(scene, e))))
+                foreach (PhotoMesh m in element.Meshes) shown[m] = element.How;
+            var openings = new Dictionary<int, List<Face>>();
+            Dictionary<PhotoMesh, int> fillings = CutOpenings(result, model, openings);
             var groups = new Dictionary<string, Group>();
             foreach (PhotoMesh mesh in model.Meshes)
             {
+                if (mesh.Triangles.Count == 0) continue;
                 List<Face> walls = null;
-                if (mesh.Role == PhotoRole.Slab || (mesh.Role == PhotoRole.Opening && !openings.TryGetValue(mesh.Opening, out walls) && !AnyInside(scene, mesh))) continue;
-                // Free-standing walls and columns: those around the room are the calculation's own surfaces
-                bool inner = mesh.Role == PhotoRole.Structure || mesh.Role == PhotoRole.Wall;
-                Vec3[] normals = null;
-                for (int t = 0; t + 2 < mesh.Triangles.Count; t += 3)
-                {
-                    if (walls == null && RoomOf(scene, Middle(mesh, t), inner ? -0.06 : 0.1, inner ? -0.03 : 0.02) < 0) continue;
-                    normals = normals ?? Normals(mesh);
-                    GroupFor(groups, model, mesh, walls).Add(mesh, normals, t);
-                }
+                bool isOpening = mesh.Role == PhotoRole.Opening;
+                if (fillings.TryGetValue(mesh, out int filled)) walls = openings[filled];
+                else if (isOpening ? !openings.TryGetValue(mesh.Opening, out walls) && !AnyInside(scene, mesh) : !shown.TryGetValue(mesh, out Shown how) || how == Shown.Not) continue;
+                Vec3[] normals = Normals(mesh);
+                PhotoMesh part = walls == null && !isOpening && shown[mesh] == Shown.CutToRoom ? CutToRooms(scene, mesh, ref normals) : mesh;
+                Group g = GroupFor(groups, model, mesh, walls);
+                for (int t = 0; t + 2 < part.Triangles.Count; t += 3) g.Add(part, normals, t);
             }
             foreach (KeyValuePair<int, List<Face>> o in openings) AddSides(o.Value, o.Key, groups);
-            result.Objects = groups.Values.Select(g => g.Finish()).ToList();
+            result.Objects = groups.Values.Select(g => g.Finish()).Where(o => o.Triangles.Length > 0).ToList();
+            for (int i = 0; i < result.Objects.Count; i++) result.Objects[i].Order = i;
             Light(result);
             return result;
+        }
+
+        // ------------------------------------------------------------------ what is a thing and what is the building
+
+        /// <summary>The meshes of each element; a mesh of an unknown one stands for itself.</summary>
+        static IEnumerable<List<PhotoMesh>> Elements(IEnumerable<PhotoMesh> meshes) =>
+            meshes.Where(m => m.Triangles.Count > 0).GroupBy(m => m.Kind == PhotoPartKind.Luminaire && m.LuminaireKey.Length > 0 ? m.LuminaireKey : m.Element != 0 ? (object)m.Element : m).Select(g => g.ToList());
+
+        /// <summary>How far something may stand out of a calculated surface and still be that surface, metres: plaster, a floor's covering, models a little apart.</summary>
+        const double SkinM = 0.03;
+
+        enum Shown { Not, Whole, CutToRoom }
+
+        /// <summary>
+        /// Whether and how an element is shown: always as a whole or cut straight at the room, never by single triangles, which would leave
+        /// ragged edges. Not shown is what cannot be seen from the room, and what is a part of the building the calculation has a surface for,
+        /// whatever its category says: a linked IFC file often has its slabs, walls and rooms as generic models. As things they would cover the
+        /// calculated surfaces, or lie in them in patches. Such a part does not stand in the room, is large, and goes on behind the surface or
+        /// along the whole of it.
+        /// </summary>
+        static Shown HowToShow(SurfaceScene scene, List<PhotoMesh> element)
+        {
+            // Walls and columns around the room are the calculation's own surfaces: only free-standing ones are seen, in the room
+            PhotoMesh any = element[0];
+            bool inner = any.Role == PhotoRole.Structure || any.Role == PhotoRole.Wall, isLuminaire = any.Kind == PhotoPartKind.Luminaire;
+            double enough = inner ? 0.06 : SkinM;
+            bool isBehind = false, isIn = false;
+            double total = 0, near = 0;
+            var skin = new Dictionary<int, double[]>();                 // by room: on walls, on floor and ceiling, lowest, highest
+            foreach (PhotoMesh m in element)
+                for (int t = 0; t + 2 < m.Triangles.Count && !isIn; t += 3)
+                {
+                    Vec3 a = m.Points[m.Triangles[t]], b = m.Points[m.Triangles[t + 1]] - a, c = m.Points[m.Triangles[t + 2]] - a, normal = Vec3.Cross(b, c);
+                    double area = normal.Length / 2;
+                    bool isLevel = Math.Abs(normal.Z) > 1.4 * area;     // 45 degrees
+                    // Places over the triangle, its corners too: a large one may cross a room without a corner in it
+                    int n = (int)Math.Max(1, Math.Min(12, Math.Ceiling(Math.Max(b.Length, Math.Max(c.Length, (c - b).Length)) / 0.5)));
+                    double each = area / (n * n);
+                    total += area;
+                    for (int i = 0; i <= n && !isIn; i++)
+                        for (int k = 0; i + k <= n; k++)
+                        {
+                            Vec3 p = a + b * ((double)i / n) + c * ((double)k / n);
+                            double depth = Depth(scene, p, out int room);
+                            if (depth > enough) { isIn = true; break; }
+                            if (depth < -0.05) isBehind = true;
+                            if (depth >= -0.02)
+                            {
+                                double[] s = SkinOf(room);
+                                s[2] = Math.Min(s[2], p.Z); s[3] = Math.Max(s[3], p.Z);
+                            }
+                            // How much of it lies in the surface: by the middles of the n x n small triangles between the places
+                            for (int half = 1; half <= 2 && i + k + half <= n; half++)
+                            {
+                                if (Depth(scene, a + b * ((i + half / 3.0) / n) + c * ((k + half / 3.0) / n), out room) < -0.02) continue;
+                                SkinOf(room)[isLevel ? 1 : 0] += each;
+                                near += each;
+                            }
+                        }
+                }
+            double[] SkinOf(int room)
+            {
+                if (!skin.TryGetValue(room, out double[] s)) skin[room] = s = new[] { 0, 0, double.MaxValue, double.MinValue };
+                return s;
+            }
+            if (!isIn)
+            {
+                if (inner || skin.Count == 0) return Shown.Not;
+                // A wall or slab next door may touch the room with an edge
+                if (!isLuminaire && !any.IsThing && (near < 0.1 * total || skin.Any(s => IsSurface(s.Key, s.Value)))) return Shown.Not;
+            }
+            if (isLuminaire) return Shown.Whole;
+            return inner || GoesOn(scene, element) ? Shown.CutToRoom : Shown.Whole;
+
+            bool IsSurface(int room, double[] s)
+            {
+                RoomPolygon r = scene.Rooms[room];
+                if (s[0] + s[1] < 1) return false;
+                return isBehind || (s[2] < r.FloorElevationM + 0.05 && s[3] > r.FloorElevationM + scene.CeilingHeights[room] - 0.05) || s[1] > 0.5 * r.Area;
+            }
+        }
+
+        /// <summary>Whether something goes on to other rooms, as a duct or a pipe does. A grille's box above the ceiling or a socket in its wall does not.</summary>
+        static bool GoesOn(SurfaceScene scene, List<PhotoMesh> element)
+        {
+            foreach (PhotoMesh m in element)
+                foreach (int i in new HashSet<int>(m.Triangles))
+                {
+                    Vec3 p = m.Points[i];
+                    var at = new Vec2(p.X, p.Y);
+                    bool isNear = false;
+                    for (int r = 0; r < scene.Rooms.Count && !isNear; r++)
+                    {
+                        RoomPolygon room = scene.Rooms[r];
+                        isNear = room.Vertices.Count >= 3 && p.Z > room.FloorElevationM - 0.15 && p.Z < room.FloorElevationM + scene.CeilingHeights[r] + AboveM - 0.02 &&
+                                 (room.ContainsPoint(at) || ToEdge(room, at) < 0.3);
+                    }
+                    if (!isNear) return true;
+                }
+            return false;
+        }
+
+        /// <summary>The part of an element that is in the rooms, with straight edges where it is cut.</summary>
+        static PhotoMesh CutToRooms(SurfaceScene scene, PhotoMesh mesh, ref Vec3[] normals)
+        {
+            var result = new PhotoMesh { Material = mesh.Material, Kind = mesh.Kind, Role = mesh.Role, Element = mesh.Element };
+            Vec3[] own = normals;
+            var directions = new List<Vec3>();
+            var cells = Cells(scene);
+            for (int t = 0; t + 2 < mesh.Triangles.Count; t += 3)
+            {
+                var whole = Enumerable.Range(t, 3).Select(i => (P: mesh.Points[mesh.Triangles[i]], N: own[mesh.Triangles[i]])).ToList();
+                foreach (var cell in cells)
+                {
+                    List<(Vec3 P, Vec3 N)> part = whole;
+                    foreach (var (n, d) in cell)
+                    {
+                        if (part.All(q => Vec3.Dot(q.P, n) - d >= -1e-6)) continue;
+                        var cut = new List<(Vec3, Vec3)>();
+                        for (int i = 0; i < part.Count; i++)
+                        {
+                            var (a, b) = (part[i], part[(i + 1) % part.Count]);
+                            double da = Vec3.Dot(a.P, n) - d, db = Vec3.Dot(b.P, n) - d;
+                            if (da >= 0) cut.Add(a);
+                            if ((da >= 0) != (db >= 0)) { double q = da / (da - db); cut.Add((a.P + (b.P - a.P) * q, a.N + (b.N - a.N) * q)); }
+                        }
+                        part = cut;
+                        if (part.Count < 3) break;
+                    }
+                    if (part.Count < 3) continue;
+                    int first = result.Points.Count;
+                    result.Points.AddRange(part.Select(q => q.P));
+                    directions.AddRange(part.Select(q => q.N));
+                    for (int i = 1; i + 1 < part.Count; i++)
+                    {
+                        // What is left of a wall's own face lies at the calculated surface
+                        if (mesh.Role != PhotoRole.Object && Depth(scene, (part[0].P + part[i].P + part[i + 1].P) / 3, out _) <= SkinM) continue;
+                        result.Triangles.AddRange(new[] { first, first + i, first + i + 1 });
+                    }
+                    if (ReferenceEquals(part, whole)) break;
+                }
+            }
+            normals = directions.ToArray();
+            return result;
+        }
+
+        /// <summary>The rooms as bodies without inner corners, each as the planes around it (direction to the inside, distance).</summary>
+        static List<(Vec3 Normal, double Distance)[]> Cells(SurfaceScene scene)
+        {
+            var cells = new List<(Vec3, double)[]>();
+            for (int i = 0; i < scene.Rooms.Count; i++)
+            {
+                RoomPolygon r = scene.Rooms[i];
+                if (r.Vertices.Count < 3) continue;
+                Vec2 lo = r.BoundsMin, size = r.BoundsMax - r.BoundsMin;
+                var floor = new ScenePiece { Rings = r.Rings().Select(ring => ring.Select(p => new Vec2((p.X - lo.X) / size.X, (p.Y - lo.Y) / size.Y)).ToArray()).ToArray() };
+                foreach (Vec2[] cell in SceneGeometry.Cells(floor, 1))
+                {
+                    var planes = new List<(Vec3, double)> { (Vec3.UnitZ, r.FloorElevationM), (-Vec3.UnitZ, -r.FloorElevationM - scene.CeilingHeights[i]) };
+                    for (int k = 0; k < cell.Length; k++)                // counter-clockwise
+                    {
+                        Vec2 a = cell[k], b = cell[(k + 1) % cell.Length], p = new Vec2(lo.X + a.X * size.X, lo.Y + a.Y * size.Y), d = new Vec2((b.X - a.X) * size.X, (b.Y - a.Y) * size.Y);
+                        if (d.Length < 1e-6) continue;
+                        d = d.Normalized();
+                        var n = new Vec3(-d.Y, d.X, 0);
+                        planes.Add((n, n.X * p.X + n.Y * p.Y));
+                    }
+                    cells.Add(planes.ToArray());
+                }
+            }
+            return cells;
+        }
+
+        /// <summary>How deep a point is in the room it is in or nearest to: the distance to the nearest surface, negative outside.</summary>
+        static double Depth(SurfaceScene scene, Vec3 p, out int room)
+        {
+            double best = double.MinValue;
+            room = -1;
+            for (int i = 0; i < scene.Rooms.Count; i++)
+            {
+                RoomPolygon r = scene.Rooms[i];
+                if (r.Vertices.Count < 3) continue;
+                double d = Math.Min(p.Z - r.FloorElevationM, r.FloorElevationM + scene.CeilingHeights[i] - p.Z);
+                Vec2 lo = r.BoundsMin, hi = r.BoundsMax;
+                d = Math.Min(d, Math.Min(Math.Min(p.X - lo.X, hi.X - p.X), Math.Min(p.Y - lo.Y, hi.Y - p.Y)));
+                if (d > best && d > -0.1)
+                {
+                    var at = new Vec2(p.X, p.Y);
+                    d = Math.Min(d, r.ContainsPoint(at) ? ToEdge(r, at) : -ToEdge(r, at));
+                }
+                if (d > best) { best = d; room = i; }
+            }
+            return best;
         }
 
         static Vec3 Middle(PhotoMesh m, int t) => (m.Points[m.Triangles[t]] + m.Points[m.Triangles[t + 1]] + m.Points[m.Triangles[t + 2]]) / 3;
@@ -148,8 +347,11 @@ namespace LightCalcs.Visualization
             public double AlongOf(Vec3 p) => Vec3.Dot(p - At, Along);
         }
 
-        /// <summary>Cuts the walls open where a door or a window stands behind their face; returns the walls of each opening.</summary>
-        static Dictionary<int, List<Face>> CutOpenings(SurfaceScene scene, PhotoModel model)
+        /// <summary>
+        /// Cuts the walls open where a door or a window stands behind their face, and notes the walls of each opening in <paramref name="found"/>.
+        /// Returns the opening of the elements that fill one without being a door or a window by their category (<see cref="Fill"/>).
+        /// </summary>
+        static Dictionary<PhotoMesh, int> CutOpenings(SurfaceScene scene, PhotoModel model, Dictionary<int, List<Face>> found)
         {
             var faces = new List<Face>();
             foreach (IGrouping<int, ScenePiece> g in scene.Pieces.Where(p => p.Part == ScenePart.Wall || p.Part == ScenePart.Glazing).GroupBy(p => p.Face))
@@ -161,7 +363,6 @@ namespace LightCalcs.Visualization
                 f.Bottom = g.Min(p => p.At.Z); f.Top = g.Max(p => p.At.Z + p.V.Z);
                 faces.Add(f);
             }
-            var found = new Dictionary<int, List<Face>>();
             foreach (IGrouping<int, PhotoMesh> opening in model.Meshes.Where(m => m.Role == PhotoRole.Opening).GroupBy(m => m.Opening))
             {
                 Vec3[] points = opening.SelectMany(m => m.Triangles.Distinct().Select(i => m.Points[i])).ToArray();
@@ -181,21 +382,82 @@ namespace LightCalcs.Visualization
                     if (lo > hi || deep < -WallM || hi - lo < 0.02 || hi - lo < -deep * 0.5) continue;
                     lo = Math.Max(lo, f.From); hi = Math.Min(hi, f.To); bottom = Math.Max(bottom, f.Bottom); top = Math.Min(top, f.Top);
                     if (hi - lo < 0.01 || top - bottom < 0.01) continue;
-                    f.Cut[opening.Key] = new[] { lo, bottom, hi, top, Math.Max(0.02, -deep) };
-                    if (!found.TryGetValue(opening.Key, out List<Face> list)) found[opening.Key] = list = new List<Face>();
-                    list.Add(f);
-                    foreach (ScenePiece p in f.Pieces)
-                    {
-                        double u = p.U.Length, v = p.V.Z, a = Vec3.Dot(p.At - f.At, f.Along);
-                        double[] h = { (lo - a) / u, (bottom - p.At.Z) / v, (hi - a) / u, (top - p.At.Z) / v };
-                        if (h[2] <= 0 || h[0] >= 1 || h[3] <= 0 || h[1] >= 1) continue;
-                        // Up to the piece's very edge, or a hair of the wall would be left between two pieces
-                        for (int i = 0; i < 2; i++) { if (h[i] < 1e-3) h[i] = -1; if (h[i + 2] > 1 - 1e-3) h[i + 2] = 2; }
-                        (p.Holes = p.Holes ?? new List<double[]>()).Add(h);
-                    }
+                    Cut(f, opening.Key, lo, bottom, hi, top, -deep, found);
                 }
             }
-            return found;
+            return Fill(faces, model, found);
+        }
+
+        static void Cut(Face f, int opening, double lo, double bottom, double hi, double top, double depth, Dictionary<int, List<Face>> found)
+        {
+            f.Cut[opening] = new[] { lo, bottom, hi, top, Math.Max(0.02, depth) };
+            if (!found.TryGetValue(opening, out List<Face> list)) found[opening] = list = new List<Face>();
+            list.Add(f);
+            foreach (ScenePiece p in f.Pieces)
+            {
+                double u = p.U.Length, v = p.V.Z, a = Vec3.Dot(p.At - f.At, f.Along);
+                double[] h = { (lo - a) / u, (bottom - p.At.Z) / v, (hi - a) / u, (top - p.At.Z) / v };
+                if (h[2] <= 0 || h[0] >= 1 || h[3] <= 0 || h[1] >= 1) continue;
+                // Up to the piece's very edge, or a hair of the wall would be left between two pieces
+                for (int i = 0; i < 2; i++) { if (h[i] < 1e-3) h[i] = -1; if (h[i + 2] > 1 - 1e-3) h[i + 2] = 2; }
+                (p.Holes = p.Holes ?? new List<double[]>()).Add(h);
+            }
+        }
+
+        /// <summary>
+        /// A glass wall from an IFC file comes as walls and loose parts, not as a window. Where the file has an opening in the wall
+        /// (<see cref="PhotoRole.Void"/>) and other elements stand in it and fill most of it, the wall is open and they are seen in it.
+        /// </summary>
+        static Dictionary<PhotoMesh, int> Fill(List<Face> faces, PhotoModel model, Dictionary<int, List<Face>> found)
+        {
+            var taken = new Dictionary<PhotoMesh, int>();
+            List<Vec3[]> voids = Elements(model.Meshes.Where(m => m.Role == PhotoRole.Void)).Select(PointsOf).ToList();
+            if (voids.Count == 0) return taken;
+            var loose = Elements(model.Meshes.Where(m => m.Kind != PhotoPartKind.Luminaire && (m.Role == PhotoRole.Object || m.Role == PhotoRole.Wall || m.Role == PhotoRole.Structure)))
+                .Select(e => (Meshes: e, Points: PointsOf(e))).ToList();
+            int number = model.Meshes.Max(m => m.Opening);
+            // Of two openings in one place, as from two links, the smaller one: the wall stays where the larger one is empty
+            var places = (from f in faces from v in voids let b = BoxAt(f, v) where b[5] > -0.05 && b[4] < -0.02 && b[4] >= -WallM select (Face: f, Box: b))
+                .OrderBy(p => (p.Box[2] - p.Box[0]) * (p.Box[3] - p.Box[1])).ToList();
+            foreach ((Face f, double[] o) in places)
+            {
+                const double beside = 0.05;
+                double lo = Math.Max(o[0], f.From), hi = Math.Min(o[2], f.To), bottom = Math.Max(o[1], f.Bottom), top = Math.Min(o[3], f.Top);
+                if (hi - lo < 0.05 || top - bottom < 0.05) continue;
+                if (f.Cut.Values.Any(c => Math.Min(c[2], hi) - Math.Max(c[0], lo) > 0.01 && Math.Min(c[3], top) - Math.Max(c[1], bottom) > 0.01)) continue;     // a door is there
+                var inside = loose.Select(e => (e.Meshes, Box: BoxAt(f, e.Points))).Where(e => e.Box[0] > o[0] - beside && e.Box[2] < o[2] + beside && e.Box[1] > o[1] - beside && e.Box[3] < o[3] + beside
+                                                 && e.Box[3] > bottom + 0.02 && e.Box[4] >= -WallM && e.Box[4] < -0.02 && e.Box[5] < 0.15).ToList();
+                // The share of the opening they cover, on a grid
+                const int n = 20;
+                int covered = Enumerable.Range(0, n * n).Count(i =>
+                {
+                    double x = lo + (hi - lo) * (i % n + 0.5) / n, z = bottom + (top - bottom) * (i / n + 0.5) / n;
+                    return inside.Any(e => x >= e.Box[0] && x <= e.Box[2] && z >= e.Box[1] && z <= e.Box[3]);
+                });
+                if (covered < 0.6 * n * n) continue;
+                // The other side of the same wall, in the next room, shows the same ones
+                int[] same = inside.SelectMany(e => e.Meshes).Where(taken.ContainsKey).Select(m => taken[m]).Distinct().ToArray();
+                int opening = same.Length > 0 ? same[0] : ++number;
+                if (f.Cut.ContainsKey(opening)) continue;
+                foreach (PhotoMesh m in inside.SelectMany(e => e.Meshes)) if (!taken.ContainsKey(m)) taken[m] = opening;
+                Cut(f, opening, lo, bottom, hi, top, -inside.Min(e => e.Box[4]), found);
+            }
+            return taken;
+        }
+
+        static Vec3[] PointsOf(List<PhotoMesh> element) => element.SelectMany(m => m.Triangles.Distinct().Select(i => m.Points[i])).ToArray();
+
+        /// <summary>The box around points as a wall sees them: from along, from up, to along, to up, how far behind the face, how far in front of it.</summary>
+        static double[] BoxAt(Face f, Vec3[] points)
+        {
+            var b = new[] { double.MaxValue, double.MaxValue, double.MinValue, double.MinValue, double.MaxValue, double.MinValue };
+            foreach (Vec3 p in points)
+            {
+                double a = f.AlongOf(p), d = Vec3.Dot(p - f.At, f.Normal);
+                b[0] = Math.Min(b[0], a); b[1] = Math.Min(b[1], p.Z); b[2] = Math.Max(b[2], a); b[3] = Math.Max(b[3], p.Z);
+                b[4] = Math.Min(b[4], d); b[5] = Math.Max(b[5], d);
+            }
+            return b;
         }
 
         /// <summary>The sides of an opening, from the wall's face to the back of the frame: without them one would look past the frame out of the building.</summary>

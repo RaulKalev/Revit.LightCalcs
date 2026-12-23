@@ -111,6 +111,9 @@ namespace LightCalcs.Compute
         /// <summary>Doors and windows: the walls they are in, as a point and the direction into the room. Seen when one of them is; empty = always.</summary>
         public List<(Vec3 At, Vec3 Normal)> Walls { get; internal set; } = new List<(Vec3, Vec3)>();
 
+        /// <summary>Its number in the scene: of two things in exactly one place the first one is seen.</summary>
+        internal int Order;
+
         float[] _boxes;
 
         /// <summary>The box around every <paramref name="chunk"/> triangle corners: lowest x, y, z, highest x, y, z.</summary>
