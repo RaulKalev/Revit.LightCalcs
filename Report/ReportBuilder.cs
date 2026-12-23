@@ -26,8 +26,7 @@ namespace LightCalcs.Report
         public string Label(ReportText t) => Lighting is CalculationMode m ? AreaName + " – " + t.LightingName(m) : AreaName;
 
         /// <summary>The same for both calculations of an area, which place the same luminaires.</summary>
-        public string LayoutId => Lighting == CalculationMode.Normal && AreaId.EndsWith(AnalysisArea.NormalKeySuffix, StringComparison.Ordinal)
-            ? AreaId.Substring(0, AreaId.Length - AnalysisArea.NormalKeySuffix.Length) : AreaId;
+        public string LayoutId => Lighting == null ? AreaId : AnalysisArea.IdOf(AreaId);
 
         public string LevelName { get; set; } = "";
         public string Notes { get; set; } = "";
@@ -39,6 +38,9 @@ namespace LightCalcs.Report
 
         /// <summary>The values a normal lighting area has to reach, as they are entered now; null = those of the job's input.</summary>
         public NormalLighting Required { get; set; }
+
+        /// <summary>The same for an outdoor area.</summary>
+        public ExteriorLighting RequiredOutdoors { get; set; }
 
         public bool HasResults => Input != null && Output != null && Output.Results != null && Output.Results.Count > 0;
     }
@@ -66,7 +68,7 @@ namespace LightCalcs.Report
         /// <summary>The EN 1838 verdicts on the area's escape routes and open areas.</summary>
         public List<ZoneAssessment> Zones { get; set; } = new List<ZoneAssessment>();
 
-        /// <summary>The verdicts on the task areas of normal lighting.</summary>
+        /// <summary>The verdicts on the task areas of normal lighting or of an outdoor area.</summary>
         public List<TaskAreaAssessment> TaskAreas { get; set; } = new List<TaskAreaAssessment>();
         public bool HasTaskAreas(RoomStatistics r) => TaskAreas.Any(x => x.Result.RoomIndex == r.RoomIndex);
 
@@ -76,6 +78,14 @@ namespace LightCalcs.Report
         /// <summary>Whether the area is normal lighting (EN 12464-1), and the values its rooms have to reach.</summary>
         public bool IsNormal => En12464.Applies(Area?.Output);
         public NormalLighting Required => Area?.Required ?? Area?.Input?.Normal ?? new NormalLighting();
+
+        /// <summary>Whether the area is outdoors (EN 12464-2), and the values it has to reach.</summary>
+        public bool IsExterior => En12464Part2.Applies(Area?.Output);
+        public ExteriorLighting RequiredOutdoors => Area?.RequiredOutdoors ?? Area?.Input?.Exterior ?? new ExteriorLighting();
+
+        /// <summary>The required average and uniformity, indoors or outdoors; null for emergency lighting.</summary>
+        public double? RequiredLx => IsNormal ? Required.RequiredAverageLx : IsExterior ? RequiredOutdoors.RequiredAverageLx : null;
+        public double? RequiredUniformity => IsNormal ? Required.RequiredUniformity : IsExterior ? RequiredOutdoors.RequiredUniformity : null;
 
         /// <summary>Whether the area's job carries synthetic test data (harness and tests only).</summary>
         public bool IsSynthetic => QuantityRegistry.AnySynthetic(Area?.Output?.Quantities);
@@ -118,10 +128,12 @@ namespace LightCalcs.Report
                         req.Options.ExcludedRooms.Contains(ReportOptions.RoomKey(area.AreaId, room.Name))) continue;
                     a.Rooms.Add(room);
                     RoomAssessment criteria = CriteriaEvaluator.Assess(room, area.Output, req.Criteria, t);
-                    a.Assessments.Add(!a.IsNormal ? criteria
+                    a.Assessments.Add(a.IsExterior ? En12464.With(En12464Part2.Assess(room, area.Output, a.RequiredOutdoors, area.Status == AreaResultStatus.Outdated, t), criteria)
+                        : !a.IsNormal ? criteria
                         : En12464.With(En12464.Assess(room, area.Output, a.Required, area.Status == AreaResultStatus.Outdated, t), criteria));
                 }
                 if (a.IsNormal) a.TaskAreas = En12464.TaskAreas(area.Output, a.Required, null, area.Status != AreaResultStatus.Outdated, t).Where(x => a.Rooms.Any(r => r.RoomIndex == x.Result.RoomIndex)).ToList();
+                if (a.IsExterior) a.TaskAreas = En12464Part2.TaskAreas(area.Output, a.RequiredOutdoors, null, area.Status != AreaResultStatus.Outdated, t).Where(x => a.Rooms.Any(r => r.RoomIndex == x.Result.RoomIndex)).ToList();
                 if (a.IsNormal && !a.IsSynthetic && a.Required.Energy?.IsChanged == true) a.Energy = EnergyAssessment.Of(area.Input, area.Output, a.Required);
                 a.Zones = En1838.Assess(area.Output);
                 if (area.Status == AreaResultStatus.Outdated) a.Zones = En1838.WithoutVerdict(a.Zones);
@@ -205,7 +217,7 @@ namespace LightCalcs.Report
             F(t.Date, req.Date.ToString("yyyy-MM-dd", Inv));
             F(t.Model, req.ModelName);
             foreach (AreaAnalysis a in areas)
-                cover.ListItems.Add(a.Area.Label(t) + " – " + t.RoomCount(a.Rooms.Count));
+                cover.ListItems.Add(a.Area.Label(t) + (!a.IsExterior ? " – " + t.RoomCount(a.Rooms.Count) : a.Area.Lighting == null ? " – " + t.LightingName(CalculationMode.Exterior) : ""));
             b.Add(cover);
         }
 
@@ -223,7 +235,7 @@ namespace LightCalcs.Report
             string mean = t.Mean.ToLowerInvariant();
             var cols = new List<SummaryColumn>
             {
-                new SummaryColumn { Column = new TableColumn(t.Room, 2.6f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
+                new SummaryColumn { Column = new TableColumn(areas.All(a => a.IsExterior) ? t.OutdoorPart : t.Room, 2.6f), Cell = (r, a) => PlanFigureBuilder.RoomDisplayName(r.Name) },
                 new SummaryColumn { Column = new TableColumn(t.FloorArea, 0.9f, CellAlign.Right), Cell = (r, a) => r.AreaM2 > 0 ? r.AreaM2.ToString("0.0", Inv) : "–" },
                 new SummaryColumn { Column = new TableColumn(t.Luminaires, 0.8f, CellAlign.Right), Cell = (r, a) => r.LuminaireCount.ToString(Inv) }
             };
@@ -241,13 +253,19 @@ namespace LightCalcs.Report
                         cols.Add(new SummaryColumn { Column = new TableColumn("UGR max", 0.9f, CellAlign.Right), Cell = (r, a) => r[m] == null || r[m].Count == 0 ? "–" : En12464.Glare(r[m].Max) });
                     continue;
                 }
+                if (m == ResultQuantity.OutdoorGlare)
+                {
+                    if (areas.Any(a => a.Area.Output.Has(m)))
+                        cols.Add(new SummaryColumn { Column = new TableColumn("RG max", 0.9f, CellAlign.Right), Cell = (r, a) => r[m] == null || r[m].Count == 0 ? "–" : En12464Part2.Glare(r[m].Max) });
+                    continue;
+                }
                 cols.Add(new SummaryColumn
                 {
                     Column = new TableColumn(info.ShortName + " " + mean + " (min–max)", 2.0f, CellAlign.Right),
                     Cell = (r, a) => r[m] == null || r[m].Count == 0 ? "–"
                         : info.Format(r[m].Mean) + " (" + info.Format(r[m].Min) + "–" + info.Format(r[m].Max) + ")"
                 });
-                if (m == ResultQuantity.Illuminance && areas.Any(a => a.IsNormal))
+                if (m == ResultQuantity.Illuminance && areas.Any(a => a.IsNormal || a.IsExterior))
                     cols.Add(new SummaryColumn { Column = new TableColumn("U0", 0.6f, CellAlign.Right), Cell = (r, a) => r[m] == null ? "–" : En12464.Uniformity(r[m].UniformityMinToMean()) });
             }
             cols.Add(new SummaryColumn { Column = new TableColumn(t.Result, 1.1f), Cell = (r, a) => CriteriaEvaluator.OutcomeText(a.Outcome, t), IsResult = true });
@@ -313,7 +331,7 @@ namespace LightCalcs.Report
                 AddLightScenes(b, a, null, scene => PlanFigureBuilder.ForArea(input, scene, ResultQuantity.Illuminance, o.ShowIsolines, o.Language), t);
             }
 
-            if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
+            if (o.IncludeInputs) AddInputs(b, a, HeatmapMath.ViewerGridSpacing(output.Results), t);
             if (o.IncludeWalls) AddWalls(b, area, t);
             if (o.IncludeLuminaires) AddLuminaires(b, area, o, t);
 
@@ -355,6 +373,7 @@ namespace LightCalcs.Report
 
             if (a.Zones.Count > 0) AddZones(b, a, t);
             if (a.IsNormal) AddRoomLighting(b, a, t);
+            if (a.IsExterior) AddOutdoorLighting(b, a, t);
 
             double gridH = input.Settings?.ReceiverHeightM ?? (input.Receivers.Count > 0 ? input.Receivers[0].Position.Z : 0.0);
             var ranges = new Dictionary<ResultQuantity, (double, double)>();
@@ -367,6 +386,7 @@ namespace LightCalcs.Report
                 ranges[mode] = PlanFigureBuilder.Range(output, mode);
                 string caption = mode == ResultQuantity.Ugr
                     ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(mode), input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM)
+                    : mode == ResultQuantity.OutdoorGlare ? string.Format(Inv, t.PlanCaptionOutdoorGlare, t.ModeName(mode), (input.Exterior ?? new ExteriorLighting()).EyeHeightM)
                     : string.Format(Inv, t.PlanCaption, t.ModeName(mode), gridH);
                 if (fig.Isolines.Count > 0)
                     caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
@@ -384,8 +404,10 @@ namespace LightCalcs.Report
             return ranges;
         }
 
-        static void AddInputs(Blocks b, CalculationJobInput input, bool normal, double spacing, ReportText t)
+        static void AddInputs(Blocks b, AreaAnalysis a, double spacing, ReportText t)
         {
+            CalculationJobInput input = a.Area.Input;
+            bool normal = a.IsNormal;
             b.Heading(2, t.Inputs, false);
             AnalysisSettings s = input.Settings;
             var kv = new KeyValueBlock();
@@ -394,7 +416,14 @@ namespace LightCalcs.Report
             KV(t.ReceiverHeight, s != null ? s.ReceiverHeightM.ToString("0.0#", Inv) + " m" : "–");
             KV(t.BoundaryOffset, s != null ? s.BoundaryOffsetM.ToString("0.0#", Inv) + " m" : "–");
             KV(t.MaintenanceFactor, FactorText(input.MaintenanceFactor, t));
-            KV(t.LightingMode, normal ? t.LightingNormal : t.LightingEmergency);
+            KV(t.LightingMode, normal ? t.LightingNormal : a.IsExterior ? t.LightingExterior : t.LightingEmergency);
+            if (a.IsExterior)
+            {
+                ExteriorLighting x = input.Exterior ?? new ExteriorLighting();
+                KV(t.EyeHeightRg, x.EyeHeightM.ToString("0.0#", Inv) + " m");
+                KV(t.GroundReflectance, (x.GroundReflectance * 100).ToString("0.#", Inv) + " %");
+                KV(t.EnvironmentalZone, a.RequiredOutdoors.Zone?.ToString() ?? t.NotChosen);
+            }
             if (normal)
             {
                 NormalLighting n = input.Normal ?? new NormalLighting();
@@ -705,7 +734,7 @@ namespace LightCalcs.Report
             foreach (var r in rows)
             {
                 LuminaireTypeMapping m = r.Map ?? new LuminaireTypeMapping();
-                types.AddRow(r.Name, r.Count.ToString(Inv), m.Mounting == MountingType.WallMounted ? t.MountingWall : t.MountingCeiling,
+                types.AddRow(r.Name, r.Count.ToString(Inv), MountingText(m, t),
                     LightFileText(m));
             }
             b.Add(types);
@@ -729,7 +758,7 @@ namespace LightCalcs.Report
                 ComputeSource s = input.Sources[i];
                 instances.TryGetValue(s.LuminaireKey, out LuminaireInstance inst);
                 double hx = s.FacingDirection.X, hy = s.FacingDirection.Y;
-                string aim = Math.Sqrt(hx * hx + hy * hy) > 0.5
+                string aim = Math.Sqrt(hx * hx + hy * hy) > (s.Mapping?.TiltDeg == null ? 0.5 : 0.01)
                     ? ((Math.Atan2(hy, hx) * 180 / Math.PI + 360) % 360).ToString("0", Inv) + "°" : t.Down;
                 pos.AddRow(PlanFigureBuilder.LuminaireLabel(i), s.ElementId > 0 ? s.ElementId.ToString(Inv) + (string.IsNullOrEmpty(s.LinkId) ? "" : "*") : "–",
                     FirstNonEmpty(s.TypeName, s.Mapping?.TypeKey, "–"),
@@ -756,9 +785,9 @@ namespace LightCalcs.Report
                 var kv = new KeyValueBlock();
                 void KV(string k, string v) => kv.Items.Add(new KeyValuePair<string, string>(k, v));
                 KV(t.FloorArea.Replace(" m²", ""), r.AreaM2.ToString("0.0", Inv) + " m²");
-                KV(t.Volume.Replace(" m³", ""), r.VolumeM3.ToString("0", Inv) + " m³");
-                KV(t.Ceiling, r.CeilingHeightM.ToString("0.0#", Inv) + " m");
-                KV(t.Enclosure, (r.EnclosureRatio * 100).ToString("0", Inv) + " %");
+                if (!a.IsExterior) KV(t.Volume.Replace(" m³", ""), r.VolumeM3.ToString("0", Inv) + " m³");
+                if (!a.IsExterior) KV(t.Ceiling, r.CeilingHeightM.ToString("0.0#", Inv) + " m");
+                if (!a.IsExterior) KV(t.Enclosure, (r.EnclosureRatio * 100).ToString("0", Inv) + " %");
                 KV(t.Points, r.ReceiverCount.ToString(Inv));
                 KV(t.Luminaires, r.LuminaireCount.ToString(Inv));
                 KV(t.Result, CriteriaEvaluator.OutcomeText(ra.Outcome, t));
@@ -847,8 +876,26 @@ namespace LightCalcs.Report
                     required.AddRow(a.Area.Label(t), Limit("≥", a.Required.RequiredAverageLx, " lx"), Limit("≥", a.Required.RequiredUniformity, ""), Limit("≤", a.Required.HighestUgr, ""),
                         Limit("≥", a.Required.RequiredCylindricalLx, " lx"), Limit("≥", a.Required.RequiredWallLx, " lx"), Limit("≥", a.Required.RequiredCeilingLx, " lx"));
                 b.Add(required);
-                if (!c.AnyChecked && normal.Count == areas.Count) return;
             }
+            var outdoors = areas.Where(a => a.IsExterior).ToList();
+            if (outdoors.Count > 0)
+            {
+                string Limit(string sign, double? v, string unit) => v is double x ? sign + " " + En12464.Number(x) + unit : "–";
+                b.Add(new ParagraphBlock { Text = t.RequiredIntroOutdoors });
+                var required = new TableBlock
+                {
+                    Columns =
+                    {
+                        new TableColumn(t.Area, 2.2f), new TableColumn("Em", 1f, CellAlign.Right), new TableColumn("U0", 0.8f, CellAlign.Right), new TableColumn("RG", 0.8f, CellAlign.Right),
+                        new TableColumn("RUL", 0.9f, CellAlign.Right)
+                    }
+                };
+                foreach (AreaAnalysis a in outdoors)
+                    required.AddRow(a.Area.Label(t), Limit("≥", a.RequiredOutdoors.RequiredAverageLx, " lx"), Limit("≥", a.RequiredOutdoors.RequiredUniformity, ""), Limit("≤", a.RequiredOutdoors.HighestGlare, ""),
+                        Limit("≤", a.RequiredOutdoors.Zone is EnvironmentalZone z ? En12464Part2.HighestUpward(z) : (double?)null, " %"));
+                b.Add(required);
+            }
+            if (!c.AnyChecked && normal.Count + outdoors.Count == areas.Count && areas.Count > 0) return;
             b.Add(new ParagraphBlock { Text = string.Format(Inv, t.CriteriaIntro,
                 QuantityRegistry.IsRegistered(c.Quantity) ? t.ModeName(c.Quantity) : c.Quantity.ToString()) });
             var table = new TableBlock
@@ -878,6 +925,15 @@ namespace LightCalcs.Report
             return m.PhotometryTurnDeg == 0 ? name : $"{name} ({m.PhotometryTurnDeg}°)";
         }
 
+        /// <summary>How a type is mounted, with its tilt and the height of its light where these were entered.</summary>
+        static string MountingText(LuminaireTypeMapping m, ReportText t)
+        {
+            // What lights from above its insertion point stands on a pole, whatever the family's mounting says
+            string text = m.Mounting == MountingType.WallMounted ? t.MountingWall : m.LightAboveM != null ? t.MountingPole : t.MountingCeiling;
+            if (m.TiltDeg is double tilt) text = string.Format(Inv, t.MountingTilt, text, tilt);
+            return m.LightAboveM is double above ? string.Format(Inv, t.MountingAbove, text, above) : text;
+        }
+
         static void AddMethod(Blocks b, ReportText t, List<AreaAnalysis> areas)
         {
             b.Heading(1, t.Method, true);
@@ -897,7 +953,15 @@ namespace LightCalcs.Report
                 foreach (string text in t.RoomMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
                 if (areas.Any(a => a.Rooms.Any(r => r.Light != null))) b.Add(new ParagraphBlock { Text = t.SurfaceMethod });
                 if (areas.Any(a => a.IsNormal && a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.RoomMethodWithFactor });
-                if (areas.Any(a => a.IsNormal && !a.Area.Output.MaintenanceFactor.HasValue) && !areas.Any(a => !a.IsNormal && !a.Area.Output.MaintenanceFactor.HasValue))
+                if (areas.Any(a => a.IsNormal && !a.Area.Output.MaintenanceFactor.HasValue) && !areas.Any(a => !a.IsNormal && !a.IsExterior && !a.Area.Output.MaintenanceFactor.HasValue))
+                    b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
+            }
+            var outdoors = areas.Where(a => a.IsExterior).ToList();
+            if (outdoors.Count > 0)
+            {
+                foreach (string text in t.OutdoorMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
+                if (outdoors.Any(a => a.Area.Output.MaintenanceFactor.HasValue)) b.Add(new ParagraphBlock { Text = t.OutdoorMethodWithFactor });
+                if (outdoors.Any(a => !a.Area.Output.MaintenanceFactor.HasValue) && !areas.Any(a => !a.IsExterior && !a.Area.Output.MaintenanceFactor.HasValue))
                     b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
             }
             if (areas.Any(a => a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind))))
@@ -933,7 +997,7 @@ namespace LightCalcs.Report
                 cells.Add(r => r[m] == null ? "" : N(r[m].Mean, fmt));
                 cells.Add(r => r[m] == null ? "" : N(r[m].Min, fmt));
                 cells.Add(r => r[m] == null ? "" : N(r[m].Max, fmt));
-                if (m != ResultQuantity.Illuminance || !areas.Any(a => a.IsNormal)) continue;
+                if (m != ResultQuantity.Illuminance || !areas.Any(a => a.IsNormal || a.IsExterior)) continue;
                 head.Add("U0");
                 cells.Add(r => r[m] == null ? "" : N(En12464.ShownUniformity(r[m].UniformityMinToMean()), "0.00"));
             }

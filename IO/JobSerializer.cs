@@ -182,7 +182,7 @@ namespace LightCalcs.IO
                     using (var r = new StreamReader(f.FullName)) n = r.ReadBlock(head, 0, head.Length);
                     if (new string(head, 0, n).IndexOf(needle, StringComparison.Ordinal) < 0) continue;
                     var output = JsonConvert.DeserializeObject<CalculationJobOutput>(File.ReadAllText(f.FullName), JsonSettings);
-                    if (Accept(output, f.Name) != null && (output.Engine == Compute.RoomLightingEngine.EngineId) == (mode == CalculationMode.Normal)) return output;
+                    if (Accept(output, f.Name) != null && Compute.LightingEngine.ModeOf(output) == mode) return output;
                 }
                 catch (Exception ex)
                 {

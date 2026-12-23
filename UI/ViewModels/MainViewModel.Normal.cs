@@ -25,35 +25,35 @@ namespace LightCalcs.UI.ViewModels
         private CalculationMode _mode = CalculationMode.Emergency;
         private NormalLighting _normal = new NormalLighting();
 
-        /// <summary>What each number field of normal lighting may hold; a wrong entry keeps the last valid value stored.</summary>
-        private class NormalField
+        /// <summary>What a number field of normal or outdoor lighting may hold; a wrong entry keeps the last valid value stored.</summary>
+        private class NumberField<T>
         {
             public double Min, Max;
             public string Unit = "";
             public bool IsOptional;
-            public Func<NormalLighting, double?> Get;
-            public Action<NormalLighting, double?> Set;
+            public Func<T, double?> Get;
+            public Action<T, double?> Set;
         }
 
-        private static readonly Dictionary<string, NormalField> NormalFields = new Dictionary<string, NormalField>
+        private static readonly Dictionary<string, NumberField<NormalLighting>> NormalFields = new Dictionary<string, NumberField<NormalLighting>>
         {
             [nameof(CeilingReflectanceText)] = Percent(n => n.CeilingReflectance, (n, v) => n.CeilingReflectance = v),
             [nameof(WallReflectanceText)] = Percent(n => n.WallReflectance, (n, v) => n.WallReflectance = v),
             [nameof(FloorReflectanceText)] = Percent(n => n.FloorReflectance, (n, v) => n.FloorReflectance = v),
-            [nameof(CeilingHeightText)] = new NormalField { Min = 1, Max = 50, Unit = "m", IsOptional = true, Get = n => n.CeilingHeightM, Set = (n, v) => n.CeilingHeightM = v },
-            [nameof(EyeHeightText)] = new NormalField { Min = 0.5, Max = 3, Unit = "m", Get = n => n.EyeHeightM, Set = (n, v) => n.EyeHeightM = v.Value },
-            [nameof(RequiredAverageText)] = new NormalField { Min = 1, Max = 100000, Unit = "lx", IsOptional = true, Get = n => n.RequiredAverageLx, Set = (n, v) => n.RequiredAverageLx = v },
-            [nameof(RequiredUniformityText)] = new NormalField { Min = 0.01, Max = 1, IsOptional = true, Get = n => n.RequiredUniformity, Set = (n, v) => n.RequiredUniformity = v },
-            [nameof(HighestUgrText)] = new NormalField { Min = 10, Max = 40, IsOptional = true, Get = n => n.HighestUgr, Set = (n, v) => n.HighestUgr = v },
+            [nameof(CeilingHeightText)] = new NumberField<NormalLighting> { Min = 1, Max = 50, Unit = "m", IsOptional = true, Get = n => n.CeilingHeightM, Set = (n, v) => n.CeilingHeightM = v },
+            [nameof(EyeHeightText)] = new NumberField<NormalLighting> { Min = 0.5, Max = 3, Unit = "m", Get = n => n.EyeHeightM, Set = (n, v) => n.EyeHeightM = v.Value },
+            [nameof(RequiredAverageText)] = new NumberField<NormalLighting> { Min = 1, Max = 100000, Unit = "lx", IsOptional = true, Get = n => n.RequiredAverageLx, Set = (n, v) => n.RequiredAverageLx = v },
+            [nameof(RequiredUniformityText)] = new NumberField<NormalLighting> { Min = 0.01, Max = 1, IsOptional = true, Get = n => n.RequiredUniformity, Set = (n, v) => n.RequiredUniformity = v },
+            [nameof(HighestUgrText)] = new NumberField<NormalLighting> { Min = 10, Max = 40, IsOptional = true, Get = n => n.HighestUgr, Set = (n, v) => n.HighestUgr = v },
             [nameof(RequiredCylindricalText)] = Lux(n => n.RequiredCylindricalLx, (n, v) => n.RequiredCylindricalLx = v),
             [nameof(RequiredWallText)] = Lux(n => n.RequiredWallLx, (n, v) => n.RequiredWallLx = v),
             [nameof(RequiredCeilingText)] = Lux(n => n.RequiredCeilingLx, (n, v) => n.RequiredCeilingLx = v)
         };
 
-        private static NormalField Lux(Func<NormalLighting, double?> get, Action<NormalLighting, double?> set) =>
-            new NormalField { Min = 1, Max = 100000, Unit = "lx", IsOptional = true, Get = get, Set = set };
+        private static NumberField<NormalLighting> Lux(Func<NormalLighting, double?> get, Action<NormalLighting, double?> set) =>
+            new NumberField<NormalLighting> { Min = 1, Max = 100000, Unit = "lx", IsOptional = true, Get = get, Set = set };
 
-        private static NormalField Percent(Func<NormalLighting, double> get, Action<NormalLighting, double> set) => new NormalField
+        private static NumberField<NormalLighting> Percent(Func<NormalLighting, double> get, Action<NormalLighting, double> set) => new NumberField<NormalLighting>
         {
             Min = 0, Max = NormalLighting.MaxReflectance * 100, Unit = "%",
             Get = n => Math.Round(get(n) * 100, 6), Set = (n, v) => set(n, v.Value / 100)
@@ -63,7 +63,7 @@ namespace LightCalcs.UI.ViewModels
         private readonly Dictionary<string, string> _normalTexts = new Dictionary<string, string>();
 
         /// <summary>Whether <paramref name="property"/> is one of these fields (they are written when they lose the focus).</summary>
-        public static bool IsNormalField(string property) => property != null && NormalFields.ContainsKey(property);
+        public static bool IsNormalField(string property) => property != null && (NormalFields.ContainsKey(property) || ExteriorFields.ContainsKey(property));
 
         private string NormalText(string property) =>
             _normalTexts.TryGetValue(property, out string typed) ? typed
@@ -71,7 +71,7 @@ namespace LightCalcs.UI.ViewModels
 
         private void SetNormal(string property, string value)
         {
-            NormalField f = NormalFields[property];
+            NumberField<NormalLighting> f = NormalFields[property];
             string text = (value ?? "").Trim();
             bool number = NumberInput.TryParse(text, out double v), empty = text.Length == 0 && f.IsOptional;
             bool ok = InRange(property, empty ? f.Min : number ? v : double.NaN, f.Min, f.Max, f.Unit);
@@ -153,11 +153,17 @@ namespace LightCalcs.UI.ViewModels
             SaveSettingsCore();
             ClearUndo();            // undoing would bring the other lighting's ticks back
             AnalysisArea area = _project.ActiveArea;
+            string name = LightingName(mode);
+            if (!area.CanSwitchTo(mode))
+            {
+                StatusMessage = $"{name}: an area holds two kinds of lighting, and this one has two others already. Add another area for it.";
+                ShowNormal();
+                return;
+            }
             area.SwitchTo(mode);
             ApplyArea(area);
             ProjectStore.Save(_project);
             RefreshAreaItems();
-            string name = mode == CalculationMode.Normal ? "Normal lighting" : "Emergency lighting";
             // With every type ticked in both, nothing tells the luminaires of the two apart
             bool isMixed = LuminaireGroups.Count > 1 && LuminaireGroups.All(g => g.IsUsed) && !(area.Other?.LeftOutTypes.Count > 0);
             StatusMessage = isMixed ? $"{name}: every luminaire type is ticked. Untick on the Luminaires page those that are not {name.ToLowerInvariant()}, and the plan hides them."
@@ -168,9 +174,10 @@ namespace LightCalcs.UI.ViewModels
         {
             _mode = area.Mode;
             _normal = area.Normal ?? new NormalLighting();
+            _exterior = area.Exterior ?? new ExteriorLighting();
             foreach (TaskAreaViewModel t in TaskAreas) t.PropertyChanged -= OnRowChanged;     // Clear() does not report the old rows
             TaskAreas.Clear();
-            foreach (TaskArea t in _normal.TaskAreas) TaskAreas.Add(new TaskAreaViewModel(t));
+            foreach (TaskArea t in ShownTaskAreas) TaskAreas.Add(new TaskAreaViewModel(t));
             SelectedTaskArea = null;
             ShowSceneRows(null);
             ShowEnergyFields();
@@ -179,7 +186,7 @@ namespace LightCalcs.UI.ViewModels
 
         // ---- Task areas (Zones page) ----
 
-        /// <summary>The task areas of <see cref="_normal"/>, which holds the same objects.</summary>
+        /// <summary>The task areas of the shown lighting (<see cref="ShownTaskAreas"/>), which holds the same objects.</summary>
         public ObservableCollection<TaskAreaViewModel> TaskAreas { get; } = new ObservableCollection<TaskAreaViewModel>();
 
         private TaskAreaViewModel _selectedTaskArea;
@@ -193,7 +200,7 @@ namespace LightCalcs.UI.ViewModels
 
         private void StoreTaskAreas()
         {
-            _normal.TaskAreas = TaskAreas.Select(t => t.GetArea()).ToList();
+            ShownTaskAreas = TaskAreas.Select(t => t.GetArea()).ToList();
             SaveSettingsCore();
             RefreshZones();
             RefreshPreflight();
@@ -246,23 +253,27 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(SelectedRoomProfile));
             OnPropertyChanged(nameof(IsEmergencyLighting));
             OnPropertyChanged(nameof(IsNormalLighting));
+            ShowExterior();
         }
 
         private void ValidateNormal()
         {
-            foreach (KeyValuePair<string, NormalField> f in NormalFields)
+            foreach (KeyValuePair<string, NumberField<NormalLighting>> f in NormalFields)
                 if (!_normalTexts.ContainsKey(f.Key)) InRange(f.Key, f.Value.Get(_normal) ?? f.Value.Min, f.Value.Min, f.Value.Max, f.Value.Unit);
         }
 
         // ---- Results ----
 
         private List<RoomResultRow> _roomResults = new List<RoomResultRow>();
-        /// <summary>Average, uniformity and UGR of each room of the shown results; empty for emergency lighting.</summary>
+        /// <summary>Average, uniformity and glare of each room or outdoor area of the shown results; empty for emergency lighting.</summary>
         public List<RoomResultRow> RoomResults
         {
             get => _roomResults;
-            private set { _roomResults = value; OnPropertyChanged(nameof(RoomResults)); }
+            private set { _roomResults = value; OnPropertyChanged(nameof(RoomResults)); OnPropertyChanged(nameof(RoomResultsTitle)); }
         }
+
+        /// <summary>Which standard the list under it is judged by.</summary>
+        public string RoomResultsTitle => IsExteriorLighting ? "Outdoor area (EN 12464-2)" : "Rooms (EN 12464-1)";
 
         private string _roomResultsNote = "";
         /// <summary>Why the rooms are not judged, and which UGR counts.</summary>
@@ -276,10 +287,10 @@ namespace LightCalcs.UI.ViewModels
         public bool ShowZoneResults => IsEmergencyLighting && Zones.Count > 0;
 
         /// <summary>Whether there is something to draw in the Revit view besides the heatmap.</summary>
-        public bool CanDrawZones => ShowZoneResults || (IsNormalLighting && TaskAreas.Count > 0);
+        public bool CanDrawZones => ShowZoneResults || (HasTaskAreas && TaskAreas.Count > 0);
 
         private CalculationJobOutput _roomStatisticsOf;
-        /// <summary>The input of the shown results of normal lighting; null when its file is gone.</summary>
+        /// <summary>The input of the shown results of normal or outdoor lighting; null when its file is gone.</summary>
         private CalculationJobInput _resultInput;
         private List<RoomStatistics> _roomStatistics = new List<RoomStatistics>();
 
@@ -288,7 +299,8 @@ namespace LightCalcs.UI.ViewModels
         {
             OnPropertyChanged(nameof(ShowZoneResults));
             OnPropertyChanged(nameof(CanDrawZones));
-            if (!En12464.Applies(_lastOutput))
+            bool outdoors = En12464Part2.Applies(_lastOutput);
+            if (!outdoors && !En12464.Applies(_lastOutput))
             {
                 _roomStatisticsOf = null;
                 _resultInput = null;
@@ -303,12 +315,12 @@ namespace LightCalcs.UI.ViewModels
                 _roomStatistics = RoomStatisticsCalculator.Compute(_resultInput, _lastOutput);
                 _roomStatisticsOf = _lastOutput;
             }
-            bool outdated = !current || !IsNormalLighting || _lastOutput.MaintenanceFactor != _maintenanceFactor ||
-                            _errors.ContainsKey(nameof(MaintenanceFactorText)) || _normalTexts.Count > 0;
+            bool outdated = !current || (outdoors ? !IsExteriorLighting : !IsNormalLighting) || _lastOutput.MaintenanceFactor != _maintenanceFactor ||
+                            _errors.ContainsKey(nameof(MaintenanceFactorText)) || _normalTexts.Count > 0 || _exteriorTexts.Count > 0;
             var t = UiText.ReportWords;
-            List<RoomAssessment> rooms = _roomStatistics.Select(r => En12464.Assess(r, _lastOutput, _normal, outdated, t)).ToList();
+            List<RoomAssessment> rooms = _roomStatistics.Select(r => outdoors ? En12464Part2.Assess(r, _lastOutput, _exterior, outdated, t) : En12464.Assess(r, _lastOutput, _normal, outdated, t)).ToList();
             // The height follows a change after the delayed save, so it is compared here as well
-            List<TaskAreaAssessment> tasks = En12464.TaskAreas(_lastOutput, _normal, null, !outdated, t)
+            List<TaskAreaAssessment> tasks = (outdoors ? En12464Part2.TaskAreas(_lastOutput, _exterior, null, !outdated, t) : En12464.TaskAreas(_lastOutput, _normal, null, !outdated, t))
                 .Where(a => a.Result.HeightM == (a.Area.HeightM ?? ReceiverHeight)).ToList();
             foreach (TaskAreaViewModel row in TaskAreas)
                 row.Assessment = outdated ? null : tasks.FirstOrDefault(a => a.Area.Id == row.GetArea().Id);
@@ -321,10 +333,10 @@ namespace LightCalcs.UI.ViewModels
             {
                 List<TaskAreaAssessment> own = tasks.Where(x => x.Result.RoomIndex == a.Room.RoomIndex).ToList();
                 string room = PlanFigureBuilder.RoomDisplayName(a.Room.Name);
-                return new[] { Row(room, En12464.Line(a.Room, _normal, own.Count > 0), a.Outcome) }.Concat(own.Select(x => Row(room + ": " + x.Area.Name, En12464.Line(x), x.Outcome)));
+                return new[] { Row(room, outdoors ? En12464Part2.Line(a.Room, _lastOutput, _exterior, own.Count > 0) : En12464.Line(a.Room, _normal, own.Count > 0), a.Outcome) }.Concat(own.Select(x => Row(room + ": " + x.Area.Name, En12464.Line(x), x.Outcome)));
             }).ToList();
-            IEnumerable<string> notes = rooms.Select(a => a.Reason).Distinct().Select(t.RoomNotAssessedText);
-            notes = notes.Concat(new[] { t.GlareNote });
+            IEnumerable<string> notes = rooms.Select(a => a.Reason).Distinct().Select(r => outdoors ? t.OutdoorNotAssessedText(r) : t.RoomNotAssessedText(r));
+            notes = notes.Concat(new[] { outdoors ? t.OutdoorNotChecked : t.GlareNote });
             RoomResultsNote = string.Join(" ", notes.Where(n => n.Length > 0));
         }
     }

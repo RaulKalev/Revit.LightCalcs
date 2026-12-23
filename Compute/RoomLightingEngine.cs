@@ -275,7 +275,7 @@ namespace LightCalcs.Compute
             return output;
         }
 
-        static IProgress<double> Part(IProgress<double> progress, double from, double to) =>
+        internal static IProgress<double> Part(IProgress<double> progress, double from, double to) =>
             progress == null ? null : new Scaled { Inner = progress, From = from, To = to };
 
         sealed class Scaled : IProgress<double>
@@ -291,6 +291,18 @@ namespace LightCalcs.Compute
             double others = rooms.Max(r => r.CeilingHeightM);
             if (!(others > 0.5)) others = RoomPolygon.DefaultCeilingHeightM;
             return rooms.Select(r => normal.CeilingHeightM ?? (r.CeilingHeightM > 0.5 ? r.CeilingHeightM : others)).ToArray();
+        }
+
+        /// <summary>
+        /// The heights of the spaces a picture shows, metres. Outdoors there is no ceiling: a space reaches 0.5 m above the highest
+        /// luminaire and wall.
+        /// </summary>
+        internal static double[] Heights(CalculationJobInput input)
+        {
+            if (input.Mode != CalculationMode.Exterior) return Heights(input.Rooms, input.Normal ?? new NormalLighting());
+            var tops = (input.Walls ?? new List<ComputeWall>()).Where(w => !w.IsOpening && w.HeightM > 0).Select(w => w.HeightM).ToList();
+            return input.Rooms.Select(r => Math.Max(RoomPolygon.DefaultCeilingHeightM,
+                0.5 + tops.Concat(input.Sources.Select(s => s.Position.Z - r.FloorElevationM)).DefaultIfEmpty(0).Max())).ToArray();
         }
 
         static void Warn(List<string> warnings, RoomRadiosity radiosity, List<RoomPolygon> rooms, double[] heights, NormalLighting normal, List<DirectIlluminanceEngine.Emitter> emitters)
@@ -384,7 +396,7 @@ namespace LightCalcs.Compute
 
     /// <summary>
     /// The plugin's engine: <see cref="DirectIlluminanceEngine"/> for emergency lighting, <see cref="RoomLightingEngine"/> for
-    /// normal lighting (<see cref="CalculationJobInput.Mode"/>). The output names the one that ran.
+    /// normal lighting and <see cref="ExteriorLightingEngine"/> for outdoor areas (<see cref="CalculationJobInput.Mode"/>). The output names the one that ran.
     /// </summary>
     public sealed class LightingEngine : ICalculationEngine
     {
@@ -392,7 +404,13 @@ namespace LightCalcs.Compute
         public bool IsAvailable => true;
         public string UnavailableReason => null;
 
+        /// <summary>The lighting a stored result is of, by the engine that made it.</summary>
+        public static CalculationMode ModeOf(CalculationJobOutput output) =>
+            output.Engine == RoomLightingEngine.EngineId ? CalculationMode.Normal
+                : output.Engine == ExteriorLightingEngine.EngineId ? CalculationMode.Exterior : CalculationMode.Emergency;
+
         public CalculationJobOutput Compute(CalculationJobInput input, CancellationToken token, IProgress<double> progress) =>
-            (input.Mode == CalculationMode.Normal ? new RoomLightingEngine() : (ICalculationEngine)new DirectIlluminanceEngine()).Compute(input, token, progress);
+            (input.Mode == CalculationMode.Normal ? new RoomLightingEngine()
+                : input.Mode == CalculationMode.Exterior ? new ExteriorLightingEngine() : (ICalculationEngine)new DirectIlluminanceEngine()).Compute(input, token, progress);
     }
 }

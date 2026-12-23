@@ -13,7 +13,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 8
+    public static readonly int ApiVersion;                          // 10
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -36,7 +36,9 @@ version 3 added `setLightFile`; version 4 added `tryLayout`, trials in `job` and
 version 5 added `report` and `draw`, and reports in `job` and `lastJob`; version 6 added `setZones`, and `zones` in `run`;
 version 7 added `listProfiles`, and room types, task areas and cylindrical, wall and ceiling values in `run`, `tryLayout`, `getResults` and `draw`;
 version 8 added `luminaireLinks` in `listRooms`, `listLuminaires`, `run` and `tryLayout`, and `linkedLuminaires` and `linkedElementIds` in the answers;
-version 9 added the zone kind `HighRiskTaskArea` with `heightM` and `taskLx`.
+version 9 added the zone kind `HighRiskTaskArea` with `heightM` and `taskLx`;
+version 10 added the mode `Exterior` (outdoor lighting, EN 12464-2) for areas set up in the window: `run` with `area` calculates one again, and
+`getResults`, `draw` (quantity `OutdoorGlare`) and `report` take it.
 
 A type without a light file chosen in LightCalcs uses the one its shared parameters name in the model (`LightCalcs_Valgusfail`), when it is on this
 computer. `setLightFile` does not write these parameters; the window's *Save on types* does.
@@ -126,6 +128,8 @@ them. A job of an earlier session is found by its files when it completed.
   and `checks` (`name`, `required`, `value`, `passed`), with the area's `required` values beside them. Also `cylindricalLx`, `wallLx`, `ceilingLx`
   (averages; null in results of an older version) and, in a room that has some, `taskAreas` (`name`, `heightM`, `points`, `averageLx`, `uniformity`,
   `surroundingAverageLx`, `surroundingUniformity`, what is required of them, `verdict`);
+- outdoor lighting (`Exterior`): the rooms have `rgUpTo` (glare rating, text), `verdict`, `reason`, `checks` and `taskAreas`; beside them stand `upwardSharePercent`,
+  `required` (`averageLx`, `uniformity`, `highestRg`, `environmentalZone`) and `notChecked`, what LightCalcs does not judge. Tell the user that too.
 - `zones` (emergency lighting): `zone`, `kind`, `points`, the lx values, `verdict`, `reason` and `checks` with their `clause` of EN 1838.
 
 Values are rounded as in the window and the report: a lowest value and a uniformity are cut off, so none reads as reaching a

@@ -177,6 +177,24 @@ The Energy page of normal lighting gives the kWh a year and LENI of each room af
 - Light scenes: the standard has no rule for them. With a share of the time typed per scene, a second value beside the standard's takes the power in proportion to the light. Real drivers use a little more at low levels.
 - Not there: the daylight factor FD (the user can type one; calculating it goes with the daylight step), monthly or hourly steps, a building's total over several areas, the automation.
 
+## Outdoor areas, EN 12464-2 (done, not tried in Revit yet)
+
+An area can hold the lighting of an outdoor work place or car park: Outdoor in the switch on the Grid and Run pages. `Compute/ExteriorLightingEngine.cs` gives the horizontal illuminance from direct light, the glare rating RG at every grid point in eight directions and the share of the light that goes upwards (RUL). `Report/En12464Part2.cs` compares them with the values the user picked or typed.
+
+- **Boundary.** Detail lines outline the area. Closed wall outlines inside it are buildings: they are cut out and shade light up to their height. A wall without a height shades at any height; the checklist warns about it.
+- **Luminaires.** A type can have a tilt (0 = straight down, 90 = level) towards its front and a height of the light above its insertion point, for a lamp post inserted at its foot. All levels light the ground.
+- **Required values** (`Domain/ExteriorProfiles.cs`): rows from EVS-EN 12464-2:2025, checked against its text on 2026-12-23, filled in only when the user picks one. The environmental zone E0 to E4 limits the light upwards and is the user's choice as well.
+- **Task areas** are judged as in rooms, with 2 m around them. In an area that has them Em and U0 are not judged over the whole area.
+- **RG** is for new luminaires, takes the surroundings' veiling light from the area's average and the ground's reflectance (15 % to start with, the standard's value when it is not known), and counts a light closer than 1.5° to the line of sight as if it were at 1.5°.
+- Checked against `scripts/exterior_reference.py`, which shares no code with the plugin: a car park with a building and nine tilted luminaires, 285 points. The average agrees within 0.1 %, and 95 % of the points within 0.1 % in lux and 0.3 in RG. The largest differences, 2.8 % and 1.0 RG, are at the edge of a shadow and close to a line of sight.
+
+Not there:
+
+- Light on neighbouring properties and windows, the luminaires' intensity towards them, the luminance of facades and signs, and the threshold increment for traffic. The window and the report say that they are not checked.
+- Light reflected by facades and the ground, slopes, trees and vehicles; vertical illuminance (charging displays); the diversity Ud.
+- Setting up an outdoor area through the automation (one made in the window can be run and read), light scenes, energy and automatic layouts outdoors.
+- Street lighting (EN 13201). The standards are missing.
+
 ## Luminaire library (first part done)
 
 - The user links one folder of light files (`PluginSettings.LuminaireLibraryFolder`, the same in every project). `Report/LuminaireLibrary.cs` reads the IES and LDT files in it and its subfolders in the background (about 4 ms a file) and keeps them until Revit closes; nothing is written to the folder.

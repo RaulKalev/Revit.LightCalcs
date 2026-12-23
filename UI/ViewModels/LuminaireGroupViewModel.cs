@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using LightCalcs.Domain;
@@ -69,6 +70,36 @@ namespace LightCalcs.UI.ViewModels
         }
 
         public bool IsWallMounted => Mounting == MountingType.WallMounted;
+
+        // --- Outdoors ---
+
+        /// <summary>How far up from straight down the light is aimed towards the luminaire's front, degrees; empty = as mounted.</summary>
+        public string TiltText
+        {
+            get => _group.Mapping.TiltDeg is double v ? NumberInput.Format(v) : "";
+            set => SetOptional(value, 0, LuminaireTypeMapping.MaxTiltDeg, _group.Mapping.TiltDeg, v => _group.Mapping.TiltDeg = v, nameof(TiltText));
+        }
+
+        /// <summary>Height of the light above the insertion point, for a lamp post inserted at its foot, metres; empty = at the insertion point.</summary>
+        public string LightAboveText
+        {
+            get => _group.Mapping.LightAboveM is double v ? NumberInput.Format(v) : "";
+            set => SetOptional(value, 0.01, LuminaireTypeMapping.MaxLightAboveM, _group.Mapping.LightAboveM, v => _group.Mapping.LightAboveM = v, nameof(LightAboveText));
+        }
+
+        /// <summary>Whether <paramref name="property"/> is one of these fields (they are written when they lose the focus).</summary>
+        public static bool IsNumberField(string property) => property == nameof(TiltText) || property == nameof(LightAboveText);
+
+        public bool HasTiltOrHeight => _group.Mapping.TiltDeg != null || _group.Mapping.LightAboveM != null;
+
+        /// <summary>Stores a number or nothing; a wrong entry leaves the value as it was.</summary>
+        private void SetOptional(string text, double min, double max, double? now, Action<double?> store, string name)
+        {
+            text = (text ?? "").Trim().TrimEnd('°').Trim();
+            double? wanted = text.Length == 0 ? (double?)null : NumberInput.TryParse(text, out double v) && v >= min && v <= max ? v : now;
+            if (wanted != now) store(wanted);
+            OnPropertyChanged(name);
+        }
 
         // --- Light distribution ---
 
@@ -161,6 +192,8 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(IsUsed));
             OnPropertyChanged(nameof(Mounting));
             OnPropertyChanged(nameof(IsWallMounted));
+            OnPropertyChanged(nameof(TiltText));
+            OnPropertyChanged(nameof(LightAboveText));
             OnPropertyChanged(nameof(PhotometryTurnDeg));
             OnPhotometryChanged();
         }

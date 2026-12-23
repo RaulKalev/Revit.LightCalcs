@@ -75,6 +75,7 @@ namespace LightCalcs.UI.Language
         // The room types and the defaults of the energy have their Estonian names with them
         private static readonly Lazy<Dictionary<string, string>> RoomNames = new Lazy<Dictionary<string, string>>(() =>
             Domain.RoomProfiles.All.SelectMany(r => new[] { (r.Name, r.NameEt), (r.Label, r.Text(true)) })
+                .Concat(Domain.ExteriorProfiles.All.SelectMany(r => new[] { (r.Name, r.NameEt), (r.Label, r.Text(true)) }))
                 .Concat(Domain.EnergyDefaults.BuildingHours.Concat(Domain.EnergyDefaults.Absences).Select(d => (d.Name, d.NameEt)))
                 .Concat(((Domain.PresenceControl[])Enum.GetValues(typeof(Domain.PresenceControl))).Select(c =>
                     (new Report.ReportText(Report.ReportLanguage.English).PresenceName(c), new Report.ReportText(Report.ReportLanguage.Estonian).PresenceName(c)))).GroupBy(r => r.Item1).ToDictionary(g => g.Key, g => g.First().Item2));

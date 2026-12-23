@@ -82,6 +82,7 @@ namespace LightCalcs.Harness
         /// <summary>What the area calculates, and the settings of normal lighting.</summary>
         public CalculationMode Mode { get; set; }
         public NormalLighting Normal { get; set; } = new NormalLighting();
+        public ExteriorLighting Exterior { get; set; } = new ExteriorLighting();
 
         public double LevelElevationM { get; set; }
         public double GridSpacingM { get; set; } = 0.5;
@@ -182,7 +183,7 @@ namespace LightCalcs.Harness
                     TotalLengthM = seg.Length,
                     Segments = new List<WallSegment2D> { seg }
                 }).ToList(),
-                Zones = Zones, MaintenanceFactor = MaintenanceFactor, Mode = Mode, Normal = Normal
+                Zones = Zones, MaintenanceFactor = MaintenanceFactor, Mode = Mode, Normal = Normal, Exterior = Exterior
             };
             return JobInputBuilder.FromArea(area, "harness_" + Name, "", "", Quality);
         }

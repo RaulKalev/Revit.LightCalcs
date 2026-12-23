@@ -70,6 +70,14 @@ namespace LightCalcs.Domain
         /// <summary>Whether the area keeps its other lighting too, so what this run leaves out is calculated there.</summary>
         public bool HasOtherLighting { get; set; }
         public NormalLighting Normal { get; set; } = new NormalLighting();
+        public ExteriorLighting Exterior { get; set; } = new ExteriorLighting();
+
+        /// <summary>Outdoors: closed wall outlines in the area, which are cut out as buildings, and walls without a height.</summary>
+        public int BuildingCount { get; set; }
+        public int WallsWithoutHeightCount { get; set; }
+
+        /// <summary>Outdoors: luminaires of the run whose light is on or below the ground.</summary>
+        public int LightOnGroundCount { get; set; }
         public double GridSpacingM { get; set; }
         public double ReceiverHeightM { get; set; }
 
@@ -99,6 +107,12 @@ namespace LightCalcs.Domain
         /// <summary>Luminaires this close to the boundary outline count as inside (wall-mounted luminaires sit on it).</summary>
         public const double EdgeToleranceM = 0.5;
 
+        /// <summary>Outdoors, luminaires farther than this from the area are probably not meant for it.</summary>
+        public const double OutdoorReachM = 30;
+
+        /// <summary>Outdoors, a light lower than this above the ground is probably a lamp post read at its foot.</summary>
+        public const double LowestLightM = 0.2;
+
         /// <summary>
         /// What the checklist looks at for <paramref name="area"/> in the project with this key. The caller adds what it alone
         /// knows: invalid fields and whether the engine can run.
@@ -109,10 +123,18 @@ namespace LightCalcs.Domain
             var all = area.LuminaireGroups.SelectMany(g => g.Instances).ToList();
             var used = area.LuminaireGroups.Where(JobInputBuilder.IsUsed).ToList();
             bool Included(LuminaireInstance i) => JobInputBuilder.IsIncluded(i, area.GroupFilter);
-            var hanging = used.Where(g => g.Mapping?.Mounting != MountingType.WallMounted).SelectMany(g => g.Instances).Where(Included).ToList();
+            var hanging = used.Where(g => g.Mapping?.Mounting != MountingType.WallMounted && g.Mapping?.LightAboveM == null).SelectMany(g => g.Instances).Where(Included).ToList();
             var drops = hanging.Select(i => JobInputBuilder.PendantDropM(i, MountingType.Ceiling)).Where(d => d > 0).ToList();
+            bool outdoors = area.Mode == CalculationMode.Exterior;
+            List<RoomPolygon> grounds = area.BoundaryRooms.Where(r => r.Vertices.Count >= 3).ToList();
+            List<WallSegment2D> walls = outdoors ? area.WallGroups.Where(JobInputBuilder.IsEnclosing).SelectMany(g => g.Segments).ToList() : null;
             return new PreflightInput
             {
+                Exterior = area.Exterior,
+                BuildingCount = outdoors ? grounds.Sum(b => JobInputBuilder.BuildingsIn(b, walls).Count) : 0,
+                WallsWithoutHeightCount = outdoors ? area.WallGroups.Where(g => !JobInputBuilder.IsOpening(g.WallType) && !(g.HeightM > 0)).Sum(g => g.Segments.Count) : 0,
+                LightOnGroundCount = !outdoors || grounds.Count == 0 ? 0 : used.Sum(g => g.Instances.Where(Included)
+                    .Count(i => JobInputBuilder.LightPosition(i, g.Mapping).Z < grounds.Min(r => r.FloorElevationM) + LowestLightM)),
                 Boundary = area.BoundaryRooms.ToList(),
                 WallLineStyleCount = area.WallGroups.Count,
                 Luminaires = all,
@@ -144,6 +166,7 @@ namespace LightCalcs.Domain
         public static List<PreflightItem> Check(PreflightInput input)
         {
             var items = new List<PreflightItem>();
+            bool outdoors = input.Mode == CalculationMode.Exterior;
             bool hasBoundary = input.Boundary != null && input.Boundary.Any(r => r.Vertices.Count >= 3);
 
             // ── Engine ──
@@ -155,12 +178,17 @@ namespace LightCalcs.Domain
             // ── Boundary ──
             if (!hasBoundary)
             {
-                items.Add(Blocker("No room boundary", "Read the rooms from the model and tick the ones to calculate, or select the detail lines that outline the room.", "Model"));
+                items.Add(outdoors
+                    ? Blocker("No area boundary", "Select the detail lines that outline the outdoor area, such as the car park.", "Model")
+                    : Blocker("No room boundary", "Read the rooms from the model and tick the ones to calculate, or select the detail lines that outline the room.", "Model"));
             }
             else
             {
                 double area = input.Boundary.Sum(r => r.Area);
-                if (input.WallLineStyleCount == 0)
+                if (outdoors)
+                    items.Add(Ok("Area boundary", input.BuildingCount == 0 ? $"{area:F0} m²"
+                        : $"{area:F0} m², {input.BuildingCount} closed wall outline{Plural(input.BuildingCount)} left out as buildings"));
+                else if (input.WallLineStyleCount == 0)
                     items.Add(Warning("No walls",
                         $"The boundary ({area:F0} m²) has no walls, so it is treated as one open area." +
                         (input.Mode == CalculationMode.Normal ? " Only the ceiling and the floor reflect light." : ""), "Model"));
@@ -233,7 +261,17 @@ namespace LightCalcs.Domain
             if (hasBoundary && included.Count > 0)
             {
                 int outside = included.Count(s => !IsInsideOrNear(input.Boundary, s.Position));
-                if (outside == included.Count)
+                if (outdoors)
+                {
+                    // A pole beside the area lights it all the same
+                    int far = included.Count(s => !IsInsideOrNear(input.Boundary, s.Position, OutdoorReachM));
+                    if (far > 0)
+                        items.Add(Warning($"{far} luminaire{Plural(far)} far from the area",
+                            $"They are more than {OutdoorReachM:0} m from the boundary, so they may belong to another area or project. They are still included.", "Luminaires"));
+                    else if (outside > 0)
+                        items.Add(Ok("Luminaires beside the area", $"{outside} of {included.Count}: their light counts too"));
+                }
+                else if (outside == included.Count)
                     items.Add(Warning("No luminaire is inside the boundary",
                         "The boundary and the luminaires do not overlap, so they may come from different areas or projects. Select the boundary again.",
                         "Model"));
@@ -246,7 +284,7 @@ namespace LightCalcs.Domain
                 var otherLevel = included
                     .Where(s => !string.IsNullOrEmpty(s.LevelName) && !closed.Any(r => r.IsOfLevel(s.LevelElevationM)))
                     .ToList();
-                if (otherLevel.Count > 0)
+                if (otherLevel.Count > 0 && !outdoors)
                 {
                     var top = otherLevel.GroupBy(s => s.LevelName).OrderByDescending(g => g.Count()).First();
                     double delta = top.First().LevelElevationM - floor;
@@ -263,12 +301,13 @@ namespace LightCalcs.Domain
                     var under = closed.Where(r => r.ContainsLuminairePosition(s.Position)).ToList();
                     return (under.Count > 0 ? under : closed).All(r => s.Position.Z < r.FloorElevationM - 0.1);
                 });
-                if (below > 0)
+                if (below > 0 && !outdoors)
                     items.Add(Warning($"{below} luminaire{Plural(below)} below the floor",
                         "They are lower than the boundary floor. Check the boundary's level.", "Model"));
             }
 
             if (input.Mode == CalculationMode.Normal) CheckNormal(input, items, hasBoundary, included);
+            else if (outdoors) CheckExterior(input, items, hasBoundary);
             else CheckZones(input, items, hasBoundary);
 
             if (input.InvalidFieldCount > 0)
@@ -277,9 +316,73 @@ namespace LightCalcs.Domain
                     $"need{(input.InvalidFieldCount == 1 ? "s" : "")} a value in range.", "Grid"));
             if (input.InvalidMaintenanceFactor)
                 items.Add(Blocker("The maintenance factor is not valid", "Enter a value from 0.01 to 1, or leave it empty.",
-                    input.Mode == CalculationMode.Normal ? "Grid" : "Zones"));
+                    input.Mode == CalculationMode.Emergency ? "Zones" : "Grid"));
 
             return items;
+        }
+
+        /// <summary>An outdoor area: settings that give a wrong or no answer to EN 12464-2.</summary>
+        static void CheckExterior(PreflightInput input, List<PreflightItem> items, bool hasBoundary)
+        {
+            ExteriorLighting e = input.Exterior ?? new ExteriorLighting();
+            int before = items.Count;
+            var grounds = (input.Boundary ?? new List<RoomPolygon>()).Where(r => r.Vertices.Count >= 3).ToList();
+            if (input.LightOnGroundCount > 0)
+                items.Add(Warning($"{input.LightOnGroundCount} luminaire{Plural(input.LightOnGroundCount)} with the light on the ground",
+                    "A lamp post is inserted at its foot. Enter the height of its light on the Luminaires page.", "Luminaires"));
+            if (input.WallsWithoutHeightCount > 0)
+                items.Add(Warning("Walls without a height",
+                    "They keep off the light at any height. Enter the height of the building or fence on the Model page if luminaires are higher.", "Model"));
+            CheckSpacing(input, items, grounds, ExteriorLighting.LargestSpacingM);
+
+            if (!e.HasRequirements)
+                items.Add(Warning("No required values",
+                    "The area is calculated, but not judged. Choose what it is used for, or enter the values from EN 12464-2 or the brief.", "Grid"));
+            else if (e.NeedsFactor && input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
+                items.Add(Warning("No maintenance factor",
+                    "The required average is a maintained value, so the area is not judged without the factor.", "Grid"));
+            CheckTaskAreas(e.TaskAreas, items, grounds, true);
+            LeftOutZones(input, items);
+            if (items.Count == before)
+                items.Add(Ok("Outdoor lighting", FormattableString.Invariant($"Eye height {e.EyeHeightM:0.##} m, ground reflectance {e.GroundReflectance * 100:0.#} %") +
+                    (input.MaintenanceFactor is double f ? $", maintenance factor {NumberInput.Format(f)}" : "")));
+        }
+
+        /// <summary>Whether the grid is as fine as the standard asks.</summary>
+        static void CheckSpacing(PreflightInput input, List<PreflightItem> items, List<RoomPolygon> rooms, double most)
+        {
+            if (rooms.Count == 0 || !(input.GridSpacingM > 0)) return;
+            double finest = rooms.Min(r => NormalLighting.LargestGridSpacingM(
+                r.Vertices.Max(v => v.X) - r.Vertices.Min(v => v.X), r.Vertices.Max(v => v.Y) - r.Vertices.Min(v => v.Y), most));
+            double largest = Math.Floor(finest * 100) / 100;
+            if (input.GridSpacingM > finest + 1e-9)
+                items.Add(Warning(input.Mode == CalculationMode.Exterior ? "The grid is coarser than EN 12464-2 allows" : "The grid is coarser than EN 12464-1 allows",
+                    (input.Mode == CalculationMode.Exterior ? $"Use at most {NumberInput.Format(largest)} m between points in an area this size." : $"Use at most {NumberInput.Format(largest)} m between points in a room this size.") +
+                    $" The lowest value can be missed with {NumberInput.Format(input.GridSpacingM)} m.", "Grid"));
+        }
+
+        /// <summary>Task areas that are not, or only partly, in a room or on the ground of the area.</summary>
+        static void CheckTaskAreas(List<TaskArea> areas, List<PreflightItem> items, List<RoomPolygon> rooms, bool outdoors)
+        {
+            if (rooms.Count == 0 || areas == null || areas.Count == 0) return;
+            string Names(IEnumerable<TaskArea> a) => string.Join(", ", a.Select(x => $"'{x.Name}'"));
+            var points = areas.Select(a => (Area: a, Set: TaskAreaGeometry.Points(a, areas, rooms, outdoors ? ExteriorLighting.SurroundingM : TaskAreaGeometry.SurroundingM, outdoors ? ExteriorLighting.TaskSpacingM : TaskAreaGeometry.SpacingM))).ToList();
+            var none = points.Where(p => p.Set.Task.Count == 0).Select(p => p.Area).ToList();
+            var part = points.Where(p => p.Set.Task.Count > 0 && p.Set.OutsideCount > 0).Select(p => p.Area).ToList();
+            if (none.Count > 0)
+                items.Add(Warning(outdoors ? $"{none.Count} task area{Plural(none.Count)} outside the area" : $"{none.Count} task area{Plural(none.Count)} outside the rooms", $"{Names(none)}: nothing is calculated there. Check the outline.", "Zones"));
+            if (part.Count > 0)
+                items.Add(Warning(outdoors ? $"{part.Count} task area{Plural(part.Count)} partly outside the area" : $"{part.Count} task area{Plural(part.Count)} partly outside the room",
+                    outdoors ? $"{Names(part)}: only the part inside the area is judged." : $"{Names(part)}: only the part inside one room is judged.", "Zones"));
+        }
+
+        static void LeftOutZones(PreflightInput input, List<PreflightItem> items)
+        {
+            int zones = input.Zones?.Count ?? 0;
+            if (zones > 0 && !input.HasOtherLighting)
+                items.Add(Warning($"{zones} zone{Plural(zones)} left out",
+                    input.Mode == CalculationMode.Exterior ? "Escape routes and open areas are calculated only with emergency lighting. Choose Emergency on the Grid page to calculate them; the outdoor results stay."
+                        : "Escape routes and open areas are calculated only with emergency lighting. Choose Emergency on the Grid page to calculate them; the normal results stay.", "Grid"));
         }
 
         /// <summary>Normal lighting: settings that give a wrong or no answer to EN 12464-1.</summary>
@@ -292,15 +395,7 @@ namespace LightCalcs.Domain
                     "Normal lighting is usually calculated at the height of the work, such as a desk. Check the calculation height.", "Grid"));
 
             var rooms = (input.Boundary ?? new List<RoomPolygon>()).Where(r => r.Vertices.Count >= 3).ToList();
-            if (hasBoundary && input.GridSpacingM > 0)
-            {
-                double finest = rooms.Min(r => NormalLighting.LargestGridSpacingM(
-                    r.Vertices.Max(v => v.X) - r.Vertices.Min(v => v.X), r.Vertices.Max(v => v.Y) - r.Vertices.Min(v => v.Y)));
-                double largest = Math.Floor(finest * 100) / 100;
-                if (input.GridSpacingM > finest + 1e-9)
-                    items.Add(Warning("The grid is coarser than EN 12464-1 allows",
-                        $"Use at most {NumberInput.Format(largest)} m between points in a room this size. The lowest value can be missed with {NumberInput.Format(input.GridSpacingM)} m.", "Grid"));
-            }
+            CheckSpacing(input, items, rooms, 10);
             if (hasBoundary && n.CeilingHeightM is double height)
             {
                 int above = included.Count(l =>
@@ -320,23 +415,8 @@ namespace LightCalcs.Domain
                 items.Add(Warning("No maintenance factor",
                     "The required average is a maintained value, so the rooms are not judged without the factor.", "Grid"));
 
-            var areas = n.TaskAreas ?? new List<TaskArea>();
-            if (hasBoundary && areas.Count > 0)
-            {
-                string Names(IEnumerable<TaskArea> a) => string.Join(", ", a.Select(x => $"'{x.Name}'"));
-                var points = areas.Select(a => (Area: a, Set: TaskAreaGeometry.Points(a, areas, rooms))).ToList();
-                var none = points.Where(p => p.Set.Task.Count == 0).Select(p => p.Area).ToList();
-                var part = points.Where(p => p.Set.Task.Count > 0 && p.Set.OutsideCount > 0).Select(p => p.Area).ToList();
-                if (none.Count > 0)
-                    items.Add(Warning($"{none.Count} task area{Plural(none.Count)} outside the rooms", $"{Names(none)}: nothing is calculated there. Check the outline.", "Zones"));
-                if (part.Count > 0)
-                    items.Add(Warning($"{part.Count} task area{Plural(part.Count)} partly outside the room", $"{Names(part)}: only the part inside one room is judged.", "Zones"));
-            }
-
-            int zones = input.Zones?.Count ?? 0;
-            if (zones > 0 && !input.HasOtherLighting)
-                items.Add(Warning($"{zones} zone{Plural(zones)} left out",
-                    "Escape routes and open areas are calculated only with emergency lighting. Choose Emergency on the Grid page to calculate them; the normal results stay.", "Grid"));
+            CheckTaskAreas(n.TaskAreas, items, rooms, false);
+            LeftOutZones(input, items);
             if (items.Count == before)
                 items.Add(Ok("Normal lighting", FormattableString.Invariant(
                     $"Reflectances {n.CeilingReflectance * 100:0.#} / {n.WallReflectance * 100:0.#} / {n.FloorReflectance * 100:0.#} %") +
@@ -400,19 +480,19 @@ namespace LightCalcs.Domain
             return b == null ? null : $"{b.Title}. {b.Detail}";
         }
 
-        /// <summary>True when the point lies inside a boundary polygon or within <see cref="EdgeToleranceM"/> of its outline.</summary>
-        public static bool IsInsideOrNear(IEnumerable<RoomPolygon> boundary, Vec3 position)
+        /// <summary>True when the point lies inside a boundary polygon or within <paramref name="nearM"/> of its outline.</summary>
+        public static bool IsInsideOrNear(IEnumerable<RoomPolygon> boundary, Vec3 position, double nearM = EdgeToleranceM)
         {
             var p = new Vec2(position.X, position.Y);
             foreach (RoomPolygon room in boundary)
             {
                 if (room.Vertices.Count < 3) continue;
-                if (room.ContainsPoint(p) || DistanceToOutline(room.Vertices, p) <= EdgeToleranceM) return true;
+                if (room.ContainsPoint(p) || DistanceToOutline(room.Vertices, p) <= nearM) return true;
             }
             return false;
         }
 
-        static double DistanceToOutline(List<Vec2> vertices, Vec2 p)
+        internal static double DistanceToOutline(List<Vec2> vertices, Vec2 p)
         {
             double best = double.MaxValue;
             for (int i = 0; i < vertices.Count; i++)

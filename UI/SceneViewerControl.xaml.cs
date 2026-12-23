@@ -603,8 +603,8 @@ namespace LightCalcs.UI
                 {
                     _isReading = true;
                     ShowReading(null);
-                    (Vec3 min, Vec3 max) = SceneFurnisher.BoxOf(input.Rooms, input.Normal);
-                    model = await OnReadModel(input, luminaires, min, max, SceneFurnisher.Wanted(input.Rooms, input.Normal));
+                    (Vec3 min, Vec3 max) = SceneFurnisher.BoxOf(input);
+                    model = await OnReadModel(input, luminaires, min, max, SceneFurnisher.Wanted(input));
                     if (reading != _reading) return;
                     _model = model;
                     _modelKey = key;
@@ -642,7 +642,7 @@ namespace LightCalcs.UI
         static string KeyOf(CalculationJobInput input, List<string> luminaires) => (input.ProjectKey ?? "") + "|" +
             string.Join("|", input.Rooms.Select(r => FormattableString.Invariant($"{r.FloorElevationM:0.###};{r.CeilingHeightM:0.###};") +
                 string.Join(";", r.Vertices.Select(v => FormattableString.Invariant($"{v.X:0.###},{v.Y:0.###}"))))) + "|" +
-            FormattableString.Invariant($"{input.Normal?.CeilingHeightM}|") + string.Join(",", luminaires);
+            FormattableString.Invariant($"{input.Normal?.CeilingHeightM}|{(input.Mode == CalculationMode.Exterior ? "outdoors" : "")}|") + string.Join(",", luminaires);
 
         /// <summary>The shown view as a PNG with its caption: the photorealistic picture, or the 3D view drawn larger.</summary>
         async Task<(byte[] Png, string Caption)> TakePicture()
@@ -775,7 +775,7 @@ namespace LightCalcs.UI
                 if (cts.IsCancellationRequested) { bitmap.Dispose(); throw new OperationCanceledException(); }
                 _photo = bitmap;
                 _photoText = $"Photorealistic picture ({result.Seconds.ToString("0", CultureInfo.InvariantCulture)} s, {result.Device}). The brightness is adjusted; surfaces reflect as the model's materials do."
-                             + (input.Mode == CalculationMode.Emergency ? " Reflected light is in the picture, unlike in the values." : "")
+                             + (input.Mode != CalculationMode.Normal ? " Reflected light is in the picture, unlike in the values." : "")
                              + string.Concat(result.Notes.Select(n => " Note: " + n + "."));
             }
             catch (OperationCanceledException) { end = "The picture was stopped."; }

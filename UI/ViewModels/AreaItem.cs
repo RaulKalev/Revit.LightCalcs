@@ -62,7 +62,7 @@ namespace LightCalcs.UI.ViewModels
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));
         }
 
-        private static string LightingName(CalculationMode mode) => mode == CalculationMode.Normal ? "Normal" : "Emergency";
+        private static string LightingName(CalculationMode mode) => mode == CalculationMode.Normal ? "Normal" : mode == CalculationMode.Exterior ? "Outdoor" : "Emergency";
 
         private static string Short(AreaResultStatus status) =>
             status == AreaResultStatus.Current ? "calculated" : status == AreaResultStatus.Outdated ? "changed" : "not calculated";

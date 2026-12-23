@@ -58,7 +58,9 @@ namespace LightCalcs.UI
             _vm.PropertyChanged += (s, e) =>
             {
                 if (e.PropertyName == nameof(MainViewModel.ProjectName)) UpdateDocumentTitle();
+                if (e.PropertyName == nameof(MainViewModel.ShowTilt)) ShowTiltColumns();
             };
+            ShowTiltColumns();
             // Revit may have another document active when the window comes back: open that project's areas
             Activated += (s, e) => _vm.CheckActiveDocument();
 
@@ -344,8 +346,11 @@ namespace LightCalcs.UI
             BindingExpression binding = box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty);
             string path = binding?.ParentBinding.Path?.Path;
             if (binding?.ParentBinding.Converter is NumberFieldConverter ||
-                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || TaskAreaViewModel.IsEdit(path) || LightSceneViewModel.IsEdit(path?.Substring(path.LastIndexOf('.') + 1)) || EnergyViewModel.IsEdit(path?.Substring(path.LastIndexOf('.') + 1)) || MainViewModel.IsNormalField(path) || MainViewModel.IsLayoutField(path)) binding.UpdateSource();
+                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || path == nameof(MainViewModel.OutdoorProfileText) || LuminaireGroupViewModel.IsNumberField(path) || TaskAreaViewModel.IsEdit(path) || LightSceneViewModel.IsEdit(path?.Substring(path.LastIndexOf('.') + 1)) || EnergyViewModel.IsEdit(path?.Substring(path.LastIndexOf('.') + 1)) || MainViewModel.IsNormalField(path) || MainViewModel.IsLayoutField(path)) binding.UpdateSource();
         }
+
+        /// <summary>Tilt and light height are for outdoor luminaires. A column is not part of the window's tree, so it cannot be bound.</summary>
+        private void ShowTiltColumns() => TiltColumn.Visibility = LightAboveColumn.Visibility = _vm.ShowTilt ? Visibility.Visible : Visibility.Collapsed;
 
         // ------------------------------------------------------------------ chrome
 

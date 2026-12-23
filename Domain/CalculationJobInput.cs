@@ -138,8 +138,16 @@ namespace LightCalcs.Domain
         /// </summary>
         public CalculationMode Mode { get; set; } = CalculationMode.Emergency;
 
-        /// <summary>Reflectances, eye height and required values of a normal calculation (a copy); null in emergency mode.</summary>
+        /// <summary>Reflectances, eye height and required values of a normal calculation (a copy); null in the other modes.</summary>
         public NormalLighting Normal { get; set; }
+
+        /// <summary>Eye height, ground reflectance and required values of an outdoor area (a copy); null in the other modes.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public ExteriorLighting Exterior { get; set; }
+
+        /// <summary>The reflectances and ceiling height a picture of the area uses. Outdoors the ground has its own.</summary>
+        public NormalLighting SurfacesForPictures() =>
+            Mode == CalculationMode.Exterior ? new NormalLighting { FloorReflectance = (Exterior ?? new ExteriorLighting()).GroundReflectance } : Normal ?? new NormalLighting();
 
         /// <summary>
         /// The area's calculation zones (<see cref="AnalysisArea.Zones"/>, deep copies), by

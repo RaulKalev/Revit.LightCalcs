@@ -325,7 +325,7 @@ namespace LightCalcs.UI
         // the light file gives the outline
         void OnLuminaireGroupPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.PhotometryTurnDeg)) MakeOutlines();
+            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.PhotometryTurnDeg) || LuminaireGroupViewModel.IsNumberField(e.PropertyName)) MakeOutlines();
             if (e.PropertyName != nameof(LuminaireGroupViewModel.Mounting) && e.PropertyName != nameof(LuminaireGroupViewModel.IsUsed)) return;
             RebuildGeometry();
             Refresh();

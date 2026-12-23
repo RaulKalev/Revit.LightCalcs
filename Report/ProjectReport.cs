@@ -42,6 +42,7 @@ namespace LightCalcs.Report
                     WallGroups = a.WallGroups,
                     LuminaireGroups = a.LuminaireGroups,
                     Required = a.Normal,
+                    RequiredOutdoors = a.Exterior,
                     Status = input == null || output == null ? AreaResultStatus.NotCalculated : a.ResultStatus
                 });
             }

@@ -87,7 +87,7 @@ namespace LightCalcs.Harness
                 Author = "Harness", CheckedBy = "Reviewer", Revision = "A", Description = "Headless report built from the harness scenarios."
             },
             Options = Options(lang, Quantity(areas)),
-            Criteria = Criteria(Quantity(areas), areas.All(a => En12464.Applies(a.Output))),
+            Criteria = Criteria(Quantity(areas), areas.All(a => En12464.Applies(a.Output) || En12464Part2.Applies(a.Output))),
             Areas = areas.ToList(),
             ModelName = "harness.rvt",
             PluginVersion = "harness",
@@ -132,7 +132,14 @@ namespace LightCalcs.Harness
             ctx.Assert("report: value charts list every point of their room, with one min and one max (none in a flat room)", bad == 0, $"{bad} chart(s) wrong");
 
             // Criteria: the generic mechanism judged every room with elements on the criteria's quantity
-            if (area.IsNormal)
+            if (area.IsExterior)
+            {
+                ctx.Assert("report: the outdoor area is judged on its required values", area.Assessments.All(a => a.Outcome != RoomOutcome.NotAssessed), "");
+                ctx.Assert("report: a plan of the illuminance and one of RG", doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count == 0)
+                    .Select(f => f.Figure.Mode).SequenceEqual(new[] { ResultQuantity.Illuminance, ResultQuantity.OutdoorGlare }), "");
+                ctx.Assert("report: what is not checked is said", doc.Blocks.OfType<ParagraphBlock>().Any(p => p.Text == new ReportText(lang).OutdoorNotChecked), "");
+            }
+            else if (area.IsNormal)
             {
                 ctx.Assert("report: every room is judged on its required values", area.Assessments.All(a => a.Outcome != RoomOutcome.NotAssessed), "");
                 int scenes = area.Required.LightGroups.Count > 0 ? area.Required.LightScenes.Count : 0;
@@ -154,7 +161,7 @@ namespace LightCalcs.Harness
             // and their report describes the calculation
             string notice = new ReportText(lang).SyntheticNotice;
             bool made = QuantityRegistry.Get(run.Output.Quantities[0]).IsSyntheticTestData;
-            string method = area.IsNormal ? new ReportText(lang).RoomMethodParagraphs[0] : new ReportText(lang).DirectMethodParagraphs[0];
+            string method = area.IsExterior ? new ReportText(lang).OutdoorMethodParagraphs[0] : area.IsNormal ? new ReportText(lang).RoomMethodParagraphs[0] : new ReportText(lang).DirectMethodParagraphs[0];
             bool describes = doc.Blocks.OfType<ParagraphBlock>().Any(p => p.Text == method);
             ctx.Assert("report: the calculation method is described when the plugin's engine ran, and only then", describes == !made, "");
             if (!made)

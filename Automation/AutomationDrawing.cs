@@ -39,9 +39,9 @@ namespace LightCalcs.Automation
             };
             string quantity = Text(json, "quantity");
             if (quantity.Length > 0)
-                r.Quantity = new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr }.Cast<ResultQuantity?>()
+                r.Quantity = new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr, ResultQuantity.OutdoorGlare }.Cast<ResultQuantity?>()
                     .FirstOrDefault(q => string.Equals(q.ToString(), quantity, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new AutomationRefusedException($"Unknown quantity '{quantity}'. Quantities: Illuminance, Ugr.");
+                    ?? throw new AutomationRefusedException($"Unknown quantity '{quantity}'. Quantities: Illuminance, Ugr, OutdoorGlare.");
             if (r.Remove && (r.Area.Length > 0 || r.Mode != null || quantity.Length > 0 || r.ZonesOnly))
                 throw new AutomationRefusedException("'remove' takes away all that LightCalcs drew in the view: give only 'view' with it.");
             if (r.ZonesOnly && quantity.Length > 0) throw new AutomationRefusedException("Give either 'zonesOnly' or 'quantity'.");
@@ -58,6 +58,8 @@ namespace LightCalcs.Automation
             // As in the window: normal lighting has task areas instead of zones, and an area changed since gets no verdicts
             List<FigureZone> zones = area.Mode == CalculationMode.Normal
                 ? PlanFigureBuilder.TaskAreas(area.Normal.TaskAreas, current ? En12464.TaskAreas(output, area.Normal, null, true, new ReportText(ReportLanguage.English)) : null)
+                : area.Mode == CalculationMode.Exterior
+                ? PlanFigureBuilder.TaskAreas(area.Exterior.TaskAreas, current ? En12464Part2.TaskAreas(output, area.Exterior, null, true, new ReportText(ReportLanguage.English)) : null)
                 : area.Zones.Count > 0 ? PlanFigureBuilder.Zones(area.Zones, current ? En1838.Assess(output) : new List<ZoneAssessment>()) : new List<FigureZone>();
             var d = new DrawnResults
             {
@@ -70,7 +72,7 @@ namespace LightCalcs.Automation
                 if (d.Zones.Count == 0) throw new AutomationRefusedException($"The area '{area.Name}' has no zones or task areas to draw.");
                 return d;
             }
-            if (!output.Has(Quantity)) throw new AutomationRefusedException($"The results of '{area.Name}' have no {Quantity}: only Normal lighting has it.");
+            if (!output.Has(Quantity)) throw new AutomationRefusedException($"The results of '{area.Name}' have no {Quantity}: only {(Quantity == ResultQuantity.OutdoorGlare ? "Exterior" : "Normal")} lighting has it.");
             d.Threshold = area.Settings.UseMinValueThreshold ? area.Settings.MinValueThreshold : (double?)null;
             d.Heatmap = HeatmapMath.PlanFilledRegions(output, Quantity, d.Threshold)
                 ?? throw new AutomationRefusedException($"No value reaches {d.Threshold} lx, below which the area's Grid page hides points. Nothing would be drawn.");

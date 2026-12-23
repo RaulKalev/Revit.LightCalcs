@@ -70,7 +70,7 @@ namespace LightCalcs.Rendering
         {
             int at = RoomAt(input.Rooms, eye);
             if (at < 0) throw new InvalidOperationException("The calculation has no rooms to show.");
-            double[] heights = RoomLightingEngine.Heights(input.Rooms, input.Normal ?? new NormalLighting());
+            double[] heights = RoomLightingEngine.Heights(input);
             List<int> rooms = OpenTo(input, at);
             return (new Vec3(rooms.Min(i => input.Rooms[i].BoundsMin.X) - AroundM, rooms.Min(i => input.Rooms[i].BoundsMin.Y) - AroundM, rooms.Min(i => input.Rooms[i].FloorElevationM) - 0.6),
                     new Vec3(rooms.Max(i => input.Rooms[i].BoundsMax.X) + AroundM, rooms.Max(i => input.Rooms[i].BoundsMax.Y) + AroundM, rooms.Max(i => input.Rooms[i].FloorElevationM + heights[i]) + 1));
@@ -135,10 +135,10 @@ namespace LightCalcs.Rendering
 
         string Build(SceneCamera camera, int width, int height)
         {
-            NormalLighting normal = _input.Normal ?? new NormalLighting();
+            NormalLighting normal = _input.SurfacesForPictures();
             int at = RoomAt(_input.Rooms, camera.Eye);
             if (at < 0) throw new InvalidOperationException("The calculation has no rooms to show.");
-            double[] heights = RoomLightingEngine.Heights(_input.Rooms, normal);
+            double[] heights = RoomLightingEngine.Heights(_input);
 
             _shaders.AppendLine(PhotoMaterials.Diffuse("floor", normal.FloorReflectance));
             _shaders.AppendLine(PhotoMaterials.Diffuse("wall", normal.WallReflectance));
@@ -238,6 +238,7 @@ namespace LightCalcs.Rendering
             List<Vec2> inside = InnerPoints(room);
             bool Missing(Vec3 direction, double far) => inside.Count > 0 && inside.Count(p => double.IsInfinity(_model.Hit(new Vec3(p.X, p.Y, middle), direction, far))) * 2 > inside.Count;
             if (Missing(-Vec3.UnitZ, height * 0.5 + 0.5)) { AddSlab(room, z0, "floor", true); _added.Add("floor"); }
+            if (_input.Mode == CalculationMode.Exterior) return;       // open to the sky and around
             if (Missing(Vec3.UnitZ, height * 0.5 + 1)) { AddSlab(room, z0 + height, "ceiling", false); _added.Add("ceiling"); }
 
             foreach ((Vec2 A, Vec2 B) edge in Edges(room))

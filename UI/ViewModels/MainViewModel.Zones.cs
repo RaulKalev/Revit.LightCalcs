@@ -65,7 +65,7 @@ namespace LightCalcs.UI.ViewModels
         {
             _drewZonesOnly = false;
             List<FigureZone> zones = PlanZones;
-            bool outdated = IsNormalLighting ? TaskAreas.Count > 0 && TaskAreas.All(t => t.Assessment == null) && LastOutput?.TaskAreas?.Count > 0
+            bool outdated = HasTaskAreas ? TaskAreas.Count > 0 && TaskAreas.All(t => t.Assessment == null) && LastOutput?.TaskAreas?.Count > 0
                 : Zones.Count > 0 && Zones.All(z => z.Assessment == null) && LastOutput?.ZoneResults?.Count > 0;
             text = viewName => ZoneDrawing.Summary(zones, outdated, viewName);
             if (zones.Count == 0) return null;
@@ -129,8 +129,8 @@ namespace LightCalcs.UI.ViewModels
             RefreshRoomResults(current);
             RefreshScenes(current);
             RefreshEnergy(current);
-            // Normal lighting does not calculate the zones; it has task areas instead. Their verdicts are for the full light, not for a scene
-            PlanZones = IsNormalLighting ? PlanFigureBuilder.TaskAreas(_normal.TaskAreas, ShownScene != null ? null : TaskAreas.Where(x => x.Assessment != null).Select(x => x.Assessment)) : PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
+            // Normal and outdoor lighting do not calculate the zones; they have task areas instead. Their verdicts are for the full light, not for a scene
+            PlanZones = HasTaskAreas ? PlanFigureBuilder.TaskAreas(ShownTaskAreas, ShownScene != null ? null : TaskAreas.Where(x => x.Assessment != null).Select(x => x.Assessment)) : PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
         }
 
         private void ApplyZones(AnalysisArea area)

@@ -21,7 +21,7 @@ namespace LightCalcs.Automation
         public static JObject Row(CalculationJobInput input, CalculationJobOutput output, AnalysisArea area, bool current)
         {
             var t = new ReportText(ReportLanguage.English);
-            bool normal = En12464.Applies(output);
+            bool normal = En12464.Applies(output), outdoors = En12464Part2.Applies(output);
             bool outdated = area == null || !current;
             List<RoomStatistics> rooms = RoomStatisticsCalculator.Compute(input, output);
             var row = new JObject
@@ -35,7 +35,7 @@ namespace LightCalcs.Automation
                     ["maintenanceFactor"] = output.MaintenanceFactor, ["luminaires"] = input.Sources.Count
                 },
                 ["warnings"] = new JArray(output.Warnings ?? new List<string>()),
-                ["rooms"] = new JArray(rooms.Select(r => Room(r, output, normal, area?.Normal, outdated, t)))
+                ["rooms"] = new JArray(rooms.Select(r => outdoors ? Ground(r, output, area?.Exterior, outdated, t) : Room(r, output, normal, area?.Normal, outdated, t)))
             };
             if (normal && area != null)
                 row["required"] = new JObject
@@ -44,7 +44,18 @@ namespace LightCalcs.Automation
                     ["utilisationProfile"] = area.Normal.UtilisationProfile,
                     ["cylindricalLx"] = area.Normal.RequiredCylindricalLx, ["wallLx"] = area.Normal.RequiredWallLx, ["ceilingLx"] = area.Normal.RequiredCeilingLx
                 };
-            if (!normal)
+            if (outdoors)
+            {
+                row["upwardSharePercent"] = output.UpwardShare is double up ? En12464Part2.ShownUpward(up) : (double?)null;
+                if (area != null)
+                    row["required"] = new JObject
+                    {
+                        ["averageLx"] = area.Exterior.RequiredAverageLx, ["uniformity"] = area.Exterior.RequiredUniformity, ["highestRg"] = area.Exterior.HighestGlare,
+                        ["environmentalZone"] = area.Exterior.Zone?.ToString(), ["utilisationProfile"] = area.Exterior.UtilisationProfile
+                    };
+                row["notChecked"] = t.OutdoorNotChecked;
+            }
+            if (!normal && !outdoors)
             {
                 List<ZoneAssessment> zones = En1838.Assess(output);
                 if (outdated) zones = En1838.WithoutVerdict(zones);
@@ -82,6 +93,25 @@ namespace LightCalcs.Automation
             if (tasks.Count > 0) row["taskAreas"] = new JArray(tasks.Select(TaskAreaRow));
             row["verdict"] = a.Outcome.ToString();
             string why = t.RoomNotAssessedText(a.Reason);
+            if (why.Length > 0) row["reason"] = why;
+            row["checks"] = new JArray(a.Results.Select(c =>
+                new JObject { ["name"] = c.Name, ["required"] = c.Target, ["value"] = c.Value, ["passed"] = c.Passed }));
+            return row;
+        }
+
+        /// <summary>An outdoor area judged by EN 12464-2.</summary>
+        private static JObject Ground(RoomStatistics r, CalculationJobOutput output, ExteriorLighting required, bool outdated, ReportText t)
+        {
+            JObject row = Room(r, output, false, null, outdated, t);
+            RoomAssessment a = En12464Part2.Assess(r, output, required, outdated, t);
+            if (required == null) a.Reason = RoomNotAssessedReason.Outdated;
+            ModeStatistics e = r[ResultQuantity.Illuminance], g = r[ResultQuantity.OutdoorGlare];
+            if (e != null && e.Count > 0) row["averageLx"] = Shown(En12464.Lux(e.Mean, required?.RequiredAverageLx));
+            row["rgUpTo"] = g != null && g.Count > 0 ? En12464Part2.Glare(g.Max, required?.HighestGlare) : null;
+            List<TaskAreaAssessment> tasks = En12464Part2.TaskAreas(output, required, r.RoomIndex, !outdated, t);
+            if (tasks.Count > 0) row["taskAreas"] = new JArray(tasks.Select(TaskAreaRow));
+            row["verdict"] = a.Outcome.ToString();
+            string why = t.OutdoorNotAssessedText(a.Reason);
             if (why.Length > 0) row["reason"] = why;
             row["checks"] = new JArray(a.Results.Select(c =>
                 new JObject { ["name"] = c.Name, ["required"] = c.Target, ["value"] = c.Value, ["passed"] = c.Passed }));

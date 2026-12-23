@@ -65,18 +65,19 @@ namespace LightCalcs.Compute
             List<RoomPolygon> rooms = input.Rooms ?? new List<RoomPolygon>();
             if (rooms.All(r => r.Vertices.Count < 3)) throw new InvalidOperationException("The calculation has no rooms to show.");
             bool reflected = input.Mode == CalculationMode.Normal;
-            NormalLighting normal = input.Normal ?? new NormalLighting();
+            NormalLighting normal = input.SurfacesForPictures();
+            bool outdoors = input.Mode == CalculationMode.Exterior;
             List<ComputeWall> walls = RoomRadiosity.AtCorners((input.Walls ?? new List<ComputeWall>()).Where(w => !w.IsOpening), rooms);
-            List<DirectIlluminanceEngine.Emitter> emitters = DirectIlluminanceEngine.BuildEmitters(input, walls, new List<string>(), out string error);
+            List<DirectIlluminanceEngine.Emitter> emitters = DirectIlluminanceEngine.BuildEmitters(outdoors ? ExteriorLightingEngine.WithoutLevels(input) : input, walls, new List<string>(), out string error);
             if (error != null) throw new InvalidOperationException(error);
 
-            double[] heights = RoomLightingEngine.Heights(rooms, normal);
+            double[] heights = RoomLightingEngine.Heights(input);
             var radiosity = new RoomRadiosity(rooms, walls, normal, i => heights[i]);
             // Without reflections the patches only carry the geometry
             if (reflected) RoomLightingEngine.LightSurfaces(radiosity, rooms, walls, emitters, true, token, s => progress?.Report(0.6 * s));
 
             var scene = new SurfaceScene { Rooms = rooms, CeilingHeights = heights, HasReflections = reflected, MaintenanceFactor = input.MaintenanceFactor };
-            RoomRadiosity.Patch[] patches = radiosity.Groups.SelectMany(g => g.Patches).ToArray();
+            RoomRadiosity.Patch[] patches = radiosity.Groups.SelectMany(g => g.Patches).Where(p => !outdoors || p.Kind != RoomRadiosity.SurfaceKind.Ceiling).ToArray();
             double detail = DetailM, area = patches.Sum(p => p.CellU.Length * p.CellV.Length);
             double work = area / (detail * detail) * Math.Max(1, emitters.Count);
             if (work > MaxWork) detail *= Math.Sqrt(work / MaxWork);
