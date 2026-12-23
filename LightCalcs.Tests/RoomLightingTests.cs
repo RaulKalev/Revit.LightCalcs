@@ -251,6 +251,29 @@ namespace LightCalcs.Tests
             }
         }
 
+        /// <summary>The walls table's height 0 ("Full height") is a wall up to the ceiling: shadow, reflections and glare are those of the typed ceiling height.</summary>
+        [Theory]
+        [InlineData(CalculationMode.Normal)]
+        [InlineData(CalculationMode.Emergency)]
+        public void WallHeightZero_IsAWallUpToTheCeiling(CalculationMode mode)
+        {
+            double[] With(double height)
+            {
+                CalculationJobInput input = Scene("lshape", 1.5, 6);   // round the corner, out of the luminaire's sight
+                input.Receivers.Add(new ReceiverPoint(new Vec3(6, 2, 0.8), 1) { RoomIndex = 0 });
+                input.Mode = mode;
+                foreach (ComputeWall w in input.Walls) w.HeightM = height;
+                CalculationJobOutput o = JobRunner.Compute(input, CancellationToken.None, null);
+                Assert.True(o.Status == CalculationStatus.Completed, o.Error);
+                return o.Results.SelectMany(r => r.Values).ToArray();
+            }
+            double[] full = With(0), typed = With(2.8), low = With(1);
+            Assert.Equal(typed.Length, full.Length);
+            for (int i = 0; i < full.Length; i++) Assert.Equal(typed[i], full[i], 6);
+            Assert.True(low[0] > full[0], "a low wall lets light over it");
+            Assert.Equal(mode == CalculationMode.Emergency, full[0] == 0);
+        }
+
         /// <summary>As DIALux evo 13.2: a small luminaire is rated by its luminance, not by CIE 147's rule for areas under 0.005 m².</summary>
         [Fact]
         public void Glare_OfASmallLuminaireFollowsItsLuminance()
