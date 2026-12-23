@@ -259,6 +259,17 @@ namespace LightCalcs.Harness
                 var thin = Enumerable.Range(0, painter.PageCount - 1).Where(i => painter.FilledShare(i) < 0.15f).Select(i => i + 1).ToList();
                 ctx.Assert("rooms: no page is nearly empty", thin.Count == 0, "page " + string.Join(", ", thin));
             }
+            // A section too long for the rest of a page: it starts on a page with little on it, not on a fuller one
+            bool FollowsAfter(int lines)
+            {
+                var d = new ReportDocument();
+                d.Blocks.Add(new HeadingBlock { Level = 2, Text = "Before", Anchor = "a", PageBreakBefore = true });
+                for (int i = 0; i < lines; i++) d.Blocks.Add(new ParagraphBlock { Text = "Line" });
+                d.Blocks.Add(new HeadingBlock { Level = 2, Text = "Room", Anchor = "b", PageBreakBefore = true, StaysIfItFits = true, FollowsBelow = 1 / 3f });
+                for (int i = 0; i < 80; i++) d.Blocks.Add(new ParagraphBlock { Text = "Line" });
+                using (var painter = new SkiaReportPainter(d)) return painter.AnchorPages["a"] == painter.AnchorPages["b"];
+            }
+            ctx.Assert("rooms: a room follows on a page with little on it, and on no other", FollowsAfter(4) && !FollowsAfter(28), $"{FollowsAfter(4)}, {FollowsAfter(28)}");
             string text = PdfText(pdf);
             if (text != null && area.IsSynthetic)
             {

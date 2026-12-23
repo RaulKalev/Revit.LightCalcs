@@ -256,6 +256,10 @@ namespace LightCalcs.Report.Pdf
             return false;
         }
 
+        /// <summary>Whether so little stands on the page that the section starts on it. A heading whose first part does not fit still moves on.</summary>
+        bool HasRoomFor(HeadingBlock h) =>
+            _page != null && !_page.Plain && !_page.Empty && !_page.Closed && (_y - ContentTop) / ContentH <= h.FollowsBelow;
+
         /// <param name="stay">Whether the first block, a heading, leaves out its page break.</param>
         void LayoutBlocks(int from, int to, bool stay)
         {
@@ -269,6 +273,7 @@ namespace LightCalcs.Report.Pdf
                     int end = EndOfSection(i);
                     if (FitsHere(i, end)) { i = end - 1; continue; }
                 }
+                if (!stays && block is HeadingBlock { PageBreakBefore: true } section) stays = HasRoomFor(section);
                 if (block is FigureBlock one && next is FigureBlock two && i + 1 < to && ArePair(one, two))
                 {
                     LayoutPair(one, two);

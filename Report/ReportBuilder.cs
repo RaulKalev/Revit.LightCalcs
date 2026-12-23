@@ -1108,12 +1108,16 @@ namespace LightCalcs.Report
             /// <summary>Added to every level: the parts of an area move down when the area is itself a part of a storey.</summary>
             public int LevelShift { get; set; }
 
+            /// <summary>A page filled no further than this is not left behind for a new section.</summary>
+            const float LittleOnPage = 1 / 3f;
+
             /// <param name="stays">Without a page break of its own when the whole section still fits on the page before.</param>
-            public void Heading(int level, string text, bool pageBreak, string overline = "", string section = "", bool stays = false) =>
+            /// <param name="follows">Without one, too, when at most a third of the page before is filled: the section goes on over the page.</param>
+            public void Heading(int level, string text, bool pageBreak, string overline = "", string section = "", bool stays = false, bool follows = false) =>
                 _doc.Blocks.Add(new HeadingBlock
                 {
                     Level = level + LevelShift, Text = text, PageBreakBefore = pageBreak, Anchor = "h" + (++_anchor).ToString(Inv),
-                    Overline = overline, PageSection = section, StaysIfItFits = stays
+                    Overline = overline, PageSection = section, StaysIfItFits = stays, FollowsBelow = follows ? LittleOnPage : 0
                 });
         }
     }

@@ -252,7 +252,7 @@ namespace LightCalcs.Report
         {
             ReportOptions o = report.Options;
             ReportText t = report.Text;
-            b.Heading(1, name.Length > 0 ? string.Format(t.Storey, name) : string.Format(t.AreaHeading, areas[0].Area.Label(t)), true);
+            b.Heading(1, name.Length > 0 ? string.Format(t.Storey, name) : string.Format(t.AreaHeading, areas[0].Area.Label(t)), true, follows: true);
             bool fresh = true;
 
             // In a report of one storey this is the list of the whole project
@@ -267,7 +267,7 @@ namespace LightCalcs.Report
             foreach (AreaAnalysis a in areas)
             {
                 // The run's facts, warnings and escape routes; the plan over all rooms only when the rooms' own pages do not show it
-                b.Heading(2, string.Format(t.AreaOverview, a.Area.Label(t)), !fresh, "", Join(" · ", name, a.Area.Label(t)), true);
+                b.Heading(2, string.Format(t.AreaOverview, a.Area.Label(t)), !fresh, "", Join(" · ", name, a.Area.Label(t)), true, true);
                 fresh = false;
                 b.LevelShift = 1;
                 AddAreaResults(b, a, o, t, a.Rooms.Count != 1 || a.Zones.Count > 0);
@@ -306,7 +306,7 @@ namespace LightCalcs.Report
             var ranges = output.Quantities.Where(QuantityRegistry.IsRegistered).ToDictionary(q => q, q => RoomRange(output, r, q));
             string plane = "WP" + (++report.Planes).ToString(Inv), glare = output.Has(ResultQuantity.Ugr) || output.Has(ResultQuantity.OutdoorGlare) ? "CG" + (++report.GlareObjects).ToString(Inv) : "";
 
-            b.Heading(2, name, true, storey, where);
+            b.Heading(2, name, true, storey, where, follows: true);
             // The room's parts follow each other on its pages; the page header says which room it is
             void Section(string title) => b.Heading(3, title, false);
 
