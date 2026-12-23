@@ -24,6 +24,9 @@ namespace LightCalcs.Tests
         [InlineData("Something nobody translated", "Something nobody translated")]
         [InlineData("", "")]
         [InlineData("12.5 lx", "12.5 lx")]
+        [InlineData("Not saved in Revit yet: 2 type(s). Another light file or turn in Revit: 'EL : V1D, Klassiruum; EL : V2'", "Revitis veel salvestamata tüüpe: 2. Revitis on teine valgusfail või pööre: 'EL : V1D, Klassiruum; EL : V2'")]
+        [InlineData("Light file saved in Revit on 1 type(s). Shared parameters added to the project: 8.", "Valgusfail salvestati Revitis. Tüüpe: 1. Projekti lisatud jagatud parameetreid: 8.")]
+        [InlineData("No light file was saved on a type. 'EL : V1D, Süvistatav' is borrowed by another user.", "Ühtegi valgusfaili tüübile ei salvestatud. 'EL : V1D, Süvistatav' on teise kasutaja käes.")]
         public void TranslatesWholeTextsPatternsAndParts(string text, string expected)
         {
             if (expected == null) Assert.NotEqual(text, UiText.T(text));

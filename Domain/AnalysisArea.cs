@@ -278,7 +278,8 @@ namespace LightCalcs.Domain
         /// Whether a type takes part follows the areas with the active one's lighting, or what they would start it with; the library does not know the lighting,
         /// so its types take part.
         /// </summary>
-        public List<LuminaireTypeMapping> KnownMappings(IEnumerable<LuminaireTypeMapping> library) =>
+        /// <param name="onTypes">The light files on the family types in the model; they are used where nothing was chosen here.</param>
+        public List<LuminaireTypeMapping> KnownMappings(IEnumerable<LuminaireTypeMapping> library, IEnumerable<TypeLightFile> onTypes = null) =>
             Enumerable.Reverse(Areas)
                 .OrderByDescending(a => a == ActiveArea).ThenByDescending(a => a.Lightings.Contains(ActiveArea.Mode))
                 .SelectMany(a => a.LuminaireGroups.Where(g => g.Mapping != null).Select(g =>
@@ -289,7 +290,14 @@ namespace LightCalcs.Domain
                     return m;
                 }))
                 .Concat(LuminaireTypeMapping.InProject(library, ProjectKey))
+                .Concat((onTypes ?? Enumerable.Empty<TypeLightFile>()).Select(t => t.ToMapping()))
                 .GroupBy(m => m.TypeKey).Select(g => g.Aggregate((m, next) => m.WithFileOf(next))).ToList();
+
+        /// <summary><see cref="KnownMappings"/> of a project, also when it has no areas yet (<paramref name="project"/> null).</summary>
+        public static List<LuminaireTypeMapping> Known(LightCalcsProject project, IEnumerable<LuminaireTypeMapping> library, string projectKey, IEnumerable<TypeLightFile> onTypes) =>
+            project != null ? project.KnownMappings(library, onTypes)
+                : LuminaireTypeMapping.InProject(library, projectKey).Concat((onTypes ?? Enumerable.Empty<TypeLightFile>()).Select(t => t.ToMapping()))
+                    .GroupBy(m => m.TypeKey).Select(g => g.Aggregate((m, next) => m.WithFileOf(next))).ToList();
 
         public AnalysisArea Find(string id) => Areas.FirstOrDefault(a => a.Id == id);
 

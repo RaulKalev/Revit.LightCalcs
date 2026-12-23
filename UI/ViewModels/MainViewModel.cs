@@ -158,7 +158,9 @@ namespace LightCalcs.UI.ViewModels
         {
             if (_loading || _project == null || type.PhotometricFilePath.Length == 0) return;
             int others = _project.ShareLightFile(type.GetMapping(), _project.ActiveArea).Count;
-            if (others > 0) StatusMessage = $"{type.DisplayName}: the light file and its turn now apply in {others} other area(s) too. Run them again to update their results.";
+            string text = others > 0 ? $"{type.DisplayName}: the light file and its turn now apply in {others} other area(s) too. Run them again to update their results." : "";
+            if (others > 0) StatusMessage = text;
+            SaveTypeFile(type, text);
         }
 
         // ========================= PROJECT AND AREAS =========================
@@ -264,9 +266,11 @@ namespace LightCalcs.UI.ViewModels
                 _project.ActiveArea.Name = UiText.T("Area") + " 1";
             }
             if (string.IsNullOrEmpty(_project.ProjectName)) _project.ProjectName = name;
+            _typeFiles = new List<TypeLightFile>();                       // the project's before
             ApplyArea(_project.ActiveArea);
             RefreshAreaItems();
             OnPropertyChanged(nameof(ProjectName));
+            FollowTypeFiles();
         }
 
         /// <summary>
@@ -874,6 +878,7 @@ namespace LightCalcs.UI.ViewModels
             RunBlockedReason = RunPreflight.BlockReason(items);
             OnPropertyChanged(nameof(CanRun));
             OnPropertyChanged(nameof(PreflightIssueCount));
+            RefreshTypeFiles();
             OnPropertyChanged(nameof(CanRefreshLuminaires));
             OnPropertyChanged(nameof(CanRefreshLayout));
             RefreshLayoutPage();
@@ -1643,6 +1648,7 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         private LuminaireSyncResult ReadLuminaires(Document doc, List<string> wanted, bool sameProject)
         {
+            if (doc.Equals(_projectDocument)) ReadTypeFiles(doc);
             LuminaireSyncResult result = new AreaModelReader(doc).ReadLuminaires(ShownArea(), wanted, sameProject, KnownMappings(), _unsavedAims);
             if (!sameProject) _unsavedAims.Clear();
             ApplyLuminaireGroups(result.Groups);
@@ -1730,11 +1736,11 @@ namespace LightCalcs.UI.ViewModels
         public string LuminaireLibraryFolder
         {
             get => _userSettings.LuminaireLibraryFolder ?? "";
-            set { _userSettings.LuminaireLibraryFolder = value ?? ""; OnPropertyChanged(nameof(LuminaireLibraryFolder)); ScheduleSave(); }
+            set { _userSettings.LuminaireLibraryFolder = value ?? ""; OnPropertyChanged(nameof(LuminaireLibraryFolder)); ScheduleSave(); FollowTypeFiles(); }
         }
 
-        /// <summary>What new luminaires start from: the settings of their type in this project; the light file is never another project's.</summary>
-        private List<LuminaireTypeMapping> KnownMappings() => _project?.KnownMappings(_savedMappings) ?? LuminaireTypeMapping.InProject(_savedMappings, null);
+        /// <summary>What new luminaires start from: the settings of their type in this project, else the light file on the type in the model; never another project's.</summary>
+        private List<LuminaireTypeMapping> KnownMappings() => LightCalcsProject.Known(_project, _savedMappings, null, _typeFiles);
 
         /// <summary>
         /// Keeps the settings of every type in the list, so a type that leaves it (all its luminaires deleted,

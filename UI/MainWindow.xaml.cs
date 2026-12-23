@@ -384,6 +384,9 @@ namespace LightCalcs.UI
             if (file != null) row.PhotometricFilePath = file;
         }
 
+        private void SaveTypeFiles_Click(object sender, RoutedEventArgs e) => _vm.SaveTypeFiles();
+        private void TakeTypeFiles_Click(object sender, RoutedEventArgs e) => _vm.TakeTypeFiles();
+
         private void LuminaireLibrary_Click(object sender, RoutedEventArgs e) => OpenLibrary(_vm.SelectedLuminaireGroup);
 
         private void OpenLibrary(LuminaireGroupViewModel type)

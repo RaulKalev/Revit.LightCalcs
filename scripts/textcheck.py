@@ -23,10 +23,10 @@ TABLE = os.path.join(ROOT, 'UI', 'Language', 'EstonianTexts.cs')
 SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', '×', '3D', 'A4', 'A3', 'English', 'Eesti', 'cd/m²', 'lm', 'Segoe UI', 'Arial', 'E lx', 'Eesti keel', 'lm/W'}
 
 # Code whose texts reach the window
-SOURCES = ['UI/*.cs', 'UI/Shortcuts/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs', 'Domain/RunPreflight.cs', 'Domain/WallLineGroup.cs', 'Domain/IfcWallBuilder.cs',
+SOURCES = ['UI/*.cs', 'UI/Shortcuts/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs', 'Domain/RunPreflight.cs', 'Domain/TypeLightFile.cs', 'Domain/WallLineGroup.cs', 'Domain/IfcWallBuilder.cs',
            'Domain/QuantityRegistry.cs', 'Compute/DirectIlluminanceEngine.cs', 'Compute/RoomLightingEngine.cs', 'Compute/LayoutSearch.cs',
            'Compute/SurfaceSceneBuilder.cs', 'Compute/UnavailableEngine.cs', 'Photometry/*.cs', 'Rendering/CyclesRunner.cs', 'Rendering/PhotoPicture.cs',
-           'Rendering/PhotoRenderer.cs', 'Revit/LuminairePlacer.cs', 'Revit/ProjectModelStorage.cs', 'Revit/LuminaireRotationStorage.cs',
+           'Rendering/PhotoRenderer.cs', 'Revit/LuminairePlacer.cs', 'Revit/TypeParameterStorage.cs', 'Revit/ProjectModelStorage.cs', 'Revit/LuminaireRotationStorage.cs',
            'Visualization/FilledRegionRenderer.cs', 'Visualization/ZoneDrawing.cs', 'Visualization/ZoneRenderer.cs', 'Visualization/SceneFurnisher.cs']
 
 # Statements whose texts nobody reads in the window: logs, names of styles, Revit transactions, files

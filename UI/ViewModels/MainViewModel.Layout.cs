@@ -237,6 +237,7 @@ namespace LightCalcs.UI.ViewModels
             if (doc == null) { StatusMessage = "No active document."; return; }
             CurrentProject(out _loadedTypesOf, out _);
             _loadedTypes = new RevitDataCollector(doc).LoadedTypes(LuminaireCategoryName);
+            if (doc.Equals(_projectDocument)) ReadTypeFiles(doc);
             ShowLayoutTypes();
             RefreshLayoutPage();
         });
@@ -264,8 +265,7 @@ namespace LightCalcs.UI.ViewModels
             LuminaireGroupViewModel listed = LuminaireGroups.FirstOrDefault(g => g.TypeKey == type.TypeKey);
             if (listed != null)
             {
-                listed.PhotometricFilePath = type.PhotometricFilePath;
-                listed.PhotometryTurnDeg = type.PhotometryTurnDeg;
+                listed.SetLightFile(type.PhotometricFilePath, type.PhotometryTurnDeg);
             }
             else
             {
