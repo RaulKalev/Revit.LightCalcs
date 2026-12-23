@@ -349,6 +349,7 @@ namespace LightCalcs.UI.ViewModels
         private void SyncRoomItems()
         {
             _roomSyncPending = false;
+            FollowShownRoom();
             OnPropertyChanged(nameof(HasLuminaireLinks));
             CurrentProject(out string project, out _);
             var listed = string.Equals(_floorRoomsProjectKey, project, StringComparison.OrdinalIgnoreCase) ? _floorRooms : new List<ModelRoom>();

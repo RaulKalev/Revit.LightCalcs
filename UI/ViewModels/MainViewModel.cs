@@ -237,6 +237,7 @@ namespace LightCalcs.UI.ViewModels
                 a.Name = name;
                 OnPropertyChanged(nameof(ActiveAreaName));
                 SaveSettingsCore();
+                TellShown();
             }
         }
 
@@ -273,6 +274,7 @@ namespace LightCalcs.UI.ViewModels
             ApplyArea(_project.ActiveArea);
             RefreshAreaItems();
             OnPropertyChanged(nameof(ProjectName));
+            PhotosChanged?.Invoke();
             FollowTypeFiles();
         }
 
@@ -336,6 +338,7 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
             OnPropertyChanged(nameof(ActiveAreaStatus));
+            TellShown();
             RefreshZones();
         }
 
@@ -446,7 +449,6 @@ namespace LightCalcs.UI.ViewModels
             area.WallsDetected = _wallsDetected;
             foreach (LuminaireGroupViewModel g in LuminaireGroups) g.GetMapping();   // stamps the type key on the mapping
             area.LuminaireGroups = LuminaireGroups.Select(vm => vm.GetGroup()).ToList();
-            area.GroupFilter = _groupFilter;
             area.LuminaireLinks = LuminaireLinks.Select(l => l.Link.Clone()).ToList();
             area.LayoutProjectKey = _layoutProjectKey;
             area.LayoutProjectName = _layoutProjectName;
@@ -487,7 +489,6 @@ namespace LightCalcs.UI.ViewModels
                 BoundaryOffset = st.BoundaryOffsetM;
                 UseMinValueThreshold = st.UseMinValueThreshold;
                 MinValueThreshold = st.MinValueThreshold;
-                GroupFilter = a.GroupFilter;
 
                 _unsavedAims.Clear();
                 LuminaireGroups.Clear();
@@ -530,6 +531,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 _loading = wasLoading;
             }
+            FollowShownRoom();
             if (!_loading)
             {
                 ValidateStoredValues();
@@ -754,7 +756,9 @@ namespace LightCalcs.UI.ViewModels
 
         private void ReplaceProject(LightCalcsProject project)
         {
+            project.KeepPhotosOf(_project);
             _project = project;
+            PhotosChanged?.Invoke();
             ApplyArea(_project.ActiveArea);
             ProjectStore.Save(_project);
             RefreshAreaItems();
@@ -782,8 +786,10 @@ namespace LightCalcs.UI.ViewModels
             _project.ProjectInfo.Images.Add(new Report.ReportImage { Path = path, Caption = caption + when });
             _project.ReportOptions.IncludeImages = true;
             SaveProject();
-            return "Added to the report's pictures" + (_project.ReportOptions.Layout == Report.ReportLayout.RoomByRoom ? "." : " (shown in the room-by-room report).");
+            return AddedToReport;
         }
+
+        private string AddedToReport => "Added to the report's pictures" + (_project.ReportOptions.Layout == Report.ReportLayout.RoomByRoom ? "." : " (shown in the room-by-room report).");
 
         /// <summary>The keys of all luminaires of the shown area, also of types that are not ticked: the 3D view tells them from the calculated ones.</summary>
         public List<string> AreaLuminaireKeys() => LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Select(i => i.Key).ToList();
@@ -1879,39 +1885,6 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>Run is possible when nothing is running and the checklist has no blocker (see <see cref="RunBlockedReason"/>).</summary>
         public bool CanRun => !_isRunning && !_isFindingLayout && _runBlockedReason == null;
 
-        private GroupFilterType _groupFilter = GroupFilterType.All;
-        public GroupFilterType GroupFilter
-        {
-            get => _groupFilter;
-            set
-            {
-                _groupFilter = value;
-                OnPropertyChanged(nameof(GroupFilter));
-                OnPropertyChanged(nameof(FilterAllGroups));
-                OnPropertyChanged(nameof(FilterGroupA));
-                OnPropertyChanged(nameof(FilterGroupB));
-                RefreshPreflight();
-            }
-        }
-
-        public bool FilterAllGroups
-        {
-            get => _groupFilter == GroupFilterType.All;
-            set { if (value) GroupFilter = GroupFilterType.All; }
-        }
-
-        public bool FilterGroupA
-        {
-            get => _groupFilter == GroupFilterType.GroupA;
-            set { if (value) GroupFilter = GroupFilterType.GroupA; }
-        }
-
-        public bool FilterGroupB
-        {
-            get => _groupFilter == GroupFilterType.GroupB;
-            set { if (value) GroupFilter = GroupFilterType.GroupB; }
-        }
-
         private double _progress;
         public double Progress
         {
@@ -1956,6 +1929,7 @@ namespace LightCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(HasResults));
                 OnPropertyChanged(nameof(AvailableVisualizationModes));
                 OnPropertyChanged(nameof(ResultSummaryRows));
+                OnPropertyChanged(nameof(ShownPointCount));
                 CoerceSelectedQuantity();
                 OnPropertyChanged(nameof(LegendItems));
                 RefreshZones();
@@ -2009,7 +1983,7 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>The Results page summary rows (one per summarised quantity of the shown results).</summary>
-        public List<ResultSummaryRow> ResultSummaryRows => ResultSummaryRow.For(_lastOutput);
+        public List<ResultSummaryRow> ResultSummaryRows => ResultSummaryRow.For(AreaMenu.ResultsIn(_lastOutput, ShownRoom));
 
         /// <summary>Keep the selected quantity one the shown results have (the first otherwise).</summary>
         private void CoerceSelectedQuantity()
@@ -2333,7 +2307,7 @@ namespace LightCalcs.UI.ViewModels
             var warnings = (output?.Warnings ?? new List<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).ToList();
             if (warnings.Count == 0) return "";
             foreach (string w in warnings) FileLogger.Log($"Job {output.JobId} warning: {w}");
-            return $" — {warnings.Count} warning{(warnings.Count == 1 ? "" : "s")}: " + string.Join("; ", warnings);
+            return $" — {warnings.Count} warning{(warnings.Count == 1 ? "" : "s")}: " + string.Join("; ", warnings.Select(UiText.Warning));
         }
 
         /// <summary>

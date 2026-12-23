@@ -255,7 +255,7 @@ Exit code: 0 = all checks passed (warnings allowed), 1 = a check failed, 2 = usa
                         }
                     }
                     if (sc.Spec.RealEngine) SceneChecks.Run(run, dir, images, ctx, f => report.Images.Add(Rel(outDir, f)));
-                    if (sc.Spec.RealEngine && CyclesChecks.Program != null) CyclesChecks.Run(run, dir, ctx);
+                    if (sc.Spec.RealEngine && CyclesChecks.Program != null) CyclesChecks.Run(run, dir, images, ctx, f => report.Images.Add(Rel(outDir, f)));
                     if (_report)
                     {
                         ReportChecks.WriteReport(run, dir, _reportLang, ctx, report.Images, outDir);

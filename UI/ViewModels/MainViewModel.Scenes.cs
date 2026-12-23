@@ -59,8 +59,7 @@ namespace LightCalcs.UI.ViewModels
         private void ShowSceneRows(string selected)
         {
             Dictionary<string, string> groupOf = LightScenes.GroupOf(_normal);
-            var used = new HashSet<string>(LuminaireGroups.Where(g => g.IsUsed).SelectMany(g => g.GetGroup().Instances)
-                .Where(i => JobInputBuilder.IsIncluded(i, _groupFilter)).Select(i => i.Key));
+            var used = new HashSet<string>(LuminaireGroups.Where(g => g.IsUsed).SelectMany(g => g.GetGroup().Instances).Select(i => i.Key));
             LightGroupRows = _normal.LightGroups.Select(g => new LightGroupViewModel(g, g.Luminaires.Count(k => used.Contains(k) && groupOf[k] == g.Id), OnSceneNamed)).ToList();
             int rest = used.Count(k => !groupOf.ContainsKey(k));
             if (rest > 0 && LightGroupRows.Count > 0) LightGroupRows.Add(new LightGroupViewModel(null, rest, OnSceneNamed));

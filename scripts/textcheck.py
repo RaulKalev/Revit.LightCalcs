@@ -20,11 +20,11 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 TABLE = os.path.join(ROOT, 'UI', 'Language', 'EstonianTexts.cs')
 
 # The same in every language
-SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', 'RG', '×', '3D', 'A4', 'A3', 'English', 'Eesti', 'cd/m²', 'lm', 'Segoe UI', 'Arial', 'E lx', 'Eesti keel', 'lm/W', 'W', 'h/a'}
+SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', 'RG', '×', '3D', 'A4', 'A3', 'English', 'Eesti', 'cd/m²', 'lm', 'Segoe UI', 'Arial', 'E lx', 'Eesti keel', 'lm/W', 'W', 'h/a', '1920 px (Full HD)', '2560 px (QHD)', '3840 px (4K)'}
 
 # Code whose texts reach the window
 SOURCES = ['UI/*.cs', 'UI/Shortcuts/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs', 'Domain/RunPreflight.cs', 'Domain/TypeLightFile.cs', 'Domain/WallLineGroup.cs', 'Domain/IfcWallBuilder.cs',
-           'Domain/QuantityRegistry.cs', 'Compute/DirectIlluminanceEngine.cs', 'Compute/RoomLightingEngine.cs', 'Compute/LayoutSearch.cs',
+           'Domain/QuantityRegistry.cs', 'Report/LightFileImport.cs', 'Compute/DirectIlluminanceEngine.cs', 'Compute/RoomLightingEngine.cs', 'Compute/LayoutSearch.cs',
            'Compute/SurfaceSceneBuilder.cs', 'Compute/UnavailableEngine.cs', 'Photometry/*.cs', 'Rendering/CyclesRunner.cs', 'Rendering/PhotoPicture.cs',
            'Rendering/PhotoRenderer.cs', 'Revit/LuminairePlacer.cs', 'Revit/TypeParameterStorage.cs', 'Revit/ProjectModelStorage.cs', 'Revit/LuminaireRotationStorage.cs',
            'Visualization/FilledRegionRenderer.cs', 'Visualization/ZoneDrawing.cs', 'Visualization/ZoneRenderer.cs', 'Visualization/SceneFurnisher.cs']
@@ -37,14 +37,14 @@ DEVELOPER_CONTEXT = re.compile(r'(case\s|\bLog|Debug\.WriteLine|SetResourceRefer
                                r'\bKeep)\(?[^;]*$')
 DEVELOPER = {
     # stored data and names of files, formats and actions
-    'LUMINAIRE', 'solid', 'glazing', 'door', 'partition', 'open', 'Detail lines', 'Picked', 'lighting', 'layout', ' (IFC)', 'Column {0}{1}', 'static', '.ldt', '.ies', '.png',
+    'LUMINAIRE', 'solid', 'glazing', 'door', 'partition', 'open', 'Detail lines', 'Picked', 'lighting', 'layout', ' (IFC)', 'Column {0}{1}', 'static', '.ldt', '.ies', '.png', '.jpg', '.zip', '|*.ies;*.ldt;*.zip', 'https://luminaires.dialux.com/en', '/0/50/search/query/a231?ft={0}', 'The name is taken.', 'Export from ',
     'PDF (*.pdf)|*.pdf', '|*.ies;*.ldt', '|*.ifc', '|*.png', '|*.png;*.jpg;*.jpeg', 'INCLUDE', 'NONE', 'MORE', 'DESCRIPTION', 'CUDA', 'CPU', 'channels', 'dataWindow', 'compression',
     'missing', 'outdoors', 'Invert', 'explorer.exe', 'PageRun', 'Page{0}', 'Save', 'SwitchView',
     # the card test's log
     '{0} {1}, LightCalcs build {2}', 'could not be read: {0}', ', driver {0}.{1}.{2}.{3}', '{0}, {1} MB of its own{2}', 'Drawn by {0} (Direct3D {1})',
     'NOT drawn by a graphics card but by the processor ({0})',
     # parts of a text that is in the table whole
-    'CaptionButton', 'CaptionCloseButton', ', {0} cannot be used', '. Grey luminaires are not in this calculation', '; {0} identical copies not shown', ' is', 's are', ' or ', ', nor any above it.', 'average', 'uniformity', 'cylindrical', 'walls', 'ceiling',
+    'CaptionButton', 'CaptionCloseButton', ', {0} cannot be used', '. Grey luminaires give no light in this calculation', '; {0} identical copies not shown', ' is', 's are', ' or ', ', nor any above it.', 'average', 'uniformity', 'cylindrical', 'walls', 'ceiling',
     'This family is placed on a ceiling, and there is none {0} above the floor', '. The ceiling is at {0}: enter that as the mounting height.',
     # numbers with units only
     '{0} cm', '{0} m²', '{0}, {1} m²', '{0} m² · {1} {2}', ' · {0} m²', '{0} luminaire{1}{2}',

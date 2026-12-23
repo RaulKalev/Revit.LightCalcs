@@ -53,6 +53,7 @@ namespace LightCalcs.UI
         bool  _isWhole;              // the whole plan is in view and stays so in another window size, until the user moves it
         float _wholeW, _wholeH;
         bool  _fitPending = true;   // set whenever geometry/results change
+        bool  _fitAll;               // the user asked for the whole plan while one room is shown
 
         // ── Pan input ──────────────────────────────────────────────────────
         bool              _isPanning;
@@ -229,7 +230,25 @@ namespace LightCalcs.UI
                     c.Refresh();
                 }));
 
+        public static readonly DependencyProperty ShownRoomProperty =
+            DependencyProperty.Register(nameof(ShownRoom), typeof(RoomPolygon),
+                typeof(PlanViewerControl),
+                new PropertyMetadata(null, (d, _) =>
+                {
+                    var c = (PlanViewerControl)d;
+                    c._fitAll = false;
+                    c._fitPending = true;
+                    c._animateNextFit = true;
+                    c.Refresh();
+                }));
+
         // CLR wrappers
+        /// <summary>The room the plan goes to and outlines; null for the whole area.</summary>
+        public RoomPolygon ShownRoom
+        {
+            get => (RoomPolygon)GetValue(ShownRoomProperty);
+            set => SetValue(ShownRoomProperty, value);
+        }
         /// <summary>The edge of an outdoor area (<see cref="RoomPolygon"/>s), where no wall shows it; null indoors.</summary>
         public IEnumerable BoundarySource
         {
@@ -511,21 +530,8 @@ namespace LightCalcs.UI
             zoom = 50f;
             var pts = new List<(float x, float y)>();
 
-            foreach (var w in _walls)
-            {
-                pts.Add(((float)w.Start.X, (float)w.Start.Y));
-                pts.Add(((float)w.End.X,   (float)w.End.Y));
-            }
-            foreach (var s in _luminaires)
-                pts.Add(((float)s.Position.X, (float)s.Position.Y));
-
-            foreach (RoomPolygon b in Boundary)
-                pts.AddRange(b.Vertices.Select(v => ((float)v.X, (float)v.Y)));
-
-            if (JobOutput != null)
-                foreach (var r in JobOutput.Results)
-                    pts.Add(((float)r.Position.X, (float)r.Position.Y));
-
+            if (ShownRoom != null && !_fitAll) pts.AddRange(ShownRoom.Vertices.Select(v => ((float)v.X, (float)v.Y)));
+            else CollectAll(pts);
             if (pts.Count == 0) return false;
 
             float xMin = pts.Min(p => p.x), xMax = pts.Max(p => p.x);
@@ -541,6 +547,24 @@ namespace LightCalcs.UI
             cx = (xMin + xMax) * 0.5f;
             cy = (yMin + yMax) * 0.5f - (below - above) * 0.5f / zoom;
             return true;
+        }
+
+        void CollectAll(List<(float x, float y)> pts)
+        {
+            foreach (var w in _walls)
+            {
+                pts.Add(((float)w.Start.X, (float)w.Start.Y));
+                pts.Add(((float)w.End.X,   (float)w.End.Y));
+            }
+            foreach (var s in _luminaires)
+                pts.Add(((float)s.Position.X, (float)s.Position.Y));
+
+            foreach (RoomPolygon b in Boundary)
+                pts.AddRange(b.Vertices.Select(v => ((float)v.X, (float)v.Y)));
+
+            if (JobOutput != null)
+                foreach (var r in JobOutput.Results)
+                    pts.Add(((float)r.Position.X, (float)r.Position.Y));
         }
 
         // ── Motion loop: runs only while something moves ──────────────────
@@ -668,6 +692,7 @@ namespace LightCalcs.UI
             canvas.Scale(_zoom, -_zoom);
 
             DrawBoundary(canvas);
+            DrawShownRoom(canvas);
             DrawSelectedWall(canvas);
             DrawZones(canvas);
             DrawAims(canvas);
@@ -709,6 +734,16 @@ namespace LightCalcs.UI
                 path.AddPoly(b.Vertices.Select(v => new SKPoint((float)v.X, (float)v.Y)).ToArray(), true);
                 canvas.DrawPath(path, line);
             }
+        }
+
+        void DrawShownRoom(SKCanvas canvas)
+        {
+            if (ShownRoom == null) return;
+            using var line = new SKPaint { Color = AccentColor, StrokeWidth = 2.5f * PixelScale / _zoom, Style = SKPaintStyle.Stroke, IsAntialias = true };
+            using var path = new SKPath();
+            foreach (List<Vec2> ring in ShownRoom.Rings())
+                path.AddPoly(ring.Select(v => new SKPoint((float)v.X, (float)v.Y)).ToArray(), true);
+            canvas.DrawPath(path, line);
         }
 
         // ── The wall of the info card ──────────────────────────────────────
@@ -1135,6 +1170,7 @@ namespace LightCalcs.UI
         // ── Fit button ─────────────────────────────────────────────────────
         void FitBtn_Click(object sender, RoutedEventArgs e)
         {
+            _fitAll = true;
             _fitPending = true;
             _animateNextFit = true;
             Refresh();

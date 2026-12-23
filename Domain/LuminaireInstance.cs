@@ -76,7 +76,7 @@ namespace LightCalcs.Domain
         public double ElevationFromLevelM { get; set; }
 
         /// <summary>
-        /// Group (A or B) read from the configured group parameter (e.g. "A", "B"; see JobInputBuilder.IsInGroup).
+        /// Group read from the configured group parameter (<see cref="AnalysisSettings.GroupParameterName"/>), for the light scenes.
         /// Empty string when the parameter is not configured or not set on the element.
         /// </summary>
         public string Group { get; set; } = "";

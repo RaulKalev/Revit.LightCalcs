@@ -88,13 +88,12 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
-        public void GroupFilterWithNoLuminaires_Blocks()
+        public void NoLuminaireLeftToCalculate_Blocks()
         {
             var input = Valid();
             input.IncludedLuminaires = new List<LuminaireInstance>();
-            input.GroupFilterName = "group B";
             var items = RunPreflight.Check(input);
-            Assert.Contains(items, i => i.IsBlocker && i.Title == "No luminaires in group B" && i.Detail.Contains("group parameter"));
+            Assert.Contains(items, i => i.IsBlocker && i.Title == "No luminaire type is ticked");
         }
 
         // The pages a checklist item can send the user to are LightCalcsPage member names (MainWindow parses them)

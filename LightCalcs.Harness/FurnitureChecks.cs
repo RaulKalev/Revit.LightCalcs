@@ -63,7 +63,7 @@ namespace LightCalcs.Harness
 
         // ------------------------------------------------------------------ a model
 
-        static PhotoModel Model(SurfaceScene scene, int room, SceneCamera inside, out Vec3 desk)
+        internal static PhotoModel Model(SurfaceScene scene, int room, SceneCamera inside, out Vec3 desk)
         {
             var m = new PhotoModel();
             void Colour(string name, int r, int g, int b, double clear = 0) => m.Materials[name] = new PhotoMaterial { Name = name, Color = new[] { r, g, b }, Transparency = clear };

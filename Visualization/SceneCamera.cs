@@ -92,10 +92,11 @@ namespace LightCalcs.Visualization
 
         // ------------------------------------------------------------------ ready views
 
-        /// <summary>The whole scene from above at an angle, across its longer side. The walls in front are not drawn.</summary>
-        public static SceneCamera Overview(SurfaceScene scene, double aspect, double pitchDeg = -48)
+        /// <summary>The whole scene, or one <paramref name="room"/> of it, from above at an angle, across its longer side. The walls in front are not drawn.</summary>
+        public static SceneCamera Overview(SurfaceScene scene, double aspect, double pitchDeg = -48, int room = -1)
         {
-            List<Vec3> points = Corners(scene);
+            List<Vec3> points = Corners(scene, room);
+            if (points.Count == 0) points = Corners(scene);
             var c = new SceneCamera { PitchDeg = pitchDeg };
             if (points.Count == 0) return c;
             bool wide = points.Max(p => p.X) - points.Min(p => p.X) >= points.Max(p => p.Y) - points.Min(p => p.Y);
@@ -163,12 +164,12 @@ namespace LightCalcs.Visualization
         /// <summary>A person at a place who looks in a direction.</summary>
         public static SceneCamera Standing(Vec3 eye, double yawDeg) => new SceneCamera { Eye = eye, YawDeg = yawDeg, PitchDeg = -4, FieldOfViewDeg = 62, OrbitM = 0 };
 
-        static List<Vec3> Corners(SurfaceScene scene)
+        static List<Vec3> Corners(SurfaceScene scene, int room = -1)
         {
             var used = new HashSet<int>(scene.Pieces.Select(p => p.Room));
             var points = new List<Vec3>();
             for (int i = 0; i < scene.Rooms.Count; i++)
-                if (used.Contains(i))
+                if (used.Contains(i) && (room < 0 || room == i))
                     foreach (Vec2 v in scene.Rooms[i].Vertices)
                     {
                         double z = scene.Rooms[i].FloorElevationM;

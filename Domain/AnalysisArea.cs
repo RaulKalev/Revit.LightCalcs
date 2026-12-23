@@ -29,7 +29,6 @@ namespace LightCalcs.Domain
         public bool WallsDetected { get; set; }
 
         public List<LuminaireTypeGroup> LuminaireGroups { get; set; } = new List<LuminaireTypeGroup>();
-        public GroupFilterType GroupFilter { get; set; } = GroupFilterType.All;
 
         /// <summary>
         /// The linked models with luminaires in the area's rooms. Those of the used ones are in <see cref="LuminaireGroups"/>,
@@ -101,7 +100,7 @@ namespace LightCalcs.Domain
         /// <summary>A lighting seen for the first time (<see cref="SwitchTo"/>).</summary>
         private LightingState First(CalculationMode mode, LightingState shown)
         {
-            var next = new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter, LeftOutTypes = StartsWithout(shown) };
+            var next = new LightingState { Mode = mode, Settings = shown.Settings.Clone(), LeftOutTypes = StartsWithout(shown) };
             // Emergency and outdoor lighting are judged on the floor, so they do not start at the desk height of the normal one
             if (StartsOnFloor(mode)) next.Settings.ReceiverHeightM = 0;
             return next;
@@ -138,7 +137,6 @@ namespace LightCalcs.Domain
             settings.LuminaireCategoryName = shown.Settings.LuminaireCategoryName;
             settings.GroupParameterName = shown.Settings.GroupParameterName;
             Settings = settings;
-            GroupFilter = next.GroupFilter;
             foreach (LuminaireTypeGroup g in LuminaireGroups)
             {
                 bool leftOut = next.LeftOutTypes.Contains(g.TypeKey);
@@ -173,7 +171,6 @@ namespace LightCalcs.Domain
         {
             Mode = Mode,
             Settings = (Settings ?? new AnalysisSettings()).Clone(),
-            GroupFilter = GroupFilter,
             LeftOutTypes = LuminaireGroups.Where(g => g.Mapping?.IsLeftOut == true).Select(g => g.TypeKey).ToList(),
             MaintenanceFactor = MaintenanceFactor,
             LastJobId = LastJobId,
@@ -289,6 +286,19 @@ namespace LightCalcs.Domain
         /// <summary>Folder the last report was saved to.</summary>
         public string LastReportFolder { get; set; } = "";
 
+        /// <summary>Folder every photorealistic picture of the project is saved to; empty until the user chose it.</summary>
+        public string PhotoFolder { get; set; } = "";
+        /// <summary>The saved pictures, in the order they were made.</summary>
+        public List<PhotoRecord> Photos { get; set; } = new List<PhotoRecord>();
+
+        /// <summary>Takes over the picture folder and pictures of the project this one replaces: they are files on the disk, which loading areas or undoing it does not change.</summary>
+        public void KeepPhotosOf(LightCalcsProject replaced)
+        {
+            if (replaced == null) return;
+            if (!string.IsNullOrEmpty(replaced.PhotoFolder)) PhotoFolder = replaced.PhotoFolder;
+            Photos = Photos.Concat(replaced.Photos).GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).OrderBy(p => p.MadeUtc).ToList();
+        }
+
         public AnalysisArea ActiveArea =>
             Areas.FirstOrDefault(a => a.Id == ActiveAreaId) ?? Areas.FirstOrDefault();
 
@@ -386,6 +396,7 @@ namespace LightCalcs.Domain
             if (Criteria == null) Criteria = new ReportCriteria();
             if (ReportOptions == null) ReportOptions = new ReportOptions();
             ProjectInfo.Images = (ProjectInfo.Images ?? new List<ReportImage>()).Where(i => i != null && !string.IsNullOrWhiteSpace(i.Path)).ToList();
+            Photos = (Photos ?? new List<PhotoRecord>()).Where(p => !string.IsNullOrWhiteSpace(p?.Path)).ToList();
             if (!(ReportOptions.AnnualOperatingHours > 0 && ReportOptions.AnnualOperatingHours <= ReportOptions.HoursPerYear)) ReportOptions.AnnualOperatingHours = null;
             // Files written before lists were replaced on load hold each default many times over; quantities are stored
             // as integers, so values this version does not know (a newer file) are dropped
@@ -413,7 +424,7 @@ namespace LightCalcs.Domain
 
             AnalysisSettings s = a.Settings ?? new AnalysisSettings();
             N(s.GridSpacingM); N(s.ReceiverHeightM); N(s.BoundaryOffsetM);
-            S(a.GroupFilter.ToString());
+            S("All");                                                               // was the choice of luminaire group; kept so that stored results stay current
 
             foreach (RoomPolygon r in a.BoundaryRooms ?? new List<RoomPolygon>())
             {

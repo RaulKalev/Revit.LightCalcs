@@ -160,6 +160,56 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void RoomByRoom_StoreysHaveTheirOwnLuminaireList_OnlyWhenThereAreSeveral()
+        {
+            ReportRequest req = Request();
+            Assert.DoesNotContain("Luminaire list", Headings(req, 2));
+            CalculationJobInput input = req.Areas[0].Input;
+            // Two luminaires are not enough for a list of the storey: it needs several rooms
+            req.Areas.Add(new ReportAreaData { AreaId = "2", AreaName = "Area 2", LevelName = "First", Input = input, Output = req.Areas[0].Output });
+            Assert.Equal(2, Headings(req, 2).Count(h => h == "Luminaire list"));
+        }
+
+        [Fact]
+        public void RoomByRoom_ARoomsLuminaireListEndsWithItsTotal()
+        {
+            TableBlock list = ReportBuilder.Build(Request()).Document.Blocks.OfType<TableBlock>().Single(t => t.Rows.Any(r => r.Cells.Contains("Total")));
+            TableRow total = list.Rows.Last();
+            Assert.Equal("2", total.Cells[0]);
+            Assert.All(list.Rows, r => Assert.Equal(list.Columns.Count, r.Cells.Length));
+        }
+
+        [Fact]
+        public void RoomByRoom_TheIndexIsOnTheLayoutPlan_OrOnAPlanOfItsOwn()
+        {
+            List<string> Tags(ReportRequest r) => ReportBuilder.Build(r).Document.Blocks.OfType<FigureBlock>().SelectMany(f => f.Figure.Tags).Select(t => t.Text).ToList();
+            ReportRequest req = Request();
+            Assert.Equal(2, Tags(req).Count);        // the store without a luminaire has no layout plan
+            req.Options.IncludeRoomLayoutPlan = false;
+            Assert.Equal(2, Tags(req).Count);
+        }
+
+        // ---- What light files say ----
+
+        [Theory]
+        [InlineData("Null", "")]
+        [InlineData(" n/a ", "")]
+        [InlineData("luminaire number", "")]
+        [InlineData("G94712846", "G94712846")]
+        public void Article_FillersAreNoValues(string written, string shown) => Assert.Equal(shown, LuminaireArticle.Given(written));
+
+        [Theory]
+        [InlineData("3000", "80", "3000 K", "80")]
+        [InlineData("3000", "0", "3000 K", "")]
+        [InlineData("840", "0", "4000 K", "≥ 80")]
+        [InlineData("930", "95", "3000 K", "95")]
+        [InlineData("0", "", "", "")]
+        [InlineData("80", "", "", "")]
+        [InlineData("2700-6500K", "90", "2700-6500K", "90")]
+        public void Article_ReadsTheLampsColourCode(string temperature, string rendering, string kelvin, string ra) =>
+            Assert.Equal((kelvin, ra), LuminaireArticle.ColourOf(temperature, rendering));
+
+        [Fact]
         public void RoomByRoom_MissingPowerIsSaidAndNotGuessed()
         {
             ReportDocument doc = ReportBuilder.Build(Request()).Document;

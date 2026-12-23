@@ -30,7 +30,7 @@ namespace LightCalcs.Rendering
         Other,
         /// <summary>A wall, floor or ceiling: without a look of its own it gets the area's reflectance.</summary>
         RoomSurface,
-        /// <summary>The body of a luminaire of the calculation: seen, but it does not stand in the way of its light. For the 3D view also one of the area that is not calculated.</summary>
+        /// <summary>The body of a luminaire, calculated or not. One of the calculation is seen, but does not stand in the way of its light; the others are shown unlit.</summary>
         Luminaire
     }
 
@@ -56,7 +56,7 @@ namespace LightCalcs.Rendering
         /// <summary>Key in <see cref="PhotoModel.Materials"/>.</summary>
         public string Material { get; set; } = "";
         public PhotoPartKind Kind { get; set; }
-        /// <summary>The <see cref="LuminaireInstance.Key"/> of a <see cref="PhotoPartKind.Luminaire"/>, otherwise empty.</summary>
+        /// <summary>The <see cref="LuminaireInstance.Key"/> of a <see cref="PhotoPartKind.Luminaire"/> of the area; empty for another one, which is never lit.</summary>
         public string LuminaireKey { get; set; } = "";
         public PhotoRole Role { get; set; }
         /// <summary>A number of its own for each <see cref="PhotoRole.Opening"/>, otherwise 0.</summary>
@@ -90,7 +90,7 @@ namespace LightCalcs.Rendering
         public int RemoveDuplicates()
         {
             const double boxM = 0.01, share = 0.05, cellM = 0.25;
-            int Rank(PhotoMesh m) => m.Kind == PhotoPartKind.Luminaire ? 0 : m.Role == PhotoRole.Opening ? 1 : m.Role == PhotoRole.Object ? 3 : 2;
+            int Rank(PhotoMesh m) => m.Kind == PhotoPartKind.Luminaire && m.LuminaireKey.Length > 0 ? 0 : m.Role == PhotoRole.Opening || m.Kind == PhotoPartKind.Luminaire ? 1 : m.Role == PhotoRole.Object ? 3 : 2;
             var kept = new Dictionary<(int, int, int), List<(Vec3 Min, Vec3 Max, double Area)>>();
             var gone = new HashSet<int>();
             foreach (IGrouping<int, PhotoMesh> element in Meshes.Where(m => m.Element != 0 && m.Role != PhotoRole.Void && m.Triangles.Count > 0).GroupBy(m => m.Element).OrderBy(g => g.Min(Rank)).ToList())
@@ -116,30 +116,12 @@ namespace LightCalcs.Rendering
                 for (int k = 0; k < 27 && !twin; k++)
                     twin = kept.TryGetValue((cx + k % 3 - 1, cy + k / 3 % 3 - 1, cz + k / 9 - 1), out var there) &&
                            there.Any(o => Same(o.Min, min) && Same(o.Max, max) && Math.Abs(o.Area - area) <= share * Math.Max(o.Area, area));
-                if (twin && element.All(m => m.Kind != PhotoPartKind.Luminaire)) { gone.Add(element.Key); continue; }
+                if (twin && element.All(m => m.Kind != PhotoPartKind.Luminaire || m.LuminaireKey.Length == 0)) { gone.Add(element.Key); continue; }
                 if (!kept.TryGetValue((cx, cy, cz), out var cell)) kept[(cx, cy, cz)] = cell = new List<(Vec3, Vec3, double)>();
                 cell.Add((min, max, area));
             }
             Meshes.RemoveAll(m => gone.Contains(m.Element));
             return gone.Count;
-        }
-
-        /// <summary>Joins the meshes that differ only by their element: a picture needs one per material.</summary>
-        public void JoinElements()
-        {
-            List<PhotoMesh> all = Meshes.ToList();
-            Meshes.Clear();
-            foreach (var same in all.GroupBy(m => (m.Material, m.Kind, m.LuminaireKey, m.Role, m.Opening)))
-            {
-                PhotoMesh to = same.First();
-                to.Element = 0;
-                foreach (PhotoMesh m in same.Skip(1))
-                {
-                    int first = to.Points.Count;
-                    to.Points.AddRange(m.Points); to.Uv.AddRange(m.Uv); to.Triangles.AddRange(m.Triangles.Select(i => i + first));
-                }
-                Meshes.Add(to);
-            }
         }
 
         /// <summary>Distance along a ray to the first surface, luminaires of the calculation left out; infinity when there is none.</summary>

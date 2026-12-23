@@ -17,7 +17,7 @@ namespace LightCalcs.UI.ViewModels
 {
     /// <summary>
     /// The luminaire library window: the light files of the linked folder, a search over them and the data sheet of the chosen
-    /// one. The files are read in the background and never changed.
+    /// one. The files are read in the background and never changed; new ones from the web are added when the user says so.
     /// </summary>
     public class LibraryViewModel : INotifyPropertyChanged
     {
@@ -56,14 +56,15 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>Reads the folder in the background; what was being read is dropped.</summary>
-        public async void Read()
+        /// <param name="choose">The file to choose when the folder is read; null keeps the one chosen now.</param>
+        public async void Read(string choose = null)
         {
             _reading?.Cancel();
             _reading = null;
             if (!HasFolder) { Tell(); return; }
             var cts = _reading = new CancellationTokenSource();
             string folder = Folder;
-            _preferred = Selected?.FilePath ?? _preferred;
+            _preferred = choose ?? Selected?.FilePath ?? _preferred;
             if (folder != _shownFolder) Show(new List<LibraryLuminaire>());      // read again, the list stays until the new one is there
             _shownFolder = folder;
             Progress = 0;
@@ -86,6 +87,13 @@ namespace LightCalcs.UI.ViewModels
                 }), cts.Token);
                 if (_reading != cts) return;
                 _status = "";
+                // A file just added is seen, whatever was searched for
+                if (choose != null && !all.Any(l => l.IsFile(choose) && IsShown(l)))
+                {
+                    _search = "";
+                    _manufacturer = AllMakers;
+                    OnPropertyChanged(nameof(Search));
+                }
                 Show(all);
             }
             catch (OperationCanceledException) { if (_reading == cts) _status = "Stopped. Read the folder again to see its luminaires."; }
@@ -102,6 +110,106 @@ namespace LightCalcs.UI.ViewModels
         }
 
         public void Stop() => _reading?.Cancel();
+
+        // ---- Light files from the web
+
+        private readonly Dictionary<string, (long, DateTime)> _lookedAt = new Dictionary<string, (long, DateTime)>(StringComparer.OrdinalIgnoreCase);
+        private List<LightFileOffer> _offers = new List<LightFileOffer>();
+        private DateTime? _webSinceUtc;
+        private bool _looking, _adding;
+
+        /// <summary>The web search for what is typed in the search field. From now on downloads are looked at.</summary>
+        public string GoToWeb()
+        {
+            _webSinceUtc = _webSinceUtc ?? DateTime.UtcNow;
+            return LightFileImport.SearchPage(Search);
+        }
+
+        /// <summary>Whether the user went to the web from this window, so that <see cref="LookForDownloads"/> has something to look for.</summary>
+        public bool IsWaitingForDownloads => _webSinceUtc != null;
+
+        /// <summary>Offers the light files that came into <paramref name="folder"/> since the user went to the web. Nothing is copied yet.</summary>
+        public async void LookForDownloads(string folder)
+        {
+            if (!(_webSinceUtc is DateTime since) || _looking || _adding) return;
+            _looking = true;
+            try
+            {
+                List<FileInfo> changed = (await Task.Run(() => LightFileImport.NewIn(folder, since)))
+                    .Where(f => !_lookedAt.TryGetValue(f.FullName, out (long, DateTime) seen) || seen != (f.Length, f.LastWriteTimeUtc)).ToList();
+                if (changed.Count == 0) return;
+                // Other downloads and files the browser still holds are passed over; a file is looked at again when it changes
+                List<LightFileOffer> found = await Task.Run(() => LightFileImport.Find(changed.Select(f => f.FullName), new List<string>()));
+                foreach (FileInfo f in changed) _lookedAt[f.FullName] = (f.Length, f.LastWriteTimeUtc);
+                if (found.Count == 0 || _adding) return;
+                _offers = _offers.Concat(found).ToList();
+                Say(_offers.Count == 1 ? "New light file in your downloads" : $"{_offers.Count} new light files in your downloads", NamesOf(_offers.Select(o => o.Name)));
+            }
+            catch (Exception ex) { FileLogger.Log($"Luminaire library, downloads: {ex}"); }
+            finally { _looking = false; }
+        }
+
+        /// <summary>Adds the offered downloads to the library.</summary>
+        public void AddOffers() => Add(() => _offers, new List<string>());
+
+        /// <summary>Adds files the user chose or dropped on the window: light files and ZIP packages.</summary>
+        public void AddFiles(IEnumerable<string> paths)
+        {
+            var problems = new List<string>();
+            List<string> files = paths.ToList();
+            Add(() => LightFileImport.Find(files, problems), problems);
+        }
+
+        private async void Add(Func<List<LightFileOffer>> offers, List<string> problems)
+        {
+            if (!HasFolder || _adding) return;
+            _adding = true;
+            string folder = Folder;
+            List<LibraryLuminaire> present = _all;
+            try
+            {
+                LightFileImportResult r = await Task.Run(() => LightFileImport.Add(offers(), folder, present));
+                problems.AddRange(r.Problems);
+                foreach (string p in problems) FileLogger.Log("Luminaire library: " + p);
+                List<string> files = r.Added.Count > 0 ? r.Added : r.Present;
+                _offers = new List<LightFileOffer>();
+                string names = NamesOf(files.Select(Path.GetFileNameWithoutExtension));
+                Say(r.Added.Count > 1 ? $"{r.Added.Count} light files added to the library" : r.Added.Count == 1 ? "Light file added to the library"
+                    : r.Present.Count > 0 ? "Already in the library" : "Nothing was added", problems.Count > 0 ? UiText.T(problems[0]) : names);
+                if (files.Count > 0) Read(files[0]);
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"Luminaire library, adding: {ex}");
+                Say("Nothing was added", ex.Message);
+            }
+            finally { _adding = false; }
+        }
+
+        private static string NamesOf(IEnumerable<string> names)
+        {
+            List<string> all = names.ToList();
+            return string.Join(", ", all.Take(4)) + (all.Count > 4 ? " …" : "");
+        }
+
+        /// <summary>What came from the web, or what became of it; empty when there is nothing to say.</summary>
+        public string NewsTitle { get; private set; } = "";
+        /// <summary>As it is shown: names of files are never translated.</summary>
+        public string NewsText { get; private set; } = "";
+        public bool HasOffers => _offers.Count > 0;
+
+        public void CloseNews()
+        {
+            _offers = new List<LightFileOffer>();
+            Say("", "");
+        }
+
+        private void Say(string title, string text)
+        {
+            NewsTitle = title;
+            NewsText = text;
+            foreach (string p in new[] { nameof(NewsTitle), nameof(NewsText), nameof(HasOffers) }) OnPropertyChanged(p);
+        }
 
         public bool IsReading => _reading != null;
         public bool IsIdle => !IsReading;
@@ -121,9 +229,9 @@ namespace LightCalcs.UI.ViewModels
 
         /// <summary>What to do when the list is empty.</summary>
         public string EmptyTitle => !HasFolder ? "Link your light file folder" : _all.Count == 0 ? "No light files" : "Nothing matches";
-        public string EmptyText => !HasFolder ? "Choose the folder where you keep IES and LDT files. The plugin reads it with its subfolders and changes nothing in it."
+        public string EmptyText => !HasFolder ? "Choose the folder where you keep IES and LDT files. The plugin reads it with its subfolders and changes none of your files."
             : _status.Length > 0 ? _status
-            : _all.Count == 0 ? "The folder and its subfolders have no IES or LDT files."
+            : _all.Count == 0 ? "The folder and its subfolders have no IES or LDT files. Find some on the web or add your own."
             : "No luminaire has all these words. Try fewer words or another manufacturer.";
         public bool IsEmpty => IsIdle && Luminaires.Count == 0;
 

@@ -62,18 +62,11 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
-        public void LeftOutTypesAndOtherGroupsAreNotInTheJob()
+        public void LeftOutTypesAreNotInTheJob()
         {
             AnalysisArea a = Area();
-            a.GroupFilter = GroupFilterType.GroupA;
-            Assert.Equal("1,3", Ids(Job(a)));
-
             a.LuminaireGroups[1].Mapping.IsLeftOut = true;
-            CalculationJobInput j = Job(a);
-            Assert.Equal("1", Ids(j));
-
-            a.GroupFilter = GroupFilterType.GroupB;
-            Assert.Equal("2", Ids(Job(a)));
+            Assert.Equal("1,2", Ids(Job(a)));
         }
 
         [Fact]
@@ -116,11 +109,6 @@ namespace LightCalcs.Tests
             a.LuminaireGroups[1].Mapping.PhotometricFilePath = "";
             Assert.StartsWith("Panel : T: ", Assert.Single(RunPreflight.InputFor(a, "").PhotometryProblems));
             Assert.NotNull(RunPreflight.BlockReason(RunPreflight.Check(RunPreflight.InputFor(a, ""))));
-            a.GroupFilter = GroupFilterType.GroupB;
-            i = RunPreflight.InputFor(a, "");
-            Assert.Empty(i.PhotometryProblems);
-            Assert.Equal("group B", i.GroupFilterName);
-            a.GroupFilter = GroupFilterType.All;
             a.LuminaireGroups[1].Mapping.IsLeftOut = true;
             i = RunPreflight.InputFor(a, "");
             Assert.Empty(i.PhotometryProblems);

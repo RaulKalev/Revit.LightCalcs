@@ -142,6 +142,8 @@ namespace LightCalcs.Report
 
         public string CalculationObjects => L("Calculation objects", "Arvutuse objektid");
         public string Properties => L("Object", "Objekt");
+        public string Total => L("Total", "Kokku");
+        public string ObjectsMark => L("The framed index names the calculation objects.", "Raamitud tähis näitab arvutuse objekte.");
         public string ObjectsCaption => L("Where the calculation objects lie.", "Arvutuse objektide asukohad.");
         public string HighestGlare => L("Highest UGR", "Suurim UGR");
         public string GlarePlane => L("UGR surface", "UGR pind");

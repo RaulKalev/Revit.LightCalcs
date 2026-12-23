@@ -93,7 +93,7 @@ namespace LightCalcs.Domain
         }
 
         /// <summary>
-        /// The job that calculates <paramref name="area"/>: its ticked luminaires (after the group filter), rooms, points,
+        /// The job that calculates <paramref name="area"/>: its ticked luminaires, rooms, points,
         /// walls, mode and zones. The only way the plugin makes a job, with or without its window. No points in it means
         /// there is nothing to calculate (no boundary, or a grid that fits no point). The area's rooms get their ceiling
         /// height and enclosure here; a null project key or name becomes empty.
@@ -102,7 +102,7 @@ namespace LightCalcs.Domain
         {
             var sources = new List<ComputeSource>();
             foreach (LuminaireTypeGroup g in area.LuminaireGroups.Where(IsUsed))
-                foreach (LuminaireInstance inst in g.Instances.Where(i => IsIncluded(i, area.GroupFilter)))
+                foreach (LuminaireInstance inst in g.Instances)
                 {
                     // Wall-mounted: horizontal direction from per-instance drag line. Ceiling: straight down.
                     sources.Add(BuildSource(inst, g.Mapping, g.DisplayName));
@@ -152,7 +152,6 @@ namespace LightCalcs.Domain
                 AreaId = area.Id ?? "",
                 AreaName = area.Name ?? "",
                 Settings = area.Settings.Clone(),
-                GroupFilter = area.GroupFilter,
                 Sources = sources,
                 Receivers = built.Receivers,
                 Rooms = built.Rooms,
@@ -165,14 +164,6 @@ namespace LightCalcs.Domain
 
         /// <summary>Whether luminaires of this type take part in the calculation.</summary>
         public static bool IsUsed(LuminaireTypeGroup group) => group.Mapping?.IsLeftOut != true;
-
-        /// <summary>"A" / "B" when only that group is calculated, else null.</summary>
-        public static string GroupLetter(GroupFilterType filter) =>
-            filter == GroupFilterType.GroupA ? "A" : filter == GroupFilterType.GroupB ? "B" : null;
-
-        /// <summary>Whether the group filter lets the luminaire through.</summary>
-        public static bool IsIncluded(LuminaireInstance luminaire, GroupFilterType filter) =>
-            GroupLetter(filter) == null || IsInGroup(luminaire.Group, GroupLetter(filter));
 
         /// <summary>
         /// Copies the area's calculation mode, maintenance factor and zones into the job (deep copies: the job never
@@ -488,20 +479,6 @@ namespace LightCalcs.Domain
             double len2 = ab.LengthSquared;
             double t = len2 > 1e-18 ? Math.Max(0, Math.Min(1, Vec2.Dot(p - a, ab) / len2)) : 0;
             return Vec2.Distance(p, a + ab * t);
-        }
-
-        /// <summary>
-        /// Whether a group parameter value means group <paramref name="group"/> ("A" or "B"): "A", "a", " A ",
-        /// "A-line", "A line", "Line A", "Group A" all mean A; "AB" or "Bar" mean neither.
-        /// </summary>
-        public static bool IsInGroup(string groupValue, string group)
-        {
-            if (string.IsNullOrWhiteSpace(groupValue) || string.IsNullOrEmpty(group)) return false;
-            string v = groupValue.Trim();
-            if (v.StartsWith("line", StringComparison.OrdinalIgnoreCase)) v = v.Substring(4).Trim(' ', '-', '_', ':');
-            else if (v.StartsWith("group", StringComparison.OrdinalIgnoreCase)) v = v.Substring(5).Trim(' ', '-', '_', ':');
-            if (v.Length == 0 || !string.Equals(v.Substring(0, 1), group, StringComparison.OrdinalIgnoreCase)) return false;
-            return v.Length == 1 || !char.IsLetterOrDigit(v[1]);
         }
 
         /// <summary>

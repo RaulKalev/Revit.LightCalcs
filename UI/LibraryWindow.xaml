@@ -14,6 +14,9 @@
     ShowInTaskbar="False"
     TextOptions.TextFormattingMode="Display"
     UseLayoutRounding="True"
+    AllowDrop="True"
+    DragOver="Window_DragOver"
+    Drop="Window_Drop"
     WindowStartupLocation="CenterOwner">
     <!--  The linked folder of light files on top, its luminaires on the left, the data sheet of the chosen one on the right  -->
     <Window.Resources>
@@ -53,42 +56,107 @@
         </StackPanel>
 
         <!--  ================= Folder =================  -->
-        <Border
-            Grid.Row="1"
-            Grid.ColumnSpan="3"
-            Margin="0,0,0,12"
-            Padding="0,2"
-            Style="{StaticResource Card}">
-            <DockPanel Style="{StaticResource SettingRow}">
-                <StackPanel
-                    VerticalAlignment="Center"
-                    DockPanel.Dock="Right"
-                    Orientation="Horizontal">
-                    <Button
-                        Margin="0,0,8,0"
-                        Click="ReadAgain_Click"
-                        IsEnabled="{Binding IsIdle}"
-                        Style="{StaticResource Button.Secondary}"
-                        ToolTip="{t:T 'Read the folder again after files were added or changed'}"
-                        Visibility="{Binding HasFolder, Converter={StaticResource BoolToVis}}"
-                        Content="{t:T 'Read again'}" />
-                    <Button
-                        Click="LinkFolder_Click"
-                        Style="{StaticResource Button.Secondary}"
-                        ToolTip="{t:T 'The folder with your IES and LDT files. It is remembered for every project; its files are only read'}"
-                        Content="{t:T 'Choose folder…'}" />
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,0,0,12">
+            <Border Padding="0,2" Style="{StaticResource Card}">
+                <StackPanel>
+                <DockPanel Style="{StaticResource SettingRow}">
+                    <StackPanel
+                        VerticalAlignment="Center"
+                        DockPanel.Dock="Right"
+                        Orientation="Horizontal">
+                        <Button
+                            Margin="0,0,8,0"
+                            Click="ReadAgain_Click"
+                            IsEnabled="{Binding IsIdle}"
+                            Style="{StaticResource Button.Secondary}"
+                            ToolTip="{t:T 'Read the folder again after files were added or changed'}"
+                            Visibility="{Binding HasFolder, Converter={StaticResource BoolToVis}}"
+                            Content="{t:T 'Read again'}" />
+                        <Button
+                            Click="LinkFolder_Click"
+                            Style="{StaticResource Button.Secondary}"
+                            ToolTip="{t:T 'The folder with your IES and LDT files. It is remembered for every project; its files are never changed'}"
+                            Content="{t:T 'Choose folder…'}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource SettingText}">
+                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Folder of light files'}" />
+                        <TextBlock
+                            Style="{StaticResource Type.RowHint}"
+                            Text="{Binding FolderText, Converter={StaticResource Tr}}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap"
+                            ToolTip="{Binding FolderText, Converter={StaticResource Tr}}" />
+                    </StackPanel>
+                </DockPanel>
+                <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding HasFolder, Converter={StaticResource BoolToVis}}">
+                    <StackPanel VerticalAlignment="Center" DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button
+                            Margin="0,0,8,0"
+                            Click="AddFiles_Click"
+                            Style="{StaticResource Button.Secondary}"
+                            ToolTip="{t:T 'Copy light files or a ZIP package into the folder. You can also drop them on this window'}"
+                            Content="{t:T 'Add files…'}" />
+                        <Button
+                            Click="FindOnWeb_Click"
+                            Style="{StaticResource Button.Secondary}"
+                            ToolTip="{t:T 'Opens the DIALux Luminaire Finder in your browser and searches for what is in the search field'}"
+                            Content="{t:T 'Find on the web…'}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource SettingText}">
+                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'More luminaires'}" />
+                        <TextBlock
+                            Style="{StaticResource Type.RowHint}"
+                            Text="{t:T 'Download a maker’s LDT or IES file in the browser and it is offered here'}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
+                    </StackPanel>
+                </DockPanel>
                 </StackPanel>
-                <StackPanel Style="{StaticResource SettingText}">
-                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Folder of light files'}" />
-                    <TextBlock
-                        Style="{StaticResource Type.RowHint}"
-                        Text="{Binding FolderText, Converter={StaticResource Tr}}"
-                        TextTrimming="CharacterEllipsis"
-                        TextWrapping="NoWrap"
-                        ToolTip="{Binding FolderText, Converter={StaticResource Tr}}" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
+            </Border>
+
+            <!--  Downloads that can be added, and what became of added files  -->
+            <Border
+                Margin="0,8,0,0"
+                Padding="0,2"
+                Style="{StaticResource Card}"
+                Visibility="{Binding NewsTitle, Converter={StaticResource NotEmptyToVis}}">
+                <DockPanel Style="{StaticResource SettingRow}">
+                    <materialDesign:PackIcon
+                        Width="18"
+                        Height="18"
+                        Margin="0,0,10,0"
+                        VerticalAlignment="Center"
+                        DockPanel.Dock="Left"
+                        Foreground="{DynamicResource Status.Info}"
+                        Kind="Download" />
+                    <StackPanel VerticalAlignment="Center" DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button
+                            Margin="0,0,8,0"
+                            Click="CloseNews_Click"
+                            Style="{StaticResource Button.Plain}"
+                            Content="{t:T 'Dismiss'}" />
+                        <Button
+                            Click="AddOffers_Click"
+                            Style="{StaticResource Button.Primary}"
+                            ToolTip="{t:T 'Copies the files into the folder, under the manufacturer’s name'}"
+                            Visibility="{Binding HasOffers, Converter={StaticResource BoolToVis}}"
+                            Content="{t:T 'Add to library'}" />
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource SettingText}">
+                        <TextBlock
+                            AutomationProperties.LiveSetting="Polite"
+                            Style="{StaticResource Type.RowLabel}"
+                            Text="{Binding NewsTitle, Converter={StaticResource Tr}}" />
+                        <TextBlock
+                            Style="{StaticResource Type.RowHint}"
+                            Text="{Binding NewsText}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap"
+                            ToolTip="{Binding NewsText}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
 
         <!--  ================= Luminaires =================  -->
         <DockPanel Grid.Row="2">

@@ -1,6 +1,7 @@
 <Window
     x:Class="LightCalcs.UI.ReportWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="clr-namespace:LightCalcs.UI"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:t="clr-namespace:LightCalcs.UI.Language"
     xmlns:conv="clr-namespace:LightCalcs.UI.Converters"
@@ -366,6 +367,15 @@
                                     </StackPanel>
                                 </DockPanel>
                                 <StackPanel Visibility="{Binding LayoutRooms, Converter={StaticResource BoolToVis}}">
+                                    <Rectangle Style="{StaticResource Hairline}" />
+                                    <StackPanel Margin="14,10,8,2">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Photorealistic pictures'}" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'The latest pictures of this project. Tick the ones the report needs'}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <local:PhotoGallery MaxHeight="330" DataContext="{Binding Gallery}" />
                                     <Rectangle Style="{StaticResource Hairline}" />
                                     <DockPanel Style="{StaticResource SettingRow}">
                                         <Button

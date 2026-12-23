@@ -51,22 +51,25 @@ namespace LightCalcs.Rendering
         /// with textures. Throws <see cref="InvalidOperationException"/> with a sentence for the user.
         /// </summary>
         public static async Task<(string Device, int MissingPictures)> Render(string exe, string scene, string exr, int width, int height, int samples,
-            CancellationToken token, IProgress<(double Share, string Device)> progress = null)
+            CancellationToken token, IProgress<(double Share, string Device)> progress = null, bool onlyProcessor = false)
         {
             var problems = new List<string>();
             foreach ((string device, string name) in new[] { ("CUDA", "graphics card"), ("CPU", "processor") })
             {
-                if (device == "CUDA" && _cardFailed) continue;
+                if (device == "CUDA" && (_cardFailed || onlyProcessor)) continue;
                 if (File.Exists(exr)) File.Delete(exr);
                 Outcome o = await Run(exe, Arguments(scene, exr, width, height, samples, device), exr, token, p => progress?.Report((p, name)));
                 token.ThrowIfCancellationRequested();
                 if (o.Ok) return (name, o.MissingPictures);
                 FileLogger.Log($"Cycles on {device}: {o.Problem}");
                 problems.Add(o.Problem);
-                if (device == "CUDA") _cardFailed = true;
+                // A picture too large for the card says nothing about the next, smaller one
+                if (device == "CUDA" && !IsOutOfMemory(o.Problem)) _cardFailed = true;
             }
             throw new InvalidOperationException("Cycles could not make the picture: " + problems.Last());
         }
+
+        internal static bool IsOutOfMemory(string problem) => problem.IndexOf("out of", StringComparison.OrdinalIgnoreCase) >= 0 && problem.IndexOf("memory", StringComparison.OrdinalIgnoreCase) >= 0;
 
         internal static string Arguments(string scene, string exr, int width, int height, int samples, string device) => string.Format(CultureInfo.InvariantCulture,
             "--background --device {0} --samples {1} --log-level info --width {2} --height {3} --output \"{4}\" \"{5}\"", device, samples, width, height, exr, scene);

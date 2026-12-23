@@ -33,6 +33,7 @@ namespace LightCalcs.Report
         static void AddScene(Blocks b, SurfaceScene scene, CalculationJobOutput output, int room, ReportText t)
         {
             const double aspect = 1.6;
+            float height = room >= 0 ? 0.3f : 0.36f;       // a room's two pictures and its calculation objects go on one page
             SurfaceScene shown = room >= 0 ? scene.ForRoom(room) : scene;
             SceneCamera above = SceneCamera.Overview(shown, aspect);
             // Emergency lighting is mostly dark from within; its rooms are shown from above
@@ -41,13 +42,13 @@ namespace LightCalcs.Report
             string light = outdoors ? t.SceneOutdoorNote : scene.HasReflections ? t.SceneLightNote : t.SceneDirectNote;
             b.Add(new SceneBlock
             {
-                Scene = within != null ? scene : shown, Camera = within ?? above, Aspect = aspect, Style = new SceneStyle { Shading = SceneShading.Light },
+                Scene = within != null ? scene : shown, Camera = within ?? above, Aspect = aspect, MaxHeightFraction = height, Style = new SceneStyle { Shading = SceneShading.Light },
                 Caption = (outdoors ? t.SceneOutdoors : within != null ? t.SceneInside : t.SceneAbove) + " " + light
             });
             PlanPicture picture = PlanPicture.Of(output, ResultQuantity.Illuminance, null, room >= 0 ? room : (int?)null);
             b.Add(new SceneBlock
             {
-                Scene = shown, Camera = above, Aspect = aspect, Style = new SceneStyle { Shading = SceneShading.FalseColours, Plane = ScenePlane.Of(shown, picture) },
+                Scene = shown, Camera = above, Aspect = aspect, MaxHeightFraction = height, Style = new SceneStyle { Shading = SceneShading.FalseColours, Plane = ScenePlane.Of(shown, picture) },
                 Caption = outdoors ? t.SceneOutdoorColours : t.SceneColours, LegendTitle = ReportText.ModeShort(ResultQuantity.Illuminance), Legend = FalseColourScale.Standard.Legend(shown.Values().Concat(picture.Surfaces.SelectMany(s => new[] { s.Min, s.Max })))
             });
         }

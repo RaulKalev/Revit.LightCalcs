@@ -36,8 +36,8 @@ namespace LightCalcs.UI
     /// The mouse works as in Revit's 3D view: the wheel goes to the cursor, middle-drag moves, Shift and middle-drag turns, Ctrl and
     /// middle-drag goes closer, a double-click with the wheel shows everything. As Revit turns about what is selected, this turns about
     /// what was clicked last. Double-click a floor to stand there: then turning is looking around, and the wheel walks.
-    /// The camera button makes a photorealistic picture of the building in Revit (<see cref="PhotoRenderer"/>); it stays until
-    /// the view moves.
+    /// The camera button makes a photorealistic picture of the same view with the building in Revit (<see cref="PhotoRenderer"/>); it stays
+    /// until the view moves.
     /// Keys: ZF, ZE, ZA (as in Revit) or Home show everything, arrows turn, + and - go closer and back.
     /// </summary>
     public partial class SceneViewerControl : UserControl
@@ -79,6 +79,7 @@ namespace LightCalcs.UI
 
         SKBitmap _photo;                     // shown instead of the 3D view until something moves
         string _photoText = "";
+        PhotoRecord _photoRecord;            // the shown picture's saved file; null when it could not be saved
         CancellationTokenSource _photoWork;
 
         Point _last;                         // where the mouse is
@@ -96,6 +97,20 @@ namespace LightCalcs.UI
             set => SetValue(JobOutputProperty, value);
         }
 
+        public static readonly DependencyProperty ShownRoomProperty = DependencyProperty.Register(nameof(ShownRoom), typeof(RoomPolygon),
+            typeof(SceneViewerControl), new PropertyMetadata(null, (d, e) =>
+            {
+                var c = (SceneViewerControl)d;
+                if (c._scene != null) c.LookAtWhole(c.FirstView); else c._camera = null;
+            }));
+
+        /// <summary>The room the view goes to; null for the whole area.</summary>
+        public RoomPolygon ShownRoom
+        {
+            get => (RoomPolygon)GetValue(ShownRoomProperty);
+            set => SetValue(ShownRoomProperty, value);
+        }
+
         /// <summary>Called with a finished PNG and its caption when the user adds the view to the report; returns what to tell the user.</summary>
         public Func<byte[], string, string> OnPicture { get; set; }
 
@@ -104,6 +119,18 @@ namespace LightCalcs.UI
         /// the last argument wants; the task fails with a sentence for the user.
         /// </summary>
         public Func<CalculationJobInput, ICollection<string>, Vec3, Vec3, Func<Vec3, Vec3, bool>, Task<PhotoModel>> OnReadModel { get; set; }
+
+        /// <summary>How photorealistic pictures are made on this computer.</summary>
+        public PhotoSettings PhotoSettings { get; set; } = new PhotoSettings();
+
+        /// <summary>The folder a new photorealistic picture is saved to, asked before the project's first one; null when the user gave none.</summary>
+        public Func<string> OnPhotoFolder { get; set; }
+
+        /// <summary>Saves a finished picture: the project's key, the folder, the file, its extension and what it shows. Puts the path in the record.</summary>
+        public Func<string, string, byte[], string, PhotoRecord, Task> OnKeepPhoto { get; set; }
+
+        /// <summary>Called when the user adds a saved picture to the report; returns what to tell the user.</summary>
+        public Func<PhotoRecord, string> OnUsePhoto { get; set; }
 
         /// <summary>The keys of the area's luminaires, also of those left out of the calculation, which are drawn grey and see-through.</summary>
         public Func<List<string>> OnListLuminaires { get; set; }
@@ -167,6 +194,7 @@ namespace LightCalcs.UI
             _hasModels = false;
             int frames = _card.Frames;
             _card.Dispose();
+            (Gallery.DataContext as IDisposable)?.Dispose();
             _scene = _bare = null;
             _plane = null;
             _input = null;
@@ -239,7 +267,8 @@ namespace LightCalcs.UI
             if (cts.IsCancellationRequested) { _sceneJob = ""; return; }
             if (scene == null) { Say(problem); return; }
             Say("");
-            string area = (output.AreaId ?? "") + "|" + input.Mode;
+            // The same place whichever lighting is shown: the camera stays when one changes between emergency and normal
+            string area = string.IsNullOrEmpty(output.AreaId) ? id : output.AreaId;
             if (area != _sceneArea) _camera = null;
             _sceneArea = area;
             SetScene(scene, plane);
@@ -261,7 +290,7 @@ namespace LightCalcs.UI
             if (scene != null)
             {
                 ScaleBar.ShowChoices(ScaleBar.IsSeamless, ScaleBar.IsLuminance, scene.HasReflections);
-                if (_camera == null) { _insideRoom = -1; _whole = Overview; _camera = _whole(scene, Aspect); }
+                if (_camera == null) { _insideRoom = -1; _whole = FirstView; _camera = _whole(scene, Aspect); }
                 else if (_whole != null) _camera = _whole(scene, Aspect);
             }
             UpdateTools();
@@ -270,6 +299,13 @@ namespace LightCalcs.UI
         }
 
         static SceneCamera Overview(SurfaceScene scene, double aspect) => SceneCamera.Overview(scene, aspect);
+
+        /// <summary>The chosen room, or everything. Steeper than the whole: a neighbour's wall must not hide the floor.</summary>
+        SceneCamera FirstView(SurfaceScene scene, double aspect)
+        {
+            int room = AreaMenu.IndexOf(scene.Rooms, ShownRoom);
+            return room < 0 ? Overview(scene, aspect) : SceneCamera.Overview(scene, aspect, -65, room);
+        }
 
         /// <summary>
         /// Everything stays in view when the window gets its size after the scene is there, or another one. A
@@ -485,7 +521,7 @@ namespace LightCalcs.UI
             if (_photoWork != null) return;                      // it tells how far the picture is
             if (_photo != null) { Reading(_photoText); return; }
             string text = _scene == null ? "" : _isReading ? "Reading furniture, doors and windows from Revit…" : _furnitureProblem.Length > 0 ? _furnitureProblem : _scene.HasReflections ? "Illuminance on the surfaces, with reflections" : "Illuminance on the surfaces, direct light only";
-            if (_scene != null && !_isReading && _furnitureProblem.Length == 0 && _scene.Objects.Any(o => o.IsFaint)) text += ". Grey luminaires are not in this calculation";
+            if (_scene != null && !_isReading && _furnitureProblem.Length == 0 && _scene.Objects.Any(o => o.IsFaint)) text += ". Grey luminaires give no light in this calculation";
             SceneHit hit = p is Point at && _scene != null ? At(at) : null;
             if (hit != null && hit.IsHidden) text = "From the model: only shown, not in the calculation";
             else if (hit != null && !double.IsNaN(hit.Lux))
@@ -539,11 +575,12 @@ namespace LightCalcs.UI
 
         void Top_Click(object sender, RoutedEventArgs e) => LookAtWhole(SceneCamera.Top);
 
-        /// <summary>Stands in the next room that has a place to stand; the first is the one with the most luminaires.</summary>
+        /// <summary>Stands in the next room that has a place to stand; the first is the chosen one, or the one with the most luminaires.</summary>
         void Inside_Click(object sender, RoutedEventArgs e)
         {
+            int chosen = AreaMenu.IndexOf(_scene.Rooms, ShownRoom);
             Dictionary<int, int> lights = _scene.Pieces.Where(p => p.Part == ScenePart.LuminousOpening).GroupBy(p => p.Room).ToDictionary(g => g.Key, g => g.Count());
-            List<int> rooms = Enumerable.Range(0, _scene.Rooms.Count).OrderByDescending(i => lights.TryGetValue(i, out int n) ? n : 0).ToList();
+            List<int> rooms = Enumerable.Range(0, _scene.Rooms.Count).OrderByDescending(i => i == chosen).ThenByDescending(i => lights.TryGetValue(i, out int n) ? n : 0).ToList();
             int start = rooms.IndexOf(_insideRoom) + 1;
             for (int i = 0; i < rooms.Count; i++)
             {
@@ -682,15 +719,19 @@ namespace LightCalcs.UI
             return all;
         }
 
-        static byte[] Png(SKBitmap bmp)
+        static byte[] Png(SKBitmap bmp) => Encoded(bmp, SKEncodedImageFormat.Png);
+
+        static byte[] Encoded(SKBitmap bmp, SKEncodedImageFormat format)
         {
             using (SKImage img = SKImage.FromBitmap(bmp))
-            using (SKData data = img.Encode(SKEncodedImageFormat.Png, 90)) return data.ToArray();
+            using (SKData data = img.Encode(format, 92)) return data.ToArray();
         }
 
         async void Picture_Click(object sender, RoutedEventArgs e)
         {
             if (_scene == null || OnPicture == null) return;
+            // A saved picture needs no copy
+            if (_photo != null && _photoRecord != null && OnUsePhoto != null) { Reading(OnUsePhoto(_photoRecord)); return; }
             PictureBtn.IsEnabled = false;
             try
             {
@@ -733,10 +774,45 @@ namespace LightCalcs.UI
             if (_photo == null) return;
             _photo.Dispose();
             _photo = null;
+            _photoRecord = null;
             SkCanvas.InvalidateVisual();
             ShowCard();
             UpdateTools();
             ShowReading(null);
+        }
+
+        /// <summary>Saves the finished picture to the project's folder; returns where it is, or why it could not be saved. The picture is shown either way.</summary>
+        async Task<string> Keep(SKBitmap picture, PhotoFormat format, string projectKey, string folder, PhotoRecord record)
+        {
+            if (OnKeepPhoto == null) return "";
+            try
+            {
+                bool isJpeg = format == PhotoFormat.Jpeg;
+                byte[] file;
+                using (SKBitmap copy = picture.Copy())           // the view may let go of the shown one meanwhile
+                    file = await Task.Run(() => Encoded(copy, isJpeg ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png));
+                await OnKeepPhoto(projectKey, folder, file, isJpeg ? ".jpg" : ".png", record);
+                if (ReferenceEquals(_photo, picture)) _photoRecord = record;
+                return "Saved: " + record.Path;
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"Photorealistic picture could not be saved to {folder}: {ex}");
+                return "The picture could not be saved: " + ex.Message;
+            }
+        }
+
+        /// <summary>Gives the list of saved pictures its content.</summary>
+        internal void ShowGallery(UI.ViewModels.PhotoGalleryViewModel pictures)
+        {
+            Gallery.DataContext = pictures;
+            Gallery.OnDialog = () => GalleryPopup.IsOpen = false;
+        }
+
+        void Gallery_Click(object sender, RoutedEventArgs e)
+        {
+            (Gallery.DataContext as UI.ViewModels.PhotoGalleryViewModel)?.Read();        // files may have been deleted meanwhile
+            GalleryPopup.IsOpen = true;
         }
 
         async void Photo_Click(object sender, RoutedEventArgs e)
@@ -745,13 +821,22 @@ namespace LightCalcs.UI
             if (_photo != null) { DropPhoto(); return; }
             if (_scene == null || _input == null || OnReadModel == null) return;
             if (CyclesRunner.Find() == null) { Reading(PhotoRenderer.NotInstalled); return; }
-            if (!_camera.IsInside) Inside_Click(sender, e);      // from outside one would see the backs of walls and the roof
-            if (!_camera.IsInside) return;
+            string folder = OnPhotoFolder?.Invoke();
+            if (folder == null) { Reading("No folder was chosen for the pictures, so none was made."); return; }
+            if (_scene == null || _input == null || _photoWork != null) return;      // the question may have taken a while
 
             CalculationJobInput input = _input;
+            SurfaceScene shown = _bare;
             SceneCamera camera = _camera.Clone();
-            int w = 1920, h = (int)Math.Round(w / Aspect);
-            if (h > 1920) { h = 1920; w = Math.Max(200, (int)Math.Round(h * Aspect)); }
+            PhotoSettings settings = PhotoSettings.Clone();
+            (int w, int h) = settings.SizeFor(Aspect);
+            int room = CyclesScene.RoomAt(input.Rooms, camera.Eye);
+            CalculationJobOutput output = JobOutput;
+            var record = new PhotoRecord
+            {
+                AreaId = output?.AreaId ?? "", AreaName = output?.AreaName ?? "", SceneName = output?.SceneName ?? "", Mode = input.Mode, Width = w, Height = h,
+                RoomName = room >= 0 ? PlanFigureBuilder.RoomDisplayName(input.Rooms[room].Name) : "", CalculatedUtc = output?.Timestamp.ToUniversalTime()
+            };
             var cts = _photoWork = new CancellationTokenSource();
             UpdateTools();
             string end = "";
@@ -759,7 +844,7 @@ namespace LightCalcs.UI
             {
                 (Vec3 min, Vec3 max) = CyclesScene.BoxOf(input, camera.Eye);
                 Reading("Reading the building from Revit…");
-                Task<PhotoModel> reading = OnReadModel(input, Calculated(input), min, max, null);
+                Task<PhotoModel> reading = OnReadModel(input, LuminairesOf(input), min, max, null);
                 var stop = new TaskCompletionSource<bool>();
                 using (cts.Token.Register(() => stop.TrySetResult(true)))
                     if (await Task.WhenAny(reading, stop.Task) != reading) throw new OperationCanceledException();
@@ -770,13 +855,19 @@ namespace LightCalcs.UI
                 {
                     if (_photoWork == cts) Reading(p.Share < 1 ? $"Making the picture on the {p.Device}… {p.Share * 100:0} %" : "Removing the noise…");
                 });
-                PhotoResult result = await PhotoRenderer.Render(input, model, camera, w, h, cts.Token, progress);
-                SKBitmap bitmap = await Task.Run(() => ToBitmap(new SceneImage { Width = result.Picture.Width, Height = result.Picture.Height, Bgra = result.Picture.ToBgra() }));
+                PhotoResult result = await PhotoRenderer.Render(input, shown, model, camera, w, h, settings, cts.Token, progress);
+                Color back = Back;
+                SKBitmap bitmap = await Task.Run(() => ToBitmap(new SceneImage { Width = result.Picture.Width, Height = result.Picture.Height, Bgra = result.Picture.ToBgra(settings.BrightnessStops, new[] { back.B, back.G, back.R }) }));
                 if (cts.IsCancellationRequested) { bitmap.Dispose(); throw new OperationCanceledException(); }
                 _photo = bitmap;
+                // One may have moved meanwhile: the view goes on from where the picture was made
+                if (_whole == null) { _camera = camera; _card.Look(_camera); }
                 _photoText = $"Photorealistic picture ({result.Seconds.ToString("0", CultureInfo.InvariantCulture)} s, {result.Device}). The brightness is adjusted; surfaces reflect as the model's materials do."
                              + (input.Mode != CalculationMode.Normal ? " Reflected light is in the picture, unlike in the values." : "")
                              + string.Concat(result.Notes.Select(n => " Note: " + n + "."));
+                record.MadeUtc = DateTime.UtcNow;
+                record.Seconds = result.Seconds;
+                _photoText += " " + await Keep(bitmap, settings.Format, input.ProjectKey, folder, record);
             }
             catch (OperationCanceledException) { end = "The picture was stopped."; }
             catch (InvalidOperationException ex) { end = ex.Message; }

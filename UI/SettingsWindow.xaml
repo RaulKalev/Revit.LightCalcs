@@ -90,6 +90,17 @@
                         </StackPanel>
                     </RadioButton>
                     <RadioButton
+                        x:Name="NavPhoto"
+                        AutomationProperties.Name="{t:T 'Photorealistic pictures'}"
+                        Checked="Nav_Checked"
+                        GroupName="SettingsNav"
+                        Style="{StaticResource SidebarItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="CameraOutline" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="{t:T 'Photorealistic pictures'}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton
                         x:Name="NavKeys"
                         AutomationProperties.Name="{t:T 'Keyboard shortcuts'}"
                         Checked="Nav_Checked"
@@ -183,6 +194,131 @@
                                     </ComboBox>
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Appearance'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer
+                    x:Name="PhotoPage"
+                    ui:Motion.Reveal="True"
+                    Style="{StaticResource PageScroll}"
+                    Visibility="Collapsed">
+                    <StackPanel Margin="0,0,0,16">
+                        <TextBlock
+                            Margin="4,0,0,10"
+                            Style="{StaticResource Type.Secondary}"
+                            Text="{t:T 'For this computer, in every project. The next picture uses them.'}"
+                            TextWrapping="Wrap" />
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="PhotoSizeCombo"
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Resolution'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Photo_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="{t:T '1280 px, draft'}" Tag="1280" />
+                                        <ComboBoxItem Content="1920 px (Full HD)" Tag="1920" />
+                                        <ComboBoxItem Content="2560 px (QHD)" Tag="2560" />
+                                        <ComboBoxItem Content="3840 px (4K)" Tag="3840" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Resolution'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'The longer side of the picture. Twice the size takes about four times as long'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="PhotoShapeCombo"
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Shape'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Photo_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="{t:T 'As the 3D view'}" Tag="0" />
+                                        <ComboBoxItem Content="16 : 9" Tag="1" />
+                                        <ComboBoxItem Content="4 : 3" Tag="2" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Shape'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Another shape than the view’s shows more or less at the sides'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="PhotoQualityCombo"
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Quality'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Photo_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="{t:T 'Quick'}" Tag="64" />
+                                        <ComboBoxItem Content="{t:T 'Good'}" Tag="256" />
+                                        <ComboBoxItem Content="{t:T 'Best'}" Tag="1024" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Quality'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'How much light is followed. Best takes about four times as long as Good and keeps more fine detail'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="PhotoBrightnessCombo"
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Brightness'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Photo_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="{t:T 'Much darker'}" Tag="-1" />
+                                        <ComboBoxItem Content="{t:T 'Darker'}" Tag="-0.5" />
+                                        <ComboBoxItem Content="{t:T 'Automatic'}" Tag="0" />
+                                        <ComboBoxItem Content="{t:T 'Brighter'}" Tag="0.5" />
+                                        <ComboBoxItem Content="{t:T 'Much brighter'}" Tag="1" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Brightness'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Of the picture only. The calculated values stay as they are'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="PhotoFormatCombo"
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'File type'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Photo_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="{t:T 'PNG, exact'}" Tag="0" />
+                                        <ComboBoxItem Content="{t:T 'JPEG, smaller file'}" Tag="1" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'File type'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        x:Name="PhotoDeviceCombo"
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Made by'}"
+                                        DockPanel.Dock="Right"
+                                        SelectionChanged="Photo_Changed"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBoxItem Content="{t:T 'Graphics card if possible'}" Tag="0" />
+                                        <ComboBoxItem Content="{t:T 'Processor only'}" Tag="1" />
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Made by'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'The processor is slower, but leaves the graphics card to Revit'}" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>

@@ -36,7 +36,6 @@ namespace LightCalcs.Revit
                     var context = new Reader(_doc, new HashSet<string>(luminaires), wanted);
                     using (var exporter = new CustomExporter(_doc, context) { IncludeGeometricObjects = false, ShouldStopOnError = false }) exporter.Export(view);
                     int twice = context.Model.RemoveDuplicates();
-                    if (wanted == null) context.Model.JoinElements();
                     FileLogger.Log($"Read from the model: {context.Elements} elements; left out {twice} that stand twice in one place and {context.Spaces} IFC rooms; {context.Voids} IFC openings");
                     return context.Model;
                 }
@@ -117,15 +116,18 @@ namespace LightCalcs.Revit
                 {
                     // An IFC file has its rooms and the openings in its walls as bodies: they are not things one can see
                     if (IsIfc(element, "IfcSpace") || IsIfc(element, "IfcSpatialZone")) { Spaces++; return RenderNodeAction.Skip; }
-                    if (IsIfc(element, "IfcOpening")) { Voids++; if (_wanted == null) return RenderNodeAction.Skip; role = PhotoRole.Void; }
+                    if (IsIfc(element, "IfcOpening")) { Voids++; role = PhotoRole.Void; }
                 }
                 int number = ++Elements;
                 if (Things.Contains(kind)) _things.Add(number);
                 var within = _what.Peek();
                 string luminaire = _links.Peek() == null ? "" : LuminaireKeys.Of(_links.Peek(), value);
                 // Inside a luminaire of the calculation its nested parts belong to it
-                if (within.Kind == PhotoPartKind.Luminaire) _what.Push((within.Kind, within.Id, within.Role, within.Opening, value, number));
+                if (within.Kind == PhotoPartKind.Luminaire && (within.Id.Length > 0 || !_luminaires.Contains(luminaire))) _what.Push((within.Kind, within.Id, within.Role, within.Opening, value, number));
                 else if (_luminaires.Contains(luminaire)) _what.Push((PhotoPartKind.Luminaire, luminaire, PhotoRole.Object, 0, value, number));
+                // One that is not the area's, such as one in a linked model: known as a luminaire, so that it is not shown as if it were lit
+                else if (kind == (int)BuiltInCategory.OST_LightingFixtures || role == PhotoRole.Object && kind == (int)BuiltInCategory.OST_GenericModel && IsIfc(element, "IfcLightFixture"))
+                    _what.Push((PhotoPartKind.Luminaire, "", PhotoRole.Object, 0, value, number));
                 else if (role == PhotoRole.Opening || within.Role == PhotoRole.Opening)
                     _what.Push((PhotoPartKind.Other, "", PhotoRole.Opening, within.Role == PhotoRole.Opening ? within.Opening : ++_openings, value, number));
                 else _what.Push((role == PhotoRole.Object ? PhotoPartKind.Other : PhotoPartKind.RoomSurface, "", role, 0, value, number));

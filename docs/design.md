@@ -26,16 +26,20 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Sidebar** in workflow order: *Set up* (Model, Luminaires, Zones, Grid) then *Calculation* (Layout, Run, Results, Scenes, Energy). Ctrl+1…9 switch
   pages. The Luminaires item counts the luminaire types; Run shows the progress while an analysis runs. Below 1240 px
   the sidebar is icon-only. Settings sits at the bottom and opens
-  `SettingsWindow`, with the same frame: sections in a sidebar (general, shortcuts, 3D view shortcuts, graphics card). The
+  `SettingsWindow`, with the same frame: sections in a sidebar (general, shortcuts, 3D view shortcuts, graphics card, photorealistic pictures). The
   plugin's other windows get the main window's frame from `DialogFrame.Apply(this)` instead of the Windows title bar.
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
   The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work.
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
   an accent line on hover; its position is remembered.
-- **Area bar** above the pages: the project's areas in a list (each with a glyph and a caption: calculated with
-  date and quality, *Changed since calculated*, *Not calculated*) and icon buttons to add, duplicate, rename (the
-  list turns into a text field: Enter or leaving it renames, Esc cancels) and delete (red; Undo on the status
-  line). Every page edits the area chosen here and the plan shows it. The bar is disabled while a calculation runs.
+- **Area bar** above the pages: a button that looks as a combo box and opens the project's areas, each with a glyph and a
+  caption (calculated with date, *Changed since calculated*, *Not calculated*), and under each its Revit rooms by number
+  (`Domain/AreaMenu.cs`). From six lines on there is a search field; the arrows, Enter and Esc work while typing. Choosing a
+  room moves the plan and the 3D view to it, outlines it in the plan and leaves only its results and zones on the Results
+  page; choosing the area shows everything again. It is a view only and is not stored: the settings on the pages, the run and the report are
+  the whole area's. *Fit* in the plan and *Overview* in 3D show the whole area without leaving the room. Beside it are add
+  and *⋯* with duplicate, rename (the button turns into a text field: Enter or leaving it renames, Esc cancels) and delete
+  (Undo on the status line). The bar is disabled while a calculation runs.
 - **Status line** under the content: the last result with a glyph, and the progress while running. After a
   destructive action it offers **Undo** (or *Draw again* after *Remove from view*) for 15 s or until the next
   message; Ctrl+Z does the same outside text fields. Destructive actions never ask first.
@@ -55,7 +59,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - *Light files on the family types* on the Luminaires page is the only place that writes them on the types: the hint says how the list and the model compare, *Save on types* writes, *Use Revit's* shows only when a type has another file there. Once a project has the parameters, a new choice is written by itself and the status line says so.
 - The luminaire library is a window of its own (`UI/LibraryWindow.xaml`): the linked folder on top, a list with search and manufacturer on
   the left, the data sheet of the chosen luminaire on the right (picture, polar curve, data). *Use this luminaire* or a double click gives
-  the file to the type it was opened for; *Other file…* takes one outside the folder. A file that cannot be used has a warning icon.
+  the file to the type it was opened for; *Other file…* takes one outside the folder. *Find on the web…* and *Add files…* are under the folder; a card below them offers new downloads and says what was added. A file that cannot be used has a warning icon.
 - The Model page lists the Rooms of the floor after *Read rooms*, with a tick for each room in the area, its size and, for a
   linked room, the model it is in. A tick acts at once and brings the room's luminaires (unticking takes them away; ones picked outside the rooms stay); the first one replaces a boundary made another way (Undo brings
   it back). The area's own rooms are always listed, also before the rooms are read again.
@@ -72,8 +76,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   and the reason is shown under the buttons. The sidebar's Run item counts the open items. The checks are
   `Domain/RunPreflight.cs` (unit tested).
 - The Run and Grid pages have the same switch between emergency and normal lighting. Luminaires that are not in the shown
-  calculation are not on the plan; in the 3D view, with the furniture on, they are grey and see-through in any light and in false colours.
-- The luminaire group filter (All groups / Group A / Group B) is a segmented control; the group comes from the instance parameter set on the Grid page.
+  calculation are not on the plan; in the 3D view, with the furniture on, they are grey and see-through in any light and in false colours, and grey in the photorealistic picture.
+  Changing the lighting leaves the 3D view's camera where it is.
 - Empty states say what to do: *No walls yet*, *No luminaires yet*, *No results yet* (with *Go to Run* and
   *Import latest*).
 - The results summary shows each quantity's min – max or average, as its registry entry says (`QuantityRegistry`); with

@@ -97,6 +97,14 @@
                         ToolTip="{t:T 'Photorealistic picture from here, with the model’s materials and furniture'}">
                     <materialDesign:PackIcon x:Name="PhotoIcon" Width="16" Height="16" Kind="CameraOutline" />
                 </Button>
+                <Button x:Name="GalleryBtn"
+                        AutomationProperties.Name="{t:T 'Pictures made'}"
+                        Click="Gallery_Click"
+                        Cursor="Arrow"
+                        Style="{DynamicResource ViewerTool}"
+                        ToolTip="{t:T 'The project’s latest photorealistic pictures: open them, add them to the report, change their folder'}">
+                    <materialDesign:PackIcon Width="16" Height="16" Kind="ImageMultipleOutline" />
+                </Button>
                 <Button x:Name="SaveBtn"
                         AutomationProperties.Name="{t:T 'Save this view as a picture'}"
                         Click="Save_Click"
@@ -115,6 +123,17 @@
                 </Button>
             </StackPanel>
         </Border>
+
+        <!--  A window of its own, so it lies over the graphics card's  -->
+        <Popup x:Name="GalleryPopup"
+               AllowsTransparency="True"
+               Placement="Bottom"
+               PlacementTarget="{Binding ElementName=GalleryBtn}"
+               StaysOpen="False">
+            <Border Width="440" MaxHeight="520" Style="{DynamicResource PopupSurface}">
+                <ui:PhotoGallery x:Name="Gallery" />
+            </Border>
+        </Popup>
 
         <!--  Why there is no picture, or how far it is  -->
         <TextBlock x:Name="MessageText"

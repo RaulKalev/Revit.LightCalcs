@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using LightCalcs.Photometry;
@@ -64,8 +63,7 @@ namespace LightCalcs.Report
         {
             try
             {
-                using (SHA256 sha = SHA256.Create())
-                using (FileStream s = File.OpenRead(path)) return Convert.ToBase64String(sha.ComputeHash(s));
+                using (FileStream s = File.OpenRead(path)) return LightFileImport.HashOf(s);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return ""; }       // then it is a file of its own
         }

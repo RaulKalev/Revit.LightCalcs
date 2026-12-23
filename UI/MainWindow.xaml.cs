@@ -71,6 +71,11 @@ namespace LightCalcs.UI
             };
 
             SceneViewer.OnPicture = _vm.AddReportPicture;
+            SceneViewer.PhotoSettings = _theme.Preferences.Photo;
+            SceneViewer.OnPhotoFolder = () => PhotoGallery.FolderFor(this, _vm);
+            SceneViewer.OnKeepPhoto = _vm.KeepPhoto;
+            SceneViewer.OnUsePhoto = _vm.AddPhotoToReport;
+            SceneViewer.ShowGallery(new PhotoGalleryViewModel(_vm));
             SceneViewer.OnReadModel = _vm.ReadModelForPicture;
             SceneViewer.OnListLuminaires = _vm.AreaLuminaireKeys;
 
@@ -610,6 +615,69 @@ namespace LightCalcs.UI
 
         // ============ Areas ============
 
+        private void AreaPopup_Opened(object sender, EventArgs e)
+        {
+            // The press that closes the list must not open it again
+            AreaButton.IsHitTestVisible = false;
+            _vm.OpenAreaMenu();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!AreaPopup.IsOpen) return;
+                if (_vm.HasAreaMenuFilter) AreaFilterBox.Focus(); else AreaList.Focus();
+                ShowAreaLine();
+            }), System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        private void AreaPopup_Closed(object sender, EventArgs e) =>
+            Dispatcher.BeginInvoke(new Action(() => AreaButton.IsHitTestVisible = true), System.Windows.Threading.DispatcherPriority.Input);
+
+        private void ShowAreaLine()
+        {
+            if (AreaList.SelectedItem != null) AreaList.ScrollIntoView(AreaList.SelectedItem);
+        }
+
+        // The arrows move in the list also while a name is typed; Enter chooses and Esc closes
+        private void AreaPopup_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            switch (e.Key)
+            {
+                case Key.Down: MoveInAreas(1); break;
+                case Key.Up: MoveInAreas(-1); break;
+                case Key.Enter: ChooseArea(_vm.SelectedAreaMenuRow); break;
+                case Key.Escape: AreaPopup.IsOpen = false; AreaButton.Focus(); break;
+                default: return;
+            }
+            e.Handled = true;
+        }
+
+        private void MoveInAreas(int step)
+        {
+            if (AreaList.Items.Count == 0) return;
+            AreaList.SelectedIndex = Math.Max(0, Math.Min(AreaList.Items.Count - 1, AreaList.SelectedIndex + step));
+            ShowAreaLine();
+        }
+
+        private void AreaList_MouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (ItemsControl.ContainerFromElement(AreaList, e.OriginalSource as DependencyObject) is ListBoxItem item) ChooseArea(item.DataContext as AreaMenuRow);
+        }
+
+        private void ChooseArea(AreaMenuRow row)
+        {
+            if (row == null) return;
+            AreaPopup.IsOpen = false;
+            AreaButton.Focus();
+            _vm.Choose(row);
+        }
+
+        private void AreaMore_Click(object sender, RoutedEventArgs e)
+        {
+            var button = (Button)sender;
+            button.ContextMenu.PlacementTarget = button;
+            button.ContextMenu.Placement = PlacementMode.Bottom;
+            button.ContextMenu.IsOpen = true;
+        }
+
         private void AddArea_Click(object sender, RoutedEventArgs e) => _vm.AddArea();
 
         private void DuplicateArea_Click(object sender, RoutedEventArgs e) => _vm.DuplicateArea();
@@ -620,7 +688,7 @@ namespace LightCalcs.UI
         private void RenameArea_Click(object sender, RoutedEventArgs e)
         {
             AreaNameBox.Text = _vm.ActiveAreaName;
-            AreaCombo.Visibility = Visibility.Collapsed;
+            AreaButton.Visibility = Visibility.Collapsed;
             AreaNameBox.Visibility = Visibility.Visible;
             AreaNameBox.Focus();
             AreaNameBox.SelectAll();
@@ -631,7 +699,7 @@ namespace LightCalcs.UI
             if (AreaNameBox.Visibility != Visibility.Visible) return;
             if (commit) _vm.ActiveAreaName = AreaNameBox.Text;
             AreaNameBox.Visibility = Visibility.Collapsed;
-            AreaCombo.Visibility = Visibility.Visible;
+            AreaButton.Visibility = Visibility.Visible;
         }
 
         private void AreaNameBox_KeyDown(object sender, KeyEventArgs e)

@@ -46,9 +46,6 @@ namespace LightCalcs.Domain
         /// <summary>How many of <see cref="IncludedLuminaires"/> were read before pendants were recognised.</summary>
         public int HeightNotReadCount { get; set; }
 
-        /// <summary>"group A" / "group B" when the group filter is on, else null.</summary>
-        public string GroupFilterName { get; set; }
-
         public string ProjectKey { get; set; }
         public string LayoutProjectKey { get; set; }
         public string LayoutProjectName { get; set; }
@@ -128,13 +125,11 @@ namespace LightCalcs.Domain
         /// </summary>
         public static PreflightInput InputFor(AnalysisArea area, string projectKey)
         {
-            string letter = JobInputBuilder.GroupLetter(area.GroupFilter);
             var all = area.LuminaireGroups.SelectMany(g => g.Instances).ToList();
             var used = area.LuminaireGroups.Where(JobInputBuilder.IsUsed).ToList();
-            bool Included(LuminaireInstance i) => JobInputBuilder.IsIncluded(i, area.GroupFilter);
-            var hanging = used.Where(g => g.Mapping?.Mounting != MountingType.WallMounted && g.Mapping?.LightAboveM == null).SelectMany(g => g.Instances).Where(Included).ToList();
+            var hanging = used.Where(g => g.Mapping?.Mounting != MountingType.WallMounted && g.Mapping?.LightAboveM == null).SelectMany(g => g.Instances).ToList();
             var drops = hanging.Select(i => JobInputBuilder.PendantDropM(i, MountingType.Ceiling)).Where(d => d > 0).ToList();
-            var lit = used.Where(g => g.Instances.Any(Included)).ToList();
+            var lit = used.Where(g => g.Instances.Count > 0).ToList();
             bool outdoors = area.Mode == CalculationMode.Exterior;
             List<RoomPolygon> grounds = area.BoundaryRooms.Where(r => r.Vertices.Count >= 3).ToList();
             List<WallSegment2D> walls = outdoors ? area.WallGroups.Where(JobInputBuilder.IsEnclosing).SelectMany(g => g.Segments).ToList() : null;
@@ -143,18 +138,17 @@ namespace LightCalcs.Domain
                 Exterior = area.Exterior,
                 BuildingCount = outdoors ? grounds.Sum(b => JobInputBuilder.BuildingsIn(b, walls).Count) : 0,
                 WallsWithoutHeightCount = outdoors ? area.WallGroups.Where(g => !JobInputBuilder.IsOpening(g.WallType) && !(g.HeightM > 0)).Sum(g => g.Segments.Count(s => !JobInputBuilder.IsAreaOutline(area, g, s))) : 0,
-                LightOnGroundCount = !outdoors || grounds.Count == 0 ? 0 : used.Sum(g => g.Instances.Where(Included)
+                LightOnGroundCount = !outdoors || grounds.Count == 0 ? 0 : used.Sum(g => g.Instances
                     .Count(i => JobInputBuilder.LightPosition(i, g.Mapping).Z < grounds.Min(r => r.FloorElevationM) + LowestLightM)),
                 Boundary = area.BoundaryRooms.ToList(),
                 WallLineStyleCount = area.WallGroups.Count,
                 Luminaires = all,
                 LuminaireLinks = area.BoundaryRooms.Any(r => r.IsModelRoom) ? area.LuminaireLinks.ToList() : new List<LuminaireLink>(),
                 LeftOutCount = all.Count - used.Sum(g => g.Instances.Count),
-                IncludedLuminaires = used.SelectMany(g => g.Instances).Where(Included).ToList(),
+                IncludedLuminaires = used.SelectMany(g => g.Instances).ToList(),
                 PendantCount = drops.Count,
                 LongestDropM = drops.DefaultIfEmpty(0).Max(),
                 HeightNotReadCount = hanging.Count(i => i.BodyBelowM == null),
-                GroupFilterName = letter == null ? null : "group " + letter,
                 ProjectKey = projectKey,
                 LayoutProjectKey = area.LayoutProjectKey,
                 LayoutProjectName = area.LayoutProjectName,
@@ -235,20 +229,13 @@ namespace LightCalcs.Domain
                     ? $"The rooms' luminaires are in a linked model: tick {string.Join(" or ", linked.Select(l => $"'{l.Name}' ({l.Count})"))} on the Luminaires page."
                     : "Tick the rooms on the Model page to get their luminaires, or pick luminaires in the model.", "Luminaires"));
             }
-            else if (input.LeftOutCount == total)
+            else if (included.Count == 0)
             {
                 items.Add(Blocker("No luminaire type is ticked", "Tick the types to calculate in the luminaire table.", "Luminaires"));
             }
-            else if (included.Count == 0)
-            {
-                items.Add(Blocker($"No luminaires in {input.GroupFilterName ?? "the selected group"}",
-                    "Choose All groups on this page, or check the group parameter on the Grid page.", null));
-            }
             else
             {
-                string detail = input.GroupFilterName != null
-                    ? $"{included.Count} of {total} ({input.GroupFilterName})"
-                    : $"{included.Count} luminaire{Plural(included.Count)}";
+                string detail = $"{included.Count} luminaire{Plural(included.Count)}";
                 if (input.LeftOutCount > 0) detail += $", {input.LeftOutCount} left out (type not ticked)";
                 items.Add(Ok("Luminaires", detail));
                 if (input.PendantCount > 0)

@@ -274,7 +274,7 @@ namespace LightCalcs.Report
 
         static void AddSummary(Blocks b, List<AreaAnalysis> areas, ReportOptions o, ReportText t, bool samePage)
         {
-            b.Heading(1, t.Summary, !samePage);
+            b.Heading(1, t.Summary, !samePage, stays: true);
             b.Add(new ParagraphBlock { Text = areas.All(a => a.IsExterior) ? t.SummaryIntroOutdoors : t.SummaryIntro, Style = ParagraphStyle.Note });
             foreach (AreaAnalysis a in areas.Where(a => a.Area.Status == AreaResultStatus.Outdated))
                 b.Add(new ParagraphBlock { Text = (areas.Count > 1 ? a.Area.Label(t) + ": " : "") + t.Outdated, Style = ParagraphStyle.Warning });
@@ -363,8 +363,6 @@ namespace LightCalcs.Report
             KV(t.Receivers, output.Results.Count.ToString(Inv));
             KV(t.Luminaires, input.Sources.Count.ToString(Inv));
             KV(t.RoomsCount, a.Rooms.Count.ToString(Inv));
-            KV(t.GroupFilter, input.GroupFilter == GroupFilterType.All ? t.AllGroups
-                : input.GroupFilter == GroupFilterType.GroupA ? "A" : "B");
             b.Add(kv);
             if (a.IsSynthetic)
                 b.Add(new ParagraphBlock { Text = t.SyntheticNotice, Style = ParagraphStyle.Warning });
@@ -399,7 +397,9 @@ namespace LightCalcs.Report
                 if (a.Zones.Any(z => ZoneResult.IsPoint(z.Zone.Kind))) caption += " " + t.PlacesCaption;
                 if (fig.Zones.Any(z => z.Dark.Count > 0)) caption += " " + t.ZonesCaptionDark;
                 if (fig.Zones.Any(z => z.Glaring.Count > 0)) caption += " " + t.ZonesCaptionGlare;
-                b.Add(new FigureBlock { Figure = fig, Caption = caption });
+                var figure = new FigureBlock { Figure = fig, Caption = caption };
+                if (b.LevelShift > 0) figure.MaxHeightFraction = 0.4f;       // an overview before the rooms' own plans
+                b.Add(figure);
             }
             return ranges;
         }
@@ -858,7 +858,7 @@ namespace LightCalcs.Report
 
         static void AddCriteria(Blocks b, ReportCriteria c, ReportText t, List<AreaAnalysis> areas)
         {
-            b.Heading(1, t.Criteria, true);
+            b.Heading(1, t.Criteria, true, stays: true);
             var normal = areas.Where(a => a.IsNormal).ToList();
             if (normal.Count > 0)
             {
@@ -936,7 +936,7 @@ namespace LightCalcs.Report
 
         static void AddMethod(Blocks b, ReportText t, List<AreaAnalysis> areas)
         {
-            b.Heading(1, t.Method, true);
+            b.Heading(1, t.Method, true, stays: true);
             // [0] the inputs, always; [1] what "synthetic" means, only when an area holds such values
             b.Add(new ParagraphBlock { Text = t.MethodParagraphs[0] });
             if (areas.Any(a => a.IsSynthetic)) b.Add(new ParagraphBlock { Text = t.MethodParagraphs[1] });
@@ -1108,11 +1108,12 @@ namespace LightCalcs.Report
             /// <summary>Added to every level: the parts of an area move down when the area is itself a part of a storey.</summary>
             public int LevelShift { get; set; }
 
-            public void Heading(int level, string text, bool pageBreak, string overline = "", string section = "") =>
+            /// <param name="stays">Without a page break of its own when the whole section still fits on the page before.</param>
+            public void Heading(int level, string text, bool pageBreak, string overline = "", string section = "", bool stays = false) =>
                 _doc.Blocks.Add(new HeadingBlock
                 {
                     Level = level + LevelShift, Text = text, PageBreakBefore = pageBreak, Anchor = "h" + (++_anchor).ToString(Inv),
-                    Overline = overline, PageSection = section
+                    Overline = overline, PageSection = section, StaysIfItFits = stays
                 });
         }
     }

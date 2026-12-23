@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Xml.Linq;
+using LightCalcs.Compute;
 using LightCalcs.Domain;
 using LightCalcs.Photometry;
 using LightCalcs.Rendering;
@@ -46,12 +47,16 @@ namespace LightCalcs.Tests
 
         static double[] Numbers(XElement e, string name) => e.Attribute(name).Value.Split(' ').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
 
-        static double AreaXy(IEnumerable<XElement> meshes) => meshes.Sum(m =>
+        /// <summary>The triangles' areas as vectors along the way each faces, summed up.</summary>
+        static Vec3 Facing(IEnumerable<XElement> meshes) => Triangles(meshes).Aggregate(Vec3.Zero, (sum, t) => sum + Vec3.Cross(t[1] - t[0], t[2] - t[0]) * 0.5);
+        static double Area(IEnumerable<XElement> meshes) => Triangles(meshes).Sum(t => Vec3.Cross(t[1] - t[0], t[2] - t[0]).Length / 2);
+
+        static List<Vec3[]> Triangles(IEnumerable<XElement> meshes) => meshes.SelectMany(m =>
         {
             double[] p = Numbers(m, "P");
-            int n = p.Length / 3;
-            return Enumerable.Range(0, n).Sum(i => p[i * 3] * p[(i + 1) % n * 3 + 1] - p[(i + 1) % n * 3] * p[i * 3 + 1]) / 2;
-        });
+            int[] v = Numbers(m, "verts").Select(n => (int)n).ToArray();
+            return Enumerable.Range(0, v.Length / 3).Select(t => Enumerable.Range(0, 3).Select(k => new Vec3(p[v[t * 3 + k] * 3], p[v[t * 3 + k] * 3 + 1], p[v[t * 3 + k] * 3 + 2])).ToArray());
+        }).ToList();
 
         static IEnumerable<XElement> With(XElement scene, string shader) => scene.Descendants("state").Where(s => (string)s.Attribute("shader") == shader).Elements("mesh");
 
@@ -67,9 +72,9 @@ namespace LightCalcs.Tests
         {
             var notes = new List<string>();
             XElement s = Scene(new PhotoModel(), notes);
-            Assert.Equal(18, AreaXy(With(s, "floor")), 6);              // faces up, the L is not filled
-            Assert.Equal(-18, AreaXy(With(s, "ceiling")), 6);           // faces down
-            Assert.Equal(6, With(s, "wall").Count());
+            Assert.Equal(18, Facing(With(s, "floor")).Z, 2);            // faces up, the L is not filled
+            Assert.Equal(-18, Facing(With(s, "ceiling")).Z, 2);         // faces down
+            Assert.Equal(22 * 3, Area(With(s, "wall")), 1);
             Assert.Contains("floor", notes.Single());
         }
 
@@ -78,16 +83,17 @@ namespace LightCalcs.Tests
         {
             var model = new PhotoModel();
             model.Materials["grey"] = new PhotoMaterial { Color = new[] { 127, 127, 127 } };
-            var slab = new PhotoMesh { Material = "grey", Kind = PhotoPartKind.RoomSurface };
+            var slab = new PhotoMesh { Material = "grey", Kind = PhotoPartKind.RoomSurface, Role = PhotoRole.Wall };
             Quad(slab, new Vec3(-1, -1, 0), new Vec3(7, -1, 0), new Vec3(7, 6, 0), new Vec3(-1, 6, 0));                 // the top of a floor
             Quad(slab, new Vec3(-1, -1, 3), new Vec3(-1, 6, 3), new Vec3(7, 6, 3), new Vec3(7, -1, 3));                 // the underside of a ceiling
             Quad(slab, new Vec3(-0.1, 6, 0), new Vec3(-0.1, -1, 0), new Vec3(-0.1, -1, 3), new Vec3(-0.1, 6, 3));       // the wall at x = 0
             model.Meshes.Add(slab);
             var notes = new List<string>();
             XElement s = Scene(model, notes);
-            Assert.Single(With(s, "floor"));
-            Assert.Single(With(s, "ceiling"));
-            Assert.Equal(1 + 5, With(s, "wall").Count());
+            // Over the calculated surfaces, a little nearer to the camera, and as they are, behind them: the slab is 8 x 7 m, the wall 7 x 3 m
+            Assert.Equal(2 * 18 + 56, Area(With(s, "floor")), 1);
+            Assert.Equal(2 * 18 + 56, Area(With(s, "ceiling")), 1);
+            Assert.Equal(66 + 5 * 3 + 7 * 3, Area(With(s, "wall")), 1);
             Assert.DoesNotContain("floor", notes.Single());
         }
 
@@ -103,10 +109,9 @@ namespace LightCalcs.Tests
             var notes = new List<string>();
             XElement scene = XDocument.Load(CyclesScene.Write(_dir, job, new PhotoModel(), Eye, 300, 200, notes, s => null)).Root;
 
-            Assert.Equal(18, AreaXy(With(scene, "floor")), 6);
-            Assert.Equal(-18, AreaXy(With(scene, "ceiling")), 6);
-            double wall = With(scene, "wall").Sum(m => { double[] p = Numbers(m, "P"); return Math.Sqrt(Math.Pow(p[3] - p[0], 2) + Math.Pow(p[4] - p[1], 2)); });
-            Assert.Equal(22, wall, 6);                      // the L's outline: 6 + 2 + 4 + 3 + 2 + 5, without the line
+            Assert.Equal(18, Facing(With(scene, "floor")).Z, 2);
+            Assert.Equal(-18, Facing(With(scene, "ceiling")).Z, 2);
+            Assert.Equal(22 * 3, Area(With(scene, "wall")), 1);         // the L's outline: 6 + 2 + 4 + 3 + 2 + 5, without the line
             Assert.Single(notes);
             (Vec3 min, Vec3 max) = CyclesScene.BoxOf(job, Eye.Eye);
             Assert.Equal((-4, 9, 10), (min.X, max.Y, max.X));
@@ -122,7 +127,7 @@ namespace LightCalcs.Tests
             XElement s = Scene(model);
             XElement light = s.Elements("transform").Single(t => t.Descendants("state").Any());
             double[] m = Numbers(light, "matrix");
-            Assert.Equal(2.698, m[14], 6);
+            Assert.InRange(m[14], 2.696, 2.698);                            // 2 mm below, and a little nearer to the camera
             Assert.Equal(new[] { 1.0, 0, 0 }, new[] { m[0], m[1], m[2] }.Select(v => Math.Round(v, 9) + 0.0));      // C0 of an LDT with the front to +Y is +X
             Assert.Equal(1, m[10], 9);                                      // the light goes to -Z
             // Clockwise from above: its front looks down
@@ -132,6 +137,152 @@ namespace LightCalcs.Tests
             Assert.True(File.Exists(ies));
             // Seen by the camera only, so it takes no light away
             Assert.Contains(s.Elements("shader"), x => x.Elements("connect").Any(c => (string)c.Attribute("from") == "path is_camera_ray"));
+        }
+
+        static PhotoMesh Box(Vec3 lo, Vec3 hi, string material = "x")
+        {
+            var m = new PhotoMesh { Material = material };
+            Vec3 P(int i) => new Vec3((i & 1) == 0 ? lo.X : hi.X, (i & 2) == 0 ? lo.Y : hi.Y, (i & 4) == 0 ? lo.Z : hi.Z);
+            foreach (int[] f in new[] { new[] { 0, 2, 3, 1 }, new[] { 4, 5, 7, 6 }, new[] { 0, 1, 5, 4 }, new[] { 2, 6, 7, 3 }, new[] { 0, 4, 6, 2 }, new[] { 1, 3, 7, 5 } })
+                Quad(m, P(f[0]), P(f[1]), P(f[2]), P(f[3]));
+            return m;
+        }
+
+        static PhotoMesh Lamp(double x, double y, string key) { PhotoMesh m = Box(new Vec3(x - 0.1, y - 0.1, 2.7), new Vec3(x + 0.1, y + 0.1, 2.8)); m.Kind = PhotoPartKind.Luminaire; m.LuminaireKey = key; return m; }
+
+        static List<PicturePart> Parts(PhotoModel model, bool isOutside = false)
+        {
+            CalculationJobInput job = Job();
+            return SceneFurnisher.ForPicture(SurfaceSceneBuilder.Build(job, System.Threading.CancellationToken.None), model, isOutside ? new Vec3(3, -6, 9) : Eye.Eye, new[] { 0 }, isOutside, false);
+        }
+
+        [Fact]
+        public void OnlyTheCalculatedLuminaire_IsLit()
+        {
+            var model = new PhotoModel();
+            // The calculated one, the same one in the architect's model, one of the other lighting and one of a linked model
+            model.Meshes.AddRange(new[] { Lamp(1, 1, "7"), Lamp(1.02, 1, ""), Lamp(4, 1, "8"), Lamp(1, 4, "") });
+            List<PicturePart> parts = Parts(model);
+            Assert.Single(parts, p => p.Paint == PicturePaint.LuminaireBody);
+            Assert.Equal(2, parts.Count(p => p.Paint == PicturePaint.LuminaireOff));
+            XElement s = Scene(model);
+            Assert.Single(s.Elements("transform"), t => t.Descendants("state").Any());
+            Assert.Equal(2 * 12, Triangles(With(s, "off")).Count);
+            Assert.DoesNotContain(s.Elements("shader").Single(x => (string)x.Attribute("name") == "off").Descendants(), n => n.Name == "emission");
+        }
+
+        [Fact]
+        public void ARoomAsABody_GivesNoSurfaceItsMaterial_AndASlabDoes()
+        {
+            var model = new PhotoModel();
+            var room = new PhotoMesh { Material = "room" };
+            List<Vec2> c = Job().Rooms[0].Vertices;
+            foreach (double z in new[] { 0.0, 3 })
+                foreach (var (x, y) in new[] { ((0, 6), (0, 2)), ((0, 2), (2, 5)) })
+                {
+                    Vec3 P(int i, int k) => new Vec3(i, k, z);
+                    if (z > 0) Quad(room, P(x.Item1, y.Item1), P(x.Item2, y.Item1), P(x.Item2, y.Item2), P(x.Item1, y.Item2));
+                    else Quad(room, P(x.Item1, y.Item1), P(x.Item1, y.Item2), P(x.Item2, y.Item2), P(x.Item2, y.Item1));
+                }
+            for (int i = 0; i < c.Count; i++)
+            {
+                Vec2 a = c[i], b = c[(i + 1) % c.Count];
+                Quad(room, new Vec3(a.X, a.Y, 0), new Vec3(b.X, b.Y, 0), new Vec3(b.X, b.Y, 3), new Vec3(a.X, a.Y, 3));
+            }
+            model.Meshes.Add(room);
+            Assert.DoesNotContain(Parts(model), p => p.Mesh.Material == "room");
+            model.Meshes.Add(Box(new Vec3(-1, -1, -0.3), new Vec3(7, 6, 0.004), "slab"));
+            List<PicturePart> parts = Parts(model);
+            PicturePart coat = Assert.Single(parts, p => p.Mesh.Material == "slab" && p.Nearer > 5e-5), floor = Assert.Single(parts, p => p.Paint == PicturePaint.Floor);
+            Assert.All(coat.Mesh.Points, p => Assert.Equal(0, p.Z, 9));             // in the calculated floor
+            Assert.True(coat.Nearer > floor.Nearer);
+        }
+
+        [Fact]
+        public void WhatTheModelHasTwiceInOnePlace_IsInThePictureOnce()
+        {
+            // An IFC ceiling often has its sheet twice in one element: the two kept the light from each other and the ceiling had stripes
+            var model = new PhotoModel();
+            PhotoMesh slab = Box(new Vec3(-1, -1, -0.3), new Vec3(7, 6, 0), "slab"), thing = Box(new Vec3(3, 0.5, 0), new Vec3(3.5, 1, 1), "thing");
+            slab.Role = PhotoRole.Slab;
+            foreach (PhotoMesh m in new[] { slab, thing })
+            {
+                m.Triangles.AddRange(m.Triangles.ToList());
+                m.Triangles.AddRange(m.Triangles.Take(3).Reverse().ToList());       // and once more, the other way round
+            }
+            PhotoMesh carpet = Box(new Vec3(1, 1, 0), new Vec3(2, 2, 0.003), "carpet"), pane = Box(new Vec3(4, 0.5, 0), new Vec3(5, 1.5, 0.006), "pane");
+            pane.Role = PhotoRole.Slab;
+            model.Materials["pane"] = new PhotoMaterial { Transparency = 0.7 };
+            model.Meshes.AddRange(new[] { slab, thing, carpet, pane });
+            List<PicturePart> parts = Parts(model);
+            Assert.Equal(12, parts.Single(p => p.Mesh.Material == "thing").Mesh.Triangles.Count / 3);
+            double Area(string material) => parts.Where(p => p.Nearer > 5e-5 && p.Nearer < 1.9e-4 && (material == null ? p.Paint == PicturePaint.Floor : p.Mesh.Material == material && p.Paint == PicturePaint.Material))
+                .SelectMany(p => Enumerable.Range(0, p.Mesh.Triangles.Count / 3).Select(i => p.Mesh.Triangles.Skip(3 * i).Take(3).Select(k => p.Mesh.Points[k]).ToArray()))
+                .Where(t => t.All(q => Math.Abs(q.Z) < 1e-6)).Sum(t => Vec3.Cross(t[1] - t[0], t[2] - t[0]).Length / 2);
+            double carpetArea = Area("carpet");
+            Assert.True(carpetArea == 0 || Math.Abs(carpetArea - 1) < 1e-4);        // a thing on the floor, or a coat of it
+            Assert.Equal(1, Area("pane"), 4);
+            Assert.Equal(Area(null) - carpetArea, Area("slab"), 3);                  // the floor behind the pane is there, everything else once
+        }
+
+        [Fact]
+        public void ASecondWallWithoutTheWindow_DoesNotCoverIt()
+        {
+            var model = new PhotoModel();
+            PhotoMesh glass = Box(new Vec3(3, -0.12, 1), new Vec3(4, -0.1, 2), "glass"), wall = Box(new Vec3(-1, -0.4, 0), new Vec3(7, -0.05, 3), "wall");
+            glass.Role = PhotoRole.Opening; glass.Opening = 1;
+            wall.Role = PhotoRole.Wall;
+            model.Meshes.AddRange(new[] { glass, wall });
+            List<PicturePart> parts = Parts(model);
+            Assert.Contains(parts, p => p.Mesh.Material == "glass");
+            var from = new Vec3(3.5, 1, 1.5);
+            Assert.True(double.IsInfinity(Hit("wall", from)));
+            Assert.False(double.IsInfinity(Hit("wall", from + new Vec3(1.5, 0, 0))));
+            double Hit(string material, Vec3 p)
+            {
+                var solid = new PhotoModel();
+                foreach (PicturePart part in parts.Where(q => q.Mesh.Material == material))
+                {
+                    var m = new PhotoMesh();
+                    m.Points.AddRange(part.Mesh.Points); m.Triangles.AddRange(part.Mesh.Triangles);
+                    solid.Meshes.Add(m);
+                }
+                return solid.Hit(p, new Vec3(0, -1, 0), 5);
+            }
+        }
+
+        [Fact]
+        public void ThingsInOnePlace_AreNotAtTheSameDistance()
+        {
+            var model = new PhotoModel();
+            for (int i = 0; i < 4; i++) model.Meshes.Add(Box(new Vec3(3, 0.5, 0), new Vec3(3.5, 1, 1), i < 2 ? "a" : "b"));
+            double[] nearer = Parts(model).Where(p => p.Mesh.Material == "a" || p.Mesh.Material == "b").Select(p => p.Nearer).ToArray();
+            Assert.Equal(4, nearer.Distinct().Count());
+            Assert.Equal(nearer.OrderByDescending(v => v), nearer);                 // the first one read is in front, as in the 3D view
+        }
+
+        [Fact]
+        public void FromOutside_TheCameraLooksThroughTheNearWalls_AndTheBackgroundIsEmpty()
+        {
+            SceneCamera over = Eye.Clone();
+            over.Eye = new Vec3(3, -6, 9); over.PitchDeg = -50; over.YawDeg = 90;
+            XElement s = XDocument.Load(CyclesScene.Write(_dir, Job(), new PhotoModel(), over, 300, 200, null, x => null)).Root;
+            Assert.Equal("true", (string)s.Element("background").Attribute("transparent"));
+            Assert.Contains(s.Elements("shader"), x => (string)x.Attribute("name") == "wall_FromFront" && x.Elements("connect").Any(c => (string)c.Attribute("from") == "side backfacing"));
+            Assert.Empty(With(s, "wall"));
+            // Seen from above the light stays below the ceiling
+            double ceiling = Triangles(With(s, "ceiling_FromFront")).SelectMany(t => t).Min(p => p.Z);
+            Assert.True(Numbers(s.Elements("transform").Single(t => t.Descendants("state").Any()), "matrix")[14] < ceiling);
+            Assert.Null(Scene(new PhotoModel()).Element("background"));
+        }
+
+        [Fact]
+        public void WhereThePictureIsEmpty_TheBackgroundIsSeen()
+        {
+            var p = new PhotoPicture(2, 1, new float[] { 1, 1, 1, 0, 0, 0 }, new float[] { 1, 0 });
+            byte[] b = p.ToBgra(0, new byte[] { 10, 20, 30 });
+            Assert.Equal(new byte[] { 10, 20, 30, 255 }, b.Skip(4));
+            Assert.Equal(new PhotoPicture(1, 1, new float[] { 1, 1, 1 }).ToBgra(), b.Take(4));      // and does not count for the brightness
         }
 
         [Fact]

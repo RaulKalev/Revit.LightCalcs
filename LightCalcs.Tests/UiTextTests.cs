@@ -21,6 +21,9 @@ namespace LightCalcs.Tests
         [InlineData("6 luminaires", "6 valgustit")]
         [InlineData("1 luminaire", "1 valgusti")]
         [InlineData("These keys are already used: Save now.", "Need klahvid on juba kasutusel: Salvesta kohe.")]
+        [InlineData("Note: where the model has no floor or ceiling, plain ones with the area's reflectances are shown.", "Märkus: kus mudelis pole põrandat ega lage, on näha lihtsad pinnad ala peegeldusteguritega.")]
+        [InlineData("Results ready for 'Ala 1': 17:36:10 — 1 warning: check the direction of the asymmetric light of EL : LC-TEST-B", "Tulemused on valmis alale 'Ala 1': 17:36:10 — 1 hoiatus: kontrolli asümmeetrilise valguse suunda: EL : LC-TEST-B")]
+        [InlineData("Results ready for 'Ala 1': 17:36:10 — 2 warnings: a; b", "Tulemused on valmis alale 'Ala 1': 17:36:10 — 2 hoiatust: a; b")]
         [InlineData("Something nobody translated", "Something nobody translated")]
         [InlineData("", "")]
         [InlineData("12.5 lx", "12.5 lx")]
@@ -31,6 +34,20 @@ namespace LightCalcs.Tests
         {
             if (expected == null) Assert.NotEqual(text, UiText.T(text));
             else Assert.Equal(expected, UiText.T(text));
+        }
+
+        [Theory]
+        [InlineData("EL_Hadavalgusti : T1.1 TM: The file has 57 lamp sets; the first one is used.", "EL_Hadavalgusti : T1.1 TM: Failis on 57 lambikomplekti; kasutatakse esimest.")]
+        [InlineData("check the direction of the asymmetric light of EL : LC-TEST-B", "kontrolli asümmeetrilise valguse suunda: EL : LC-TEST-B")]
+        [InlineData("glazing is calculated as opaque", null)]
+        [InlineData("EL : V1: something nobody translated", "EL : V1: something nobody translated")]
+        public void WarningKeepsTheNameInFrontOfIt(string text, string expected)
+        {
+            string shown = UiText.Warning(text);
+            if (expected == null) Assert.NotEqual(text, shown);
+            else Assert.Equal(expected, shown);
+            string status = UiText.T("Results ready: 17:47:30 — 2 warnings: " + shown + "; " + shown);      // the status line translates it again
+            Assert.Equal("Tulemused on valmis: 17:47:30 — 2 hoiatust: " + shown + "; " + shown, status);
         }
 
         [Fact]

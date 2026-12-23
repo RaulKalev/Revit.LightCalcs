@@ -86,6 +86,9 @@ namespace LightCalcs.Report.Pdf
             using (SKPaint p = Text(font, 7f, colours.Legend))
             using (var line = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1.4f, IsAntialias = true })
             {
+                // A narrow figure gets smaller letters, so that the unit does not run into the last curve
+                float words = f.Curves.Sum(k => p.MeasureText(k.Label)) + p.MeasureText(f.Unit), space = box.Width - 22 * f.Curves.Count;
+                if (words > space && space > 0) p.TextSize *= space / words;
                 float x = box.Left, y = box.Bottom + 10;
                 foreach (PolarCurve k in f.Curves)
                 {
