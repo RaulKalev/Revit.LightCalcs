@@ -24,7 +24,7 @@ SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', 'RG', '×', '3D', 'A4', 'A3', 'Engl
 
 # Code whose texts reach the window
 SOURCES = ['UI/*.cs', 'UI/Shortcuts/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs', 'Domain/RunPreflight.cs', 'Domain/TypeLightFile.cs', 'Domain/WallLineGroup.cs', 'Domain/IfcWallBuilder.cs',
-           'Domain/QuantityRegistry.cs', 'Compute/DirectIlluminanceEngine.cs', 'Compute/RoomLightingEngine.cs', 'Compute/LayoutSearch.cs',
+           'Domain/QuantityRegistry.cs', 'Report/LightFileImport.cs', 'Compute/DirectIlluminanceEngine.cs', 'Compute/RoomLightingEngine.cs', 'Compute/LayoutSearch.cs',
            'Compute/SurfaceSceneBuilder.cs', 'Compute/UnavailableEngine.cs', 'Photometry/*.cs', 'Rendering/CyclesRunner.cs', 'Rendering/PhotoPicture.cs',
            'Rendering/PhotoRenderer.cs', 'Revit/LuminairePlacer.cs', 'Revit/TypeParameterStorage.cs', 'Revit/ProjectModelStorage.cs', 'Revit/LuminaireRotationStorage.cs',
            'Visualization/FilledRegionRenderer.cs', 'Visualization/ZoneDrawing.cs', 'Visualization/ZoneRenderer.cs', 'Visualization/SceneFurnisher.cs']
@@ -37,7 +37,7 @@ DEVELOPER_CONTEXT = re.compile(r'(case\s|\bLog|Debug\.WriteLine|SetResourceRefer
                                r'\bKeep)\(?[^;]*$')
 DEVELOPER = {
     # stored data and names of files, formats and actions
-    'LUMINAIRE', 'solid', 'glazing', 'door', 'partition', 'open', 'Detail lines', 'Picked', 'lighting', 'layout', ' (IFC)', 'Column {0}{1}', 'static', '.ldt', '.ies', '.png',
+    'LUMINAIRE', 'solid', 'glazing', 'door', 'partition', 'open', 'Detail lines', 'Picked', 'lighting', 'layout', ' (IFC)', 'Column {0}{1}', 'static', '.ldt', '.ies', '.png', '.zip', '|*.ies;*.ldt;*.zip', 'https://luminaires.dialux.com/en', '/0/50/search/query/a231?ft={0}', 'The name is taken.', 'Export from ',
     'PDF (*.pdf)|*.pdf', '|*.ies;*.ldt', '|*.ifc', '|*.png', '|*.png;*.jpg;*.jpeg', 'INCLUDE', 'NONE', 'MORE', 'DESCRIPTION', 'CUDA', 'CPU', 'channels', 'dataWindow', 'compression',
     'missing', 'outdoors', 'Invert', 'explorer.exe', 'PageRun', 'Page{0}', 'Save', 'SwitchView',
     # the card test's log

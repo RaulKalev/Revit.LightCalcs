@@ -55,7 +55,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - *Light files on the family types* on the Luminaires page is the only place that writes them on the types: the hint says how the list and the model compare, *Save on types* writes, *Use Revit's* shows only when a type has another file there. Once a project has the parameters, a new choice is written by itself and the status line says so.
 - The luminaire library is a window of its own (`UI/LibraryWindow.xaml`): the linked folder on top, a list with search and manufacturer on
   the left, the data sheet of the chosen luminaire on the right (picture, polar curve, data). *Use this luminaire* or a double click gives
-  the file to the type it was opened for; *Other file…* takes one outside the folder. A file that cannot be used has a warning icon.
+  the file to the type it was opened for; *Other file…* takes one outside the folder. *Find on the web…* and *Add files…* are under the folder; a card below them offers new downloads and says what was added. A file that cannot be used has a warning icon.
 - The Model page lists the Rooms of the floor after *Read rooms*, with a tick for each room in the area, its size and, for a
   linked room, the model it is in. A tick acts at once and brings the room's luminaires (unticking takes them away; ones picked outside the rooms stay); the first one replaces a boundary made another way (Undo brings
   it back). The area's own rooms are always listed, also before the rooms are read again.

@@ -62,6 +62,7 @@
     <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2024.3.30" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="System.IO.Compression" />
   </ItemGroup>
 
   <!-- Revit 2026 (NET 8.0) -->

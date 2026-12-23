@@ -60,6 +60,11 @@ namespace LightCalcs.Photometry
         /// <summary>Reads a file without keeping it, for going through many. Never throws.</summary>
         public static LoadedPhotometry Read(string path) => Read(path, out _);
 
+        /// <summary>Reads a light file's content that is not on the disk; the extension of <paramref name="name"/> tells its format. Never throws.</summary>
+        public static LoadedPhotometry Read(Stream content, string name) => Of(Readers.Read(content, name));
+
+        static LoadedPhotometry Of(PhotometricReadResult r) => new LoadedPhotometry { Result = r, Distribution = r.Succeeded ? new LightDistribution(r.Data) : null };
+
         static LoadedPhotometry Read(string path, out bool opened)
         {
             opened = false;
@@ -69,7 +74,7 @@ namespace LightCalcs.Photometry
                 {
                     PhotometricReadResult r = Readers.Read(stream, path);
                     opened = true;
-                    return new LoadedPhotometry { Result = r, Distribution = r.Succeeded ? new LightDistribution(r.Data) : null };
+                    return Of(r);
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)

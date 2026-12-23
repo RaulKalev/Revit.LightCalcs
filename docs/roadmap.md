@@ -197,12 +197,13 @@ Not there:
 
 ## Luminaire library (first part done)
 
-- The user links one folder of light files (`PluginSettings.LuminaireLibraryFolder`, the same in every project). `Report/LuminaireLibrary.cs` reads the IES and LDT files in it and its subfolders in the background (about 4 ms a file) and keeps them until Revit closes; nothing is written to the folder.
+- The user links one folder of light files (`PluginSettings.LuminaireLibraryFolder`, the same in every project). `Report/LuminaireLibrary.cs` reads the IES and LDT files in it and its subfolders in the background (about 4 ms a file) and keeps them until Revit closes. Files that are there are never changed.
 - What a file does not say stays empty; without a name the file's name is shown. The makers fill the files in unevenly: some give only their own name.
 - UGR in the data sheet is the tabular method in a 4H × 8H room, reflectances 70 / 50 / 20 %. The luminaire's own size is read from LDT files only; IES files have none.
 - A light file belongs to the project it was chosen in: the families are general ("Round : Recessed"), so the next project starts without files and only keeps the mounting. Settings from before this rule name no project, so their files are not offered; the areas have theirs.
 - The file can also be kept on the family type in the model (`Revit/TypeParameterStorage.cs`): shared type parameters with fixed GUIDs (`Report/TypeParameters.cs`), bound to the luminaire category from a temporary shared parameter file, so that the user's own file is neither needed nor changed. No family is edited. The path starts at the linked folder, which can be elsewhere on another computer. Order: what was chosen in the project's areas, then on this computer for the project, then the type's own; a difference is shown and never settled by itself. The office's own parameters (manufacturer, model, power as text) are left alone: people fill them in by hand.
-- Next: a product of the library points to a Revit family and mounting, so that the plugin can make the project's type from it. Makers' catalogues on the web last.
+- New light files: *Find on the web…* opens DIAL's public Luminaire Finder in the user's own browser with what is in the search field. While the library window is open, the downloads folder is looked at every 2 s; LDT and IES files (also inside a ZIP) that came since are offered, and *Add to library* copies them unchanged into the maker's subfolder (`Report/LightFileImport.cs`). *Add files…* and dropping files on the window do the same for files from any maker's site. The plugin itself sends no request to the site and reads none of its pages: DIAL offers no public interface and its terms do not say whether a program may search and download. A search inside the plugin needs DIAL's written permission first.
+- Next: a product of the library points to a Revit family and mounting, so that the plugin can make the project's type from it.
 
 ## Known gaps and follow-ups from the migration
 
