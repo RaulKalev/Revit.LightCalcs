@@ -114,6 +114,97 @@ namespace LightCalcs.Tests
             Assert.Empty(s.Objects);
         }
 
+        /// <summary>A linked IFC file's slab, wall, room and layers as generic models, at the room's surfaces or a little off them.</summary>
+        [Theory]
+        [InlineData(0, 0, -0.13, 6, 4, 0)]                  // the slab below
+        [InlineData(0, 0, 0, 6, 4, 0.003)]                  // the floor's covering
+        [InlineData(0, 3.985, -0.1, 6, 4.185, 3.8)]         // a wall standing 15 mm into the room
+        [InlineData(-0.2, 0, 0, 0, 4, 3)]                   // a wall in the face itself
+        [InlineData(0, 0, 0, 6, 4, 3.8)]                    // the room as a body
+        [InlineData(5.9875, 0, 0, 6, 4, 3)]                 // a sheet of plasterboard over the whole wall
+        [InlineData(-3, 1, -0.06, 9, 1.02, -0.04)]          // a pipe in the slab
+        [InlineData(-1.3, -0.49, -0.1, 0, 0, 3.8)]          // a wall that goes on past the corner
+        [InlineData(-0.1, -0.49, -1.2, 6.1, 0, 0)]          // a foundation along the wall
+        [InlineData(1.5, -0.165, -0.13, 4.5, 0.015, 0)]     // the slab in a doorway, 15 mm into the room
+        public void PartsOfTheBuilding_AreNotShownAsThings(double x0, double y0, double z0, double x1, double y1, double z1) =>
+            Assert.Empty(SceneFurnisher.Furnish(Room(), Model(Box(new Vec3(x0, y0, z0), new Vec3(x1, y1, z1)))).Objects);
+
+        [Theory]
+        [InlineData(1, 0, 1, 4, 0.02, 2.2)]                 // a board on the wall
+        [InlineData(1, -0.05, 0.3, 1.08, 0.005, 0.38)]      // a socket sunk into it
+        [InlineData(2, 2, 3, 2.6, 2.6, 3.2)]                // a grille flush with the ceiling
+        [InlineData(0, 0, 0, 0.6, 4, 3)]                    // a cupboard along the whole wall
+        [InlineData(1, 1, 0, 3, 2.5, 0.01)]                 // a mat
+        [InlineData(2, 2, 3, 2.6, 2.6, 3.3)]                // the grille with its box above
+        [InlineData(-1, 2, 2.6, 7, 2.2, 2.8)]               // a duct through the room
+        public void ThingsAtTheSurfaces_AreShown(double x0, double y0, double z0, double x1, double y1, double z1) =>
+            Assert.NotEmpty(SceneFurnisher.Furnish(Room(), Model(Box(new Vec3(x0, y0, z0), new Vec3(x1, y1, z1)))).Objects);
+
+        [Fact]
+        public void AGrilleWithALargeBoxAboveTheCeiling_IsShownWhole_WhenItsCategorySaysWhatItIs()
+        {
+            PhotoMesh grille = Box(new Vec3(2, 2, 2.995), new Vec3(2.6, 2.6, 3.45));
+            for (int i = 0; i < 10; i++)                                                    // its ducts and flanges
+            {
+                PhotoMesh more = Box(new Vec3(2.1, 2.1, 3.2), new Vec3(2.5, 2.5, 3.4));
+                int first = grille.Points.Count;
+                grille.Points.AddRange(more.Points); grille.Triangles.AddRange(more.Triangles.Select(t => t + first));
+            }
+            Assert.Empty(SceneFurnisher.Furnish(Room(), Model(grille)).Objects);
+            grille.IsThing = true;
+            SceneObject o = Assert.Single(SceneFurnisher.Furnish(Room(), Model(grille)).Objects);
+            Assert.Equal(grille.Triangles.Count, o.Triangles.Length);
+        }
+
+        [Theory]
+        [InlineData(PhotoRole.Object, -2, 8, 6 * 0.8 + 2 * 0.04)]                            // a duct from wall to wall
+        [InlineData(PhotoRole.Wall, 3, 8, 3 * 0.8 + 0.04)]                                   // a wall that begins in the room; its end in the wall's face is not seen
+        public void WhatGoesOnToOtherRooms_IsCutStraightAtTheWall(PhotoRole role, double from, double to, double area)
+        {
+            PhotoMesh m = Box(new Vec3(from, 2, 1), new Vec3(to, 2.2, 1.2), role);
+            m.IsThing = role == PhotoRole.Object;
+            SurfaceScene s = SceneFurnisher.Furnish(Room(), Model(m));
+            float[] x = s.Objects.SelectMany(o => o.Points.Where((_, i) => i % 3 == 0)).ToArray();
+            Assert.Equal(Math.Max(0, from), x.Min(), 4);
+            Assert.Equal(6, x.Max(), 4);
+            Assert.Equal(area - (role == PhotoRole.Object ? 2 * 0.04 : 0), Area(s.Objects), 3);
+        }
+
+        [Fact]
+        public void AGlassWallInAnIfcOpening_IsSeenThroughTheWall_AndHiddenWithIt()
+        {
+            PhotoMesh Part(double x0, double x1, PhotoRole role, int element)
+            {
+                PhotoMesh m = Box(new Vec3(x0, -0.4, 0), new Vec3(x1, -0.35, 2.5), role);
+                m.Element = element;
+                return m;
+            }
+            PhotoMesh hole = Box(new Vec3(1, -0.491, 0), new Vec3(5, 0.001, 2.5), PhotoRole.Void);
+            SurfaceScene s = SceneFurnisher.Furnish(Room(), Model(hole, Part(1, 3, PhotoRole.Wall, 1), Part(3, 5, PhotoRole.Object, 2)));
+            Assert.Equal(SceneGeometryArea(Room(), ScenePart.Wall) - 4 * 2.5, SceneGeometryArea(s, ScenePart.Wall), 3);
+            Assert.NotEmpty(s.Objects);
+            Assert.All(s.Objects, o => Assert.True(o.IsSeenFrom(new Vec3(3, 2, 1)) && !o.IsSeenFrom(new Vec3(3, -5, 4))));
+            // Nothing stands in it: the wall stays, and the opening itself is no thing
+            SurfaceScene empty = SceneFurnisher.Furnish(Room(), Model(hole));
+            Assert.Empty(empty.Objects);
+            Assert.All(empty.Pieces, p => Assert.Null(p.Holes));
+        }
+
+        [Fact]
+        public void TheSameElementFromTwoModels_StaysOnce()
+        {
+            int n = 0;
+            PhotoMesh E(double x, double wide, PhotoRole role = PhotoRole.Object) { PhotoMesh m = Box(new Vec3(x, 1, 0), new Vec3(x + wide, 2, 3), role); m.Element = ++n; return m; }
+            PhotoModel model = Model(E(1, 0.2), E(1.004, 0.2, PhotoRole.Wall), E(3, 0.2), E(3.05, 0.2), E(4, 0.0125), E(4.0125, 0.0125), E(1, 0.2, PhotoRole.Void));
+            Assert.Equal(1, model.RemoveDuplicates());
+            Assert.Equal(new[] { 2, 3, 4, 5, 6, 7 }, model.Meshes.Select(m => m.Element));      // the wall says more than the generic model
+            int triangles = model.Meshes.Sum(m => m.Triangles.Count);
+            model.JoinElements();
+            Assert.Equal(3, model.Meshes.Count);
+            Assert.Equal(triangles, model.Meshes.Sum(m => m.Triangles.Count));
+            Assert.All(model.Meshes, m => Assert.True(m.Triangles.Max() < m.Points.Count));
+        }
+
         [Fact]
         public void TheModelsLuminaire_ReplacesTheBox_AndShinesBelowItsBody()
         {

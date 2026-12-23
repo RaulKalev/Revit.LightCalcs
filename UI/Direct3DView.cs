@@ -195,7 +195,8 @@ float4 ColourPS(Corner c) : SV_TARGET
             public D3D.Buffer Corners, Triangles;
             public ShaderResourceView Colours;
             public int Count;
-            public bool IsTwoSided, IsLines;
+            public bool IsTwoSided, IsLines, IsModel;
+            public int Order;
             public SceneObject InWall;
         }
 
@@ -211,6 +212,7 @@ float4 ColourPS(Corner c) : SV_TARGET
         D3D.Buffer _view;
         SamplerState _even;
         RasterizerState _oneSided, _twoSided;
+        readonly RasterizerState[] _modelFront = new RasterizerState[SceneRenderer.NearerSteps], _modelBack = new RasterizerState[SceneRenderer.NearerSteps];
         DepthStencilState _nearest;
         BlendState _mix;
         readonly List<Mesh> _meshes = new List<Mesh>();
@@ -254,10 +256,16 @@ float4 ColourPS(Corner c) : SV_TARGET
                 Filter = Filter.MinMagMipLinear, AddressU = TextureAddressMode.Clamp, AddressV = TextureAddressMode.Clamp, AddressW = TextureAddressMode.Clamp,
                 ComparisonFunction = Comparison.Never, MaximumAnisotropy = 1, MaximumLod = float.MaxValue
             }));
-            RasterizerState Sides(CullMode cull) => Made(new RasterizerState(_device, new RasterizerStateDescription
-            { FillMode = FillMode.Solid, CullMode = cull, IsFrontCounterClockwise = true, IsDepthClipEnabled = true, IsMultisampleEnabled = true }));
+            RasterizerState Sides(CullMode cull, int nearer = 0) => Made(new RasterizerState(_device, new RasterizerStateDescription
+            { FillMode = FillMode.Solid, CullMode = cull, IsFrontCounterClockwise = true, IsDepthClipEnabled = true, IsMultisampleEnabled = true, DepthBias = nearer }));
             _oneSided = Sides(CullMode.Back);
             _twoSided = Sides(CullMode.None);
+            // Steps of 2^-23 to 2^-24 of the depth itself, which grows towards the eye
+            for (int i = 0; i < SceneRenderer.NearerSteps; i++)
+            {
+                _modelFront[i] = Sides(CullMode.Back, (int)(SceneRenderer.Nearer(i, true) * (1 << 23)));
+                _modelBack[i] = Sides(CullMode.Front, (int)(SceneRenderer.Nearer(i, false) * (1 << 23)));
+            }
             _nearest = Made(new DepthStencilState(_device, new DepthStencilStateDescription { IsDepthEnabled = true, DepthWriteMask = DepthWriteMask.All, DepthComparison = Comparison.GreaterEqual }));
             BlendStateDescription mix = BlendStateDescription.Default();
             mix.RenderTarget[0] = new RenderTargetBlendDescription(true, BlendOption.SourceAlpha, BlendOption.InverseSourceAlpha, BlendOperation.Add, BlendOption.One, BlendOption.InverseSourceAlpha, BlendOperation.Add, ColorWriteMaskFlags.All);
@@ -321,7 +329,7 @@ float4 ColourPS(Corner c) : SV_TARGET
                     corners[i * 4 + 2] = (float)(m.Points[i * 3 + 2] - _centre.Z);
                     corners[i * 4 + 3] = m.IsValue ? 2 + m.Place[i] : (m.Place[i] * (shades - 1) + 0.5f) / shades;
                 }
-                var mesh = new Mesh { Count = m.Triangles.Length, IsTwoSided = m.IsTwoSided, IsLines = m.IsLines, InWall = m.Object };
+                var mesh = new Mesh { Count = m.Triangles.Length, IsTwoSided = m.IsTwoSided, IsLines = m.IsLines, IsModel = m.IsModel, Order = m.Order, InWall = m.Object };
                 _meshes.Add(mesh);
                 mesh.Corners = D3D.Buffer.Create(_device, BindFlags.VertexBuffer, corners, 0, ResourceUsage.Immutable);
                 mesh.Triangles = D3D.Buffer.Create(_device, BindFlags.IndexBuffer, m.Triangles, 0, ResourceUsage.Immutable);
@@ -427,11 +435,14 @@ float4 ColourPS(Corner c) : SV_TARGET
             foreach (Mesh m in _meshes)
             {
                 if (m.InWall != null && !m.InWall.IsSeenFrom(_camera.Eye)) continue;
-                c.Rasterizer.State = m.IsTwoSided ? _twoSided : _oneSided;
+                c.Rasterizer.State = m.IsModel ? _modelFront[m.Order % SceneRenderer.NearerSteps] : m.IsTwoSided ? _twoSided : _oneSided;
                 c.InputAssembler.PrimitiveTopology = m.IsLines ? PrimitiveTopology.LineList : PrimitiveTopology.TriangleList;
                 c.InputAssembler.SetVertexBuffers(0, new VertexBufferBinding(m.Corners, 16, 0));
                 c.InputAssembler.SetIndexBuffer(m.Triangles, Format.R32_UInt, 0);
                 c.PixelShader.SetShaderResource(0, m.Colours);
+                c.DrawIndexed(m.Count, 0, 0);
+                if (!m.IsModel) continue;
+                c.Rasterizer.State = _modelBack[m.Order % SceneRenderer.NearerSteps];
                 c.DrawIndexed(m.Count, 0, 0);
             }
             using (Texture2D screen = _chain.GetBackBuffer<Texture2D>(0)) c.ResolveSubresource(_target, 0, screen, 0, Format.B8G8R8A8_UNorm);

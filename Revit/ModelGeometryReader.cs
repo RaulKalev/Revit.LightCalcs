@@ -35,6 +35,9 @@ namespace LightCalcs.Revit
                     View3D view = TemporaryView(min, max, like);
                     var context = new Reader(_doc, new HashSet<string>(luminaires), wanted);
                     using (var exporter = new CustomExporter(_doc, context) { IncludeGeometricObjects = false, ShouldStopOnError = false }) exporter.Export(view);
+                    int twice = context.Model.RemoveDuplicates();
+                    if (wanted == null) context.Model.JoinElements();
+                    FileLogger.Log($"Read from the model: {context.Elements} elements; left out {twice} that stand twice in one place and {context.Spaces} IFC rooms; {context.Voids} IFC openings");
                     return context.Model;
                 }
                 finally { group.RollBack(); }
@@ -74,13 +77,17 @@ namespace LightCalcs.Revit
             readonly Stack<Transform> _at = new Stack<Transform>(new[] { Transform.Identity });
             readonly Stack<Document> _docs = new Stack<Document>();
             readonly Func<Vec3, Vec3, bool> _wanted;
-            readonly Stack<(PhotoPartKind Kind, string Id, PhotoRole Role, int Opening, int Element)> _what =
-                new Stack<(PhotoPartKind, string, PhotoRole, int, int)>(new[] { (PhotoPartKind.Other, "", PhotoRole.Object, 0, 0) });
-            readonly Dictionary<(string, PhotoPartKind, string, PhotoRole, int), PhotoMesh> _meshes = new Dictionary<(string, PhotoPartKind, string, PhotoRole, int), PhotoMesh>();
+            readonly Stack<(PhotoPartKind Kind, string Id, PhotoRole Role, int Opening, int Element, int Number)> _what =
+                new Stack<(PhotoPartKind, string, PhotoRole, int, int, int)>(new[] { (PhotoPartKind.Other, "", PhotoRole.Object, 0, 0, 0) });
+            readonly Dictionary<(string, int), PhotoMesh> _meshes = new Dictionary<(string, int), PhotoMesh>();
+            readonly HashSet<int> _things = new HashSet<int>();
             int _openings;
             string _material = "";
 
             public PhotoModel Model { get; } = new PhotoModel();
+            public int Elements { get; private set; }
+            public int Spaces { get; private set; }
+            public int Voids { get; private set; }
 
             public Reader(Document host, HashSet<string> luminaires, Func<Vec3, Vec3, bool> wanted) { _host = host; _luminaires = luminaires; _wanted = wanted; _docs.Push(host); }
 
@@ -103,16 +110,43 @@ namespace LightCalcs.Revit
                 Category category = element?.Category;
                 int kind = category == null ? 0 : RevitCompat.GetIdValue(category.Id);
                 Roles.TryGetValue(kind, out PhotoRole role);
+                // The layers of a wall. A slab's parts may be a desk's top, so the 3D view looks at where they are
+                if (element is Part part && Roles.TryGetValue(RevitCompat.GetIdValue(part.OriginalCategoryId), out PhotoRole of) && (of == PhotoRole.Wall || of == PhotoRole.Structure)) role = of;
                 if (!IsWanted(element, role)) return RenderNodeAction.Skip;
+                if (role == PhotoRole.Object && kind == (int)BuiltInCategory.OST_GenericModel)
+                {
+                    // An IFC file has its rooms and the openings in its walls as bodies: they are not things one can see
+                    if (IsIfc(element, "IfcSpace") || IsIfc(element, "IfcSpatialZone")) { Spaces++; return RenderNodeAction.Skip; }
+                    if (IsIfc(element, "IfcOpening")) { Voids++; if (_wanted == null) return RenderNodeAction.Skip; role = PhotoRole.Void; }
+                }
+                int number = ++Elements;
+                if (Things.Contains(kind)) _things.Add(number);
                 var within = _what.Peek();
                 string luminaire = _links.Peek() == null ? "" : LuminaireKeys.Of(_links.Peek(), value);
                 // Inside a luminaire of the calculation its nested parts belong to it
-                if (within.Kind == PhotoPartKind.Luminaire) _what.Push((within.Kind, within.Id, within.Role, within.Opening, value));
-                else if (_luminaires.Contains(luminaire)) _what.Push((PhotoPartKind.Luminaire, luminaire, PhotoRole.Object, 0, value));
+                if (within.Kind == PhotoPartKind.Luminaire) _what.Push((within.Kind, within.Id, within.Role, within.Opening, value, number));
+                else if (_luminaires.Contains(luminaire)) _what.Push((PhotoPartKind.Luminaire, luminaire, PhotoRole.Object, 0, value, number));
                 else if (role == PhotoRole.Opening || within.Role == PhotoRole.Opening)
-                    _what.Push((PhotoPartKind.Other, "", PhotoRole.Opening, within.Role == PhotoRole.Opening ? within.Opening : ++_openings, value));
-                else _what.Push((role == PhotoRole.Object ? PhotoPartKind.Other : PhotoPartKind.RoomSurface, "", role, 0, value));
+                    _what.Push((PhotoPartKind.Other, "", PhotoRole.Opening, within.Role == PhotoRole.Opening ? within.Opening : ++_openings, value, number));
+                else _what.Push((role == PhotoRole.Object ? PhotoPartKind.Other : PhotoPartKind.RoomSurface, "", role, 0, value, number));
                 return RenderNodeAction.Proceed;
+            }
+
+            static readonly string[] IfcNames = { "IfcExportAs", "Export to IFC As", "Export Type to IFC As", "IfcEntity", "IFC Entity", "ClassificationCode" };
+            readonly Dictionary<(string, ElementId, string), bool> _types = new Dictionary<(string, ElementId, string), bool>();
+
+            /// <summary>Whether an element was an object of this class in an IFC file: a linked one says it on the element or on its type.</summary>
+            bool IsIfc(Element element, string ifcClass)
+            {
+                bool Says(Element e) => e != null && (IfcNames.Select(n => e.LookupParameter(n)).Any(p => Has(p)) ||
+                    Has(e.get_Parameter(BuiltInParameter.IFC_EXPORT_ELEMENT_AS)) || Has(e.get_Parameter(BuiltInParameter.IFC_EXPORT_ELEMENT_TYPE_AS)));
+                bool Has(Parameter p) => p != null && p.HasValue && ((p.StorageType == StorageType.String ? p.AsString() : p.AsValueString()) ?? "").IndexOf(ifcClass, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (Says(element)) return true;
+                ElementId type = element.GetTypeId();
+                if (type == ElementId.InvalidElementId) return false;
+                var key = (_links.Count + "|" + _docs.Peek().PathName + "|" + _docs.Peek().Title, type, ifcClass);
+                if (!_types.TryGetValue(key, out bool says)) _types[key] = says = Says(_docs.Peek().GetElement(type));
+                return says;
             }
 
             bool IsWanted(Element element, PhotoRole role)
@@ -140,6 +174,17 @@ namespace LightCalcs.Revit
                 { (int)BuiltInCategory.OST_Doors, PhotoRole.Opening }, { (int)BuiltInCategory.OST_Windows, PhotoRole.Opening },
                 { (int)BuiltInCategory.OST_CurtainWallPanels, PhotoRole.Opening }, { (int)BuiltInCategory.OST_CurtainWallMullions, PhotoRole.Opening }
             };
+
+            // Never a part of the building, however it lies at a wall or a ceiling
+            static readonly HashSet<int> Things = new HashSet<int>(new[]
+            {
+                BuiltInCategory.OST_Furniture, BuiltInCategory.OST_FurnitureSystems, BuiltInCategory.OST_Casework, BuiltInCategory.OST_PlumbingFixtures, BuiltInCategory.OST_Sprinklers,
+                BuiltInCategory.OST_LightingFixtures, BuiltInCategory.OST_LightingDevices, BuiltInCategory.OST_ElectricalFixtures, BuiltInCategory.OST_ElectricalEquipment, BuiltInCategory.OST_DataDevices,
+                BuiltInCategory.OST_FireAlarmDevices, BuiltInCategory.OST_SecurityDevices, BuiltInCategory.OST_CommunicationDevices, BuiltInCategory.OST_NurseCallDevices, BuiltInCategory.OST_TelephoneDevices,
+                BuiltInCategory.OST_MechanicalEquipment, BuiltInCategory.OST_DuctTerminal, BuiltInCategory.OST_DuctCurves, BuiltInCategory.OST_DuctFitting, BuiltInCategory.OST_DuctAccessory, BuiltInCategory.OST_FlexDuctCurves,
+                BuiltInCategory.OST_PipeCurves, BuiltInCategory.OST_PipeFitting, BuiltInCategory.OST_PipeAccessory, BuiltInCategory.OST_FlexPipeCurves,
+                BuiltInCategory.OST_CableTray, BuiltInCategory.OST_CableTrayFitting, BuiltInCategory.OST_Conduit, BuiltInCategory.OST_ConduitFitting
+            }.Select(c => (int)c));
 
             // Revit does not say whether this comes for a skipped element, which is not on the stack
             public void OnElementEnd(ElementId id) { if (_what.Count > 1 && _what.Peek().Element == RevitCompat.GetIdValue(id)) _what.Pop(); }
@@ -223,11 +268,11 @@ namespace LightCalcs.Revit
 
             public void OnPolymesh(PolymeshTopology mesh)
             {
-                (PhotoPartKind kind, string id, PhotoRole role, int opening, _) = _what.Peek();
-                var key = (_material, kind, id, role, opening);
+                (PhotoPartKind kind, string id, PhotoRole role, int opening, _, int number) = _what.Peek();
+                var key = (_material, number);
                 if (!_meshes.TryGetValue(key, out PhotoMesh m))
                 {
-                    _meshes[key] = m = new PhotoMesh { Material = _material, Kind = kind, LuminaireKey = id, Role = role, Opening = opening };
+                    _meshes[key] = m = new PhotoMesh { Material = _material, Kind = kind, LuminaireKey = id, Role = role, Opening = opening, Element = number, IsThing = _things.Contains(number) };
                     Model.Meshes.Add(m);
                 }
                 int first = m.Points.Count;
