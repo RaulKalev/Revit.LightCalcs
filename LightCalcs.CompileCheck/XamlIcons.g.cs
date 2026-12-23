@@ -36,6 +36,7 @@ namespace LightCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.FloorPlan,
             MaterialDesignThemes.Wpf.PackIconKind.FolderOpenOutline,
             MaterialDesignThemes.Wpf.PackIconKind.Human,
+            MaterialDesignThemes.Wpf.PackIconKind.ImageMultipleOutline,
             MaterialDesignThemes.Wpf.PackIconKind.ImagePlusOutline,
             MaterialDesignThemes.Wpf.PackIconKind.InformationOutline,
             MaterialDesignThemes.Wpf.PackIconKind.KeyboardOutline,

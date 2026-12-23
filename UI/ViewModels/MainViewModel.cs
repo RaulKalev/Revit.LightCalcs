@@ -273,6 +273,7 @@ namespace LightCalcs.UI.ViewModels
             ApplyArea(_project.ActiveArea);
             RefreshAreaItems();
             OnPropertyChanged(nameof(ProjectName));
+            PhotosChanged?.Invoke();
             FollowTypeFiles();
         }
 
@@ -754,7 +755,9 @@ namespace LightCalcs.UI.ViewModels
 
         private void ReplaceProject(LightCalcsProject project)
         {
+            project.KeepPhotosOf(_project);
             _project = project;
+            PhotosChanged?.Invoke();
             ApplyArea(_project.ActiveArea);
             ProjectStore.Save(_project);
             RefreshAreaItems();
@@ -782,8 +785,10 @@ namespace LightCalcs.UI.ViewModels
             _project.ProjectInfo.Images.Add(new Report.ReportImage { Path = path, Caption = caption + when });
             _project.ReportOptions.IncludeImages = true;
             SaveProject();
-            return "Added to the report's pictures" + (_project.ReportOptions.Layout == Report.ReportLayout.RoomByRoom ? "." : " (shown in the room-by-room report).");
+            return AddedToReport;
         }
+
+        private string AddedToReport => "Added to the report's pictures" + (_project.ReportOptions.Layout == Report.ReportLayout.RoomByRoom ? "." : " (shown in the room-by-room report).");
 
         /// <summary>The keys of all luminaires of the shown area, also of types that are not ticked: the 3D view tells them from the calculated ones.</summary>
         public List<string> AreaLuminaireKeys() => LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Select(i => i.Key).ToList();

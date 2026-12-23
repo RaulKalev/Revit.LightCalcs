@@ -28,6 +28,8 @@ namespace LightCalcs.UI
         public string Language { get; set; } = "en";
         /// <summary>The keyboard shortcuts the user changed, by action (<see cref="Shortcuts.ShortcutMap"/>).</summary>
         public Dictionary<string, string> Shortcuts { get; set; }
+        /// <summary>How photorealistic pictures are made on this computer, in every project.</summary>
+        public Rendering.PhotoSettings Photo { get; set; } = new Rendering.PhotoSettings();
     }
 
     /// <summary>
@@ -267,6 +269,7 @@ namespace LightCalcs.UI
             {
                 Preferences = new UiPreferences();
             }
+            Preferences.Photo = Rendering.PhotoSettings.Usable(Preferences.Photo);
         }
 
         public void Save()

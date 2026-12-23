@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using LightCalcs.Rendering;
 using LightCalcs.UI.Language;
 using LightCalcs.UI.Shortcuts;
 using MaterialDesignThemes.Wpf;
@@ -46,6 +49,7 @@ namespace LightCalcs.UI
 
             ShowLanguage();
             ThemeCombo.SelectedIndex = _theme.IsDarkMode ? 0 : 1;
+            ShowPhoto();
             foreach (ShortcutAction a in ShortcutMap.Actions) AddRow(a);
             ShowKeys(null);
             PreviewKeyDown += OnPreviewKeyDown;
@@ -64,6 +68,7 @@ namespace LightCalcs.UI
             if (!_isReady) return;                               // while the window is being made
             ShowKeys(null);
             Show(NavGeneral, GeneralPage);
+            Show(NavPhoto, PhotoPage);
             Show(NavKeys, KeysPage);
             Show(NavSceneKeys, SceneKeysPage);
             Show(NavCard, CardPage);
@@ -107,6 +112,38 @@ namespace LightCalcs.UI
         }
 
         private void CardTest_Click(object sender, RoutedEventArgs e) => new CardTestWindow { Owner = this }.ShowDialog();
+
+        // ------------------------------------------------------------------ photorealistic pictures
+
+        private void ShowPhoto()
+        {
+            PhotoSettings p = _theme.Preferences.Photo;
+            Choose(PhotoSizeCombo, p.LongSidePx);
+            Choose(PhotoShapeCombo, (int)p.Shape);
+            Choose(PhotoQualityCombo, p.Samples);
+            Choose(PhotoBrightnessCombo, p.BrightnessStops);
+            Choose(PhotoFormatCombo, (int)p.Format);
+            Choose(PhotoDeviceCombo, (int)p.Device);
+        }
+
+        private static void Choose(ComboBox combo, double value) =>
+            combo.SelectedItem = combo.Items.OfType<ComboBoxItem>().OrderBy(i => Math.Abs(ValueOf(i) - value)).First();
+
+        /// <summary>The value behind a choice: its Tag.</summary>
+        private static double ValueOf(object item) => double.Parse((string)((ComboBoxItem)item).Tag, CultureInfo.InvariantCulture);
+
+        private void Photo_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isReady) return;
+            PhotoSettings p = _theme.Preferences.Photo;          // the 3D view reads the same object
+            p.LongSidePx = (int)ValueOf(PhotoSizeCombo.SelectedItem);
+            p.Shape = (PhotoShape)(int)ValueOf(PhotoShapeCombo.SelectedItem);
+            p.Samples = (int)ValueOf(PhotoQualityCombo.SelectedItem);
+            p.BrightnessStops = ValueOf(PhotoBrightnessCombo.SelectedItem);
+            p.Format = (PhotoFormat)(int)ValueOf(PhotoFormatCombo.SelectedItem);
+            p.Device = (PhotoDevice)(int)ValueOf(PhotoDeviceCombo.SelectedItem);
+            _theme.Save();
+        }
 
         // ------------------------------------------------------------------ shortcuts
 

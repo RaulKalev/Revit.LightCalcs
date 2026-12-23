@@ -129,6 +129,8 @@ namespace LightCalcs.UI
             };
             if (!string.IsNullOrEmpty(current) && Directory.Exists(Path.GetDirectoryName(current)))
                 dialog.InitialDirectory = Path.GetDirectoryName(current);
+            else if (_vm.Main.HasPhotoFolder)
+                dialog.InitialDirectory = _vm.Main.PhotoFolder;
             return dialog.ShowDialog(this) == true ? dialog.FileNames : new string[0];
         }
 

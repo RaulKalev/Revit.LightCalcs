@@ -186,6 +186,8 @@ namespace LightCalcs.UI.ViewModels
             _previewTimer.Tick += (s, e) => { _previewTimer.Stop(); BuildPreview(); };
             _main.PropertyChanged += OnMainChanged;
 
+            Gallery = new PhotoGalleryViewModel(main);
+            _main.PhotosChanged += OnPhotosChanged;
             foreach (ReportImage image in Info.Images) Pictures.Add(new ReportPictureRow(image));
             ReloadAreas();
             _loading = false;
@@ -220,12 +222,30 @@ namespace LightCalcs.UI.ViewModels
             {
                 Info.CoverImagePath = value ?? "";
                 OnPropertyChanged(nameof(CoverImagePath));
+                Gallery.Read();
                 OnOptionChanged();
             }
         }
 
         /// <summary>The pictures of the report's picture pages, in order.</summary>
         public ObservableCollection<ReportPictureRow> Pictures { get; } = new ObservableCollection<ReportPictureRow>();
+
+        /// <summary>The project's photorealistic pictures, to tick for the report.</summary>
+        public PhotoGalleryViewModel Gallery { get; }
+
+        /// <summary>A photorealistic picture was ticked or unticked: the picture rows and the cover follow the project.</summary>
+        private void OnPhotosChanged()
+        {
+            List<ReportPictureRow> rows = Info.Images.Select(i => Pictures.FirstOrDefault(p => p.Image == i) ?? new ReportPictureRow(i)).ToList();
+            if (!rows.SequenceEqual(Pictures))
+            {
+                Pictures.Clear();
+                foreach (ReportPictureRow row in rows) Pictures.Add(row);
+            }
+            OnPropertyChanged(nameof(CoverImagePath));
+            OnPropertyChanged(nameof(Options));
+            RequestPreview();
+        }
 
         public void AddPictures(IEnumerable<string> paths)
         {
@@ -235,6 +255,7 @@ namespace LightCalcs.UI.ViewModels
                 Info.Images.Add(image);
                 Pictures.Add(new ReportPictureRow(image));
             }
+            Gallery.Read();
             OnOptionChanged();
         }
 
@@ -242,6 +263,7 @@ namespace LightCalcs.UI.ViewModels
         {
             Info.Images.Remove(row.Image);
             Pictures.Remove(row);
+            Gallery.Read();
             OnOptionChanged();
         }
 
@@ -579,6 +601,8 @@ namespace LightCalcs.UI.ViewModels
             _previewTimer.Stop();
             _previewCts?.Cancel();
             _main.PropertyChanged -= OnMainChanged;
+            _main.PhotosChanged -= OnPhotosChanged;
+            Gallery.Dispose();
             _painter?.Dispose();
             _painter = null;
             _main.SaveProject();
