@@ -5,7 +5,7 @@ Drives LightCalcs without its window, for an AI agent through the revit_mcp conn
 tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a run's settings and its area),
 `AutomationJob` (the running calculation), `AutomationResults` (values and verdicts), `AutomationLightFile` (a type's light file) and
 `AutomationTrialRequest` / `AutomationTrial` (layouts that are not in the model), `AutomationReportRequest` / `AutomationReport` (the PDF),
-`AutomationDrawing` (results in a plan view) `AutomationZones` (escape routes and open areas) and `AutomationTaskAreas` (task areas and room types).
+`AutomationDrawing` (results in a plan view) `AutomationZones` (escape routes, open areas and high-risk task areas) and `AutomationTaskAreas` (task areas and room types).
 
 ## Calling it
 
@@ -35,7 +35,8 @@ light file of a type; `report` writes a file; the others only read. Version 2 ad
 version 3 added `setLightFile`; version 4 added `tryLayout`, trials in `job` and `lastJob`, and light files for types that are loaded but not placed;
 version 5 added `report` and `draw`, and reports in `job` and `lastJob`; version 6 added `setZones`, and `zones` in `run`;
 version 7 added `listProfiles`, and room types, task areas and cylindrical, wall and ceiling values in `run`, `tryLayout`, `getResults` and `draw`;
-version 8 added `luminaireLinks` in `listRooms`, `listLuminaires`, `run` and `tryLayout`, and `linkedLuminaires` and `linkedElementIds` in the answers.
+version 8 added `luminaireLinks` in `listRooms`, `listLuminaires`, `run` and `tryLayout`, and `linkedLuminaires` and `linkedElementIds` in the answers;
+version 9 added the zone kind `HighRiskTaskArea` with `heightM` and `taskLx`.
 
 A type without a light file chosen in LightCalcs uses the one its shared parameters name in the model (`LightCalcs_Valgusfail`), when it is on this
 computer. `setLightFile` does not write these parameters; the window's *Save on types* does.
@@ -97,7 +98,7 @@ calculated by the window's code, and the area is saved, so the window shows it a
 | `luminaireLinks` | The linked models whose luminaires in the rooms take part from now on. Missing: an area keeps its choice, a new one takes the open model's only, and `notes` tells what the links hold. The user chooses: the same luminaire is often in both models and would light twice. Refused for an area drawn from lines. |
 | `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. An area calculated for its other lighting for the first time starts with the types the first one leaves out, when it leaves some out; `types` and `notes` tell. |
 | `withoutVerdict` | The user agreed to values without a pass or fail. |
-| `zones` | Emergency only: escape routes and open areas to add or change, as in `setZones`. |
+| `zones` | Emergency only: escape routes, open areas and high-risk task areas to add or change, as in `setZones`. |
 
 Refused, with nothing saved: an open window, a job still running, an unknown field, a value out of the window's range, a
 room that is gone, and whatever would stop the run in the window. What only the user can decide comes back in one answer:
@@ -156,7 +157,7 @@ warnings, a direction to check, and that the type counts as ceiling-mounted). Th
 
 ### `setZones`
 
-Adds escape routes and open areas to an area, changes or removes them, or, with neither `zones` nor `remove`, only gives those it has.
+Adds escape routes, open areas and high-risk task areas to an area, changes or removes them, or, with neither `zones` nor `remove`, only gives those it has.
 Both of the area's lightings share them; emergency lighting is judged on them by EN 1838. Calculate the area afterwards. To calculate
 rooms with their zones in one step, give `zones` to `run`.
 
@@ -169,16 +170,18 @@ rooms with their zones in one step, give `zones` to `run`.
 | Zone field | |
 |---|---|
 | `name` | A zone of this name in the area is changed and keeps what is not given; another name adds a zone. Missing: the room's name, else "Escape route 1" and so on. |
-| `kind` | `EscapeRoute` or `OpenArea`. Required for a new zone. Places and equipment are added in the window; they can be read and removed here. |
+| `kind` | `EscapeRoute`, `OpenArea` or `HighRiskTaskArea`. Required for a new zone. Places and equipment are added in the window; they can be read and removed here. |
 | `room` | An open area that covers one of the area's rooms (key, number, "number name" or name) and follows it. A room is one open area: a second one under another name is refused. |
-| `points` | Instead: `[{"x": 1.5, "y": 2}]`, along the middle of a route (2 or more) or around an open area (3 or more). In m, in the model's internal coordinates, as `rooms` gives the outlines. |
-| `lineIds` | Instead: element ids of detail or model lines along the middle of a route, joined end to end, or closed around an open area. The shape is copied, so the lines can go afterwards. |
+| `points` | Instead: `[{"x": 1.5, "y": 2}]`, along the middle of a route (2 or more) or around an open or high-risk area (3 or more). In m, in the model's internal coordinates, as `rooms` gives the outlines. |
+| `lineIds` | Instead: element ids of detail or model lines along the middle of a route, joined end to end, or closed around an open or high-risk area. The shape is copied, so the lines can go afterwards. |
 | `widthM` | The route's width, 0.1-100. Required for a route, never assumed: how much of it is judged depends on it. |
+| `heightM` | Height of a high-risk task area's working surface above the floor, 0-10. Required for one, never assumed. |
+| `taskLx` | The average illuminance the task of a high-risk area needs in normal lighting (EN 12464-1), 1-100000. Required for one, never assumed: the limit of EN 1838 is 10 % of it, at least 15 lx. |
 
 Refused, with nothing saved: an open window or a running job, a shape that is wholly outside the area's rooms or too small for a calculation
-point, and a width that is not known (`missing`). Reading works with the window open.
+point, and a width, height or `taskLx` that is not known (`missing`). Reading works with the window open.
 
-Returns `zones` (`name`, `kind`, `source`, `points`, `widthM`, `lengthM` and `judgedWidthM` or `areaM2`, `calculationPoints`, `outsideTheRooms`: how many
+Returns `zones` (`name`, `kind`, `source`, `points`, `widthM`, `lengthM` and `judgedWidthM` or `areaM2`, `heightM`, `taskLx`, `calculationPoints`, `outsideTheRooms`: how many
 of these lie outside), `rooms` with their `outline`, `added`, `changed`, `removed`, `emergencyResults`, `areasToCalculateAgain` and `notes`.
 
 ### `tryLayout`

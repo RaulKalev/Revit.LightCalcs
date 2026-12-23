@@ -400,7 +400,8 @@ namespace LightCalcs.Tests
             Not(ZoneNotAssessedReason.NoMaintenanceFactor, En1838.Assess(Result(ZoneKind.EscapeRoute, 5, 6), null));
             Not(ZoneNotAssessedReason.NoValues, En1838.Assess(Result(ZoneKind.EscapeRoute), 1));
             Not(ZoneNotAssessedReason.NoValues, En1838.Assess(Result(ZoneKind.EscapeRoute, 5, double.NaN), 1));
-            Not(ZoneNotAssessedReason.NoRule, En1838.Assess(Result(ZoneKind.HighRiskTaskArea, 5, 6), 1));
+            Not(ZoneNotAssessedReason.NoRule, En1838.Assess(Result(ZoneKind.General, 5, 6), 1));
+            Not(ZoneNotAssessedReason.NoTaskIlluminance, En1838.Assess(Result(ZoneKind.HighRiskTaskArea, 50, 60), 1));
         }
 
         [Fact]
@@ -496,6 +497,78 @@ namespace LightCalcs.Tests
             var row = new LightCalcs.UI.ViewModels.ZoneViewModel(input.Zones[0]) { Assessment = z };
             Assert.Contains("955 cd (at most 900 at 2.80 m, cl. 5.1.3). Over the limit: 1 luminaire,", row.VerdictDetail);
             Assert.Contains("can go dark", row.VerdictDetail);
+        }
+
+        // ---- high-risk task areas (5.3) ----------------------------------------------------------------------------
+
+        static CalculationZone Risk(double? height, double? lx, params (double X, double Y)[] outline) =>
+            new CalculationZone { Name = "Saw", Kind = ZoneKind.HighRiskTaskArea, TaskHeightM = height, TaskLx = lx, Outline = L(outline) };
+
+        [Theory]
+        [InlineData(100, 15, 150, RoomOutcome.Pass)]      // 10 % would be 10 lx, but never under 15
+        [InlineData(100, 14.99, 100, RoomOutcome.Fail)]
+        [InlineData(500, 50, 500, RoomOutcome.Pass)]
+        [InlineData(500, 49.9, 400, RoomOutcome.Fail)]
+        [InlineData(500, 50, 500.6, RoomOutcome.Fail)]    // max : min over 10
+        public void Verdict_HighRiskAreaNeedsATenthOfItsTask(double task, double min, double max, RoomOutcome expected)
+        {
+            ZoneResult z = Result(ZoneKind.HighRiskTaskArea, min, max);
+            z.TaskLx = task;
+            ZoneAssessment a = En1838.Assess(z, 0.8);
+            Assert.Equal(expected, a.Outcome);
+            Assert.Equal(("5.3.2", "5.3.3", Math.Max(15, task / 10)), (a.Minimum.Clause, a.MaxToMin.Clause, a.Minimum.Limit));
+            Assert.Null(a.SecondLuminaire);
+
+            z.Luminaires.Add(new ZoneLuminaire { HeightM = 2.8, MaxIntensityCd = 1800 });
+            a = En1838.Assess(z, 0.8);
+            Assert.True(a.Glare.Passed && a.Glare.Limit == 1800 && a.Glare.Clause == "5.3.4");
+            z.Luminaires[0].MaxIntensityCd = 1801;
+            Assert.Equal(RoomOutcome.Fail, En1838.Assess(z, 0.8).Outcome);
+        }
+
+        [Fact]
+        public void HighRiskArea_IsCalculatedWhole_AtTheHeightOfTheWork()
+        {
+            // Along the wall x = 0: the points keep off it
+            List<RoomPolygon> room = Room((0, 0), (6, 0), (6, 6), (0, 6));
+            ZonePointSet s = ZoneGeometry.Points(Risk(0.8, 500, (0, 1), (2, 1), (2, 2), (0, 2)), room);
+            Assert.Equal(new List<Vec2>(s.Points.Select(p => new Vec2(p.Position.X, p.Position.Y))), TaskAreaGeometry.Cells(L((0, 1), (2, 1), (2, 2), (0, 2))));
+            Assert.All(s.Points, p => Assert.Equal(3.8, p.Position.Z, 9));
+            Assert.InRange(s.Points.Min(p => p.Position.X), 0.05, 0.125);
+            Assert.InRange(s.Points.Max(p => p.Position.Y), 1.875, 1.95);
+            Assert.Equal(0, s.OutsideCount);
+            Assert.All(ZoneGeometry.Points(Risk(0, 500, (1, 1), (2, 1), (2, 2)), room).Points, p => Assert.Equal(3.0, p.Position.Z, 9));
+            Assert.Empty(ZoneGeometry.Points(Risk(null, 500, (1, 1), (2, 1), (2, 2)), room).Points);
+
+            ZoneResult r = Run(Job(0.5, Risk(0.8, 500, (2.5, 2.5), (3.5, 2.5), (3.5, 3.5), (2.5, 3.5)))).ZoneResults.Single();
+            Assert.Equal(0.5 * 31.831 / 4, r.Summary.Max, 0.02);
+            Assert.Equal((0.8, 500.0), (r.HeightM, r.TaskLx!.Value));
+            Assert.Equal(2.8, r.Luminaires.Single().HeightM, 6);                  // above the floor, not above the work
+        }
+
+        [Fact]
+        public void HighRiskArea_AsksForItsHeightAndLux()
+        {
+            (double, double)[] at = { (1, 1), (2, 1), (2, 2), (1, 2) };
+            Assert.Equal(2, Checklist(0.8, Risk(null, null, at)).Count);
+            Assert.Contains("the task's lux", Assert.Single(Checklist(0.8, Risk(0.8, null, at))).Title);
+            Assert.True(Assert.Single(Checklist(0.8, Risk(0, 300, at))).IsOk);
+
+            var row = new LightCalcs.UI.ViewModels.ZoneViewModel(Risk(null, null, at));
+            Assert.Null(row.ZoneHeight);
+            row.ZoneHeight = 0;
+            row.TaskLux = 300;
+            row.TaskLux = -5;                                                     // no lux value: keeps the last
+            Assert.Equal((0.0, 300.0), (row.GetZone().TaskHeightM!.Value, row.GetZone().TaskLx!.Value));
+
+            var a = new AnalysisArea { Zones = { row.GetZone() } };
+            string before = AreaFingerprint.Compute(a);
+            a.Zones[0].TaskLx = 500;
+            string after = AreaFingerprint.Compute(a);
+            Assert.NotEqual(before, after);
+            a.Zones[0].TaskHeightM = 1;
+            Assert.NotEqual(after, AreaFingerprint.Compute(a));
+            Assert.Equal((1.0, 500.0), (a.DeepCopy().Zones[0].TaskHeightM!.Value, a.DeepCopy().Zones[0].TaskLx!.Value));
         }
 
         // ---- places and equipment (4.2) ----------------------------------------------------------------------------
@@ -595,14 +668,14 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
-        public void EquipmentHeight_IsPartOfTheFingerprint_AndAnEdit()
+        public void ZoneHeight_IsPartOfTheFingerprint_AndAnEdit()
         {
             var area = new AnalysisArea { Zones = { Equipment(1.5, 3, 4, 0, -1) } };
             string before = AreaFingerprint.Compute(area);
             var row = new LightCalcs.UI.ViewModels.ZoneViewModel(area.Zones[0]);
             var changed = new List<string>();
             row.PropertyChanged += (s, e) => changed.Add(e.PropertyName);
-            row.EquipmentHeight = 1.2;
+            row.ZoneHeight = 1.2;
             Assert.NotEqual(before, AreaFingerprint.Compute(area));
             Assert.Contains(changed, LightCalcs.UI.ViewModels.ZoneViewModel.IsEdit);
         }

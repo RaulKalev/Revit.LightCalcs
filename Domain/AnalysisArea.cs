@@ -47,7 +47,7 @@ namespace LightCalcs.Domain
         public NormalLighting Normal { get; set; } = new NormalLighting();
 
         /// <summary>
-        /// Calculation zones of the area (escape routes, open areas), edited on the Zones page; empty by default.
+        /// Calculation zones of the area (escape routes, open areas, high-risk task areas), edited on the Zones page; empty by default.
         /// </summary>
         public List<CalculationZone> Zones { get; set; } = new List<CalculationZone>();
 
@@ -421,6 +421,8 @@ namespace LightCalcs.Domain
                 if (z == null) continue;
                 sb.Append("Z:"); S(z.Kind.ToString()); N(z.WidthM);
                 if (z.HeightM > 0) { sb.Append('h'); N(z.HeightM); }
+                if (z.TaskHeightM is double work) { sb.Append('t'); N(work); }
+                if (z.TaskLx is double lx) { sb.Append('l'); N(lx); }
                 sb.Append('o'); foreach (Vec2 v in z.Outline ?? new List<Vec2>()) P(v);
                 sb.Append('c'); foreach (Vec2 v in z.CentreLine ?? new List<Vec2>()) P(v);
             }

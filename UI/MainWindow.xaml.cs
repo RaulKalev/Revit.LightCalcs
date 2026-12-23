@@ -138,7 +138,7 @@ namespace LightCalcs.UI
             {
                 case LightCalcsPage.Model: return "Linked model, room boundary and walls";
                 case LightCalcsPage.Luminaires: return "Picked luminaires and their type settings";
-                case LightCalcsPage.Zones: return "Escape routes, open areas and task areas";
+                case LightCalcsPage.Zones: return "Escape routes, open areas, high-risk areas and task areas";
                 case LightCalcsPage.Grid: return "What is calculated, the grid and the display";
                 case LightCalcsPage.Layout: return "Find and place the luminaires of a room";
                 case LightCalcsPage.Run: return "Run the calculation";
@@ -485,6 +485,8 @@ namespace LightCalcs.UI
 
         private void AddOpenAreaLines_Click(object sender, RoutedEventArgs e) =>
             _vm.AddOpenAreaFromLines(() => Hide(), () => { Show(); Activate(); });
+
+        private void AddHighRisk_Click(object sender, RoutedEventArgs e) => _vm.AddHighRiskAreas(() => Hide(), () => { Show(); Activate(); });
 
         private void AddPlaces_Click(object sender, RoutedEventArgs e) => _vm.AddPlaces(() => Hide(), () => { Show(); Activate(); });
 

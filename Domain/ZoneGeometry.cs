@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LightCalcs.Domain
 {
-    /// <summary>The calculation points of one zone, on the floor. Kept apart from the room grid, which is uniform.</summary>
+    /// <summary>The calculation points of one zone, on the floor or at the height of the work. Kept apart from the room grid, which is uniform.</summary>
     public class ZonePointSet
     {
         public string ZoneId { get; set; } = "";
@@ -23,7 +23,9 @@ namespace LightCalcs.Domain
     /// <summary>
     /// The part of a zone that EN 1838:2024 evaluates, and the calculation points on it. An escape route up to 2 m wide is
     /// evaluated without a quarter of its width along each side, a wider one without 0.5 m along each side; an open area
-    /// without a 0.5 m border. The points reach the edges of the evaluated part, where the lowest values are.
+    /// without a 0.5 m border. The points reach the edges of the evaluated part, where the lowest values are. A high-risk task
+    /// area is evaluated whole, at the height of the work, with points in the middle of equal cells as on the task areas of normal
+    /// lighting: a machine often stands against a wall, and a point on its edge would lie in the wall.
     /// </summary>
     public static class ZoneGeometry
     {
@@ -45,11 +47,12 @@ namespace LightCalcs.Domain
         public static double EvaluatedHalfWidth(double widthM) =>
             widthM <= 0 ? 0 : widthM <= WideRouteM ? widthM / 4 : widthM / 2 - BorderM;
 
-        /// <summary>Whether the zone has what it needs to be evaluated (a route: a line and a width; an area: an outline).</summary>
+        /// <summary>Whether the zone has what it needs to be evaluated (a route: a line and a width; an area: an outline; a high-risk one its height too).</summary>
         public static bool IsComplete(CalculationZone z) =>
             z != null && (z.Kind == ZoneKind.Place ? z.CentreLine?.Count > 0
                 : z.Kind == ZoneKind.Equipment ? z.HeightM > 0 && Clean(z.CentreLine, false).Count >= 2
                 : z.Kind == ZoneKind.EscapeRoute ? z.WidthM > 0 && Clean(z.CentreLine, false).Count >= 2
+                : z.Kind == ZoneKind.HighRiskTaskArea && z.TaskHeightM == null ? false
                 : Clean(z.Outline, true).Count >= 3);
 
         /// <summary>
@@ -129,17 +132,22 @@ namespace LightCalcs.Domain
                 double half = EvaluatedHalfWidth(zone.WidthM);
                 for (int i = 1; i < line.Count; i++) foreach (Vec2 p in Band(line, i, half)) Add(p);
             }
+            else if (zone.Kind == ZoneKind.HighRiskTaskArea)
+            {
+                foreach (Vec2 p in TaskAreaGeometry.Cells(Clean(zone.Outline, true))) Add(p);
+            }
             else
             {
                 foreach (Vec2 p in Core(Clean(zone.Outline, true))) Add(p);
             }
 
+            double above = zone.Kind == ZoneKind.HighRiskTaskArea ? zone.TaskHeightM ?? 0 : 0;
             foreach (Vec2 p in plan)
             {
                 int room = RoomAt(rooms, p, out bool outside);
                 if (outside) set.OutsideCount++;
                 double floor = room >= 0 ? rooms[room].FloorElevationM : 0;
-                set.Points.Add(new ReceiverPoint(new Vec3(p.X, p.Y, floor), set.Points.Count) { RoomIndex = room });
+                set.Points.Add(new ReceiverPoint(new Vec3(p.X, p.Y, floor + above), set.Points.Count) { RoomIndex = room });
             }
             return set;
         }

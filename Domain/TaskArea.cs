@@ -75,24 +75,15 @@ namespace LightCalcs.Domain
             var self = new RoomPolygon { Vertices = area.Outline };
             List<RoomPolygon> others = (all ?? new List<TaskArea>()).Where(o => o != null && o.Id != area.Id && AreaM2(o) > 1e-4)
                 .Select(o => new RoomPolygon { Vertices = o.Outline }).ToList();
-            Vec2 u = LongestSide(area.Outline), v = new Vec2(-u.Y, u.X);
-            double u0 = area.Outline.Min(p => Vec2.Dot(p, u)), v0 = area.Outline.Min(p => Vec2.Dot(p, v));
-            double lu = area.Outline.Max(p => Vec2.Dot(p, u)) - u0, lv = area.Outline.Max(p => Vec2.Dot(p, v)) - v0;
-            double spacing = Math.Min(SpacingM, NormalLighting.LargestGridSpacingM(lu, lv));
-            int nu = Math.Max(2, (int)Math.Ceiling(lu / spacing - 1e-6)), nv = Math.Max(2, (int)Math.Ceiling(lv / spacing - 1e-6));
-            // The strip is divided on its own, so that whole cells fill it
-            List<double> us = Middles(lu, nu, spacing), vs = Middles(lv, nv, spacing);
             var inRoom = new List<(Vec2 At, int Room, bool Task)>();
-            foreach (double a in us)
-                foreach (double b in vs)
-                {
-                    Vec2 p = u * (u0 + a) + v * (v0 + b);
-                    bool task = self.ContainsPoint(p);
-                    if (!task && (Distance(area.Outline, p) > SurroundingM + 1e-9 || others.Any(o => o.ContainsPoint(p)))) continue;
-                    int room = -1;
-                    for (int r = 0; rooms != null && r < rooms.Count && room < 0; r++) if (rooms[r].ContainsPoint(p)) room = r;
-                    inRoom.Add((p, room, task));
-                }
+            foreach (Vec2 p in Grid(area.Outline, SurroundingM))
+            {
+                bool task = self.ContainsPoint(p);
+                if (!task && (Distance(area.Outline, p) > SurroundingM + 1e-9 || others.Any(o => o.ContainsPoint(p)))) continue;
+                int room = -1;
+                for (int r = 0; rooms != null && r < rooms.Count && room < 0; r++) if (rooms[r].ContainsPoint(p)) room = r;
+                inRoom.Add((p, room, task));
+            }
             set.RoomIndex = inRoom.Where(p => p.Task && p.Room >= 0).GroupBy(p => p.Room).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).DefaultIfEmpty(-1).First();
             foreach (var p in inRoom)
             {
@@ -100,6 +91,27 @@ namespace LightCalcs.Domain
                 else if (p.Task) set.OutsideCount++;
             }
             return set;
+        }
+
+        /// <summary>The middles of the cells that <see cref="Points"/> lays over an outline, without the strip around it.</summary>
+        public static List<Vec2> Cells(List<Vec2> outline)
+        {
+            var area = new TaskArea { Outline = outline };
+            return AreaM2(area) > 1e-4 ? Grid(area.Outline, 0).Where(new RoomPolygon { Vertices = outline }.ContainsPoint).ToList() : new List<Vec2>();
+        }
+
+        /// <summary>The middles of equal cells along the longest side of an outline's bounding rectangle, and of the strip around it.</summary>
+        static IEnumerable<Vec2> Grid(List<Vec2> outline, double stripM)
+        {
+            Vec2 u = LongestSide(outline), v = new Vec2(-u.Y, u.X);
+            double u0 = outline.Min(p => Vec2.Dot(p, u)), v0 = outline.Min(p => Vec2.Dot(p, v));
+            double lu = outline.Max(p => Vec2.Dot(p, u)) - u0, lv = outline.Max(p => Vec2.Dot(p, v)) - v0;
+            double spacing = Math.Min(SpacingM, NormalLighting.LargestGridSpacingM(lu, lv));
+            int nu = Math.Max(2, (int)Math.Ceiling(lu / spacing - 1e-6)), nv = Math.Max(2, (int)Math.Ceiling(lv / spacing - 1e-6));
+            // The strip is divided on its own, so that whole cells fill it
+            List<double> us = Middles(lu, nu, spacing, stripM), vs = Middles(lv, nv, spacing, stripM);
+            foreach (double a in us)
+                foreach (double b in vs) yield return u * (u0 + a) + v * (v0 + b);
         }
 
         /// <summary>
@@ -141,11 +153,11 @@ namespace LightCalcs.Domain
         }
 
         /// <summary>Middles of <paramref name="cells"/> cells over a length and of those of the strip before and after it.</summary>
-        static List<double> Middles(double length, int cells, double spacing)
+        static List<double> Middles(double length, int cells, double spacing, double stripM)
         {
-            int strip = (int)Math.Ceiling(SurroundingM / spacing - 1e-6);
-            double d = length / cells, s = SurroundingM / strip;
-            return Enumerable.Range(0, strip).Select(i => -SurroundingM + (i + 0.5) * s)
+            int strip = (int)Math.Ceiling(stripM / spacing - 1e-6);
+            double d = length / cells, s = strip > 0 ? stripM / strip : 0;
+            return Enumerable.Range(0, strip).Select(i => -stripM + (i + 0.5) * s)
                 .Concat(Enumerable.Range(0, cells).Select(i => (i + 0.5) * d))
                 .Concat(Enumerable.Range(0, strip).Select(i => length + (i + 0.5) * s)).ToList();
         }

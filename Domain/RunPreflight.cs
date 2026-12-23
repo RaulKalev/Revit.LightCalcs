@@ -361,11 +361,20 @@ namespace LightCalcs.Domain
                 items.Add(Warning($"{noHeight.Count} equipment point{Plural(noHeight.Count)} without a height",
                     $"Enter the height of {Names(noHeight)} above the floor. Without it the 5 lx is not checked.", "Zones"));
 
-            var sets = zones.Except(noWidth).Except(noHeight).Select(z => (Zone: z, Set: ZoneGeometry.Points(z, input.Boundary))).ToList();
+            var noSurface = zones.Where(z => z.Kind == ZoneKind.HighRiskTaskArea && z.TaskHeightM == null).ToList();
+            if (noSurface.Count > 0)
+                items.Add(Warning($"{noSurface.Count} high-risk task area{Plural(noSurface.Count)} without a height",
+                    $"Enter the height of the working surface of {Names(noSurface)} above the floor. Without it the area is not calculated.", "Zones"));
+            var noTask = zones.Where(z => z.Kind == ZoneKind.HighRiskTaskArea && z.TaskLx == null).ToList();
+            if (noTask.Count > 0)
+                items.Add(Warning($"{noTask.Count} high-risk task area{Plural(noTask.Count)} without the task's lux",
+                    $"Enter what the task of {Names(noTask)} needs in normal lighting. The limit of EN 1838 is 10 % of it, at least 15 lx.", "Zones"));
+
+            var sets = zones.Except(noWidth).Except(noHeight).Except(noSurface).Select(z => (Zone: z, Set: ZoneGeometry.Points(z, input.Boundary))).ToList();
             var empty = sets.Where(x => x.Set.Points.Count == 0).Select(x => x.Zone).ToList();
             if (empty.Count > 0)
                 items.Add(Warning($"{empty.Count} zone{Plural(empty.Count)} without calculation points",
-                    $"{Names(empty)}: nothing is left inside the {ZoneGeometry.BorderM:0.0} m border. Check the outline.", "Zones"));
+                    empty.All(z => z.Kind == ZoneKind.HighRiskTaskArea) ? $"{Names(empty)}: the outline encloses nothing. Check it." : $"{Names(empty)}: nothing is left inside the {ZoneGeometry.BorderM:0.0} m border. Check the outline.", "Zones"));
             var outside = sets.Where(x => x.Set.OutsideCount > 0).Select(x => x.Zone).ToList();
             if (hasBoundary && outside.Count > 0)
                 items.Add(Warning($"{outside.Count} zone{Plural(outside.Count)} partly outside the boundary",

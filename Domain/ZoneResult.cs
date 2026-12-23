@@ -27,7 +27,7 @@ namespace LightCalcs.Domain
     {
         public string ZoneId { get; set; } = "";
 
-        /// <summary>Illuminance (lx) on the floor, or on the vertical surface of equipment, at the points of the zone's <see cref="ZonePointSet"/>, in its order.</summary>
+        /// <summary>Illuminance (lx) on the floor, on the working surface of a high-risk task area or on the vertical surface of equipment, at the points of the zone's <see cref="ZonePointSet"/>, in its order.</summary>
         public double[] Values { get; set; } = new double[0];
 
         /// <summary>
@@ -53,8 +53,11 @@ namespace LightCalcs.Domain
         /// <summary>Width of an escape route, metres; 0 for areas.</summary>
         public double WidthM { get; set; }
 
-        /// <summary>Height of equipment above the floor, metres; 0 for the others.</summary>
+        /// <summary>Height of equipment or of a high-risk task area's working surface above the floor, metres; 0 for the others.</summary>
         public double HeightM { get; set; }
+
+        /// <summary>What the task of a high-risk area needs in normal lighting, lx; null when it was not entered, and for the others.</summary>
+        public double? TaskLx { get; set; }
 
         /// <summary>
         /// For a place or equipment: the nearest luminaire that lights it and how far it is in plan, metres. Null and NaN
@@ -95,7 +98,8 @@ namespace LightCalcs.Domain
             Name = zone.Name;
             Kind = zone.Kind;
             WidthM = zone.Kind == ZoneKind.EscapeRoute ? zone.WidthM : 0;
-            HeightM = zone.Kind == ZoneKind.Equipment ? zone.HeightM : 0;
+            HeightM = zone.Kind == ZoneKind.Equipment ? zone.HeightM : zone.Kind == ZoneKind.HighRiskTaskArea ? zone.TaskHeightM ?? 0 : 0;
+            TaskLx = zone.Kind == ZoneKind.HighRiskTaskArea ? zone.TaskLx : null;
             OutsideCount = set.OutsideCount;
             Nearest = null;
             NearestM = double.NaN;

@@ -168,6 +168,18 @@ namespace LightCalcs.Report
                 ? "Alades, kus hooldetegurit pole märgitud, on väärtused uue paigaldise omad."
                 : "Where an area names no maintenance factor, its values are those of a new installation.";
 
+            ZonesHeadingHighRisk = et ? "Evakuatsiooniteed, avatud alad ja ohtlikud tööpiirkonnad (EN 1838)" : "Escape routes, open areas and high-risk task areas (EN 1838)";
+            HighRiskArea = et ? "Ohtlik tööpiirkond" : "High-risk task area";
+            HighRiskNote = et
+                ? "Ohtlik tööpiirkond: valgustustihedus kogu tööpinnal, hooldetegur {0}. Nõuded: " + En1838.Edition + " (EVS-EN 1838:2025) p 5.3.2 (vähemalt 10 % tööks nõutavast valgustustihedusest, kuid mitte alla 15 lx), 5.3.3 (suurima ja väikseima suhe kuni 10 : 1) ja 5.3.4 (pimestusräigus). LightCalcs ei kontrolli rakendumisaega (0,5 s või pidev), kestust, värviesitust ega stroboskoopnähtust."
+                : "High-risk task areas: illuminance over the whole working surface, maintenance factor {0}. Requirements: " + En1838.Edition + ", clauses 5.3.2 (at least 10 % of what the task needs in normal lighting, and never under 15 lx), 5.3.3 (highest to lowest at most 10 : 1) and 5.3.4 (glare). LightCalcs does not check the response time (0.5 s or permanent), the duration, the colour rendering or stroboscopic effects.";
+            HighRiskTask = et ? "{0}: tööpind {1:0.0#} m kõrgusel, tavavalgustuses nõutav {2:0.#} lx." : "{0}: working surface at {1:0.0#} m, needs {2:0.#} lx in normal lighting.";
+            HighRiskNoTask = et ? "{0}: tööpind {1:0.0#} m kõrgusel, tavavalgustuses nõutav väärtus sisestamata." : "{0}: working surface at {1:0.0#} m, what it needs in normal lighting was not entered.";
+            HighRiskMethod = et
+                ? "Ohtlik tööpiirkond (p 5.3) hinnatakse kogu pinnal tööpinna kõrgusel. Punktid on võrdsete ruutude keskel, kuni 0,25 m vahega. Tööks nõutava valgustustiheduse sisestas koostaja. Pimestusräiguse piir on kaks korda suurem kui evakuatsiooniteel (tabel 3)."
+                : "High-risk task areas (clause 5.3) are evaluated whole, at the height of the working surface. The points are in the middle of equal cells, at most 0.25 m apart. The author entered what the task needs in normal lighting. The glare limit is twice that of an escape route (table 3).";
+            NoTaskReason = et ? "Ohtlikku tööpiirkonda ei hinnatud, sest töö tavavalgustuse nõutav valgustustihedus on sisestamata."
+                : "A high-risk task area was not assessed because what its task needs in normal lighting was not entered.";
             ZonesHeading = et ? "Evakuatsiooniteed ja avatud alad (EN 1838)" : "Escape routes and open areas (EN 1838)";
             Zone = et ? "Tsoon" : "Zone";
             ZoneWidth = et ? "Laius m" : "Width m";
@@ -310,6 +322,7 @@ namespace LightCalcs.Report
             OutdatedRoomsReason, RoomMethodWithFactor;
         public readonly string[] RoomMethodParagraphs;
         public readonly string MethodWithFactor, MethodWithoutFactor, ZonesHeading, Zone, ZoneWidth, ZoneMinimum, EscapeRoute, OpenArea,
+            HighRiskArea, HighRiskNote, HighRiskTask, HighRiskNoTask, HighRiskMethod, NoTaskReason, ZonesHeadingHighRisk,
             OtherZone, MaintenanceFactor, FactorNotEntered, ZonesNote, ZonesCaption, ZonesCaptionPlain, ZonesOutside, NoFactorReason, NoValuesReason, NoRuleReason, OutdatedZonesReason,
             PlacesHeading, Place, PlaceKind, EquipmentKind, PlaceSurface, PlaceFloor, PlaceVertical, PlaceNearest, PlacesNote, PlacesCaption, PlaceMethod,
             OlderResultReason, ZoneOneOut, ZoneIntensity, ZoneOneLuminaire, ZoneGlare, ZonesCaptionDark, ZonesCaptionGlare;
@@ -321,14 +334,15 @@ namespace LightCalcs.Report
             : Language == ReportLanguage.Estonian ? "avariivalgustus" : "emergency lighting";
 
         public string ZoneKindName(ZoneKind kind) =>
-            kind == ZoneKind.EscapeRoute ? EscapeRoute : kind == ZoneKind.OpenArea ? OpenArea
+            kind == ZoneKind.EscapeRoute ? EscapeRoute : kind == ZoneKind.OpenArea ? OpenArea : kind == ZoneKind.HighRiskTaskArea ? HighRiskArea
             : kind == ZoneKind.Place ? PlaceKind : kind == ZoneKind.Equipment ? EquipmentKind : OtherZone;
 
         public string NotAssessedReason(ZoneNotAssessedReason reason) =>
             reason == ZoneNotAssessedReason.NoMaintenanceFactor ? NoFactorReason
             : reason == ZoneNotAssessedReason.NoValues ? NoValuesReason
             : reason == ZoneNotAssessedReason.Outdated ? OutdatedZonesReason
-            : reason == ZoneNotAssessedReason.OlderResult ? OlderResultReason : NoRuleReason;
+            : reason == ZoneNotAssessedReason.OlderResult ? OlderResultReason
+            : reason == ZoneNotAssessedReason.NoTaskIlluminance ? NoTaskReason : NoRuleReason;
 
         public string RoomNotAssessedText(RoomNotAssessedReason reason) =>
             reason == RoomNotAssessedReason.NoRequirements ? NoRequirementsReason

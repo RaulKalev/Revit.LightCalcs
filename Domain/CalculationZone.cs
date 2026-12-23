@@ -14,7 +14,7 @@ namespace LightCalcs.Domain
         EscapeRoute = 1,
         /// <summary>An open (anti-panic) area: a polygon (<see cref="CalculationZone.Outline"/>).</summary>
         OpenArea = 2,
-        /// <summary>A high-risk task area: a polygon (<see cref="CalculationZone.Outline"/>).</summary>
+        /// <summary>A high-risk task area: a polygon (<see cref="CalculationZone.Outline"/>) at the height of the work.</summary>
         HighRiskTaskArea = 3,
         /// <summary>A place that has to be lit, such as an exit, stairs or a turn: one point on the floor.</summary>
         Place = 4,
@@ -47,7 +47,7 @@ namespace LightCalcs.Domain
     /// </para>
     /// <para>
     /// <see cref="ZoneGeometry"/> places its calculation points and <c>Report.En1838</c> judges escape routes and open
-    /// areas, places and equipment. High-risk task areas have no page and no rule yet.
+    /// areas, high-risk task areas, places and equipment.
     /// </para>
     /// </summary>
     public class CalculationZone
@@ -67,6 +67,15 @@ namespace LightCalcs.Domain
 
         /// <summary>Height of equipment above the floor, metres; 0 = not set.</summary>
         public double HeightM { get; set; }
+
+        /// <summary>Height of a high-risk task area's working surface above the floor, metres (0 = the floor); null = not entered.</summary>
+        public double? TaskHeightM { get; set; }
+
+        /// <summary>
+        /// Average illuminance the task of a high-risk area needs in normal lighting, lx; null = not entered. EN 1838 takes its
+        /// limit from it.
+        /// </summary>
+        public double? TaskLx { get; set; }
 
         /// <summary>Where the geometry came from, for information only (e.g. "Traced", or a DWG link's name).</summary>
         public string Source { get; set; } = "";
@@ -96,6 +105,8 @@ namespace LightCalcs.Domain
             if (CentreLine == null) CentreLine = new List<Vec2>();
             if (double.IsNaN(WidthM) || double.IsInfinity(WidthM) || WidthM < 0) WidthM = 0;
             if (double.IsNaN(HeightM) || double.IsInfinity(HeightM) || HeightM < 0) HeightM = 0;
+            if (!(TaskHeightM >= 0 && TaskHeightM <= 10)) TaskHeightM = null;
+            if (!(TaskLx > 0 && TaskLx <= 100000)) TaskLx = null;
         }
     }
 }

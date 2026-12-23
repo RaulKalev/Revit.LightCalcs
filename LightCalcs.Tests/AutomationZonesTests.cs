@@ -99,6 +99,20 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void HighRiskArea_AsksForItsHeightAndItsTask()
+        {
+            AnalysisArea area = Area();
+            const string at = "'points':[{'x':1,'y':1},{'x':2,'y':1},{'x':2,'y':2}]";
+            Assert.Equal(new[] { "taskLx of 'High-risk area 1'", "heightM of 'High-risk area 1'" }, Apply(area, "'zones':[{'kind':'HighRiskTaskArea'," + at + "}]"));
+            area = Area();
+            Assert.Empty(Apply(area, "'zones':[{'kind':'HighRiskTaskArea','heightM':0.8,'taskLx':500," + at + "}]"));
+            Assert.Equal((0.8, 500.0), (area.Zones[0].TaskHeightM!.Value, area.Zones[0].TaskLx!.Value));
+            Assert.Equal(500.0, (double)AutomationZones.Row(area)["zones"]![0]!["taskLx"]!);
+            Assert.Contains("place of the work", Refused(() => Apply(area, "'zones':[{'kind':'HighRiskTaskArea','room':'1'}]")).Message);
+            Assert.Contains("only a high-risk", Refused(() => Apply(area, "'zones':[{'kind':'OpenArea','room':'1','taskLx':500}]")).Message);
+        }
+
+        [Fact]
         public void AZoneIsChangedByItsName_AndKeepsWhatIsNotGiven()
         {
             AnalysisArea area = Area();

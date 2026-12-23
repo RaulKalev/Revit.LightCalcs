@@ -508,7 +508,20 @@ namespace LightCalcs.Report
         {
             string factor = FactorText(a.Area.Output.MaintenanceFactor, t);
             void Note(string text) => b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, text, factor) });
-            ZoneTables(b, new List<AreaAnalysis> { a }, false, t, () => Note(t.ZonesNote), () => Note(t.PlacesNote));
+            ZoneTables(b, new List<AreaAnalysis> { a }, false, t, () =>
+            {
+                if (a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind) && z.Zone.Kind != ZoneKind.HighRiskTaskArea)) Note(t.ZonesNote);
+                var risk = a.Zones.Where(z => z.Zone.Kind == ZoneKind.HighRiskTaskArea).ToList();
+                if (risk.Count == 0) return;
+                Note(t.HighRiskNote);
+                // What each limit comes from
+                b.Add(new ParagraphBlock
+                {
+                    Style = ParagraphStyle.Caption,
+                    Text = string.Join(" ", risk.Select(z => z.Zone.TaskLx is double lx
+                        ? string.Format(Inv, t.HighRiskTask, z.Zone.Name, z.Zone.HeightM, lx) : string.Format(Inv, t.HighRiskNoTask, z.Zone.Name, z.Zone.HeightM)))
+                });
+            }, () => Note(t.PlacesNote));
             foreach (ZoneNotAssessedReason r in a.Zones.Where(z => z.Outcome == RoomOutcome.NotAssessed).Select(z => z.Reason).Distinct())
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.NotAssessedReason(r) });
             var outside = a.Zones.Where(z => z.Zone.OutsideCount > 0).Select(z => z.Zone.Name).ToList();
@@ -530,12 +543,12 @@ namespace LightCalcs.Report
                 });
         }
 
-        /// <summary>The routes and open areas, then the places and equipment, each under its heading when there are any.</summary>
+        /// <summary>The routes, open areas and high-risk task areas, then the places and equipment, each under its heading when there are any.</summary>
         static void ZoneTables(Blocks b, List<AreaAnalysis> areas, bool groups, ReportText t, Action afterZones = null, Action afterPlaces = null)
         {
             if (areas.Any(a => a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind))))
             {
-                b.Heading(2, t.ZonesHeading, false);
+                b.Heading(2, areas.Any(a => a.Zones.Any(z => z.Zone.Kind == ZoneKind.HighRiskTaskArea)) ? t.ZonesHeadingHighRisk : t.ZonesHeading, false);
                 b.Add(ZoneTable(areas, groups, t));
                 afterZones?.Invoke();
             }
@@ -878,6 +891,7 @@ namespace LightCalcs.Report
             }
             if (areas.Any(a => a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind))))
                 foreach (string text in t.ZoneMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
+            if (areas.Any(a => a.Zones.Any(z => z.Zone.Kind == ZoneKind.HighRiskTaskArea))) b.Add(new ParagraphBlock { Text = t.HighRiskMethod });
             if (areas.Any(a => a.Zones.Any(z => ZoneResult.IsPoint(z.Zone.Kind)))) b.Add(new ParagraphBlock { Text = t.PlaceMethod });
         }
 
