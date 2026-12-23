@@ -35,21 +35,30 @@ namespace LightCalcs.Photometry
                 return Failed(PhotometricReadStatus.ReadFailed, $"'{path}' cannot be found or opened.");
             if (Cache.TryGetValue(path, out Entry e) && e.Stamp == stamp) return e.Photometry;
 
-            LoadedPhotometry loaded;
+            LoadedPhotometry loaded = Read(path, out bool opened);
+            if (opened) Cache[path] = new Entry { Stamp = stamp, Photometry = loaded };
+            return loaded;
+        }
+
+        /// <summary>Reads a file without keeping it, for going through many. Never throws.</summary>
+        public static LoadedPhotometry Read(string path) => Read(path, out _);
+
+        static LoadedPhotometry Read(string path, out bool opened)
+        {
+            opened = false;
             try
             {
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     PhotometricReadResult r = Readers.Read(stream, path);
-                    loaded = new LoadedPhotometry { Result = r, Distribution = r.Succeeded ? new LightDistribution(r.Data) : null };
+                    opened = true;
+                    return new LoadedPhotometry { Result = r, Distribution = r.Succeeded ? new LightDistribution(r.Data) : null };
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
             {
                 return Failed(PhotometricReadStatus.ReadFailed, $"'{path}' could not be read: {ex.Message}");
             }
-            Cache[path] = new Entry { Stamp = stamp, Photometry = loaded };
-            return loaded;
         }
 
         static LoadedPhotometry Failed(PhotometricReadStatus status, string message) =>

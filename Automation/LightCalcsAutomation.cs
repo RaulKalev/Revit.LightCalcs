@@ -130,7 +130,7 @@ namespace LightCalcs.Automation
             List<string> all = byRoom.Values.SelectMany(ids => ids).Distinct().ToList();
             List<LuminaireTypeMapping> library = SettingsStore.Load().LuminaireMappings;
             List<LuminaireTypeGroup> types = reader.ReadLuminaires(new AnalysisArea(), all, true,
-                StoredProject(doc)?.KnownMappings(library) ?? library).Groups;
+                StoredProject(doc)?.KnownMappings(library) ?? LuminaireTypeMapping.InProject(library, KeyOf(doc))).Groups;
             var typeOf = types.SelectMany(g => g.Instances).ToDictionary(i => i.Key, i => i.TypeKey);
 
             bool withIds = Flag(request, "includeElementIds");
@@ -351,7 +351,7 @@ namespace LightCalcs.Automation
             string key = KeyOf(doc), category = Category(doc, request);
             PluginSettings settings = SettingsStore.Load();
             LightCalcsProject project = StoredProject(doc);
-            List<LuminaireTypeMapping> known = project?.KnownMappings(settings.LuminaireMappings) ?? settings.LuminaireMappings ?? new List<LuminaireTypeMapping>();
+            List<LuminaireTypeMapping> known = project?.KnownMappings(settings.LuminaireMappings) ?? LuminaireTypeMapping.InProject(settings.LuminaireMappings, key);
             var reader = new AreaModelReader(doc);
             var collector = new RevitDataCollector(doc);
             string levelText = wanted.Run.Level.Length == 0 ? AllLevels : wanted.Run.Level;
@@ -445,12 +445,12 @@ namespace LightCalcs.Automation
             string category = Category(doc, request);
             List<string> all = new RevitDataCollector(doc).LuminairePositions(category).Keys.ToList();
             List<LuminaireTypeGroup> types = new AreaModelReader(doc).ReadLuminaires(new AnalysisArea(), all, true,
-                project?.KnownMappings(settings.LuminaireMappings) ?? settings.LuminaireMappings).Groups;
+                project?.KnownMappings(settings.LuminaireMappings) ?? LuminaireTypeMapping.InProject(settings.LuminaireMappings, KeyOf(doc))).Groups;
             // A type can get its file before the first one is placed, so that a layout of it can be tried
             types.AddRange(new RevitDataCollector(doc).LoadedTypes(category).Where(t => types.All(g => g.TypeKey != t.TypeKey))
-                .Select(t => t.ToGroup(project?.KnownMappings(settings.LuminaireMappings) ?? settings.LuminaireMappings)).ToList());
+                .Select(t => t.ToGroup(project?.KnownMappings(settings.LuminaireMappings) ?? LuminaireTypeMapping.InProject(settings.LuminaireMappings, KeyOf(doc)))).ToList());
 
-            JObject data = chosen.ApplyTo(project, settings.LuminaireMappings, types);
+            JObject data = chosen.ApplyTo(project, settings.LuminaireMappings, types, KeyOf(doc));
             data["luminaireCategory"] = category;
             if (project != null) ProjectStore.Save(project);
             SettingsStore.Save(settings);

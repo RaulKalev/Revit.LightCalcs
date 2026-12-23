@@ -962,6 +962,7 @@
                                 Pick in links
                             </Button>
                             <Button
+                                Margin="0,0,8,0"
                                 AutomationProperties.Name="Refresh luminaires from the model"
                                 Click="RefreshLuminaires_Click"
                                 IsEnabled="{Binding CanRefreshLuminaires}"
@@ -970,6 +971,15 @@
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
                                     <TextBlock Text="Refresh" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Click="LuminaireLibrary_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="The light files of a folder you link, with the data of each luminaire. Choose one there for the selected type">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="BookOpenVariant" Style="{StaticResource ButtonIconLabel}" />
+                                    <TextBlock Text="Luminaire library" />
                                 </StackPanel>
                             </Button>
                         </WrapPanel>

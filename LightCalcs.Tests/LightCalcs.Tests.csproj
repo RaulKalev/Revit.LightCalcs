@@ -63,7 +63,7 @@
 
   <!-- Computed test photometry of the project's test model (no real luminaire) -->
   <ItemGroup>
-    <None Include="Data/*.ldt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Data/*.ldt;Data/*.ies" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
