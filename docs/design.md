@@ -32,10 +32,14 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work.
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
   an accent line on hover; its position is remembered.
-- **Area bar** above the pages: the project's areas in a list (each with a glyph and a caption: calculated with
-  date and quality, *Changed since calculated*, *Not calculated*) and icon buttons to add, duplicate, rename (the
-  list turns into a text field: Enter or leaving it renames, Esc cancels) and delete (red; Undo on the status
-  line). Every page edits the area chosen here and the plan shows it. The bar is disabled while a calculation runs.
+- **Area bar** above the pages: a button that looks as a combo box and opens the project's areas, each with a glyph and a
+  caption (calculated with date, *Changed since calculated*, *Not calculated*), and under each its Revit rooms by number
+  (`Domain/AreaMenu.cs`). From six lines on there is a search field; the arrows, Enter and Esc work while typing. Choosing a
+  room moves the plan and the 3D view to it, outlines it in the plan and leaves only its results and zones on the Results
+  page; choosing the area shows everything again. It is a view only and is not stored: the settings on the pages, the run and the report are
+  the whole area's. *Fit* in the plan and *Overview* in 3D show the whole area without leaving the room. Beside it are add
+  and *⋯* with duplicate, rename (the button turns into a text field: Enter or leaving it renames, Esc cancels) and delete
+  (Undo on the status line). The bar is disabled while a calculation runs.
 - **Status line** under the content: the last result with a glyph, and the progress while running. After a
   destructive action it offers **Undo** (or *Draw again* after *Remove from view*) for 15 s or until the next
   message; Ctrl+Z does the same outside text fields. Destructive actions never ask first.

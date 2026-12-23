@@ -237,6 +237,7 @@ namespace LightCalcs.UI.ViewModels
                 a.Name = name;
                 OnPropertyChanged(nameof(ActiveAreaName));
                 SaveSettingsCore();
+                TellShown();
             }
         }
 
@@ -336,6 +337,7 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
             OnPropertyChanged(nameof(ActiveAreaStatus));
+            TellShown();
             RefreshZones();
         }
 
@@ -528,6 +530,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 _loading = wasLoading;
             }
+            FollowShownRoom();
             if (!_loading)
             {
                 ValidateStoredValues();
@@ -1921,6 +1924,7 @@ namespace LightCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(HasResults));
                 OnPropertyChanged(nameof(AvailableVisualizationModes));
                 OnPropertyChanged(nameof(ResultSummaryRows));
+                OnPropertyChanged(nameof(ShownPointCount));
                 CoerceSelectedQuantity();
                 OnPropertyChanged(nameof(LegendItems));
                 RefreshZones();
@@ -1974,7 +1978,7 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>The Results page summary rows (one per summarised quantity of the shown results).</summary>
-        public List<ResultSummaryRow> ResultSummaryRows => ResultSummaryRow.For(_lastOutput);
+        public List<ResultSummaryRow> ResultSummaryRows => ResultSummaryRow.For(AreaMenu.ResultsIn(_lastOutput, ShownRoom));
 
         /// <summary>Keep the selected quantity one the shown results have (the first otherwise).</summary>
         private void CoerceSelectedQuantity()

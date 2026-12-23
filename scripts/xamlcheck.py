@@ -38,7 +38,7 @@ ICONS_OUT = os.path.join(ROOT, 'LightCalcs.CompileCheck', 'XamlIcons.g.cs')
 # Set at runtime by ThemeManager (materials layer), not in the palette files.
 RUNTIME_KEYS = {'Shadow.Opacity'}
 # Binding path segments that belong to WPF types rather than our view models.
-WPF_MEMBERS = {'Foreground', 'IsHighlighted', 'Count', 'IsCompact', 'ActualWidth', 'ActualHeight', 'IsOpen', 'IsChecked'}
+WPF_MEMBERS = {'Foreground', 'IsHighlighted', 'IsSelected', 'Count', 'IsCompact', 'ActualWidth', 'ActualHeight', 'IsOpen', 'IsChecked'}
 # Elements a style with this TargetType may be applied to.
 DERIVED = {'ButtonBase': {'Button', 'ToggleButton', 'RepeatButton', 'RadioButton', 'CheckBox'}}
 

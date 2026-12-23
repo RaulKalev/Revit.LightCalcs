@@ -96,6 +96,20 @@ namespace LightCalcs.UI
             set => SetValue(JobOutputProperty, value);
         }
 
+        public static readonly DependencyProperty ShownRoomProperty = DependencyProperty.Register(nameof(ShownRoom), typeof(RoomPolygon),
+            typeof(SceneViewerControl), new PropertyMetadata(null, (d, e) =>
+            {
+                var c = (SceneViewerControl)d;
+                if (c._scene != null) c.LookAtWhole(c.FirstView); else c._camera = null;
+            }));
+
+        /// <summary>The room the view goes to; null for the whole area.</summary>
+        public RoomPolygon ShownRoom
+        {
+            get => (RoomPolygon)GetValue(ShownRoomProperty);
+            set => SetValue(ShownRoomProperty, value);
+        }
+
         /// <summary>Called with a finished PNG and its caption when the user adds the view to the report; returns what to tell the user.</summary>
         public Func<byte[], string, string> OnPicture { get; set; }
 
@@ -261,7 +275,7 @@ namespace LightCalcs.UI
             if (scene != null)
             {
                 ScaleBar.ShowChoices(ScaleBar.IsSeamless, ScaleBar.IsLuminance, scene.HasReflections);
-                if (_camera == null) { _insideRoom = -1; _whole = Overview; _camera = _whole(scene, Aspect); }
+                if (_camera == null) { _insideRoom = -1; _whole = FirstView; _camera = _whole(scene, Aspect); }
                 else if (_whole != null) _camera = _whole(scene, Aspect);
             }
             UpdateTools();
@@ -270,6 +284,13 @@ namespace LightCalcs.UI
         }
 
         static SceneCamera Overview(SurfaceScene scene, double aspect) => SceneCamera.Overview(scene, aspect);
+
+        /// <summary>The chosen room, or everything. Steeper than the whole: a neighbour's wall must not hide the floor.</summary>
+        SceneCamera FirstView(SurfaceScene scene, double aspect)
+        {
+            int room = AreaMenu.IndexOf(scene.Rooms, ShownRoom);
+            return room < 0 ? Overview(scene, aspect) : SceneCamera.Overview(scene, aspect, -65, room);
+        }
 
         /// <summary>
         /// Everything stays in view when the window gets its size after the scene is there, or another one. A
@@ -539,11 +560,12 @@ namespace LightCalcs.UI
 
         void Top_Click(object sender, RoutedEventArgs e) => LookAtWhole(SceneCamera.Top);
 
-        /// <summary>Stands in the next room that has a place to stand; the first is the one with the most luminaires.</summary>
+        /// <summary>Stands in the next room that has a place to stand; the first is the chosen one, or the one with the most luminaires.</summary>
         void Inside_Click(object sender, RoutedEventArgs e)
         {
+            int chosen = AreaMenu.IndexOf(_scene.Rooms, ShownRoom);
             Dictionary<int, int> lights = _scene.Pieces.Where(p => p.Part == ScenePart.LuminousOpening).GroupBy(p => p.Room).ToDictionary(g => g.Key, g => g.Count());
-            List<int> rooms = Enumerable.Range(0, _scene.Rooms.Count).OrderByDescending(i => lights.TryGetValue(i, out int n) ? n : 0).ToList();
+            List<int> rooms = Enumerable.Range(0, _scene.Rooms.Count).OrderByDescending(i => i == chosen).ThenByDescending(i => lights.TryGetValue(i, out int n) ? n : 0).ToList();
             int start = rooms.IndexOf(_insideRoom) + 1;
             for (int i = 0; i < rooms.Count; i++)
             {
