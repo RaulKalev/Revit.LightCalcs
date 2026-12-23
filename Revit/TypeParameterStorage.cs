@@ -77,9 +77,9 @@ namespace LightCalcs.Revit
             {
                 if (!types.TryGetValue(m.TypeKey, out FamilySymbol type)) continue;
                 LoadedPhotometry photometry = PhotometryLibrary.Load(m.PhotometricFilePath);
-                if (photometry.Problem != null) result.Problems.Add($"{m.TypeKey}: {photometry.Problem}");
+                if (photometry.Problem != null) result.Problems.Add($"'{m.TypeKey}': {photometry.Problem}");
                 else if (_doc.IsWorkshared && WorksharingUtils.GetCheckoutStatus(_doc, type.Id) == CheckoutStatus.OwnedByOtherUser)
-                    result.Problems.Add($"{m.TypeKey}: the type is borrowed by another user.");
+                    result.Problems.Add($"'{m.TypeKey}' is borrowed by another user.");
                 else wanted.Add((m, type, LuminaireArticle.OfFile(m.PhotometricFilePath, photometry, false)));
             }
             if (wanted.Count == 0) return result;
@@ -95,7 +95,7 @@ namespace LightCalcs.Revit
                     foreach (KeyValuePair<TypeParameter, object> v in TypeParameter.ValuesOf(m, product, folder))
                         if (!Set(type.get_Parameter(v.Key.Guid), v.Key.Kind, v.Value)) refused.Add(v.Key.Name);
                     if (refused.Count == 0) result.Written.Add(m.TypeKey);
-                    else result.Problems.Add($"{m.TypeKey}: could not write {string.Join(", ", refused)}. The project may have the parameter as an instance parameter.");
+                    else result.Problems.Add($"'{m.TypeKey}': could not write '{string.Join("; ", refused)}'. The project may have it as an instance parameter.");
                 }
                 if (result.Written.Count == 0) { tx.RollBack(); result.Added = 0; }
                 else if (tx.Commit() != TransactionStatus.Committed)

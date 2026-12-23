@@ -926,21 +926,19 @@
                                             Margin="0,0,8,0"
                                             Click="TakeTypeFiles_Click"
                                             Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Use the light files the types have in Revit instead of the ones chosen here"
-                                            Visibility="{Binding CanTakeTypeFiles, Converter={StaticResource BoolToVis}}">
-                                            Use Revit's
-                                        </Button>
+                                            ToolTip="{t:T 'Use the light files the types have in Revit instead of the ones chosen here'}"
+                                            Visibility="{Binding CanTakeTypeFiles, Converter={StaticResource BoolToVis}}"
+                                            Content="{t:T 'Use Revit’s'}" />
                                         <Button
                                             Click="SaveTypeFiles_Click"
                                             IsEnabled="{Binding CanSaveTypeFiles}"
                                             Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Writes the light file, manufacturer, product, article number, flux, power and colour temperature on the family types in the Revit model. Shared parameters the project lacks are added. You can undo it in Revit">
-                                            Save on types
-                                        </Button>
+                                            ToolTip="{t:T 'Writes the light file, manufacturer, product, article number, flux, power and colour temperature on the family types in the Revit model. Shared parameters the project lacks are added. You can undo it in Revit'}"
+                                            Content="{t:T 'Save on types'}" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Light files on the family types" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding TypeFilesText}" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Light files on the family types'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding TypeFilesText, Converter={StaticResource Tr}}" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>

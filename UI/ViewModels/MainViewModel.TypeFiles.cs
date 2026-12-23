@@ -60,7 +60,7 @@ namespace LightCalcs.UI.ViewModels
             var types = LuminaireGroups.Where(g => _typeFileCheck.CanTake.Contains(g.TypeKey)).ToList();
             TakeTypeFiles(types);
             RefreshTypeFiles();
-            StatusMessage = $"Light files taken from Revit: {string.Join(", ", types.Select(t => t.DisplayName))}. Run the calculation again to update the results.";
+            StatusMessage = $"Light files taken from Revit for {types.Count} type(s). Run the calculation again to update the results.";
         }
 
         private void TakeTypeFiles(IEnumerable<LuminaireGroupViewModel> types)
@@ -92,10 +92,9 @@ namespace LightCalcs.UI.ViewModels
             TypeWriteResult done = new TypeParameterStorage(doc, LuminaireCategoryName).Write(chosen, LuminaireLibraryFolder);
             ReadTypeFiles(doc);
             RefreshTypeFiles();
-            string text = done.Written.Count == 0 ? "No light file was saved on a type."
-                : $"Light file saved on {(done.Written.Count == 1 ? done.Written[0] : done.Written.Count + " types")} in Revit" +
-                  (done.Added > 0 ? $", with {done.Added} new shared parameters in the project." : ".");
-            StatusMessage = string.Join(" ", new[] { said, text }.Concat(done.Problems).Where(t => t.Length > 0));
+            string text = done.Written.Count == 0 ? "No light file was saved on a type." : $"Light file saved in Revit on {done.Written.Count} type(s).";
+            string added = done.Added > 0 ? $"Shared parameters added to the project: {done.Added}." : "";
+            StatusMessage = string.Join(" ", new[] { said, text, added }.Concat(done.Problems).Where(t => t.Length > 0));
         });
     }
 }

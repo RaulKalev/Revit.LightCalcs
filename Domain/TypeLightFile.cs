@@ -111,15 +111,13 @@ namespace LightCalcs.Domain
             get
             {
                 var parts = new List<string>();
-                if (NotSaved.Count > 0) parts.Add($"{Types(NotSaved.Count)} not saved in Revit yet");
-                if (Different.Count > 0) parts.Add($"{Types(Different.Count)} with another light file or turn in Revit: {string.Join(", ", Different)}");
-                if (NotFound.Count > 0) parts.Add($"{Types(NotFound.Count)} with a file that is not on this computer (link the folder of light files): {string.Join(", ", NotFound)}");
+                if (NotSaved.Count > 0) parts.Add($"Not saved in Revit yet: {NotSaved.Count} type(s)");
+                if (Different.Count > 0) parts.Add($"Another light file or turn in Revit: '{string.Join("; ", Different)}'");
+                if (NotFound.Count > 0) parts.Add($"The light file in Revit is not on this computer, link the folder it is in: '{string.Join("; ", NotFound)}'");
                 if (parts.Count > 0) return string.Join(". ", parts);
                 return _same > 0 ? "Saved in Revit. New choices are saved by themselves"
                     : "Saves the file and its data as parameters of the type, for schedules and for others who open this project";
             }
         }
-
-        static string Types(int n) => n == 1 ? "1 type" : $"{n} types";
     }
 }
