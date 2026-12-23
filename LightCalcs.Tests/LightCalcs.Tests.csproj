@@ -45,6 +45,7 @@
     <!-- Job runner shell and the plugin's default engine (no calculation; pure C#, no Revit references) -->
     <Compile Include="../Compute/*.cs" />
     <Compile Include="../Rendering/*.cs" />
+    <Compile Include="../Dialux/*.cs" />
 
     <!-- Heatmap colour mapping / grid geometry shared by the viewer and Revit renderer -->
     <Compile Include="../Visualization/HeatmapMath.cs" />
@@ -68,7 +69,7 @@
 
   <!-- Computed test photometry of the project's test model (no real luminaire) -->
   <ItemGroup>
-    <None Include="Data/*.ldt;Data/*.ies" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Data/*.ldt;Data/*.ies;Data/*.evo" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

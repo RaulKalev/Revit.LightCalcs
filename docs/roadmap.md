@@ -268,3 +268,14 @@ The camera button of the 3D view makes a picture of the shown view, from inside 
 - A pendant shines from the lower edge of its body, in the picture and in the calculation.
 - Open: a trial on RTX 50 series, RTX 4000 Ada and RTX A2000, AMD and Intel cards, OptiX, the licence texts of the libraries beside Cycles, an installer for the folder, daylight.
 
+## To DIALux and back
+
+The DIALux window (`UI/DialuxWindow`) saves the shown area as an STF file, which every DIALux evo opens, and reads the project DIALux saved. IFC import is only in DIALux evo Pro, and DIALux exports no STF.
+
+- **To DIALux** (`Dialux/StfWriter.cs`): the ticked rooms with their heights, reflectances and working plane, every luminaire that lies in one of them (linked ones too) at the place of its light, columns, shafts and, when ticked, furniture as boxes. The light files are copied to a folder beside the STF file. DIALux makes a stand-in for each type, "STF placeholder 1", "2"…, which the user replaces with the real luminaire; free DIALux takes light files only from its member makers, and the plugin does not go round that.
+- **What was sent is kept** (`DialuxExport`, the last five of each area), because an STF file has no ids. The project DIALux saves is compared with it.
+- **From DIALux** (`Dialux/EvoProject.cs`, `DialuxComparison.cs`): an .evo file is a ZIP with the project as STEP text and an XML that names each object's members. Members are read by name, so a later version works as long as the names stay; the window says so when the version is not 13.2, the one that was checked. LightCalcs only reads .evo files, it never writes one. Results in the project are not read.
+- A luminaire is known by the id DIALux gave it once it was compared, before that by its place (1 cm), and else by its order in the project, which DIALux keeps.
+- **Into Revit** (`Revit/LuminairePlacer.Dialux.cs`): the ticked changes in one transaction, one Undo. The light is moved and turned by what it moved in DIALux, not to an absolute place, so a wrong height of the family's light does not add up. One that Revit does not allow is left as it was, with the reason in the list. Luminaires in linked models and changed walls are only listed.
+- Doors and windows do not come over in any form of STF that was tried (evo 13.2). DIAL sends the STF description on request.
+- Not tried yet: the way through Revit, tilted luminaires, several storeys, projects of DIALux evo 14, a project of the free DIALux with many edits.

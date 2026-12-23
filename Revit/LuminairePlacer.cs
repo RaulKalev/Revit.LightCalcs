@@ -38,7 +38,7 @@ namespace LightCalcs.Revit
     /// Places luminaires in the open model as the family allows it: on a level, on the ceiling (also one of a linked model), or in a
     /// ceiling of the open model. All of them or none, in one transaction. Call on the Revit API thread.
     /// </summary>
-    public class LuminairePlacer
+    public partial class LuminairePlacer
     {
         /// <summary>A ceiling is looked for this far below and above the wanted height, metres.</summary>
         public const double CeilingWithinM = 0.1;

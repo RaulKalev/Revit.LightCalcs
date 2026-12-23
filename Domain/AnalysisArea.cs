@@ -291,6 +291,17 @@ namespace LightCalcs.Domain
         /// <summary>The saved pictures, in the order they were made.</summary>
         public List<PhotoRecord> Photos { get; set; } = new List<PhotoRecord>();
 
+        /// <summary>What was written for DIALux, oldest first: a DIALux project that comes back is compared with it.</summary>
+        public List<Dialux.DialuxExport> DialuxExports { get; set; } = new List<Dialux.DialuxExport>();
+
+        /// <summary>Keeps an export, and with it the last few of the same area.</summary>
+        public void Keep(Dialux.DialuxExport export)
+        {
+            const int ofOneArea = 5;
+            DialuxExports.Add(export);
+            foreach (Dialux.DialuxExport old in DialuxExports.Where(e => e.AreaId == export.AreaId).Reverse().Skip(ofOneArea).ToList()) DialuxExports.Remove(old);
+        }
+
         /// <summary>Takes over the picture folder and pictures of the project this one replaces: they are files on the disk, which loading areas or undoing it does not change.</summary>
         public void KeepPhotosOf(LightCalcsProject replaced)
         {
@@ -396,6 +407,7 @@ namespace LightCalcs.Domain
             if (Criteria == null) Criteria = new ReportCriteria();
             if (ReportOptions == null) ReportOptions = new ReportOptions();
             ProjectInfo.Images = (ProjectInfo.Images ?? new List<ReportImage>()).Where(i => i != null && !string.IsNullOrWhiteSpace(i.Path)).ToList();
+            DialuxExports = (DialuxExports ?? new List<Dialux.DialuxExport>()).Where(e => e?.Rooms != null && e.Luminaires != null && e.Types?.Count > 0 && e.Rooms.Count > 0).ToList();
             Photos = (Photos ?? new List<PhotoRecord>()).Where(p => !string.IsNullOrWhiteSpace(p?.Path)).ToList();
             if (!(ReportOptions.AnnualOperatingHours > 0 && ReportOptions.AnnualOperatingHours <= ReportOptions.HoursPerYear)) ReportOptions.AnnualOperatingHours = null;
             // Files written before lists were replaced on load hold each default many times over; quantities are stored

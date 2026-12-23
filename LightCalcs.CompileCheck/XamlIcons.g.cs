@@ -57,6 +57,7 @@ namespace LightCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.Refresh,
             MaterialDesignThemes.Wpf.PackIconKind.SofaOutline,
             MaterialDesignThemes.Wpf.PackIconKind.StopCircleOutline,
+            MaterialDesignThemes.Wpf.PackIconKind.SwapHorizontal,
             MaterialDesignThemes.Wpf.PackIconKind.TrashCanOutline,
             MaterialDesignThemes.Wpf.PackIconKind.TrayArrowDown,
             MaterialDesignThemes.Wpf.PackIconKind.TuneVariant,
