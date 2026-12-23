@@ -286,6 +286,19 @@ namespace LightCalcs.Domain
         /// <summary>Folder the last report was saved to.</summary>
         public string LastReportFolder { get; set; } = "";
 
+        /// <summary>Folder every photorealistic picture of the project is saved to; empty until the user chose it.</summary>
+        public string PhotoFolder { get; set; } = "";
+        /// <summary>The saved pictures, in the order they were made.</summary>
+        public List<PhotoRecord> Photos { get; set; } = new List<PhotoRecord>();
+
+        /// <summary>Takes over the picture folder and pictures of the project this one replaces: they are files on the disk, which loading areas or undoing it does not change.</summary>
+        public void KeepPhotosOf(LightCalcsProject replaced)
+        {
+            if (replaced == null) return;
+            if (!string.IsNullOrEmpty(replaced.PhotoFolder)) PhotoFolder = replaced.PhotoFolder;
+            Photos = Photos.Concat(replaced.Photos).GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).OrderBy(p => p.MadeUtc).ToList();
+        }
+
         public AnalysisArea ActiveArea =>
             Areas.FirstOrDefault(a => a.Id == ActiveAreaId) ?? Areas.FirstOrDefault();
 
@@ -383,6 +396,7 @@ namespace LightCalcs.Domain
             if (Criteria == null) Criteria = new ReportCriteria();
             if (ReportOptions == null) ReportOptions = new ReportOptions();
             ProjectInfo.Images = (ProjectInfo.Images ?? new List<ReportImage>()).Where(i => i != null && !string.IsNullOrWhiteSpace(i.Path)).ToList();
+            Photos = (Photos ?? new List<PhotoRecord>()).Where(p => !string.IsNullOrWhiteSpace(p?.Path)).ToList();
             if (!(ReportOptions.AnnualOperatingHours > 0 && ReportOptions.AnnualOperatingHours <= ReportOptions.HoursPerYear)) ReportOptions.AnnualOperatingHours = null;
             // Files written before lists were replaced on load hold each default many times over; quantities are stored
             // as integers, so values this version does not know (a newer file) are dropped

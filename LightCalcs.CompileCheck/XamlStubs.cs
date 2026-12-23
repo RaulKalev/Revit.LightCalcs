@@ -20,6 +20,8 @@ namespace LightCalcs.UI
     {
         internal SkiaSharp.Views.WPF.SKElement SkCanvas = null;
         internal Button OverviewBtn = null, TopBtn = null, InsideBtn = null, ColoursBtn = null, SurfaceBtn = null, FurnitureBtn = null, PictureBtn = null, PhotoBtn = null, SaveBtn = null;
+        internal System.Windows.Controls.Primitives.Popup GalleryPopup = null;
+        internal PhotoGallery Gallery = null;
         internal PackIcon PhotoIcon = null;
         internal TextBlock MessageText = null, ReadingText = null;
         internal Border ReadingFrame = null, CardFrame = null, ToolsFrame = null, ScaleFrame = null;
@@ -51,14 +53,18 @@ namespace LightCalcs.UI
     }
     public partial class SettingsWindow
     {
-        internal ComboBox LanguageCombo = null, ThemeCombo = null;
+        internal ComboBox LanguageCombo = null, ThemeCombo = null, PhotoSizeCombo = null, PhotoShapeCombo = null, PhotoQualityCombo = null, PhotoBrightnessCombo = null, PhotoFormatCombo = null, PhotoDeviceCombo = null;
         internal TextBlock LanguageHint = null, ShortcutHint = null, PageTitleText = null;
-        internal RadioButton NavGeneral = null, NavKeys = null, NavSceneKeys = null, NavCard = null;
-        internal ScrollViewer GeneralPage = null, KeysPage = null, SceneKeysPage = null, CardPage = null;
+        internal RadioButton NavGeneral = null, NavKeys = null, NavSceneKeys = null, NavCard = null, NavPhoto = null;
+        internal ScrollViewer GeneralPage = null, KeysPage = null, SceneKeysPage = null, CardPage = null, PhotoPage = null;
         internal Border SidebarBorder = null;
         internal Grid ContentGrid = null;
         internal Button ResetAllButton = null;
         internal StackPanel WindowRows = null, SceneRows = null;
+        public void InitializeComponent() { }
+    }
+    public partial class PhotoGallery
+    {
         public void InitializeComponent() { }
     }
     public partial class CardTestWindow

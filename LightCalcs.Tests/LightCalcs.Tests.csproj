@@ -39,6 +39,7 @@
     <!-- Settings and per-project area files (JSON round trip) -->
     <Compile Include="../IO/SettingsStore.cs" />
     <Compile Include="../IO/ProjectStore.cs" />
+    <Compile Include="../IO/PhotoStore.cs" />
     <Compile Include="../IO/JobSerializer.cs" />
 
     <!-- Job runner shell and the plugin's default engine (no calculation; pure C#, no Revit references) -->

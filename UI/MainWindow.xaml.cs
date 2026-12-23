@@ -71,6 +71,11 @@ namespace LightCalcs.UI
             };
 
             SceneViewer.OnPicture = _vm.AddReportPicture;
+            SceneViewer.PhotoSettings = _theme.Preferences.Photo;
+            SceneViewer.OnPhotoFolder = () => PhotoGallery.FolderFor(this, _vm);
+            SceneViewer.OnKeepPhoto = _vm.KeepPhoto;
+            SceneViewer.OnUsePhoto = _vm.AddPhotoToReport;
+            SceneViewer.ShowGallery(new PhotoGalleryViewModel(_vm));
             SceneViewer.OnReadModel = _vm.ReadModelForPicture;
             SceneViewer.OnListLuminaires = _vm.AreaLuminaireKeys;
 

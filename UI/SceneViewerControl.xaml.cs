@@ -79,6 +79,7 @@ namespace LightCalcs.UI
 
         SKBitmap _photo;                     // shown instead of the 3D view until something moves
         string _photoText = "";
+        PhotoRecord _photoRecord;            // the shown picture's saved file; null when it could not be saved
         CancellationTokenSource _photoWork;
 
         Point _last;                         // where the mouse is
@@ -118,6 +119,18 @@ namespace LightCalcs.UI
         /// the last argument wants; the task fails with a sentence for the user.
         /// </summary>
         public Func<CalculationJobInput, ICollection<string>, Vec3, Vec3, Func<Vec3, Vec3, bool>, Task<PhotoModel>> OnReadModel { get; set; }
+
+        /// <summary>How photorealistic pictures are made on this computer.</summary>
+        public PhotoSettings PhotoSettings { get; set; } = new PhotoSettings();
+
+        /// <summary>The folder a new photorealistic picture is saved to, asked before the project's first one; null when the user gave none.</summary>
+        public Func<string> OnPhotoFolder { get; set; }
+
+        /// <summary>Saves a finished picture: the project's key, the folder, the file, its extension and what it shows. Puts the path in the record.</summary>
+        public Func<string, string, byte[], string, PhotoRecord, Task> OnKeepPhoto { get; set; }
+
+        /// <summary>Called when the user adds a saved picture to the report; returns what to tell the user.</summary>
+        public Func<PhotoRecord, string> OnUsePhoto { get; set; }
 
         /// <summary>The keys of the area's luminaires, also of those left out of the calculation, which are drawn grey and see-through.</summary>
         public Func<List<string>> OnListLuminaires { get; set; }
@@ -181,6 +194,7 @@ namespace LightCalcs.UI
             _hasModels = false;
             int frames = _card.Frames;
             _card.Dispose();
+            (Gallery.DataContext as IDisposable)?.Dispose();
             _scene = _bare = null;
             _plane = null;
             _input = null;
@@ -704,15 +718,19 @@ namespace LightCalcs.UI
             return all;
         }
 
-        static byte[] Png(SKBitmap bmp)
+        static byte[] Png(SKBitmap bmp) => Encoded(bmp, SKEncodedImageFormat.Png);
+
+        static byte[] Encoded(SKBitmap bmp, SKEncodedImageFormat format)
         {
             using (SKImage img = SKImage.FromBitmap(bmp))
-            using (SKData data = img.Encode(SKEncodedImageFormat.Png, 90)) return data.ToArray();
+            using (SKData data = img.Encode(format, 92)) return data.ToArray();
         }
 
         async void Picture_Click(object sender, RoutedEventArgs e)
         {
             if (_scene == null || OnPicture == null) return;
+            // A saved picture needs no copy
+            if (_photo != null && _photoRecord != null && OnUsePhoto != null) { Reading(OnUsePhoto(_photoRecord)); return; }
             PictureBtn.IsEnabled = false;
             try
             {
@@ -755,10 +773,45 @@ namespace LightCalcs.UI
             if (_photo == null) return;
             _photo.Dispose();
             _photo = null;
+            _photoRecord = null;
             SkCanvas.InvalidateVisual();
             ShowCard();
             UpdateTools();
             ShowReading(null);
+        }
+
+        /// <summary>Saves the finished picture to the project's folder; returns where it is, or why it could not be saved. The picture is shown either way.</summary>
+        async Task<string> Keep(SKBitmap picture, PhotoFormat format, string projectKey, string folder, PhotoRecord record)
+        {
+            if (OnKeepPhoto == null) return "";
+            try
+            {
+                bool isJpeg = format == PhotoFormat.Jpeg;
+                byte[] file;
+                using (SKBitmap copy = picture.Copy())           // the view may let go of the shown one meanwhile
+                    file = await Task.Run(() => Encoded(copy, isJpeg ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png));
+                await OnKeepPhoto(projectKey, folder, file, isJpeg ? ".jpg" : ".png", record);
+                if (ReferenceEquals(_photo, picture)) _photoRecord = record;
+                return "Saved: " + record.Path;
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Log($"Photorealistic picture could not be saved to {folder}: {ex}");
+                return "The picture could not be saved: " + ex.Message;
+            }
+        }
+
+        /// <summary>Gives the list of saved pictures its content.</summary>
+        internal void ShowGallery(UI.ViewModels.PhotoGalleryViewModel pictures)
+        {
+            Gallery.DataContext = pictures;
+            Gallery.OnDialog = () => GalleryPopup.IsOpen = false;
+        }
+
+        void Gallery_Click(object sender, RoutedEventArgs e)
+        {
+            (Gallery.DataContext as UI.ViewModels.PhotoGalleryViewModel)?.Read();        // files may have been deleted meanwhile
+            GalleryPopup.IsOpen = true;
         }
 
         async void Photo_Click(object sender, RoutedEventArgs e)
@@ -767,13 +820,23 @@ namespace LightCalcs.UI
             if (_photo != null) { DropPhoto(); return; }
             if (_scene == null || _input == null || OnReadModel == null) return;
             if (CyclesRunner.Find() == null) { Reading(PhotoRenderer.NotInstalled); return; }
+            string folder = OnPhotoFolder?.Invoke();
+            if (folder == null) { Reading("No folder was chosen for the pictures, so none was made."); return; }
+            if (_scene == null || _input == null || _photoWork != null) return;      // the question may have taken a while
             if (!_camera.IsInside) Inside_Click(sender, e);      // from outside one would see the backs of walls and the roof
             if (!_camera.IsInside) return;
 
             CalculationJobInput input = _input;
             SceneCamera camera = _camera.Clone();
-            int w = 1920, h = (int)Math.Round(w / Aspect);
-            if (h > 1920) { h = 1920; w = Math.Max(200, (int)Math.Round(h * Aspect)); }
+            PhotoSettings settings = PhotoSettings.Clone();
+            (int w, int h) = settings.SizeFor(Aspect);
+            int room = CyclesScene.RoomAt(input.Rooms, camera.Eye);
+            CalculationJobOutput output = JobOutput;
+            var record = new PhotoRecord
+            {
+                AreaId = output?.AreaId ?? "", AreaName = output?.AreaName ?? "", SceneName = output?.SceneName ?? "", Mode = input.Mode, Width = w, Height = h,
+                RoomName = room >= 0 ? PlanFigureBuilder.RoomDisplayName(input.Rooms[room].Name) : "", CalculatedUtc = output?.Timestamp.ToUniversalTime()
+            };
             var cts = _photoWork = new CancellationTokenSource();
             UpdateTools();
             string end = "";
@@ -792,13 +855,16 @@ namespace LightCalcs.UI
                 {
                     if (_photoWork == cts) Reading(p.Share < 1 ? $"Making the picture on the {p.Device}… {p.Share * 100:0} %" : "Removing the noise…");
                 });
-                PhotoResult result = await PhotoRenderer.Render(input, model, camera, w, h, cts.Token, progress);
-                SKBitmap bitmap = await Task.Run(() => ToBitmap(new SceneImage { Width = result.Picture.Width, Height = result.Picture.Height, Bgra = result.Picture.ToBgra() }));
+                PhotoResult result = await PhotoRenderer.Render(input, model, camera, w, h, settings, cts.Token, progress);
+                SKBitmap bitmap = await Task.Run(() => ToBitmap(new SceneImage { Width = result.Picture.Width, Height = result.Picture.Height, Bgra = result.Picture.ToBgra(settings.BrightnessStops) }));
                 if (cts.IsCancellationRequested) { bitmap.Dispose(); throw new OperationCanceledException(); }
                 _photo = bitmap;
                 _photoText = $"Photorealistic picture ({result.Seconds.ToString("0", CultureInfo.InvariantCulture)} s, {result.Device}). The brightness is adjusted; surfaces reflect as the model's materials do."
                              + (input.Mode != CalculationMode.Normal ? " Reflected light is in the picture, unlike in the values." : "")
                              + string.Concat(result.Notes.Select(n => " Note: " + n + "."));
+                record.MadeUtc = DateTime.UtcNow;
+                record.Seconds = result.Seconds;
+                _photoText += " " + await Keep(bitmap, settings.Format, input.ProjectKey, folder, record);
             }
             catch (OperationCanceledException) { end = "The picture was stopped."; }
             catch (InvalidOperationException ex) { end = ex.Message; }
