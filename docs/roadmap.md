@@ -166,7 +166,7 @@ The Scenes page of normal lighting puts luminaires in groups (by type, by a para
 - Changed groups need a new run only when luminaires that were calculated together now have different levels.
 - Not there: scenes for emergency lighting, colour temperature, daylight control, scenes through the automation, drawing a scene in a Revit view.
 
-## Lighting energy (done, not tried in Revit yet)
+## Lighting energy (done)
 
 The Energy page of normal lighting gives the kWh a year and LENI of each room after EN 15193-1:2017+A1:2021, method 1 with a yearly time step. `Domain/EnergyUse.cs` holds the settings and the numbers from the standard (hours by building type, table B.2; standby, B.1; occupancy, annex E; constant light, annex G), `Report/EnergyAssessment.cs` the calculation.
 
