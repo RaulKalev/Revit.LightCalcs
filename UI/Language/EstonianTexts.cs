@@ -1183,7 +1183,8 @@ namespace LightCalcs.UI.Language
 
             // Keyboard shortcuts
             ["Keyboard shortcuts"] = "Kiirklahvid",
-            ["Keyboard shortcuts of the 3D view"] = "3D-vaate kiirklahvid",
+            ["Shortcuts of the 3D view"] = "3D-vaate klahvid",
+            ["Graphics card"] = "Graafikakaart",
             ["Restore all"] = "Taasta kõik",
             ["Back to the standard keys"] = "Tagasi algsetele klahvidele",
             ["Back to the standard keys everywhere"] = "Kõik tagasi algsetele klahvidele",

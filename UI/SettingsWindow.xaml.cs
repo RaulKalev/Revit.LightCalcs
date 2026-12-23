@@ -48,11 +48,49 @@ namespace LightCalcs.UI
             foreach (ShortcutAction a in ShortcutMap.Actions) AddRow(a);
             ShowKeys(null);
             PreviewKeyDown += OnPreviewKeyDown;
+            StateChanged += (s, e) => FitMaximized();
+            ApplyTextScale();
             Deactivated += (s, e) => { if (_asking != null) ShowKeys(null); };
             _isReady = true;
         }
 
         private void ApplyAppearance(object sender, EventArgs e) => _theme.ApplyTheme(Resources);
+
+        // ------------------------------------------------------------------ frame and sections
+
+        private void Nav_Checked(object sender, RoutedEventArgs e)
+        {
+            if (!_isReady) return;                               // while the window is being made
+            ShowKeys(null);
+            Show(NavGeneral, GeneralPage);
+            Show(NavKeys, KeysPage);
+            Show(NavSceneKeys, SceneKeysPage);
+            Show(NavCard, CardPage);
+        }
+
+        private void Show(RadioButton item, FrameworkElement page)
+        {
+            bool isShown = item.IsChecked == true;
+            page.Visibility = isShown ? Visibility.Visible : Visibility.Collapsed;
+            if (isShown) PageTitleText.Text = AutomationProperties.GetName(item);
+        }
+
+        /// <summary>Windows' "Text size" (Accessibility), as in the main window.</summary>
+        private void ApplyTextScale()
+        {
+            double by = ThemeManager.TextScaleFactor;
+            if (by <= 1.01) return;
+            var scale = new System.Windows.Media.ScaleTransform(by, by);
+            SidebarBorder.LayoutTransform = scale;
+            ContentGrid.LayoutTransform = scale;
+        }
+
+        /// <summary>A maximized window with its own frame extends past the work area by the resize frame.</summary>
+        private void FitMaximized()
+        {
+            Thickness frame = SystemParameters.WindowResizeBorderThickness;
+            RootGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(frame.Left + 4, frame.Top + 4, frame.Right + 4, frame.Bottom + 4) : new Thickness(0);
+        }
 
         // ------------------------------------------------------------------ general
 
@@ -130,7 +168,7 @@ namespace LightCalcs.UI
             }
             ResetAllButton.Visibility = _shortcuts.Stored != null ? Visibility.Visible : Visibility.Hidden;
             ShortcutHint.Text = UiText.T(problem ?? "Changes are saved at once, for this Windows user.");
-            ShortcutHint.SetResourceReference(TextBlock.ForegroundProperty, problem != null ? "Status.Error" : "Text.Tertiary");
+            ShortcutHint.SetResourceReference(TextBlock.ForegroundProperty, problem != null ? "Status.Error" : "Text.Secondary");
         }
 
         private void Changed(string problem)
