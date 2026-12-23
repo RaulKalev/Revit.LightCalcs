@@ -147,6 +147,8 @@ namespace LightCalcs.Report
         public bool IncludeValueCharts { get; set; } = true;
         /// <summary>The rooms in three dimensions, as they look and in false colours.</summary>
         public bool IncludeScenes { get; set; } = true;
+        /// <summary>The light scenes of normal lighting: levels, results and a plan of each. Nothing where there are none.</summary>
+        public bool IncludeLightScenes { get; set; } = true;
         public bool IncludeCriteria { get; set; } = true;
         public bool IncludeMethod { get; set; } = true;
 

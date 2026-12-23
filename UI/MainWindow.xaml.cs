@@ -14,7 +14,7 @@ using LightCalcs.UI.ViewModels;
 namespace LightCalcs.UI
 {
     /// <summary>The window's pages, in sidebar order.</summary>
-    public enum LightCalcsPage { Model, Luminaires, Zones, Grid, Layout, Run, Results }
+    public enum LightCalcsPage { Model, Luminaires, Zones, Grid, Layout, Run, Results, Scenes }
 
     /// <summary>
     /// Modeless LightCalcs window. Code-behind handles chrome only: theme, pages, compact sidebar, caption buttons
@@ -125,11 +125,13 @@ namespace LightCalcs.UI
             LayoutPage.Visibility = page == LightCalcsPage.Layout ? Visibility.Visible : Visibility.Collapsed;
             RunPage.Visibility = page == LightCalcsPage.Run ? Visibility.Visible : Visibility.Collapsed;
             ResultsPage.Visibility = page == LightCalcsPage.Results ? Visibility.Visible : Visibility.Collapsed;
+            ScenesPage.Visibility = page == LightCalcsPage.Scenes ? Visibility.Visible : Visibility.Collapsed;
 
             NavButton(page).IsChecked = true;
             PageTitleText.Text = UiText.T(page.ToString());
             PageSubtitleText.Text = UiText.T(PageSubtitle(page));
             _vm?.ShowLayoutPage(page == LightCalcsPage.Layout);
+            _vm?.ShowScenesPage(page == LightCalcsPage.Scenes);
         }
 
         private static string PageSubtitle(LightCalcsPage page)
@@ -142,6 +144,7 @@ namespace LightCalcs.UI
                 case LightCalcsPage.Grid: return "What is calculated, the grid and the display";
                 case LightCalcsPage.Layout: return "Find and place the luminaires of a room";
                 case LightCalcsPage.Run: return "Run the calculation";
+                case LightCalcsPage.Scenes: return "Luminaire groups and how they are dimmed";
                 default: return "Heatmaps, figures and the Revit view";
             }
         }
@@ -156,6 +159,7 @@ namespace LightCalcs.UI
                 case LightCalcsPage.Grid: return GridPage;
                 case LightCalcsPage.Layout: return LayoutPage;
                 case LightCalcsPage.Run: return RunPage;
+                case LightCalcsPage.Scenes: return ScenesPage;
                 default: return ResultsPage;
             }
         }
@@ -170,6 +174,7 @@ namespace LightCalcs.UI
                 case LightCalcsPage.Grid: return NavGrid;
                 case LightCalcsPage.Layout: return NavLayout;
                 case LightCalcsPage.Run: return NavRun;
+                case LightCalcsPage.Scenes: return NavScenes;
                 default: return NavResults;
             }
         }
@@ -177,7 +182,7 @@ namespace LightCalcs.UI
         private void Nav_Checked(object sender, RoutedEventArgs e)
         {
             // Checked fires while InitializeComponent is still creating the pages (NavModel starts checked).
-            if (ResultsPage == null) return;
+            if (ScenesPage == null) return;
             if (sender == NavModel) ShowPage(LightCalcsPage.Model);
             else if (sender == NavLuminaires) ShowPage(LightCalcsPage.Luminaires);
             else if (sender == NavZones) ShowPage(LightCalcsPage.Zones);
@@ -185,8 +190,10 @@ namespace LightCalcs.UI
             else if (sender == NavLayout) ShowPage(LightCalcsPage.Layout);
             else if (sender == NavRun) ShowPage(LightCalcsPage.Run);
             else if (sender == NavResults) ShowPage(LightCalcsPage.Results);
+            else if (sender == NavScenes) ShowPage(LightCalcsPage.Scenes);
         }
 
+        private void GoToGrid_Click(object sender, RoutedEventArgs e) => ShowPage(LightCalcsPage.Grid);
         private void GoToRun_Click(object sender, RoutedEventArgs e) => ShowPage(LightCalcsPage.Run);
 
         // A checklist item's "Go to …" button: its Tag names the page that fixes it.
@@ -217,7 +224,7 @@ namespace LightCalcs.UI
             _textScale = ThemeManager.TextScaleFactor;
             if (_textScale <= 1.01) return;
             var scale = new System.Windows.Media.ScaleTransform(_textScale, _textScale);
-            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, LuminairesPage, ZonesPage, GridPage, LayoutPage, RunPage, ResultsPage, StatusLine })
+            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, LuminairesPage, ZonesPage, GridPage, LayoutPage, RunPage, ResultsPage, ScenesPage, StatusLine })
                 el.LayoutTransform = scale;
             PageColumn.MinWidth *= _textScale;
             UpdateLayoutMode();
@@ -331,7 +338,7 @@ namespace LightCalcs.UI
             BindingExpression binding = box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty);
             string path = binding?.ParentBinding.Path?.Path;
             if (binding?.ParentBinding.Converter is NumberFieldConverter ||
-                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || TaskAreaViewModel.IsEdit(path) || MainViewModel.IsNormalField(path) || MainViewModel.IsLayoutField(path)) binding.UpdateSource();
+                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || TaskAreaViewModel.IsEdit(path) || LightSceneViewModel.IsEdit(path?.Substring(path.LastIndexOf('.') + 1)) || MainViewModel.IsNormalField(path) || MainViewModel.IsLayoutField(path)) binding.UpdateSource();
         }
 
         // ------------------------------------------------------------------ chrome
@@ -372,6 +379,28 @@ namespace LightCalcs.UI
         private void StopLayout_Click(object sender, RoutedEventArgs e) => _vm.StopLayout();
         private void CalculateOwnLayout_Click(object sender, RoutedEventArgs e) => _vm.CalculateOwnLayout();
         private void PlaceLayout_Click(object sender, RoutedEventArgs e) => _vm.PlaceLayout();
+
+        // ============ Scenes page ============
+
+        private void GroupByType_Click(object sender, RoutedEventArgs e) => _vm.GroupByType();
+        private void GroupByParameter_Click(object sender, RoutedEventArgs e) => _vm.GroupByParameter();
+        private void PickLightGroup_Click(object sender, RoutedEventArgs e) => _vm.PickLightGroup(null, false, () => Hide(), () => { Show(); Activate(); });
+        private void PickLinkedLightGroup_Click(object sender, RoutedEventArgs e) => _vm.PickLightGroup(null, true, () => Hide(), () => { Show(); Activate(); });
+        private void AddToLightGroup_Click(object sender, RoutedEventArgs e) =>
+            _vm.PickLightGroup((sender as FrameworkElement)?.DataContext as LightGroupViewModel, false, () => Hide(), () => { Show(); Activate(); });
+        private void DeleteLightGroup_Click(object sender, RoutedEventArgs e) => _vm.DeleteLightGroup((sender as FrameworkElement)?.DataContext as LightGroupViewModel);
+        private void AddLightScene_Click(object sender, RoutedEventArgs e) => _vm.AddLightScene();
+        private void CopyLightScene_Click(object sender, RoutedEventArgs e) => _vm.CopyLightScene();
+        private void DeleteLightScene_Click(object sender, RoutedEventArgs e) => _vm.DeleteLightScene();
+        private void DimToRequired_Click(object sender, RoutedEventArgs e) => _vm.DimToRequired();
+
+        // What stops a run is explained on the Run page
+        private void CalculateScenes_Click(object sender, RoutedEventArgs e)
+        {
+            _vm.RefreshPreflight();
+            if (_vm.CanRun) _vm.StartJob(LightCalcs.Domain.CalculationQuality.Full);
+            else ShowPage(LightCalcsPage.Run);
+        }
 
         // ============ Luminaires page ============
 

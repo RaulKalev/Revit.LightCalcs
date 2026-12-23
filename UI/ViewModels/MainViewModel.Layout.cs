@@ -206,7 +206,7 @@ namespace LightCalcs.UI.ViewModels
 
         /// <summary>What the plan shows: the chosen layout on the Layout page, else the area's own luminaires and results.</summary>
         public IEnumerable<LuminaireGroupViewModel> PlanLuminaireGroups => _previewGroups ?? _luminaireGroups;
-        public CalculationJobOutput PlanOutput => _previewGroups != null && _selectedLayout != null ? _selectedLayout.Option.Output : _lastOutput;
+        public CalculationJobOutput PlanOutput => _previewGroups != null && _selectedLayout != null ? _selectedLayout.Option.Output : ShownScene?.Output ?? _lastOutput;
 
         private void ShowLayoutOnPlan()
         {

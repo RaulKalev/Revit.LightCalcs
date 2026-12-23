@@ -34,6 +34,18 @@ namespace LightCalcs.Report
             "The cylindrical illuminance is the average on vertical planes in all directions at each grid point's place, at eye height, from direct and reflected light. The averages of the walls and the ceiling are taken over their small patches by area. Task areas and their surroundings have calculation points of their own, at most 0.25 m apart.",
             "Silindriline valgustustihedus on iga arvutuspunkti kohal silmade kõrgusel igas suunas vaatavate vertikaalpindade keskmine otse- ja peegeldunud valgusest. Seinte ja lae keskmine on võetud nende väikeste pindade järgi, pindalaga kaalutult. Tööaladel ja nende ümbruses on oma arvutuspunktid, kõige rohkem 0,25 m vahega.");
 
+        // ---- Light scenes ----
+        public string LightScenes => L("Light scenes", "Valgusstseenid");
+        public string LightScene => L("Light scene", "Valgusstseen");
+        public string LuminaireGroup => L("Luminaire group", "Valgustigrupp");
+        public string OtherLuminaires => L("Other luminaires", "Muud valgustid");
+        public string ScenePlanCaption => L("{0}: {1} at a height of {2:0.0#} m.", "{0}: {1} kõrgusel {2:0.0#} m.");
+        public string LightScenesNote => L(
+            "The levels are the share of its light that each group gives; a dimmer's control signal and the power can differ from it. UGR max is the highest value at the points, for new luminaires, and is for information: the limits of EN 12464-1 are for the tabular method at full light.",
+            "Tase näitab, kui suure osa oma valgusest grupp annab; hämardi juhtsignaal ja võimsus võivad sellest erineda. UGR max on suurim väärtus punktides uute valgustitega ja on teadmiseks: EN 12464-1 piirid käivad tabelimeetodi kohta täisvalgusel.");
+        public string ScenesNoFactor => L("The scenes are not judged, because no maintenance factor was entered.", "Stseene ei hinnatud, sest hooldetegurit ei sisestatud.");
+        public string ScenesNotCalculated => L("Calculate the area again to see these scenes; its groups were made or changed after the calculation: {0}.", "Nende stseenide nägemiseks arvuta ala uuesti; grupid tehti või neid muudeti pärast arvutust: {0}.");
+
         public string Contacts => L("Contacts", "Kontaktid");
         public string Designer => L("Lighting design", "Valgustusprojekt");
         public string Address => L("Address", "Aadress");

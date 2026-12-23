@@ -51,6 +51,8 @@ namespace LightCalcs.Compute
             public SurfaceKind Kind;
             /// <summary>Illuminance (lx), direct and total, as new.</summary>
             public double Direct, Total;
+            /// <summary>The same from each luminaire group alone; null without groups.</summary>
+            public double[] DirectOf, TotalOf;
         }
 
         internal enum SurfaceKind { Floor, Ceiling, Wall }
@@ -130,36 +132,56 @@ namespace LightCalcs.Compute
                         int k = Interlocked.Increment(ref done);
                         if (k % 100 == 0) step?.Invoke((before + own * k / n) / all);
                     });
-                    double[] e = p.Select(x => x.Direct).ToArray();
-                    // Each round adds one more reflection. The share left shrinks at least by the highest reflectance
                     double highest = p.Max(x => x.Reflectance);
-                    for (int round = 0; round < 1000 && highest > 0; round++)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        var next = new double[n];
-                        Parallel.For(0, n, i =>
-                        {
-                            double sum = p[i].Direct;
-                            float[] row = seen[i];
-                            for (int j = 0; j < n; j++) sum += row[j] * e[j];
-                            next[i] = sum;
-                        });
-                        double change = 0, max = 0;
-                        for (int i = 0; i < n; i++) { change = Math.Max(change, Math.Abs(next[i] - e[i])); max = Math.Max(max, next[i]); }
-                        e = next;
-                        if (change * highest / (1 - highest) < 1e-5 * max) break;
-                    }
+                    double[] e = Reflect(p.Select(x => x.Direct).ToArray(), seen, highest, token);
                     for (int i = 0; i < n; i++) p[i].Total = e[i];
+                    int groups = p[0].DirectOf?.Length ?? 0;
+                    foreach (Patch x in p) x.TotalOf = groups > 0 ? new double[groups] : null;
+                    for (int k = 0; k < groups; k++)
+                    {
+                        if (p.All(x => x.DirectOf[k] <= 0)) continue;
+                        e = Reflect(p.Select(x => x.DirectOf[k]).ToArray(), seen, highest, token);
+                        for (int i = 0; i < n; i++) p[i].TotalOf[k] = e[i];
+                    }
                 }
                 before += own;
                 step?.Invoke(before / all);
             }
         }
 
+        /// <summary>What the patches get in the end from their direct light, when each reflects to those it sees.</summary>
+        static double[] Reflect(double[] direct, float[][] seen, double highest, CancellationToken token)
+        {
+            int n = direct.Length;
+            double[] e = direct;
+            // Each round adds one more reflection. The share left shrinks at least by the highest reflectance
+            for (int round = 0; round < 1000 && highest > 0; round++)
+            {
+                token.ThrowIfCancellationRequested();
+                var next = new double[n];
+                double[] now = e;
+                Parallel.For(0, n, i =>
+                {
+                    double sum = direct[i];
+                    float[] row = seen[i];
+                    for (int j = 0; j < n; j++) sum += row[j] * now[j];
+                    next[i] = sum;
+                });
+                double change = 0, max = 0;
+                for (int i = 0; i < n; i++) { change = Math.Max(change, Math.Abs(next[i] - e[i])); max = Math.Max(max, next[i]); }
+                e = next;
+                if (change * highest / (1 - highest) < 1e-5 * max) break;
+            }
+            return e;
+        }
+
         /// <summary>
         /// Reflected illuminance (lx) at a point of a room, on planes facing each of <paramref name="normals"/> (unit vectors).
         /// </summary>
-        public double[] Gather(int room, Vec3 at, params Vec3[] normals)
+        public double[] Gather(int room, Vec3 at, params Vec3[] normals) => GatherOf(room, at, null, normals);
+
+        /// <summary><see cref="Gather"/> that also adds each luminaire group's part to <paramref name="ofGroups"/>[group][normal] when given.</summary>
+        public double[] GatherOf(int room, Vec3 at, double[][] ofGroups, Vec3[] normals)
         {
             var e = new double[normals.Length];
             Group g = GroupOf(room);
@@ -175,6 +197,8 @@ namespace LightCalcs.Compute
                     if (f <= 0) continue;
                     if (open < 0) open = Open(at, p, g.Screens);
                     e[k] += f * open * exitance;
+                    if (ofGroups == null || p.TotalOf == null) continue;
+                    for (int g2 = 0; g2 < ofGroups.Length; g2++) ofGroups[g2][k] += f * open * p.Reflectance * p.TotalOf[g2];
                 }
             }
             return e;

@@ -164,6 +164,20 @@ namespace LightCalcs.Domain
         /// <summary>One result per task area with points in a room; normal lighting only.</summary>
         public List<TaskAreaResult> TaskAreas { get; set; } = new List<TaskAreaResult>();
 
+        /// <summary>The light of each luminaire group alone, for the light scenes; empty without groups (<see cref="NormalLighting.LightGroups"/>).</summary>
+        public List<GroupLight> GroupLights { get; set; } = new List<GroupLight>();
+
+        /// <summary>
+        /// Set on the results of a light scene (<c>Compute.SceneMixer</c>), which are never saved: the level of each luminaire by
+        /// its key. Null for a calculation, where every luminaire gives all its light.
+        /// </summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public Dictionary<string, double> SceneLevels { get; set; }
+
+        /// <summary>The scene's name with <see cref="SceneLevels"/>, for captions.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public string SceneName { get; set; }
+
         /// <summary>The maintenance factor all values include; null = none was entered.</summary>
         public double? MaintenanceFactor { get; set; }
 

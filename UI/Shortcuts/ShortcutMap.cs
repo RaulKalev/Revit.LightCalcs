@@ -36,6 +36,7 @@ namespace LightCalcs.UI.Shortcuts
             new ShortcutAction("PageLayout", "Layout page", "Ctrl+5"),
             new ShortcutAction("PageRun", "Run page", "Ctrl+6"),
             new ShortcutAction("PageResults", "Results page", "Ctrl+7"),
+            new ShortcutAction("PageScenes", "Scenes page", "Ctrl+8"),
             new ShortcutAction("Calculate", "Calculate the area", "F5"),
             new ShortcutAction("SwitchView", "Switch between the plan and the 3D view", "Ctrl+D"),
             new ShortcutAction("Undo", "Undo the last action", "Ctrl+Z"),

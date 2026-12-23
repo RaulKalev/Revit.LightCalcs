@@ -42,6 +42,13 @@ namespace LightCalcs.Domain
         /// <summary>Where the work is done. In a room with one, the average and the uniformity are judged there and not over the whole room.</summary>
         public List<TaskArea> TaskAreas { get; set; } = new List<TaskArea>();
 
+        /// <summary>
+        /// Luminaires dimmed together, and the scenes that dim them. The required values above are for the full light; a scene has
+        /// its own (<see cref="LightScene.RequiredAverageLx"/>). Neither changes the results at full light.
+        /// </summary>
+        public List<LightGroup> LightGroups { get; set; } = new List<LightGroup>();
+        public List<LightScene> LightScenes { get; set; } = new List<LightScene>();
+
         /// <summary>What the rooms are used for, as the user words it ("Office: writing, reading"): printed with the required values.</summary>
         public string UtilisationProfile { get; set; } = "";
 
@@ -62,7 +69,7 @@ namespace LightCalcs.Domain
             get
             {
                 var fresh = new NormalLighting();
-                return HasRequirements || TaskAreas.Count > 0 || !string.IsNullOrEmpty(UtilisationProfile) || CeilingHeightM != null || EyeHeightM != fresh.EyeHeightM ||
+                return HasRequirements || TaskAreas.Count > 0 || LightGroups.Count > 0 || LightScenes.Count > 0 || !string.IsNullOrEmpty(UtilisationProfile) || CeilingHeightM != null || EyeHeightM != fresh.EyeHeightM ||
                        CeilingReflectance != fresh.CeilingReflectance || WallReflectance != fresh.WallReflectance || FloorReflectance != fresh.FloorReflectance;
             }
         }
@@ -71,6 +78,8 @@ namespace LightCalcs.Domain
         {
             var c = (NormalLighting)MemberwiseClone();
             c.TaskAreas = (TaskAreas ?? new List<TaskArea>()).Select(a => a.Clone()).ToList();
+            c.LightGroups = (LightGroups ?? new List<LightGroup>()).Select(g => g.Clone()).ToList();
+            c.LightScenes = (LightScenes ?? new List<LightScene>()).Select(s => s.Clone()).ToList();
             return c;
         }
 
@@ -92,6 +101,7 @@ namespace LightCalcs.Domain
             UtilisationProfile = UtilisationProfile ?? "";
             TaskAreas = (TaskAreas ?? new List<TaskArea>()).Where(a => a != null).ToList();
             foreach (TaskArea a in TaskAreas) a.Normalise();
+            Domain.LightScenes.Normalise(this);
         }
 
         /// <summary>

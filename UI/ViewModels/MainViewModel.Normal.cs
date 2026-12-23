@@ -172,6 +172,7 @@ namespace LightCalcs.UI.ViewModels
             TaskAreas.Clear();
             foreach (TaskArea t in _normal.TaskAreas) TaskAreas.Add(new TaskAreaViewModel(t));
             SelectedTaskArea = null;
+            ShowSceneRows(null);
             ShowNormal();
         }
 

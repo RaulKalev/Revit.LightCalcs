@@ -180,6 +180,7 @@ namespace LightCalcs.Compute
         LayoutOption Calculate(AnalysisArea area, CancellationToken token, IProgress<double> progress)
         {
             CalculationJobInput input = OnlyRoom(JobInputBuilder.FromArea(area, "layout", "", "", CalculationQuality.Full));
+            input.Normal?.LightGroups.Clear();                      // a copy; the light scenes play no part here
             if (input.Receivers.Count == 0) throw new InvalidOperationException("No calculation points fit in the room. Use a smaller grid spacing or border.");
             CalculationJobOutput output = JobRunner.Compute(_engine, input, token, progress);
             if (output.Status == CalculationStatus.Canceled) throw new OperationCanceledException(token);

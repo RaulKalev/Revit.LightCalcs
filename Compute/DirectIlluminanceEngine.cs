@@ -182,6 +182,8 @@ namespace LightCalcs.Compute
             /// <summary>Moves the light in front of a wall it is mounted on, for the shadow test only.</summary>
             public Vec3 ShadowOffset;
             public double? LevelElevationM;
+            /// <summary>Share of the light it gives (<see cref="ComputeSource.Level"/>).</summary>
+            public double Dimming = 1;
 
             public bool IsOnOtherLevel(RoomPolygon room) => LevelElevationM is double z && !room.IsOfLevel(z);
 
@@ -270,6 +272,7 @@ namespace LightCalcs.Compute
                 Source = s,
                 Light = light,
                 Centre = s.Position,
+                Dimming = s.Level,
                 Axis = axis,
                 C0 = u * cos + v * sin,
                 C90 = v * cos - u * sin,
@@ -353,7 +356,7 @@ namespace LightCalcs.Compute
         static double GlareIntensity(Emitter m)
         {
             const double from = 60, to = 90, step = 0.5;
-            if (m.Axis.Z < -1 + 1e-9) return m.Light.MaxIntensity(from, to);
+            if (m.Axis.Z < -1 + 1e-9) return m.Light.MaxIntensity(from, to) * m.Dimming;
             double max = 0;
             for (double t = from; t <= to; t += step)
             {
@@ -372,7 +375,7 @@ namespace LightCalcs.Compute
         {
             double gamma = Math.Acos(Math.Max(-1, Math.Min(1, Vec3.Dot(direction, m.Axis)))) * 180 / Math.PI;
             double c = Math.Atan2(Vec3.Dot(direction, m.C90), Vec3.Dot(direction, m.C0)) * 180 / Math.PI;
-            return m.Light.IntensityAt(c, gamma);
+            return m.Light.IntensityAt(c, gamma) * m.Dimming;
         }
 
         static int Parts(double size, double distance, double partToDistance)

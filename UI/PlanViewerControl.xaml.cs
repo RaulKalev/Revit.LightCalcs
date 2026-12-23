@@ -152,11 +152,16 @@ namespace LightCalcs.UI
         public static readonly DependencyProperty JobOutputProperty =
             DependencyProperty.Register(nameof(JobOutput), typeof(CalculationJobOutput),
                 typeof(PlanViewerControl),
-                new PropertyMetadata(null, (d, _) =>
+                new PropertyMetadata(null, (d, e) =>
                 {
                     var c = (PlanViewerControl)d;
-                    c._fitPending = true;
-                    c._animateNextFit = true;
+                    // The same calculation in another light scene stays where it is, also while a level is being moved
+                    string job = (e.NewValue as CalculationJobOutput)?.JobId;
+                    if (string.IsNullOrEmpty(job) || job != (e.OldValue as CalculationJobOutput)?.JobId)
+                    {
+                        c._fitPending = true;
+                        c._animateNextFit = true;
+                    }
                     c.RefreshPinValues();
                     c.MakePicture();
                 }));

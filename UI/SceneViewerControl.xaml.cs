@@ -196,7 +196,10 @@ namespace LightCalcs.UI
         {
             if (_isClosed) return;
             CalculationJobOutput output = JobOutput;
-            string job = output != null && output.IsCompleted() && output.Has(ResultQuantity.Illuminance) ? output.JobId ?? "" : "";
+            string id = output != null && output.IsCompleted() && output.Has(ResultQuantity.Illuminance) ? output.JobId ?? "" : "";
+            // A light scene is a view of its own
+            string job = id.Length == 0 || output.SceneLevels == null ? id
+                : id + "/" + string.Join(";", output.SceneLevels.OrderBy(l => l.Key, StringComparer.Ordinal).Select(l => FormattableString.Invariant($"{l.Key}={l.Value:0.###}")));
             if (job == _sceneJob && (_scene != null || _loading != null || job.Length == 0 && MessageText.Text.Length > 0)) return;
             _loading?.Cancel();
             _loading = null;
@@ -216,8 +219,9 @@ namespace LightCalcs.UI
             {
                 scene = await Task.Run(() =>
                 {
-                    input = JobSerializer.TryLoadInput(job);
+                    input = JobSerializer.TryLoadInput(id);
                     if (input == null) throw new InvalidOperationException("The saved calculation is not on this computer. Calculate the area again.");
+                    if (output.SceneLevels != null) input = LightScenes.Dimmed(input, output.SceneLevels);
                     SurfaceScene made = SurfaceSceneBuilder.ForJob(input, cts.Token, progress);
                     plane = ScenePlane.Of(made, PlanPicture.Of(output, ResultQuantity.Illuminance, null));
                     return made;
@@ -643,7 +647,7 @@ namespace LightCalcs.UI
         /// <summary>The shown view as a PNG with its caption: the photorealistic picture, or the 3D view drawn larger.</summary>
         async Task<(byte[] Png, string Caption)> TakePicture()
         {
-            string area = JobOutput?.AreaName ?? "";
+            string area = (JobOutput?.AreaName ?? "") + (string.IsNullOrEmpty(JobOutput?.SceneName) ? "" : ", " + JobOutput.SceneName);
             if (_photo != null)
             {
                 SKBitmap photo = _photo.Copy();
@@ -704,7 +708,7 @@ namespace LightCalcs.UI
         async void Save_Click(object sender, RoutedEventArgs e)
         {
             if (_scene == null) return;
-            string name = string.Join("_", ((JobOutput?.AreaName ?? "") + " 3D").Trim().Split(System.IO.Path.GetInvalidFileNameChars()));
+            string name = string.Join("_", ((JobOutput?.AreaName ?? "") + " " + JobOutput?.SceneName + " 3D").Replace("  ", " ").Trim().Split(System.IO.Path.GetInvalidFileNameChars()));
             SaveBtn.IsEnabled = false;
             try
             {

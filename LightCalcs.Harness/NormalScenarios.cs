@@ -64,6 +64,53 @@ namespace LightCalcs.Harness
             }
         };
 
+        /// <summary>A meeting room with two luminaire groups, one luminaire in none, and three light scenes; one of them does not reach what it needs.</summary>
+        public static Scenario LightScenes()
+        {
+            LightScene Scene(string name, double? lux, double table, double wall, double rest) =>
+                new LightScene { Name = name, RequiredAverageLx = lux, Levels = { ["table"] = table, ["wall"] = wall, [Domain.LightScenes.RestId] = rest } };
+            var spec = new ScenarioSpec
+            {
+                Name = "normal_light_scenes",
+                Description = "The plugin's own calculation: an 8×5 m meeting room with a group of luminaires over the table, a group at the screen's wall and one luminaire in no " +
+                              "group, in three light scenes. The levels and the required values are made up for the test.",
+                RealEngine = true,
+                Mode = CalculationMode.Normal,
+                Normal = new NormalLighting
+                {
+                    RequiredAverageLx = 200,
+                    LightScenes = { Scene("Meeting", 200, 1, 1, 1), Scene("Presentation", 60, 0.4, 0, 0.2), Scene("Cleaning", 150, 0.3, 0.3, 1) },
+                    TaskAreas = { new TaskArea { Name = "Table", HeightM = 0.75, Outline = { new Vec2(3, 1.9), new Vec2(6, 1.9), new Vec2(6, 3.1), new Vec2(3, 3.1) } } }
+                },
+                MaintenanceFactor = 0.8,
+                ReceiverHeightM = 0.8,
+                Walls = ScenarioSpec.RectangleWalls(0, 0, 8, 5),
+                Luminaires = { Light(3.5, 2.5, 3), Light(5.5, 2.5, 3), Light(1, 1.5, 3), Light(1, 3.5, 3), Light(7.3, 0.8, 3) }
+            };
+            string[] keys = spec.Instances().Select(i => i.Key).ToArray();
+            spec.Normal.LightGroups.Add(new LightGroup { Id = "table", Name = "Over the table", Luminaires = { keys[0], keys[1] } });
+            spec.Normal.LightGroups.Add(new LightGroup { Id = "wall", Name = "At the screen", Luminaires = { keys[2], keys[3] } });
+            return new Scenario
+            {
+                Spec = spec,
+                Checks = (run, ctx) =>
+                {
+                    NormalLighting n = run.Input.Normal;
+                    foreach (LightScene s in n.LightScenes)
+                    {
+                        SceneAssessment a = SceneAssessment.Of(run.Output, n, s);
+                        CalculationJobOutput again = JobRunner.Compute(Domain.LightScenes.Dimmed(run.Input, a.Output.SceneLevels), System.Threading.CancellationToken.None, null);
+                        double Worst(ResultQuantity q) => again.ValuesOf(q).Zip(a.Output.ValuesOf(q), (x, y) => Math.Abs(x - y) / x).Max();
+                        double lux = Worst(ResultQuantity.Illuminance), ugr = Worst(ResultQuantity.Ugr);
+                        ctx.Assert($"{s.Name}: the added-up light is that of a calculation with dimmed luminaires (±0.01 %)", lux < 1e-4 && ugr < 1e-4, $"{lux:0.0e0}, UGR {ugr:0.0e0}");
+                    }
+                    bool?[] reached = n.LightScenes.Select(s => SceneAssessment.Of(run.Output, n, s).Rooms.Single().Reached).ToArray();
+                    ctx.Assert("the table has enough light in the first two scenes and not in the third", reached.SequenceEqual(new bool?[] { true, true, false }),
+                        string.Join(", ", n.LightScenes.Select(s => $"{s.Name} {SceneAssessment.Of(run.Output, n, s).Rooms.Single().JudgedLx:0.0} lx")));
+                }
+            };
+        }
+
         /// <summary>The same office judged on two desks, and on its faces (cylindrical), walls and ceiling. One desk stands in a dark corner and fails.</summary>
         public static Scenario TaskAreas()
         {

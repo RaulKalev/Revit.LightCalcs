@@ -13,6 +13,13 @@ namespace LightCalcs.Domain
         /// <summary>Position of the luminaire in project coordinates, metres.</summary>
         public Vec3 Position { get; set; }
 
+        /// <summary>Share of its light the luminaire gives (0..1): below 1 only in a light scene (<see cref="LightScenes.Dimmed"/>).</summary>
+        [System.ComponentModel.DefaultValue(1.0)]
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public double Level { get; set; } = 1;
+
+        internal ComputeSource Copy() => (ComputeSource)MemberwiseClone();
+
         /// <summary>
         /// Unit direction the luminaire faces, as resolved from its mounting: straight down for ceiling luminaires,
         /// horizontal along its rotation for wall-mounted ones (<see cref="JobInputBuilder.ResolveFacing"/>).
@@ -90,6 +97,9 @@ namespace LightCalcs.Domain
     /// </summary>
     public class CalculationJobInput
     {
+        /// <summary>A copy that shares its lists with this one.</summary>
+        internal CalculationJobInput Copy() => (CalculationJobInput)MemberwiseClone();
+
         public string JobId { get; set; } = "";
 
         /// <summary>The project (document path, else title) and area the job was built for; empty in older files.</summary>

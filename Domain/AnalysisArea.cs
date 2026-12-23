@@ -403,7 +403,7 @@ namespace LightCalcs.Domain
             S(a.Mode.ToString());
             if (a.Mode == CalculationMode.Normal)
             {
-                // The required values change the verdict only
+                // The required values change the verdict only, and the results at full light do not depend on the light scenes and their groups
                 NormalLighting n = a.Normal ?? new NormalLighting();
                 sb.Append("N:"); N(n.CeilingReflectance); N(n.WallReflectance); N(n.FloorReflectance); N(n.EyeHeightM);
                 if (n.CeilingHeightM is double height) { sb.Append('h'); N(height); }
