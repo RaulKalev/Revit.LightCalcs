@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
@@ -7,7 +8,7 @@ using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
-    /// <summary>A row of the Zones page: an escape route or open area, with its verdict from the last run.</summary>
+    /// <summary>A row of the Zones page: an escape route, open area or the like, with its verdict from the last run.</summary>
     public class ZoneViewModel : INotifyPropertyChanged
     {
         private readonly CalculationZone _zone;
@@ -32,17 +33,34 @@ namespace LightCalcs.UI.ViewModels
 
         public bool IsEquipment => _zone.Kind == ZoneKind.Equipment;
 
-        public string KindName => UiText.T(IsRoute ? "Route" : _zone.Kind == ZoneKind.OpenArea ? "Open area"
+        public bool IsHighRisk => _zone.Kind == ZoneKind.HighRiskTaskArea;
+
+        public string KindName => UiText.T(IsRoute ? "Route" : _zone.Kind == ZoneKind.OpenArea ? "Open area" : IsHighRisk ? "High risk"
             : _zone.Kind == ZoneKind.Place ? "Place" : IsEquipment ? "Equipment" : "Other");
 
-        /// <summary>Height of equipment above the floor in metres; null (an empty cell) for the others and until it is entered.</summary>
-        public double? EquipmentHeight
+        /// <summary>
+        /// Height above the floor in metres of equipment or of a high-risk task area's working surface; null (an empty cell) for the
+        /// others and until it is entered.
+        /// </summary>
+        public double? ZoneHeight
         {
-            get => IsEquipment && _zone.HeightM > 0 ? _zone.HeightM : (double?)null;
+            get => IsHighRisk ? _zone.TaskHeightM : IsEquipment && _zone.HeightM > 0 ? _zone.HeightM : (double?)null;
             set
             {
+                if (IsHighRisk && value >= 0 && value <= 10) _zone.TaskHeightM = value;
                 if (IsEquipment && value > 0 && value <= 10) _zone.HeightM = value.Value;
-                Changed(nameof(EquipmentHeight));
+                Changed(nameof(ZoneHeight));
+            }
+        }
+
+        /// <summary>What a high-risk area's task needs in normal lighting, lx; null (an empty cell) for the others and until it is entered.</summary>
+        public double? TaskLux
+        {
+            get => IsHighRisk ? _zone.TaskLx : null;
+            set
+            {
+                if (IsHighRisk && value >= 1 && value <= 100000) _zone.TaskLx = value;
+                Changed(nameof(TaskLux));
             }
         }
 
@@ -57,7 +75,7 @@ namespace LightCalcs.UI.ViewModels
             }
         }
 
-        /// <summary>Length of a route, floor area of an open area.</summary>
+        /// <summary>Length of a route, floor area of the areas.</summary>
         public string SizeText => ZoneResult.IsPoint(_zone.Kind) ? "–" : IsRoute
             ? ZoneGeometry.Length(_zone.CentreLine).ToString("0.0", CultureInfo.InvariantCulture) + " m"
             : new RoomPolygon { Vertices = _zone.Outline }.Area.ToString("0.0", CultureInfo.InvariantCulture) + " m²";
@@ -73,7 +91,7 @@ namespace LightCalcs.UI.ViewModels
         /// Whether a change of this property is an edit to save. A verdict is not: it is refreshed after every save, so saving
         /// again because of it would never end.
         /// </summary>
-        public static bool IsEdit(string propertyName) => propertyName == nameof(ZoneName) || propertyName == nameof(RouteWidth) || propertyName == nameof(EquipmentHeight);
+        public static bool IsEdit(string propertyName) => propertyName == nameof(ZoneName) || propertyName == nameof(RouteWidth) || propertyName == nameof(ZoneHeight) || propertyName == nameof(TaskLux);
 
         /// <summary>The verdict of the shown results on this zone; null when they do not have it.</summary>
         public ZoneAssessment Assessment
@@ -97,7 +115,8 @@ namespace LightCalcs.UI.ViewModels
             get
             {
                 if (_assessment == null)
-                    return IsEquipment && !(_zone.HeightM > 0) ? "Enter its height above the floor and run the calculation" : IsRoute && !(_zone.WidthM > 0) ? "Enter the route's width and run the calculation" : "Run the calculation to judge it";
+                    return IsHighRisk && (_zone.TaskHeightM == null || _zone.TaskLx == null) ? "Enter the height of its working surface and what its task needs in lux, and run the calculation"
+                        : IsEquipment && !(_zone.HeightM > 0) ? "Enter its height above the floor and run the calculation" : IsRoute && !(_zone.WidthM > 0) ? "Enter the route's width and run the calculation" : "Run the calculation to judge it";
                 FieldSummary s = _assessment.Zone.Summary;
                 bool point = ZoneResult.IsPoint(_zone.Kind);
                 string values = s == null || s.Count == 0 ? "" : point ? $"{En1838.Lux(s.Min)} lx {(IsEquipment ? "on its vertical surface" : "on the floor")}" : $"Lowest {En1838.Lux(s.Min)} lx, max : min {En1838.Ratio(_assessment.Zone.MaxToMinRatio())}";
@@ -106,6 +125,7 @@ namespace LightCalcs.UI.ViewModels
                     case ZoneNotAssessedReason.NoMaintenanceFactor: return values + ". Enter the maintenance factor and run again";
                     case ZoneNotAssessedReason.NoValues: return "Not every point has a value";
                     case ZoneNotAssessedReason.OlderResult: return values + ". Calculated by an older version. Run again to judge it";
+                    case ZoneNotAssessedReason.NoTaskIlluminance: return values + ". Enter what its task needs in normal lighting and run again";
                     case ZoneNotAssessedReason.NoRule: return values + ". No rule for this kind of zone";
                 }
                 if (IsEquipment)
@@ -131,7 +151,7 @@ namespace LightCalcs.UI.ViewModels
                     "Lowest {0} lx (at least {1:0.0}, cl. {2}), max : min {3}{7} (at most {4:0} : 1, cl. {5}){6}",
                     En1838.Lux(_assessment.Minimum.Value), _assessment.Minimum.Limit, _assessment.Minimum.Clause,
                     En1838.Ratio(_assessment.MaxToMin.Value), _assessment.MaxToMin.Limit, _assessment.MaxToMin.Clause, line,
-                    line.Length > 0 ? " " + UiText.T("on the centre line") : "") + second + glare;
+                    line.Length > 0 ? " " + UiText.T("on the centre line") : "") + (IsHighRisk ? "\n" + FormattableString.Invariant($"The limit is 10 % of the {_assessment.Zone.TaskLx:0.#} lx the task needs, at least 15 lx") : "") + second + glare;
             }
         }
 

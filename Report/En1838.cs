@@ -19,7 +19,9 @@ namespace LightCalcs.Report
         /// <summary>The area's inputs changed after the run.</summary>
         Outdated,
         /// <summary>The result is from a version that did not calculate everything the verdict needs.</summary>
-        OlderResult
+        OlderResult,
+        /// <summary>A high-risk task area without what its task needs in normal lighting.</summary>
+        NoTaskIlluminance
     }
 
     /// <summary>The verdict on one zone. <see cref="Minimum"/> and <see cref="MaxToMin"/> are null when it was not assessed.</summary>
@@ -55,20 +57,24 @@ namespace LightCalcs.Report
     }
 
     /// <summary>
-    /// Judges escape routes and open areas by EN 1838:2024 (in Estonia EVS-EN 1838:2025): the lowest illuminance
+    /// Judges escape routes, open areas and high-risk task areas by EN 1838:2024 (in Estonia EVS-EN 1838:2025): the lowest illuminance
     /// on the floor over the evaluated part (<see cref="ZoneGeometry"/>), and the max : min ratio, which is taken along the
     /// centre line of a route (5.1.2) and over the evaluated part of an open area (5.2.2). Every part of a route needs light
     /// from two luminaires (5.1.8), and no luminaire that lights a zone may be brighter near the horizontal than table 3
     /// allows at its height (5.1.3, 5.2.3; routes are taken as level, because the plugin does not know stairs). Limits and clauses were checked
-    /// against the text of EVS-EN 1838:2025 on 2026-12-22 (docs/roadmap.md, 7). They are applied only to zones the user marked as an escape route or open area.
+    /// against the text of EVS-EN 1838:2025 on 2026-12-22 (docs/roadmap.md, 7). They are applied only to zones the user marked as one of these.
     /// <para>
     /// Clause 4.2: equipment needs 5 lx on its vertical surface. Places (exits, stairs, turns, crossings) have to be lit, without
     /// a number in the standard. By the project owner's decision (2026-12-22) one passes when a luminaire within 2 m in plan,
     /// which is what "near" means there, lights it, and the floor has at least the 1 lx of an escape route.
     /// </para>
     /// <para>
-    /// The standard asks for maintained values, so a run without a maintenance factor is not judged. High-risk task areas
-    /// are not judged: their limit depends on the task's normal illuminance, which the plugin does not know.
+    /// A high-risk task area (5.3) is judged on its whole working surface: the lowest illuminance against 10 % of what the task needs
+    /// in normal lighting and at least 15 lx (5.3.2), max : min of 10 (5.3.3) and twice the intensities of the other zones (5.3.4,
+    /// table 3). The user enters what the task needs; without it there is no verdict. Checked against the same text on 2026-12-23.
+    /// </para>
+    /// <para>
+    /// The standard asks for maintained values, so a run without a maintenance factor is not judged.
     /// </para>
     /// </summary>
     public static class En1838
@@ -79,9 +85,18 @@ namespace LightCalcs.Report
         /// <summary>Lowest illuminance on the vertical surface of equipment, and how far "near" reaches in plan (4.2).</summary>
         public const double EquipmentMinimumLx = 5.0, NearM = 2.0;
 
+        /// <summary>High-risk task areas: the part of the task's illuminance that must be left, its lowest limit and max : min (5.3).</summary>
+        public const double HighRiskShare = 0.1, HighRiskMinimumLx = 15, HighRiskMaxToMinLimit = 10;
+
+        /// <summary>The lowest illuminance allowed on a high-risk task area whose task needs <paramref name="taskLx"/> in normal lighting (5.3.2).</summary>
+        public static double HighRiskLimitLx(double taskLx) => Math.Max(HighRiskMinimumLx, HighRiskShare * taskLx);
+
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        /// <summary>Highest intensity allowed for a luminaire this high above the floor, cd (table 3, escape routes and open areas).</summary>
+        /// <summary>Highest intensity allowed for a luminaire this high above the floor, cd (table 3).</summary>
+        public static double GlareLimitCd(double heightM, ZoneKind kind) => GlareLimitCd(heightM) * (kind == ZoneKind.HighRiskTaskArea ? 2 : 1);
+
+        /// <summary>The same for escape routes and open areas.</summary>
         public static double GlareLimitCd(double heightM)
         {
             double h = Math.Round(heightM, 3);                              // 2.4999 m from a model in feet is 2.5 m
@@ -91,10 +106,11 @@ namespace LightCalcs.Report
         public static ZoneAssessment Assess(ZoneResult zone, double? maintenanceFactor)
         {
             var a = new ZoneAssessment { Zone = zone };
-            bool route = zone.Kind == ZoneKind.EscapeRoute;
-            if (!route && zone.Kind != ZoneKind.OpenArea && !ZoneResult.IsPoint(zone.Kind)) { a.Reason = ZoneNotAssessedReason.NoRule; return a; }
+            bool route = zone.Kind == ZoneKind.EscapeRoute, risk = zone.Kind == ZoneKind.HighRiskTaskArea;
+            if (!route && !risk && zone.Kind != ZoneKind.OpenArea && !ZoneResult.IsPoint(zone.Kind)) { a.Reason = ZoneNotAssessedReason.NoRule; return a; }
             if (zone.Summary == null || zone.Summary.Count == 0 || zone.MissingCount > 0) { a.Reason = ZoneNotAssessedReason.NoValues; return a; }
             if (maintenanceFactor == null) { a.Reason = ZoneNotAssessedReason.NoMaintenanceFactor; return a; }
+            if (risk && zone.TaskLx == null) { a.Reason = ZoneNotAssessedReason.NoTaskIlluminance; return a; }
             if (zone.Luminaires == null || zone.ValuesWithoutStrongest == null) { a.Reason = ZoneNotAssessedReason.OlderResult; return a; }
 
             if (zone.Kind == ZoneKind.Equipment)
@@ -113,19 +129,21 @@ namespace LightCalcs.Report
                 return a;
             }
 
-            double limit = route ? RouteMinimumLx : OpenAreaMinimumLx, ratio = zone.MaxToMinRatio();
-            a.Minimum = new ZoneCheck { Clause = route ? "5.1.1" : "5.2.1", Limit = limit, Value = zone.Summary.Min, Passed = zone.Summary.Min >= limit - 1e-9 };
-            a.MaxToMin = new ZoneCheck { Clause = route ? "5.1.2" : "5.2.2", Limit = MaxToMinLimit, Value = ratio, Passed = ratio <= MaxToMinLimit + 1e-9 };
+            double limit = route ? RouteMinimumLx : risk ? HighRiskLimitLx(zone.TaskLx.Value) : OpenAreaMinimumLx, ratio = zone.MaxToMinRatio();
+            double ratioLimit = risk ? HighRiskMaxToMinLimit : MaxToMinLimit;
+            string clause = route ? "5.1." : risk ? "5.3." : "5.2.";
+            a.Minimum = new ZoneCheck { Clause = clause + (risk ? "2" : "1"), Limit = limit, Value = zone.Summary.Min, Passed = zone.Summary.Min >= limit - 1e-9 };
+            a.MaxToMin = new ZoneCheck { Clause = clause + (risk ? "3" : "2"), Limit = ratioLimit, Value = ratio, Passed = ratio <= ratioLimit + 1e-9 };
             if (route)
                 a.SecondLuminaire = new ZoneCheck
                 {
                     Clause = "5.1.8", Limit = ZoneResult.DarkLx, Value = zone.MinWithoutStrongest, Passed = zone.MinWithoutStrongest >= ZoneResult.DarkLx
                 };
-            a.GlareAt = zone.Luminaires.OrderByDescending(l => l.MaxIntensityCd / GlareLimitCd(l.HeightM)).FirstOrDefault();
+            a.GlareAt = zone.Luminaires.OrderByDescending(l => l.MaxIntensityCd / GlareLimitCd(l.HeightM, zone.Kind)).FirstOrDefault();
             if (a.GlareAt != null)
             {
-                bool Within(ZoneLuminaire l) => l.MaxIntensityCd <= GlareLimitCd(l.HeightM) + 1e-6;
-                a.Glare = new ZoneCheck { Clause = route ? "5.1.3" : "5.2.3", Limit = GlareLimitCd(a.GlareAt.HeightM), Value = a.GlareAt.MaxIntensityCd, Passed = Within(a.GlareAt) };
+                bool Within(ZoneLuminaire l) => l.MaxIntensityCd <= GlareLimitCd(l.HeightM, zone.Kind) + 1e-6;
+                a.Glare = new ZoneCheck { Clause = clause + (risk ? "4" : "3"), Limit = GlareLimitCd(a.GlareAt.HeightM, zone.Kind), Value = a.GlareAt.MaxIntensityCd, Passed = Within(a.GlareAt) };
                 a.Glaring = zone.Luminaires.Where(l => !Within(l)).ToList();
             }
             a.Outcome = new[] { a.Minimum, a.MaxToMin, a.SecondLuminaire, a.Glare }.All(c => c == null || c.Passed) ? RoomOutcome.Pass : RoomOutcome.Fail;

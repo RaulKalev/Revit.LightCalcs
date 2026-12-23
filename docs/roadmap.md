@@ -56,14 +56,13 @@ Acceptance: a Revit session with real families: every picked type shows its phot
 - A luminaire of the rooms cannot be left out one by one, only by type (the *Use* tick) or with the group filter.
 - Still to do: one area per room.
 
-## 6. Emergency-lighting routes and calculation areas (done for routes and open areas)
+## 6. Emergency-lighting routes and calculation areas (done)
 
-The Zones page adds escape routes (detail lines along the middle, plus a width) and open areas (the whole boundary, or detail lines around it). `Domain/ZoneGeometry.cs` places the points on the floor, at most 0.25 m apart and on the edges of the evaluated part. Still to do:
+The Zones page adds escape routes (detail lines along the middle, plus a width) and open areas (the whole boundary, or detail lines around it). `Domain/ZoneGeometry.cs` places the points on the floor, at most 0.25 m apart and on the edges of the evaluated part. High-risk task areas (detail lines around them, the height of the working surface and what the task needs in normal lighting) get their points at that height, in the middle of equal cells as task areas do: a machine often stands against a wall, and a point on its edge would lie in the wall. Still to do:
 
 - Trace routes from a linked DWG; draw and edit routes in the plan viewer; follow detail lines that move (Refresh does not read them again).
-- High-risk task areas (`ZoneKind.HighRiskTaskArea` has no page and no rule).
 
-## 7. Emergency-lighting evaluation and visualization (done for routes and open areas)
+## 7. Emergency-lighting evaluation and visualization (done)
 
 `Report/En1838.cs` judges by EN 1838:2024 (EVS-EN 1838:2025):
 
@@ -71,12 +70,13 @@ The Zones page adds escape routes (detail lines along the middle, plus a width) 
 |---|---|---|---|
 | Escape route | without 1/4 of the width on each side up to 2 m wide, without 0.5 m on each side when wider | 1 lx (5.1.1) | 40 : 1 along the centre line (5.1.2) |
 | Open area | without a 0.5 m border | 0.5 lx (5.2.1) | 40 : 1 over the evaluated part (5.2.2) |
+| High-risk task area | the whole working surface | 10 % of what the task needs, at least 15 lx (5.3.2) | 10 : 1 (5.3.3) |
 
 The rules were checked against the text of EVS-EN 1838:2025 (chapter 4, 5.1, 5.2 and annex B) on 2026-12-22. It confirmed the limits, clauses and borders, direct light only (chapter 4) and a point spacing finer than annex B asks for; it corrected the ratio of a route, which counts along its centre line only. The standard is copyrighted: keep its text and file out of the repository. The 2013 edition differs: 1 lx on the centre line and 0.5 lx over the middle half.
 
 Also judged:
 
-- **Glare** (5.1.3, 5.2.3, table 3): every luminaire that lights at least one point of the zone, its highest intensity between 60° and 90° from the room's vertical in all directions, against the limit for its height above the floor. Not multiplied by the maintenance factor, because a new luminaire glares most.
+- **Glare** (5.1.3, 5.2.3, table 3): every luminaire that lights at least one point of the zone, its highest intensity between 60° and 90° from the room's vertical in all directions, against the limit for its height above the floor. Not multiplied by the maintenance factor, because a new luminaire glares most. A high-risk task area allows twice as much (5.3.4).
 - **Two luminaires** (5.1.8, routes only): at each point the strongest luminaire is left out; the point is dark when less than 0.01 lx is left. The standard gives no number, so 0.01 lx (the smallest value shown) is LightCalcs' own choice and the lowest value left is always reported.
 
 - **Equipment** (4.2: first aid, fire fighting, call points, aids for disabled people, door releases): one point at its height on the vertical surface, in the direction it faces, at least 5 lx.
@@ -100,12 +100,12 @@ Still to do:
 
 - The Revit view holds the drawing of one area at a time: drawing another area in the same view replaces it.
 - A colour scale for lux that is not linear (0.5 lx on a route next to much brighter spots).
-- Glare on stairs, where table 3 holds at every angle (every route is taken as level), and the double limits of high-risk task areas.
+- Glare on stairs, where table 3 holds at every angle (every route is taken as level).
 - Places and equipment (4.2) read from the model's families instead of clicked, and corridors from lift doors to the nearest route.
 - Internally lit safety signs as the second luminaire in areas up to 8 m² (5.1.8); such a route fails now and the report says why.
 - A route across an open area that is not marked out: at least 2 m wide, without 0.5 m at its start and end (5.2.1). LightCalcs evaluates its ends too, which is stricter.
 - A reminder that rooms over 60 m² need open-area lighting (5.2.1).
-- Shown as facts of the luminaires, not calculated: the level after 5 s and 60 s, 1 h duration, colour rendering of at least 40.
+- Shown as facts of the luminaires, not calculated: the level after 5 s and 60 s (0.5 s or permanent on a high-risk task area), 1 h duration (there as long as the danger lasts), no stroboscopic effects, colour rendering of at least 40.
 - Limits reviewed by a lighting engineer.
 
 ## 8. Normal lighting, EN 12464-1 (calculation, results and report done)

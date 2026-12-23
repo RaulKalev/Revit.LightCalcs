@@ -245,6 +245,55 @@ namespace LightCalcs.Harness
             };
         }
 
+        /// <summary>
+        /// Machines under one luminaire, judged as high-risk task areas (EN 1838, 5.3) at the height of the work. The luminaire is over the
+        /// glare limit of an escape route and within the one of these areas.
+        /// </summary>
+        public static Scenario HighRiskTaskAreas()
+        {
+            const double factor = 0.9, height = 0.8;
+            CalculationZone Zone(string id, string name, double from, double to, double? taskLx) => new CalculationZone
+            {
+                Id = id, Name = name, Kind = ZoneKind.HighRiskTaskArea, TaskHeightM = height, TaskLx = taskLx,
+                Outline = { new Vec2(from, from), new Vec2(to, from), new Vec2(to, to), new Vec2(from, to) }
+            };
+            return new Scenario
+            {
+                Spec = new ScenarioSpec
+                {
+                    Name = "direct_high_risk",
+                    Description = "The plugin's own calculation: places of dangerous work under one test luminaire of 6000 lm in a 6×6 m room, judged by EN 1838, 5.3.",
+                    RealEngine = true,
+                    MaintenanceFactor = factor,
+                    Walls = ScenarioSpec.RectangleWalls(0, 0, 6, 6),
+                    Luminaires = { new LuminaireSpec { X = 3, Y = 3, HeightM = 2.8, FacingX = 0, FacingY = 1, Mapping = Test("LC-TEST-A-6000.ldt") } },
+                    Zones = { Zone("saw", "Saw", 2.5, 3.5, 500), Zone("press", "Press", 2.5, 3.5, 5000), Zone("line", "Line", 2.5, 5.9, 100), Zone("lathe", "Lathe", 2.6, 3.4, null) }
+                },
+                Checks = (run, ctx) =>
+                {
+                    // By hand: 1909.86 cd x cos(gamma), so E = 1909.86 x h^2 / d^4 at the middle of a cell dx, dy from the luminaire
+                    double At(double dx, double dy) { double h = 2.8 - height, d2 = h * h + dx * dx + dy * dy; return factor * 1909.86 * h * h / (d2 * d2); }
+                    void Check(string id, int points, double far, double near, double limit, bool enough, bool even, RoomOutcome outcome)
+                    {
+                        ZoneAssessment a = En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == id);
+                        void Near(string name, double value, double want) => ctx.Assert($"'{id}': {name} is {want:0.00} lx (±1 %)", Math.Abs(value / want - 1) <= 0.01, $"{value:0.000}");
+                        ctx.Assert($"'{id}': {points} points at {height} m", a.Zone.Values.Length == points && Math.Abs(a.Zone.MinAt.Z - height) < 1e-9, $"{a.Zone.Values.Length}, {a.Zone.MinAt.Z}");
+                        Near("lowest value", a.Zone.Summary.Min, At(far, far));
+                        Near("highest value", a.Zone.Summary.Max, At(near, near));
+                        ctx.Assert($"'{id}': the verdict is {outcome}", a.Outcome == outcome, $"{a.Outcome} ({a.Reason})");
+                        if (outcome == RoomOutcome.NotAssessed) return;
+                        ctx.Assert($"'{id}': the limit is {limit} lx", Math.Abs(a.Minimum.Limit - limit) < 1e-9 && a.Minimum.Passed == enough, $"{a.Minimum.Limit}");
+                        ctx.Assert($"'{id}': max : min {(even ? "within" : "over")} 10", a.MaxToMin.Limit == 10 && a.MaxToMin.Passed == even, $"{a.MaxToMin.Value:0.00}");
+                        ctx.Assert($"'{id}': 955 cd is within the 1800 cd of these areas at 2.8 m", a.Glare.Passed && a.Glare.Limit == 1800 && Math.Abs(a.Glare.Value - 954.93) < 0.1, $"{a.Glare.Value:0.0} / {a.Glare.Limit}");
+                    }
+                    Check("saw", 25, 0.4, 0, 50, true, true, RoomOutcome.Pass);
+                    Check("press", 25, 0.4, 0, 500, false, true, RoomOutcome.Fail);
+                    Check("line", 14 * 14, 2.9 - 3.4 / 28, 3.4 * 2.5 / 14 - 0.5, 15, true, false, RoomOutcome.Fail);
+                    Check("lathe", 25, 0.32, 0, 0, false, false, RoomOutcome.NotAssessed);
+                }
+            };
+        }
+
         /// <summary>An asymmetric luminaire: strongest to the family's right (C0), weakest to its left.</summary>
         public static Scenario Asymmetric() => new Scenario
         {

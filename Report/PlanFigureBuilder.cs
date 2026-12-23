@@ -103,7 +103,8 @@ namespace LightCalcs.Report
                 var f = new FigureZone { Name = z.Name, Outcome = a?.Outcome ?? RoomOutcome.NotAssessed };
                 bool point = ZoneResult.IsPoint(z.Kind);
                 List<Vec2> part = point ? new List<Vec2>() : z.Kind == ZoneKind.EscapeRoute
-                    ? ZoneGeometry.Strip(z.CentreLine, ZoneGeometry.EvaluatedHalfWidth(z.WidthM)) : ZoneGeometry.CoreOutline(z.Outline);
+                    ? ZoneGeometry.Strip(z.CentreLine, ZoneGeometry.EvaluatedHalfWidth(z.WidthM))
+                    : z.Kind == ZoneKind.HighRiskTaskArea ? new List<Vec2>(z.Outline) : ZoneGeometry.CoreOutline(z.Outline);
                 if (part.Count >= 3) f.Evaluated.Add(part);
                 if (z.Kind == ZoneKind.EscapeRoute) f.CentreLine = new List<Vec2>(z.CentreLine);
                 // Equipment gets a short line towards where it faces

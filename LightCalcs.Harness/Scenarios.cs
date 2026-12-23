@@ -62,6 +62,7 @@ namespace LightCalcs.Harness
                 DirectScenarios.EscapeRoute(),
                 DirectScenarios.ModelRoomsScenario(),
                 DirectScenarios.TwoLuminairesAndGlare(),
+                DirectScenarios.HighRiskTaskAreas(),
                 DirectScenarios.Asymmetric(),
                 NormalScenarios.Office(),
                 NormalScenarios.JoinedRooms(),

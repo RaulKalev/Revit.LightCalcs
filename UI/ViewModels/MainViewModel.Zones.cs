@@ -12,7 +12,7 @@ using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
-    /// <summary>The Zones page: escape routes, open areas and the maintenance factor of the active area.</summary>
+    /// <summary>The Zones page: escape routes, open areas, high-risk task areas and the maintenance factor of the active area.</summary>
     public partial class MainViewModel
     {
         public ObservableCollection<ZoneViewModel> Zones { get; } = new ObservableCollection<ZoneViewModel>();
@@ -119,7 +119,8 @@ namespace LightCalcs.UI.ViewModels
                 results.TryGetValue(zone.Id, out ZoneAssessment a);
                 bool same = a != null && current && !_errors.ContainsKey(nameof(MaintenanceFactorText)) && _lastOutput.MaintenanceFactor == _maintenanceFactor && a.Zone.Kind == zone.Kind &&
                             (zone.Kind != ZoneKind.EscapeRoute || a.Zone.WidthM == zone.WidthM) &&
-                            (zone.Kind != ZoneKind.Equipment || a.Zone.HeightM == zone.HeightM);
+                            (zone.Kind != ZoneKind.Equipment || a.Zone.HeightM == zone.HeightM) &&
+                            (zone.Kind != ZoneKind.HighRiskTaskArea || a.Zone.HeightM == zone.TaskHeightM && a.Zone.TaskLx == zone.TaskLx);
                 z.Assessment = same ? a : null;
             }
             RefreshRoomResults(current);
@@ -198,6 +199,22 @@ namespace LightCalcs.UI.ViewModels
             List<Vec2> outline = JobInputBuilder.BoundaryFromWalls(lines);
             if (outline == null || outline.Count < 3) { StatusMessage = "The lines do not enclose an area."; return; }
             AddZone(new CalculationZone { Kind = ZoneKind.OpenArea, Outline = outline, Source = "Detail lines" }, "Open area", "Check its outline in the plan.");
+        }
+
+        /// <summary>Lets the user pick the detail lines around machines or other places of dangerous work, several at once.</summary>
+        public void AddHighRiskAreas(Action hideWindow, Action showWindow)
+        {
+            List<WallSegment2D> lines = PickLines("Select the detail lines around the dangerous work, several places at once if you like. Press Finish when done.", hideWindow, showWindow);
+            if (lines == null) return;
+            List<List<Vec2>> outlines = TaskAreaGeometry.Outlines(lines, out int open);
+            if (outlines.Count == 0) { StatusMessage = "The lines do not enclose an area. Pick lines that join end to end all the way around."; return; }
+            double? height = Zones.Where(z => z.IsHighRisk).Select(z => z.GetZone().TaskHeightM).LastOrDefault();
+            foreach (List<Vec2> outline in outlines)
+                AddZone(new CalculationZone { Kind = ZoneKind.HighRiskTaskArea, Outline = outline, TaskHeightM = height, Source = "Detail lines" }, "High-risk area",
+                    height is double h ? $"Its height is {NumberInput.Format(h)} m, as the one before. Enter the lux its task needs in normal lighting."
+                        : "Enter the height of the working surface and the lux its task needs in normal lighting.");
+            if (outlines.Count > 1) StatusMessage = $"{outlines.Count} high-risk areas added. Enter the height and the lux of each in the table.";
+            if (open > 0) StatusMessage += $" {open} group{(open == 1 ? "" : "s")} of lines did not enclose an area and {(open == 1 ? "was" : "were")} left out.";
         }
 
         /// <summary>Lets the user click places that have to be lit (exits, stairs, turns), one after the other until Esc.</summary>

@@ -180,7 +180,7 @@ namespace LightCalcs.Tests
             var items = RunPreflight.Check(input);
             Assert.False(RunPreflight.CanRun(items));
             Assert.Contains(items, i => i.IsBlocker && i.FixPage == "Zones");
-            Assert.DoesNotContain(items, i => i.Title == "No maintenance factor" || i.Title == "Escape routes and open areas");
+            Assert.DoesNotContain(items, i => i.Title == "No maintenance factor" || i.Title == "Zones");
             Assert.DoesNotContain(items, i => i.FixPage == "Grid");
         }
     }

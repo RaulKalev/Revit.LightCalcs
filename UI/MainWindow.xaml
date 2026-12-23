@@ -1155,6 +1155,12 @@
                                 Content="{t:T 'Pick open area'}" />
                             <Button
                                 Margin="0,0,8,4"
+                                Click="AddHighRisk_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Pick the detail lines around machines or other places of dangerous work in the Revit view, several at once if you like. Each needs 10 % of its task’s lux and at least 15 lx (EN 1838, 5.3)'}"
+                                Content="{t:T 'Pick high-risk area'}" />
+                            <Button
+                                Margin="0,0,8,4"
                                 Click="AddPlaces_Click"
                                 Style="{StaticResource Button.Secondary}"
                                 ToolTip="{t:T 'Click exits, stairs, turns and crossings in a Revit floor plan. Each needs a luminaire within 2 m and 1 lx on the floor (EN 1838, 4.2)'}"
@@ -1198,37 +1204,48 @@
                         Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <DataGrid
-                                AutomationProperties.Name="{t:T 'Escape routes and open areas'}"
+                                AutomationProperties.Name="{t:T 'Zones'}"
+                                HorizontalScrollBarVisibility="Hidden"
                                 ItemsSource="{Binding Zones}"
                                 SelectedItem="{Binding SelectedZone}"
                                 Style="{StaticResource DataGrid.Edit}"
                                 Visibility="{Binding Zones.Count, Converter={StaticResource CountToVis}}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn
-                                        Width="116"
+                                        Width="*"
+                                        MinWidth="98"
                                         Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
                                         Header="{t:T 'Name'}" />
                                     <DataGridTextColumn
-                                        Width="60"
+                                        Width="54"
                                         Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="{t:T 'Width'}" ToolTip="{t:T 'Width of the escape route in metres. Open areas have none.'}" />
+                                            <TextBlock Text="{t:T 'Width'}" ToolTip="{t:T 'Width of the escape route in metres. The others have none.'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
-                                        Width="64"
-                                        Binding="{Binding EquipmentHeight, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
+                                        Width="56"
+                                        Binding="{Binding ZoneHeight, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height of equipment above the floor in metres. The others have none.'}" />
+                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height above the floor in metres, of equipment or of the working surface of a high-risk area. The others have none.'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="100" Header="{t:T 'Result'}">
+                                    <DataGridTextColumn
+                                        Width="56"
+                                        Binding="{Binding TaskLux, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                        <DataGridTextColumn.Header>
+                                            <TextBlock Text="{t:T 'Task lx'}" ToolTip="{t:T 'High-risk areas only: the average illuminance the task needs in normal lighting (EN 12464-1), in lux. The limit is 10 % of it, at least 15 lx.'}" />
+                                        </DataGridTextColumn.Header>
+                                    </DataGridTextColumn>
+                                    <DataGridTemplateColumn Width="94" Header="{t:T 'Result'}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail, Converter={StaticResource Tr}}">
@@ -1254,13 +1271,13 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn
-                                        Width="90"
+                                        Width="88"
                                         Binding="{Binding KindName, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="{t:T 'Type'}"
                                         IsReadOnly="True" />
                                     <DataGridTextColumn
-                                        Width="76"
+                                        Width="66"
                                         Binding="{Binding SizeText, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                         Header="{t:T 'Size'}"
@@ -1276,7 +1293,7 @@
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     Style="{StaticResource Type.Heading}"
-                                    Text="{t:T 'No escape routes or open areas yet'}" />
+                                    Text="{t:T 'No zones yet'}" />
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
@@ -2587,7 +2604,7 @@
                             </StackPanel>
 
                             <StackPanel Visibility="{Binding ShowZoneResults, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Escape routes and open areas (EN 1838:2024)'}" />
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Zones (EN 1838:2024)'}" />
                                 <Border Padding="0,2" Style="{StaticResource Card}">
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Zones}">
                                         <ItemsControl.ItemTemplate>

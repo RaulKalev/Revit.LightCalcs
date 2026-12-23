@@ -8,7 +8,7 @@ using static LightCalcs.Automation.AutomationProtocol;
 namespace LightCalcs.Automation
 {
     /// <summary>
-    /// The escape routes and open areas of a request ("setZones", and "zones" of a run): added to an area or changed in it. The
+    /// The escape routes, open areas and high-risk task areas of a request ("setZones", and "zones" of a run): added to an area or changed in it. The
     /// shapes come from the same code as on the Zones page, the verdict from the same rules. Revit-free.
     /// </summary>
     public class AutomationZones
@@ -23,7 +23,7 @@ namespace LightCalcs.Automation
             public ZoneKind? Kind;
             public List<Vec2> Points;
             public List<int> LineIds;
-            public double? WidthM;
+            public double? WidthM, HeightM, TaskLx;
         }
 
         private readonly List<Wanted> _zones = new List<Wanted>();
@@ -67,7 +67,7 @@ namespace LightCalcs.Automation
         {
             AutomationRefusedException Wrong(string why) => new AutomationRefusedException($"Zone {number}: {why}");
             if (!(json is JObject o)) throw Wrong("give {\"kind\": \"EscapeRoute\", \"points\": [{\"x\": 1, \"y\": 2}, …], \"widthM\": …} or {\"kind\": \"OpenArea\", \"room\": \"T4\"}.");
-            string[] fields = { "name", "kind", "room", "points", "lineIds", "widthM" };
+            string[] fields = { "name", "kind", "room", "points", "lineIds", "widthM", "heightM", "taskLx" };
             var unknown = o.Properties().Select(p => p.Name).Where(n => !fields.Contains(n)).ToList();
             if (unknown.Count > 0) throw Wrong($"unknown field(s) {string.Join(", ", unknown)}. Fields: {string.Join(", ", fields)}.");
 
@@ -76,8 +76,14 @@ namespace LightCalcs.Automation
             if (kind.Length > 0)
                 z.Kind = string.Equals(kind, nameof(ZoneKind.EscapeRoute), StringComparison.OrdinalIgnoreCase) ? ZoneKind.EscapeRoute
                     : string.Equals(kind, nameof(ZoneKind.OpenArea), StringComparison.OrdinalIgnoreCase) ? ZoneKind.OpenArea
-                    : throw Wrong($"unknown kind '{kind}'. Kinds: EscapeRoute, OpenArea. Places and equipment are added on the window's Zones page.");
-            try { z.WidthM = AutomationRunRequest.Number(o, "widthM", 0.1, 100); }
+                    : string.Equals(kind, nameof(ZoneKind.HighRiskTaskArea), StringComparison.OrdinalIgnoreCase) ? ZoneKind.HighRiskTaskArea
+                    : throw Wrong($"unknown kind '{kind}'. Kinds: EscapeRoute, OpenArea, HighRiskTaskArea. Places and equipment are added on the window's Zones page.");
+            try
+            {
+                z.WidthM = AutomationRunRequest.Number(o, "widthM", 0.1, 100);
+                z.HeightM = AutomationRunRequest.Number(o, "heightM", 0, 10);
+                z.TaskLx = AutomationRunRequest.Number(o, "taskLx", 1, 100000);
+            }
             catch (AutomationRefusedException ex) { throw Wrong(ex.Message); }
 
             if (o["points"] is JToken points && points.Type != JTokenType.Null)
@@ -127,14 +133,17 @@ namespace LightCalcs.Automation
             string label = w.Name.Length > 0 ? $"'{w.Name}'" : "The zone";
             AutomationRefusedException Wrong(string why) => new AutomationRefusedException($"{label}: {why}", Rooms(area));
 
-            ZoneKind kind = w.Kind ?? zone?.Kind ?? throw Wrong("there is no zone of this name yet; give its 'kind': EscapeRoute or OpenArea.");
-            if (kind != ZoneKind.EscapeRoute && kind != ZoneKind.OpenArea) throw Wrong("places, equipment and other zones are changed on the window's Zones page.");
+            ZoneKind kind = w.Kind ?? zone?.Kind ?? throw Wrong("there is no zone of this name yet; give its 'kind': EscapeRoute, OpenArea or HighRiskTaskArea.");
+            bool risk = kind == ZoneKind.HighRiskTaskArea;
+            if (kind != ZoneKind.EscapeRoute && kind != ZoneKind.OpenArea && !risk) throw Wrong("places, equipment and other zones are changed on the window's Zones page.");
             if (!isNew && zone.Kind != kind) throw Wrong($"it is of kind {zone.Kind}. Remove it first, or use another name.");
             bool route = kind == ZoneKind.EscapeRoute;
             if (route && room != null) throw Wrong("an escape route is a line: give 'points' or 'lineIds' along its middle.");
+            if (risk && room != null) throw Wrong("a high-risk task area is the place of the work: give 'points' or 'lineIds' around it.");
+            if (!risk && (w.HeightM != null || w.TaskLx != null)) throw Wrong("only a high-risk task area has 'heightM' and 'taskLx'.");
             if (ofRoom != null && ofRoom != zone) throw Wrong($"the room is already the open area '{ofRoom.Name}'. Leave it as it is, or remove it first.");
             if (!route && w.WidthM != null) throw Wrong("only an escape route has 'widthM'.");
-            if (isNew && room == null && w.Points == null && w.LineIds == null) throw Wrong("give its shape: " + (route ? "'points' or 'lineIds' along its middle." : "'room', 'points' or 'lineIds' around it."));
+            if (isNew && room == null && w.Points == null && w.LineIds == null) throw Wrong("give its shape: " + (route ? "'points' or 'lineIds' along its middle." : risk ? "'points' or 'lineIds' around it." : "'room', 'points' or 'lineIds' around it."));
 
             if (isNew) zone = new CalculationZone { Kind = kind };
             List<WallSegment2D> lines = null;
@@ -160,10 +169,12 @@ namespace LightCalcs.Automation
                 zone.Source = room == null ? (lines != null ? "Detail lines" : "Points") : room.IsModelRoom ? "Room" : "Boundary";
             }
             zone.WidthM = w.WidthM ?? zone.WidthM;
+            zone.TaskHeightM = w.HeightM ?? zone.TaskHeightM;
+            zone.TaskLx = w.TaskLx ?? zone.TaskLx;
 
             if (isNew)
             {
-                zone.Name = w.Name.Length > 0 ? w.Name : FreeName(area, room != null && room.IsModelRoom ? room.Name : "", route ? "Escape route" : "Open area");
+                zone.Name = w.Name.Length > 0 ? w.Name : FreeName(area, room != null && room.IsModelRoom ? room.Name : "", route ? "Escape route" : risk ? "High-risk area" : "Open area");
                 area.Zones.Add(zone);
             }
             (isNew ? Added : Changed).Add(zone.Name);
@@ -174,10 +185,17 @@ namespace LightCalcs.Automation
                 missing.Add(new MissingSetting { Field = $"widthM of {label}", Why = "Width of the escape route, m. The part of it that is judged depends on the width." });
                 return;
             }
+            if (risk && zone.TaskLx == null)
+                missing.Add(new MissingSetting { Field = $"taskLx of {label}", Why = "Average illuminance the task needs in normal lighting (EN 12464-1), lx. The limit is 10 % of it, at least 15 lx." });
+            if (risk && zone.TaskHeightM == null)
+            {
+                missing.Add(new MissingSetting { Field = $"heightM of {label}", Why = "Height of the working surface above the floor, m. The illuminance is calculated there." });
+                return;
+            }
             ZonePointSet set = ZoneGeometry.Points(zone, area.BoundaryRooms);
             if (set.Points.Count > 0 && set.OutsideCount == set.Points.Count && area.BoundaryRooms.Count > 0)
                 throw Wrong("it is wholly outside the area's rooms. Points are in metres, in the model's internal coordinates; 'rooms' has the outlines.");
-            if (set.Points.Count == 0) throw Wrong(FormattableString.Invariant($"no calculation points are left in it: an open area is judged without a {ZoneGeometry.BorderM:0.0} m border."));
+            if (set.Points.Count == 0) throw Wrong(risk ? "no calculation points are left in it." : FormattableString.Invariant($"no calculation points are left in it: an open area is judged without a {ZoneGeometry.BorderM:0.0} m border."));
         }
 
         /// <summary>The area's zones with their shapes, and the outlines of its rooms to give points in.</summary>
@@ -197,6 +215,11 @@ namespace LightCalcs.Automation
                 }
                 else if (!line) zone["areaM2"] = Round(new RoomPolygon { Vertices = z.Outline }.Area, 1);
                 if (z.Kind == ZoneKind.Equipment) zone["heightM"] = z.HeightM > 0 ? z.HeightM : (double?)null;
+                if (z.Kind == ZoneKind.HighRiskTaskArea)
+                {
+                    zone["heightM"] = z.TaskHeightM;
+                    zone["taskLx"] = z.TaskLx;
+                }
                 zone["calculationPoints"] = set.Points.Count;
                 zone["outsideTheRooms"] = set.OutsideCount;
                 return zone;

@@ -120,6 +120,11 @@ namespace LightCalcs.Automation
                 ["minimumLx"] = any ? Shown(En1838.Lux(s.Min)) : null, ["averageLx"] = any ? Round(s.Avg) : (double?)null, ["maximumLx"] = any ? Round(s.Max) : (double?)null,
                 ["verdict"] = z.Outcome.ToString()
             };
+            if (z.Zone.Kind == ZoneKind.HighRiskTaskArea)
+            {
+                row["heightM"] = z.Zone.HeightM;
+                row["taskLx"] = z.Zone.TaskLx;
+            }
             if (z.Outcome == RoomOutcome.NotAssessed) row["reason"] = t.NotAssessedReason(z.Reason);
             row["checks"] = checks;
             return row;
