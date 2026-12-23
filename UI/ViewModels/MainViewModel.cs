@@ -2307,7 +2307,7 @@ namespace LightCalcs.UI.ViewModels
             var warnings = (output?.Warnings ?? new List<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).ToList();
             if (warnings.Count == 0) return "";
             foreach (string w in warnings) FileLogger.Log($"Job {output.JobId} warning: {w}");
-            return $" — {warnings.Count} warning{(warnings.Count == 1 ? "" : "s")}: " + string.Join("; ", warnings);
+            return $" — {warnings.Count} warning{(warnings.Count == 1 ? "" : "s")}: " + string.Join("; ", warnings.Select(UiText.Warning));
         }
 
         /// <summary>

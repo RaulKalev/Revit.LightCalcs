@@ -36,6 +36,20 @@ namespace LightCalcs.Tests
             else Assert.Equal(expected, UiText.T(text));
         }
 
+        [Theory]
+        [InlineData("EL_Hadavalgusti : T1.1 TM: The file has 57 lamp sets; the first one is used.", "EL_Hadavalgusti : T1.1 TM: Failis on 57 lambikomplekti; kasutatakse esimest.")]
+        [InlineData("check the direction of the asymmetric light of EL : LC-TEST-B", "kontrolli asümmeetrilise valguse suunda: EL : LC-TEST-B")]
+        [InlineData("glazing is calculated as opaque", null)]
+        [InlineData("EL : V1: something nobody translated", "EL : V1: something nobody translated")]
+        public void WarningKeepsTheNameInFrontOfIt(string text, string expected)
+        {
+            string shown = UiText.Warning(text);
+            if (expected == null) Assert.NotEqual(text, shown);
+            else Assert.Equal(expected, shown);
+            string status = UiText.T("Results ready: 17:47:30 — 2 warnings: " + shown + "; " + shown);      // the status line translates it again
+            Assert.Equal("Tulemused on valmis: 17:47:30 — 2 hoiatust: " + shown + "; " + shown, status);
+        }
+
         [Fact]
         public void EnglishStaysAsItIs()
         {

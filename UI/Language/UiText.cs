@@ -53,6 +53,21 @@ namespace LightCalcs.UI.Language
         public static string T(string pattern, params object[] values) =>
             string.Format(CultureInfo.CurrentCulture, T(pattern), values.Select(v => v is string s ? T(s) : v).ToArray());
 
+        /// <summary>
+        /// A warning of a run: "EL : V1D: The file has 57 lamp sets; …" keeps the name in front of it and translates what is said about it.
+        /// Translated one by one, because a warning can hold the "; " that stands between them.
+        /// </summary>
+        public static string Warning(string text)
+        {
+            if (_language == UiLanguage.English || string.IsNullOrWhiteSpace(text)) return text;
+            for (int i = text.LastIndexOf(": ", StringComparison.Ordinal); i > 0; i = text.LastIndexOf(": ", i - 1, StringComparison.Ordinal))
+            {
+                string said = text.Substring(i + 2), translated = T(said);
+                if (translated != said) return text.Substring(0, i + 2) + translated;
+            }
+            return T(text);
+        }
+
         // ------------------------------------------------------------------ finding
 
         private sealed class Pattern
