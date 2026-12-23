@@ -154,6 +154,14 @@ The Layout page finds the fewest luminaires of one type, in even rows along the 
 - Emergency lighting is not searched: its luminaires follow routes, exits and equipment, not a grid.
 - `Revit/LuminairePlacer.cs` places level-based, work-plane-based (on the ceiling, also a linked one) and ceiling-hosted families. Others are refused with the reason, and the layout is still calculated.
 
+## Luminaire library (first part done)
+
+- The user links one folder of light files (`PluginSettings.LuminaireLibraryFolder`, the same in every project). `Report/LuminaireLibrary.cs` reads the IES and LDT files in it and its subfolders in the background (about 4 ms a file) and keeps them until Revit closes; nothing is written to the folder.
+- What a file does not say stays empty; without a name the file's name is shown. The makers fill the files in unevenly: some give only their own name.
+- UGR in the data sheet is the tabular method in a 4H × 8H room, reflectances 70 / 50 / 20 %. The luminaire's own size is read from LDT files only; IES files have none.
+- A light file belongs to the project it was chosen in: the families are general ("Round : Recessed"), so the next project starts without files and only keeps the mounting. Settings from before this rule name no project, so their files are not offered; the areas have theirs.
+- Next: a product of the library points to a Revit family and mounting, so that the plugin can make the project's type from it. Makers' catalogues on the web last.
+
 ## Known gaps and follow-ups from the migration
 
 - **A Revit session is needed** to verify: loading in Revit 2024 and 2026 with `deploy/LightCalcs.addin`, the ribbon button, the window, element picking, areas stored in the model, luminaire rotation storage, filled-region drawing, and running next to SoundCalcs. See [migration.md](migration.md).

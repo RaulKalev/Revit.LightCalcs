@@ -87,6 +87,12 @@ namespace LightCalcs.Photometry
             data.LuminousLengthM = length / 1000.0;
             data.LuminousWidthM = width / 1000.0;
             data.LuminousHeightM = height / 1000.0;
+
+            // The luminaire's own size is only shown, so a wrong one does not spoil the file
+            double Size(int line) => PhotometricText.TryNumber(Dot(lines[line - 1].Trim()), out double mm) && mm > 0 ? mm / 1000.0 : 0;
+            data.HousingLengthM = Size(13);
+            data.HousingWidthM = Size(14);
+            data.HousingHeightM = Size(15);
         }
 
         /// <summary>

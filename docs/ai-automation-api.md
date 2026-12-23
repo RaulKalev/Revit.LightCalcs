@@ -136,8 +136,8 @@ message names the rows that count on the floor, such as corridors and stairs: th
 
 ### `setLightFile`
 
-Gives a luminaire type the file the user named, as *Choose file* on the Luminaires page does: it then holds in every area of
-the project and, as in the window, for the type in other projects that have no file for it yet.
+Gives a luminaire type the file the user named, as choosing it on the Luminaires page does: it then holds in every area of
+the project, also for areas made later. Other projects do not get it: the same family type is another product there.
 
 | Field | |
 |---|---|

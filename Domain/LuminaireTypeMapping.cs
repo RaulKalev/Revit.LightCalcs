@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json;
+
 namespace LightCalcs.Domain
 {
     /// <summary>
@@ -54,6 +59,50 @@ namespace LightCalcs.Domain
         /// its emergency lighting is calculated). They stay in the list.
         /// </summary>
         public bool IsLeftOut { get; set; }
+
+        /// <summary>
+        /// Only in the user's type library: the project the light file was chosen in. A family type such as "Round : Recessed"
+        /// is another product in the next project, so a file is never offered outside its own. Null = not known (older settings).
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string ProjectKey { get; set; }
+
+        bool IsOf(string projectKey) => !string.IsNullOrEmpty(ProjectKey) && string.Equals(ProjectKey, projectKey, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// What the user's <paramref name="library"/> says about each type in one project, as copies: everything chosen in that
+        /// project, else only the mounting last used.
+        /// </summary>
+        public static List<LuminaireTypeMapping> InProject(IEnumerable<LuminaireTypeMapping> library, string projectKey) =>
+            (library ?? Enumerable.Empty<LuminaireTypeMapping>()).Reverse().OrderByDescending(m => m.IsOf(projectKey))
+                .GroupBy(m => m.TypeKey).Select(g => g.First()).Select(m =>
+                {
+                    bool own = m.IsOf(projectKey);
+                    m = m.Clone();
+                    m.ProjectKey = null;
+                    m.IsLeftOut = false;                                  // the library does not know the lighting
+                    if (!own) { m.PhotometricFilePath = ""; m.PhotometryTurnDeg = 0; }
+                    return m;
+                }).ToList();
+
+        /// <summary>
+        /// Puts these settings in the user's <paramref name="library"/> as those of the type in one project. A light file is not
+        /// replaced by none.
+        /// </summary>
+        public void KeepIn(List<LuminaireTypeMapping> library, string projectKey)
+        {
+            LuminaireTypeMapping kept = WithFileOf(library.LastOrDefault(m => m.TypeKey == TypeKey && m.IsOf(projectKey))).Clone();
+            // Entries that offer nothing any more (another project's are kept for that project)
+            library.RemoveAll(m => m.TypeKey == TypeKey && (m.IsOf(projectKey) || string.IsNullOrEmpty(m.ProjectKey) || string.IsNullOrWhiteSpace(m.PhotometricFilePath)));
+            kept.ProjectKey = string.IsNullOrEmpty(projectKey) ? null : projectKey;
+            library.Add(kept);
+        }
+
+        /// <summary>The project is saved under a new name: what was chosen in it is known there too.</summary>
+        public static void CopyProject(List<LuminaireTypeMapping> library, string fromKey, string toKey)
+        {
+            foreach (LuminaireTypeMapping m in library.Where(m => m.IsOf(fromKey)).ToList()) m.KeepIn(library, toKey);
+        }
 
         /// <summary>
         /// These settings, with the light file (and its turn) of <paramref name="known"/> when no file was chosen here. A copy
