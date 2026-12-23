@@ -152,6 +152,7 @@ namespace LightCalcs.Tests
             Assert.Equal(LightFileParts.Join(new[] { down, down }), TypeLightFile.Locate("L.ldt | L.ldt", _dir));
             Assert.Equal(@"L.ldt | up\L.ldt", TypeLightFile.ToStored(@"C:\lights\L.ldt|C:\lights\up\L.ldt", @"C:\lights"));
             Assert.Equal("L.ldt + M.ldt", LightFileParts.Names(@"C:\lights\L.ldt|C:\lights\M.ldt"));
+            Assert.Equal("2 × L.ldt", LightFileParts.Names(@"C:\lights\L.ldt|C:\lights\L.ldt"));
         }
 
         [Fact]

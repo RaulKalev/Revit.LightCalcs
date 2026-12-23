@@ -182,9 +182,15 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>Whether another light part can be added to the chosen file.</summary>
         public bool CanAddLightPart => PhotometricFilePath.Length > 0;
 
-        /// <summary>Adds the file of another light part of the same luminaire, such as the one that lights up.</summary>
-        public string AddLightPart(string path) =>
-            CanAddLightPart && !string.IsNullOrEmpty(path) ? ChooseLightFile(LightFileParts.Join(new[] { PhotometricFilePath, path })) : "";
+        /// <summary>Adds the file of another light part of the same luminaire, such as the one that lights up. Returns what to tell the user.</summary>
+        public string AddLightPart(string path)
+        {
+            if (!CanAddLightPart || string.IsNullOrEmpty(path)) return "";
+            string turned = ChooseLightFile(LightFileParts.Join(new[] { PhotometricFilePath, path }));
+            LightDistribution light = PhotometryLibrary.Load(PhotometricFilePath).Distribution;
+            return turned.Length > 0 || light == null ? turned
+                : $"{DisplayName}: {LightFileParts.Split(PhotometricFilePath).Count} light parts, {light.FluxLm():0} lm together.";
+        }
 
         private void OnPhotometryChanged()
         {

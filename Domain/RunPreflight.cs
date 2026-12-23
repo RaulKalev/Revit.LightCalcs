@@ -281,7 +281,7 @@ namespace LightCalcs.Domain
                     $"'{type}': the family is long one way and the luminaire of its light file the other. Set its light turn to {turn}° on the Luminaires page.", "Luminaires"));
             foreach (var (type, file) in input.OtherLightParts)
                 items.Add(Warning("A luminaire may have a second light part",
-                    $"'{type}': the folder also has '{file}' of the same product. If the luminaire has two light parts, add it on the Luminaires page, or only part of the light is calculated.", "Luminaires"));
+                    $"'{type}': the folder also has '{file}' of the same product. If the luminaire has two light parts, add it on the Luminaires page with the + button (the library lists identical files once: choose the same one again), or only part of the light is calculated.", "Luminaires"));
 
             // ── Do the luminaires belong to the boundary? ──
             if (hasBoundary && included.Count > 0)

@@ -25,8 +25,9 @@ namespace LightCalcs.Photometry
         /// <summary>The first file: the one that says what product it is.</summary>
         public static string First(string path) => IsSeveral(path) ? Split(path).FirstOrDefault() ?? "" : path ?? "";
 
-        /// <summary>The files' names without their folders, "a.ldt + b.ldt"; a Windows path is understood anywhere.</summary>
-        public static string Names(string path) => string.Join(" + ", Split(path).Select(p => p.Substring(p.LastIndexOfAny(new[] { '\\', '/' }) + 1)));
+        /// <summary>The files' names without their folders, "a.ldt + b.ldt" or "2 × a.ldt"; a Windows path is understood anywhere.</summary>
+        public static string Names(string path) => string.Join(" + ", Split(path).Select(p => p.Substring(p.LastIndexOfAny(new[] { '\\', '/' }) + 1))
+            .GroupBy(n => n).Select(g => g.Count() > 1 ? $"{g.Count()} × {g.Key}" : g.Key));
 
         /// <summary>
         /// Files beside the chosen one that are named as its next parts ("Name (2).ldt", as DIALux and the makers' downloads
