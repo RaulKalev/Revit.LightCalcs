@@ -23,7 +23,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 
 ## Layout
 
-- **Sidebar** in workflow order: *Set up* (Model, Luminaires, Zones, Grid) then *Calculation* (Layout, Run, Results, Scenes). Ctrl+1…8 switch
+- **Sidebar** in workflow order: *Set up* (Model, Luminaires, Zones, Grid) then *Calculation* (Layout, Run, Results, Scenes, Energy). Ctrl+1…9 switch
   pages. The Luminaires item counts the luminaire types; Run shows the progress while an analysis runs. Below 1240 px
   the sidebar is icon-only. Settings sits at the bottom and opens
   `SettingsWindow`, with the same frame: sections in a sidebar (general, shortcuts, 3D view shortcuts, graphics card). The

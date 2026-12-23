@@ -164,7 +164,18 @@ The Scenes page of normal lighting puts luminaires in groups (by type, by a para
 - A scene can have its own required average, which the user types. It is judged as the room is: on the task areas where there are any, and only with a maintenance factor.
 - The area's own results, plans and verdicts stay those of full light. A scene chosen in the window is shown in the plan and the 3D view.
 - Changed groups need a new run only when luminaires that were calculated together now have different levels.
-- Not there: scenes for emergency lighting, colour temperature, daylight control, energy use, scenes through the automation, drawing a scene in a Revit view.
+- Not there: scenes for emergency lighting, colour temperature, daylight control, scenes through the automation, drawing a scene in a Revit view.
+
+## Lighting energy (done, not tried in Revit yet)
+
+The Energy page of normal lighting gives the kWh a year and LENI of each room after EN 15193-1:2017+A1:2021, method 1 with a yearly time step. `Domain/EnergyUse.cs` holds the settings and the numbers from the standard (hours by building type, table B.2; standby, B.1; occupancy, annex E; constant light, annex G), `Report/EnergyAssessment.cs` the calculation.
+
+- Nothing is filled in by itself. The hours must be typed or picked by building type; what is left empty saves nothing and adds nothing. The standard's standby values count only when ticked. The standard sets no limit for LENI, so there is no verdict.
+- The installed power is that of the light files. A type whose file gives none must have its power typed, otherwise there is no result.
+- The settings hold for the whole area. Rooms that are used differently go into areas of their own. The batteries' charging power is divided among the rooms by floor area.
+- The result is worked out from the last run's rooms and luminaires, so a change of the settings needs no new run and `AreaFingerprint` does not hash them.
+- Light scenes: the standard has no rule for them. With a share of the time typed per scene, a second value beside the standard's takes the power in proportion to the light. Real drivers use a little more at low levels.
+- Not there: the daylight factor FD (the user can type one; calculating it goes with the daylight step), monthly or hourly steps, a building's total over several areas, the automation.
 
 ## Luminaire library (first part done)
 
@@ -195,7 +206,7 @@ The default report layout (`ReportLayout.RoomByRoom`) has the pages a DIALux evo
 
 - **UGR table** (`Compute/GlareTable.cs`): the tabular method (CIE 117/190), 0.25 H spacing, corrected to the luminaire's flux. Checked against DIALux evo with one round downlight: DIALux gives 19 in three rooms, LightCalcs 18.6 to 19.2. Not checked against DIALux: long luminaires, where the two directions differ.
 - A room is given UGR by its bounding rectangle, one luminaire type at a time (the highest counts). Rounded to a whole number, this value decides the room's verdict, as in DIALux (`Report/TabularGlare.cs`, decided 2026-12-22); UGR at the grid points is shown for information. A room without a luminaire of its own, or with one that cannot be rated (on a wall, not above the eyes, no luminous opening in its file), gets no UGR verdict.
-- **Energy** is installed power × the hours the user types. No control, daylight or EN 15193 calculation.
+- **Energy**: rooms with settings on the Energy page show the EN 15193-1 result (see *Lighting energy*). Other rooms show installed power × the hours typed in the report window, when there are any.
 - A luminaire's picture is shown when a PNG or JPEG with the photometric file's name lies beside it.
 - **3D views** (`ReportOptions.IncludeScenes`, on by default): two pictures per room, the look and the illuminance in colours. See *3D view* below.
 - **Light scenes** (`ReportOptions.IncludeLightScenes`, on by default): the levels, results and a plan of each scene, where an area has scenes.
