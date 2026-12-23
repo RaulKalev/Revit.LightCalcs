@@ -137,6 +137,12 @@ namespace LightCalcs.Visualization
         /// <summary>Instead of the number of a surface, where the model's things are: no lines are drawn around them.</summary>
         const int Model = int.MinValue;
 
+        /// <summary>
+        /// The share of the distance by which the model's things are drawn nearer. A thing that lies exactly in a wall, floor or ceiling (a
+        /// flush grille, a mat) would else show in patches: rounding would decide at each pixel. 1 mm at 8 m, so nothing really behind comes forward.
+        /// </summary>
+        public const double InFront = 1.2e-4;
+
         /// <summary>A triangle in the picture: 1 / distance, and the light divided by it, are straight across the pixels.</summary>
         sealed class Thing
         {
@@ -224,10 +230,11 @@ namespace LightCalcs.Visualization
                         if (a < -1e-9 || b < -1e-9 || c < -1e-9) continue;
                         double far = 1 / (a * t.Near[0] + b * t.Near[1] + c * t.Near[2]);
                         int at = (j - first) * w + i, to = j * w + i;
-                        if (far >= depth[at]) continue;
+                        double shown = t.Object == null ? far : far * (1 - InFront);
+                        if (shown >= depth[at]) continue;
                         double[] colour = t.Ink ?? colours.ObjectColour(t.Object, far * (a * t.Light[0] + b * t.Light[1] + c * t.Light[2]));
                         for (int k = 0; k < 3; k++) pixels[to * 3 + k] = clear > 0 ? Mix(pixels[to * 3 + k], colour[k], clear) : (float)colour[k];
-                        depth[at] = far;                 // also glass, as on a graphics card: a pane has two faces and is drawn once
+                        depth[at] = shown;               // also glass, as on a graphics card: a pane has two faces and is drawn once
                         if (clear > 0) continue;
                         face[to] = Model;
                     }
@@ -290,7 +297,7 @@ namespace LightCalcs.Visualization
                 nearest = far;
                 best = new SceneHit { Piece = p, Point = at, Lux = p.LuxAt(s, t) };
             }
-            if (best != null) best.IsHidden = ToThing(scene, camera.Eye, ray) < nearest;
+            if (best != null) best.IsHidden = ToThing(scene, camera.Eye, ray) * (1 - InFront) < nearest;
             return best;
         }
 

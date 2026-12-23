@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using LightCalcs.Domain;
 
 namespace LightCalcs.Rendering
@@ -44,7 +45,9 @@ namespace LightCalcs.Rendering
         /// <summary>A floor, a ceiling or a roof.</summary>
         Slab,
         /// <summary>A column, a beam or a stair.</summary>
-        Structure
+        Structure,
+        /// <summary>The empty space of an opening in a wall, which an IFC file has as a body of its own. Never seen.</summary>
+        Void
     }
 
     /// <summary>Triangles of one material, metres.</summary>
@@ -58,6 +61,8 @@ namespace LightCalcs.Rendering
         public PhotoRole Role { get; set; }
         /// <summary>A number of its own for each <see cref="PhotoRole.Opening"/>, otherwise 0.</summary>
         public int Opening { get; set; }
+        /// <summary>A number of its own for each element of the model; 0 = not known.</summary>
+        public int Element { get; set; }
 
         public List<Vec3> Points { get; } = new List<Vec3>();
         /// <summary>Texture coordinates of each point, feet along the surface; empty when there are none.</summary>
@@ -74,6 +79,66 @@ namespace LightCalcs.Rendering
     {
         public Dictionary<string, PhotoMaterial> Materials { get; } = new Dictionary<string, PhotoMaterial>();
         public List<PhotoMesh> Meshes { get; } = new List<PhotoMesh>();
+
+        /// <summary>
+        /// Takes away elements that stand twice in the same place: several linked models often have the same wall or slab, and one model may
+        /// have it as two elements. Same as in Revit.IfcViewer: equal boxes (1 cm, less for thin things) and equal surface area (5 %).
+        /// The one whose category says more stays, then the first one read. Returns how many elements went.
+        /// </summary>
+        public int RemoveDuplicates()
+        {
+            const double boxM = 0.01, share = 0.05, cellM = 0.25;
+            int Rank(PhotoMesh m) => m.Kind == PhotoPartKind.Luminaire ? 0 : m.Role == PhotoRole.Opening ? 1 : m.Role == PhotoRole.Object ? 3 : 2;
+            var kept = new Dictionary<(int, int, int), List<(Vec3 Min, Vec3 Max, double Area)>>();
+            var gone = new HashSet<int>();
+            foreach (IGrouping<int, PhotoMesh> element in Meshes.Where(m => m.Element != 0 && m.Role != PhotoRole.Void && m.Triangles.Count > 0).GroupBy(m => m.Element).OrderBy(g => g.Min(Rank)).ToList())
+            {
+                double x0 = double.MaxValue, y0 = x0, z0 = x0, x1 = double.MinValue, y1 = x1, z1 = x1, area = 0;
+                foreach (PhotoMesh m in element)
+                {
+                    foreach (int i in m.Triangles)
+                    {
+                        Vec3 p = m.Points[i];
+                        x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); z0 = Math.Min(z0, p.Z);
+                        x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); z1 = Math.Max(z1, p.Z);
+                    }
+                    for (int t = 0; t + 2 < m.Triangles.Count; t += 3)
+                        area += Vec3.Cross(m.Points[m.Triangles[t + 1]] - m.Points[m.Triangles[t]], m.Points[m.Triangles[t + 2]] - m.Points[m.Triangles[t]]).Length / 2;
+                }
+                Vec3 min = new Vec3(x0, y0, z0), max = new Vec3(x1, y1, z1), c = (min + max) / (2 * cellM);
+                // Two sheets of plasterboard, one on the other, are not the same sheet
+                double near = Math.Max(0.001, Math.Min(boxM, Math.Min(x1 - x0, Math.Min(y1 - y0, z1 - z0)) / 2));
+                int cx = (int)Math.Floor(c.X), cy = (int)Math.Floor(c.Y), cz = (int)Math.Floor(c.Z);
+                bool Same(Vec3 a, Vec3 b) => Math.Abs(a.X - b.X) <= near && Math.Abs(a.Y - b.Y) <= near && Math.Abs(a.Z - b.Z) <= near;
+                bool twin = false;
+                for (int k = 0; k < 27 && !twin; k++)
+                    twin = kept.TryGetValue((cx + k % 3 - 1, cy + k / 3 % 3 - 1, cz + k / 9 - 1), out var there) &&
+                           there.Any(o => Same(o.Min, min) && Same(o.Max, max) && Math.Abs(o.Area - area) <= share * Math.Max(o.Area, area));
+                if (twin && element.All(m => m.Kind != PhotoPartKind.Luminaire)) { gone.Add(element.Key); continue; }
+                if (!kept.TryGetValue((cx, cy, cz), out var cell)) kept[(cx, cy, cz)] = cell = new List<(Vec3, Vec3, double)>();
+                cell.Add((min, max, area));
+            }
+            Meshes.RemoveAll(m => gone.Contains(m.Element));
+            return gone.Count;
+        }
+
+        /// <summary>Joins the meshes that differ only by their element: a picture needs one per material.</summary>
+        public void JoinElements()
+        {
+            List<PhotoMesh> all = Meshes.ToList();
+            Meshes.Clear();
+            foreach (var same in all.GroupBy(m => (m.Material, m.Kind, m.LuminaireKey, m.Role, m.Opening)))
+            {
+                PhotoMesh to = same.First();
+                to.Element = 0;
+                foreach (PhotoMesh m in same.Skip(1))
+                {
+                    int first = to.Points.Count;
+                    to.Points.AddRange(m.Points); to.Uv.AddRange(m.Uv); to.Triangles.AddRange(m.Triangles.Select(i => i + first));
+                }
+                Meshes.Add(to);
+            }
+        }
 
         /// <summary>Distance along a ray to the first surface, luminaires of the calculation left out; infinity when there is none.</summary>
         public double Hit(Vec3 from, Vec3 direction, double farthest)

@@ -23,6 +23,8 @@ namespace LightCalcs.Visualization
         public bool IsLines { get; internal set; }
         /// <summary>Seen from behind too (the model's things; a room's surface is not).</summary>
         public bool IsTwoSided { get; internal set; }
+        /// <summary>A thing of the model: where it lies in a calculated surface it is the one that is seen (<see cref="SceneRenderer.InFront"/>).</summary>
+        public bool IsModel { get; internal set; }
         /// <summary>Set for doors and windows, which are hidden with their walls (<see cref="SceneObject.IsSeenFrom"/>).</summary>
         public SceneObject Object { get; internal set; }
     }
@@ -75,7 +77,7 @@ namespace LightCalcs.Visualization
                 meshes.Add(new SceneMesh
                 {
                     Points = o.Points, Triangles = o.Triangles, Place = o.Light.Select(v => (float)shader.PlaceOf(o, v)).ToArray(), Object = o.Walls.Count > 0 ? o : null,
-                    Colours = Row(q => shader.ObjectColour(o, q), 1 - o.Transparency), IsTransparent = o.Transparency > 0, IsTwoSided = true
+                    Colours = Row(q => shader.ObjectColour(o, q), 1 - o.Transparency), IsTransparent = o.Transparency > 0, IsTwoSided = true, IsModel = true
                 });
             return meshes.Where(m => m.Triangles.Length > 0).OrderBy(m => m.IsTransparent).ToList();
         }

@@ -23,6 +23,10 @@ namespace LightCalcs.Harness
             double furnish = watch.Elapsed.TotalMilliseconds;
             ctx.Assert("3D furniture: the calculated values stay as they were", full.Values().SequenceEqual(scene.Values()) && scene.Objects.Count == 0 && scene.Pieces.All(p => p.Holes == null), "");
 
+            // As a linked IFC file has them: the slab, and the room itself as a body, both generic models
+            double[] pink = PhotoMaterials.Plain(model.Materials["pink"]).Colour;
+            ctx.Assert("3D furniture: slabs and rooms from an IFC file are not shown as things", full.Objects.All(o => !o.Colour.SequenceEqual(pink)), "");
+
             const int w = 960, h = 600;
             ScenePlane plane = ScenePlane.Of(scene, PlanPicture.Of(run.Output, ResultQuantity.Illuminance, null));
             foreach (var (name, camera, shading) in new[] { ("inside", inside, SceneShading.Light), ("inside_colours", inside, SceneShading.FalseColours), ("over", over, SceneShading.Light), ("over_colours", over, SceneShading.FalseColours) })
@@ -60,7 +64,7 @@ namespace LightCalcs.Harness
         {
             var m = new PhotoModel();
             void Colour(string name, int r, int g, int b, double clear = 0) => m.Materials[name] = new PhotoMaterial { Name = name, Color = new[] { r, g, b }, Transparency = clear };
-            Colour("oak", 190, 150, 100); Colour("blue", 40, 80, 150); Colour("white", 235, 235, 235); Colour("glass", 170, 200, 210, 0.8); Colour("steel", 90, 92, 96);
+            Colour("oak", 190, 150, 100); Colour("blue", 40, 80, 150); Colour("white", 235, 235, 235); Colour("glass", 170, 200, 210, 0.8); Colour("steel", 90, 92, 96); Colour("pink", 255, 0, 200);
             RoomPolygon r = scene.Rooms[room];
             double z = r.FloorElevationM;
             Vec3 f = new Vec3(inside.Forward.X, inside.Forward.Y, 0).Normalized(), s = new Vec3(-f.Y, f.X, 0);
@@ -86,6 +90,13 @@ namespace LightCalcs.Harness
             Vec3 chair = at + f * 0.75;
             Box("blue", chair + new Vec3(0, 0, 0.45), 0.45, 0.45, 0.08); Box("blue", chair + f * 0.22 + new Vec3(0, 0, 0.75), 0.05, 0.42, 0.5); Box("steel", chair + new Vec3(0, 0, 0.2), 0.06, 0.06, 0.4);
             Box("white", at + s * 0.4 + new Vec3(0, 0, 0.76), 0.2, 0.3, 0.04);
+
+            Vec2 lo = r.BoundsMin, hi = r.BoundsMax;
+            foreach (var (low, high, element) in new[] { (z - 0.2, z + 0.002, 1), (z, z + scene.CeilingHeights[room], 2) })
+            {
+                Box("pink", new Vec3((lo.X + hi.X) / 2, (lo.Y + hi.Y) / 2, (low + high) / 2), hi.X - lo.X, hi.Y - lo.Y, high - low, along: new Vec3(1, 0, 0));
+                m.Meshes[m.Meshes.Count - 1].Element = element;
+            }
 
             // A door in the longest wall, a window in the next
             int opening = 0;
@@ -154,6 +165,7 @@ namespace LightCalcs.Harness
                                 double b = ((X - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (Y - y[0])) / area, g = ((x[1] - x[0]) * (Y - y[0]) - (X - x[0]) * (y[1] - y[0])) / area, a = 1 - b - g;
                                 if (a < 0 || b < 0 || g < 0) continue;
                                 double far = 1 / (a * z[0] + b * z[1] + g * z[2]);
+                                if (m.IsModel) far *= 1 - SceneRenderer.InFront;
                                 int at = py * w + px;
                                 if (far >= depth[at]) continue;
                                 double q = far * (a * z[0] * v[0].Q + b * z[1] * v[1].Q + g * z[2] * v[2].Q);
