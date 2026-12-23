@@ -31,10 +31,12 @@ namespace LightCalcs.UI
     /// In false colours it looks as in DIALux evo: the same colours on every surface, and the calculation surface with its
     /// isolines lying in the room (<see cref="ScenePlane"/>), above a scale shared with the plan (<see cref="ColourScaleBar"/>).
     ///
-    /// Left-drag turns, right- or middle-drag moves, the wheel goes closer. Double-click a floor to stand there.
+    /// The mouse works as in Revit's 3D view: the wheel goes to the cursor, middle-drag moves, Shift and middle-drag turns, Ctrl and
+    /// middle-drag goes closer, a double-click with the wheel shows everything. As Revit turns about what is selected, this turns about
+    /// what was clicked last. Double-click a floor to stand there: then turning is looking around, and the wheel walks.
     /// The camera button makes a photorealistic picture of the building in Revit (<see cref="PhotoRenderer"/>); it stays until
     /// the view moves.
-    /// Keys: arrows turn, + and - go closer and back, Home shows everything.
+    /// Keys: ZF, ZE, ZA (as in Revit) or Home show everything, arrows turn, + and - go closer and back.
     /// </summary>
     public partial class SceneViewerControl : UserControl
     {
@@ -77,8 +79,11 @@ namespace LightCalcs.UI
         string _photoText = "";
         CancellationTokenSource _photoWork;
 
-        Point _last;
-        bool _isTurning, _isPanning;
+        Point _last;                         // where the mouse is
+        bool _isHeld;                        // the wheel is down
+        double _depth;                       // how far ahead lies what the hand took hold of
+        Vec3? _pivot;                        // what the view turns about; null = its middle
+        DateTime _keyZ;                      // when Z was pressed, the first of two keys
 
         public static readonly DependencyProperty JobOutputProperty = DependencyProperty.Register(nameof(JobOutput), typeof(CalculationJobOutput),
             typeof(SceneViewerControl), new PropertyMetadata(null, (d, e) => ((SceneViewerControl)d).Load()));
@@ -116,13 +121,13 @@ namespace LightCalcs.UI
             CardFrame.Child = _card;
             _card.Pressed += Press;
             _card.Moved += Move;
-            _card.Released += () => _isTurning = _isPanning = false;
+            _card.Released += () => _isHeld = false;
             _card.Left += Leave;
             _card.Wheeled += Wheel;
             _card.Failed += Say;
             SizeChanged += (s, e) => PlaceTools();
             SkCanvas.SizeChanged += (s, e) => FitWhole();
-            SkCanvas.LostMouseCapture += (s, e) => _isTurning = _isPanning = false;
+            SkCanvas.LostMouseCapture += (s, e) => _isHeld = false;
             Unloaded += (s, e) => { StopCounting(); _loading?.Cancel(); _photoWork?.Cancel(); };
             ScaleBar.ScaleChanged += (scale, isFinal) => { if (isFinal) ShowScale(scale); OnScaleChanged?.Invoke(scale, isFinal); };
             ScaleBar.ChoiceChanged += () => { DropPhoto(); UpdateTools(); MakeModels(); ShowReading(null); };
@@ -369,7 +374,7 @@ namespace LightCalcs.UI
         void Canvas_MouseDown(object sender, MouseButtonEventArgs e)
         {
             if (_scene != null) SkCanvas.CaptureMouse();
-            Press(e.GetPosition(SkCanvas), e.ChangedButton, e.ChangedButton == MouseButton.Left && e.ClickCount == 2);
+            Press(e.GetPosition(SkCanvas), e.ChangedButton, e.ClickCount == 2);
             e.Handled = true;
         }
 
@@ -386,46 +391,65 @@ namespace LightCalcs.UI
             Focus();
             if (_scene == null) return;
             _last = p;
-            if (twice) { StandAt(p); return; }
-            _isTurning = button == MouseButton.Left;
-            _isPanning = !_isTurning;
+            if (button == MouseButton.Left)
+            {
+                if (twice) StandAt(p);
+                else { _pivot = PointAt(p); ShowReading(p); }
+                return;
+            }
+            if (button != MouseButton.Middle) return;
+            if (twice) { LookAtWhole(Overview); return; }
+            _isHeld = true;
+            _depth = PointAt(p) is Vec3 at ? Vec3.Dot(at - _camera.Eye, _camera.Forward) : 0;
         }
 
         void Move(Point p)
         {
-            if (_scene == null) return;
             double dx = p.X - _last.X, dy = p.Y - _last.Y, height = Math.Max(1, SkCanvas.ActualHeight);
-            if (!_isTurning && !_isPanning) { ShowReading(p); return; }
             _last = p;
+            if (_scene == null) return;
+            if (!_isHeld) { ShowReading(p); return; }
             if (dx == 0 && dy == 0) return;
-            // Inside, the room follows the hand; outside, the model turns with it
-            if (_isPanning) _camera.Pan(-dx / height, dy / height);
-            else if (_camera.IsInside) _camera.Turn(dx / height * _camera.FieldOfViewDeg, dy / height * _camera.FieldOfViewDeg);
-            else _camera.Turn(-dx / height * 180, -dy / height * 120);
+            // The keys count while one drags, as in Revit. What is seen turns with the hand; inside, the room does
+            ModifierKeys keys = Keyboard.Modifiers;
+            if ((keys & ModifierKeys.Shift) != 0)
+            {
+                if (_camera.IsInside) _camera.Turn(dx / height * _camera.FieldOfViewDeg, dy / height * _camera.FieldOfViewDeg);
+                else _camera.Turn(-dx / height * 180, -dy / height * 180, _pivot);
+            }
+            else if ((keys & ModifierKeys.Control) != 0) _camera.Zoom(Math.Exp(dy / height * 3));
+            else _camera.Pan(-dx / height, dy / height, _depth);
             Moved();
         }
 
-        void Leave() { if (!_isTurning && !_isPanning) ShowReading(null); }
+        void Leave() { if (!_isHeld) ShowReading(null); }
 
         void Wheel(int delta)
         {
             if (_scene == null) return;
-            _camera.Zoom(Math.Pow(0.85, delta / 120.0));
+            Vec3 ray = _camera.Ray(_last.X, _last.Y, SkCanvas.ActualWidth, SkCanvas.ActualHeight);
+            _camera.Zoom(Math.Pow(0.85, delta / 120.0), PointAt(_last) ?? _camera.Eye + ray * (_camera.IsInside ? 1 : _camera.OrbitM));
             Moved();
         }
+
+        Vec3? PointAt(Point p) => SceneRenderer.PointAt(_scene, _camera, (int)Math.Max(1, SkCanvas.ActualWidth), (int)Math.Max(1, SkCanvas.ActualHeight), p.X, p.Y);
 
         void Viewer_KeyDown(object sender, KeyEventArgs e)
         {
             if (_scene == null || Keyboard.Modifiers != ModifierKeys.None) return;
+            bool second = (DateTime.UtcNow - _keyZ).TotalSeconds < 2;
+            _keyZ = e.Key == Key.Z ? DateTime.UtcNow : DateTime.MinValue;
             const double step = 5;
             switch (e.Key)
             {
-                case Key.Left: _camera.Turn(_camera.IsInside ? step : -step, 0); break;
-                case Key.Right: _camera.Turn(_camera.IsInside ? -step : step, 0); break;
-                case Key.Up: _camera.Turn(0, _camera.IsInside ? step : -step); break;
-                case Key.Down: _camera.Turn(0, _camera.IsInside ? -step : step); break;
+                case Key.Left: _camera.Turn(_camera.IsInside ? step : -step, 0, _pivot); break;
+                case Key.Right: _camera.Turn(_camera.IsInside ? -step : step, 0, _pivot); break;
+                case Key.Up: _camera.Turn(0, _camera.IsInside ? step : -step, _pivot); break;
+                case Key.Down: _camera.Turn(0, _camera.IsInside ? -step : step, _pivot); break;
                 case Key.Add: case Key.OemPlus: _camera.Zoom(0.85); break;
                 case Key.Subtract: case Key.OemMinus: _camera.Zoom(1 / 0.85); break;
+                case Key.Z: e.Handled = true; return;
+                case Key.F: case Key.E: case Key.A: if (!second) return; goto case Key.Home;
                 case Key.Home: LookAtWhole(Overview); e.Handled = true; return;
                 default: return;
             }
@@ -474,6 +498,7 @@ namespace LightCalcs.UI
             if (camera == null) return;
             _camera = camera;
             _whole = null;
+            _pivot = null;
             _insideRoom = insideRoom;
             DropPhoto();
             _card.Look(_camera);

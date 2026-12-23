@@ -103,6 +103,33 @@ namespace LightCalcs.Tests
             Assert.True(inside.PitchDeg <= 85);
         }
 
+        /// <summary>Where a point is in a picture 300 x 200.</summary>
+        static Vec2 Seen(SceneCamera c, Vec3 p)
+        {
+            Vec3 d = p - c.Eye;
+            double k = 100 / Math.Tan(c.FieldOfViewDeg * Math.PI / 360) / Vec3.Dot(d, c.Forward);
+            return new Vec2(150 + Vec3.Dot(d, c.Right) * k, 100 - Vec3.Dot(d, c.Up) * k);
+        }
+
+        [Fact]
+        public void Camera_KeepsWhatIsUnderTheMouse_AsRevitDoes()
+        {
+            SurfaceScene s = Build(Job(CalculationMode.Emergency));
+            SceneCamera c = SceneCamera.Overview(s, 1.5);
+            Vec3 point = SceneRenderer.PointAt(s, c, 300, 200, 170, 90).Value;
+            Assert.True(Vec2.Distance(new Vec2(170, 90), Seen(c, point)) < 1e-6);
+            double far = Vec3.Distance(c.Eye, point);
+            c.Zoom(0.5, point);
+            Assert.True(Vec2.Distance(new Vec2(170, 90), Seen(c, point)) < 1e-6);
+            Assert.Equal(far / 2, Vec3.Distance(c.Eye, point), 6);
+            c.Turn(70, 30, point);
+            Assert.True(Vec2.Distance(new Vec2(170, 90), Seen(c, point)) < 1e-6);
+            c.Pan(-0.1, 0.05, Vec3.Dot(point - c.Eye, c.Forward));                   // the hand goes 20 pixels right and 10 down
+            Assert.True(Vec2.Distance(new Vec2(190, 100), Seen(c, point)) < 1e-6);
+            c.Turn(0, 300);
+            Assert.Equal(89, c.PitchDeg);                                            // from below too, never over the top
+        }
+
         [Fact]
         public void StandingInANarrowPlace_LooksAlongTheRoom()
         {
