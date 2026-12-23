@@ -220,7 +220,7 @@ namespace LightCalcs.Visualization
             {
                 double[] x = t.X, y = t.Y;
                 double area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
-                if (Math.Abs(area) < 1e-9) continue;
+                if (Math.Abs(area) < 1e-9 || (area > 0 && t.Object?.IsFaint == true)) continue;       // its far side would show through
                 int y0 = (int)Math.Max(first, Math.Ceiling(y.Min() - 0.5)), y1 = (int)Math.Min(first + rows - 1, Math.Floor(y.Max() - 0.5));
                 int x0 = (int)Math.Max(0, Math.Ceiling(x.Min() - 0.5)), x1 = (int)Math.Min(w - 1, Math.Floor(x.Max() - 0.5));
                 double clear = t.Object?.Transparency ?? 0, nearer = t.Object == null ? 0 : Nearer(t.Object.Order, area < 0);     // y points down

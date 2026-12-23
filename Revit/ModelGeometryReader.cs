@@ -20,7 +20,7 @@ namespace LightCalcs.Revit
         public ModelGeometryReader(Document doc) => _doc = doc;
 
         /// <param name="min">The part of the model to read, metres.</param>
-        /// <param name="luminaires">The calculation's luminaires (<see cref="LuminaireInstance.Key"/>).</param>
+        /// <param name="luminaires">The luminaires to mark, the calculation's and for the 3D view all of the area's (<see cref="LuminaireInstance.Key"/>).</param>
         /// <param name="like">The view whose phase is shown; may be null.</param>
         /// <param name="wanted">For the 3D view: whether something between two corners (metres) is needed. Fewer triangles are read then; null reads all of it finely.</param>
         public PhotoModel Read(Vec3 min, Vec3 max, ICollection<string> luminaires, View like, Func<Vec3, Vec3, bool> wanted = null)

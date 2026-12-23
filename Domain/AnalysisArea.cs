@@ -84,8 +84,8 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Shows the area's other lighting: its luminaire types, grid, maintenance factor and results change places with the
-        /// shown ones. A lighting seen for the first time starts with every luminaire type, no factor and the shown one's grid
-        /// (emergency lighting on the floor).
+        /// shown ones. A lighting seen for the first time starts with the luminaire types the shown one leaves out (every type
+        /// when it leaves none out), no factor and the shown one's grid (emergency lighting on the floor).
         /// One in which nothing was set up is not kept, so looking at it does not add a calculation.
         /// </summary>
         public void SwitchTo(CalculationMode mode) => SwitchTo(mode, false);
@@ -95,7 +95,8 @@ namespace LightCalcs.Domain
             if (Mode == mode) return;
             LightingState shown = Shown();
             LightingState next = Other != null && Other.Mode == mode ? Other
-                : new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter };
+                : new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter, LeftOutTypes = StartsWithout(shown) };
+            bool ownTypes = next == Other ? !new HashSet<string>(shown.LeftOutTypes).SetEquals(StartsWithout(next)) : shown.LeftOutTypes.Count > 0;
             // Emergency lighting is judged on the floor, so it does not start at the desk height of the normal one
             if (next != Other && mode == CalculationMode.Emergency) next.Settings.ReceiverHeightM = 0;
 
@@ -120,8 +121,22 @@ namespace LightCalcs.Domain
             ResultFingerprint = next.ResultFingerprint;
 
             bool own = shown.Mode == CalculationMode.Normal ? (Normal ?? new NormalLighting()).IsChanged : Zones?.Count > 0;
-            Other = keepShown || own || shown.DiffersFrom(next) ? shown : null;
+            Other = keepShown || own || ownTypes || shown.DiffersFrom(next) ? shown : null;
         }
+
+        /// <summary>
+        /// The types a lighting seen for the first time leaves out: once the user has told the types of <paramref name="set"/>
+        /// apart by leaving some out, those it uses belong to it and the others to the new one.
+        /// </summary>
+        private List<string> StartsWithout(LightingState set)
+        {
+            List<string> types = LuminaireGroups.Select(g => g.TypeKey).ToList();
+            return types.Any(set.LeftOutTypes.Contains) ? types.Where(t => !set.LeftOutTypes.Contains(t)).Distinct().ToList() : new List<string>();
+        }
+
+        /// <summary>Whether a type takes no part in one of the lightings, or would not when the area is first shown with it.</summary>
+        internal bool LeavesOut(LuminaireTypeGroup type, CalculationMode mode) =>
+            mode == Mode ? type.Mapping?.IsLeftOut == true : (Other?.LeftOutTypes ?? StartsWithout(Shown())).Contains(type.TypeKey);
 
         private LightingState Shown() => new LightingState
         {
@@ -259,7 +274,7 @@ namespace LightCalcs.Domain
         /// <summary>
         /// The settings new luminaires start from, one per type: those of the project's areas (the active one first, then the
         /// newest), else of the user's <paramref name="library"/>. The light file comes from the first that has one.
-        /// Whether a type takes part follows the areas with the active one's lighting; the library does not know the lighting,
+        /// Whether a type takes part follows the areas with the active one's lighting, or what they would start it with; the library does not know the lighting,
         /// so its types take part.
         /// </summary>
         public List<LuminaireTypeMapping> KnownMappings(IEnumerable<LuminaireTypeMapping> library) =>
@@ -269,7 +284,7 @@ namespace LightCalcs.Domain
                 {
                     LuminaireTypeMapping m = g.Mapping.Clone();
                     m.TypeKey = g.TypeKey;
-                    m.IsLeftOut = a.Mode == ActiveArea.Mode ? m.IsLeftOut : a.Other?.LeftOutTypes.Contains(g.TypeKey) == true;
+                    m.IsLeftOut = a.LeavesOut(g, ActiveArea.Mode);
                     return m;
                 }))
                 .Concat((library ?? Enumerable.Empty<LuminaireTypeMapping>()).Select(m => { m = m.Clone(); m.IsLeftOut = false; return m; }))

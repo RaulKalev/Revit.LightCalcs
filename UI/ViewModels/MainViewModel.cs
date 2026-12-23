@@ -760,12 +760,16 @@ namespace LightCalcs.UI.ViewModels
             return "Added to the report's pictures" + (_project.ReportOptions.Layout == Report.ReportLayout.RoomByRoom ? "." : " (shown in the room-by-room report).");
         }
 
+        /// <summary>The keys of all luminaires of the shown area, also of types that are not ticked: the 3D view tells them from the calculated ones.</summary>
+        public List<string> AreaLuminaireKeys() => LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Select(i => i.Key).ToList();
+
         /// <summary>
         /// Reads the building between two corners (metres) from the open model for a photorealistic picture, or what is
         /// <paramref name="wanted"/> of it for the 3D view, when Revit gets to it.
+        /// <paramref name="luminaires"/> are marked by their keys.
         /// The task fails with a sentence for the user when the calculation's project is not the open one.
         /// </summary>
-        public System.Threading.Tasks.Task<Rendering.PhotoModel> ReadModelForPicture(CalculationJobInput input, Vec3 min, Vec3 max, Func<Vec3, Vec3, bool> wanted)
+        public System.Threading.Tasks.Task<Rendering.PhotoModel> ReadModelForPicture(CalculationJobInput input, ICollection<string> luminaires, Vec3 min, Vec3 max, Func<Vec3, Vec3, bool> wanted)
         {
             var done = new System.Threading.Tasks.TaskCompletionSource<Rendering.PhotoModel>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
             _dispatcher.Enqueue(app =>
@@ -777,7 +781,7 @@ namespace LightCalcs.UI.ViewModels
                     if (!string.IsNullOrEmpty(input.ProjectKey) && !string.Equals(input.ProjectKey, key, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("Open the calculation's project in Revit first.");
                     UIDocument ui = app.ActiveUIDocument;
-                    done.SetResult(new ModelGeometryReader(ui.Document).Read(min, max, input.Sources.Select(s => s.LuminaireKey).Where(k => k.Length > 0).ToList(), ui.ActiveView, wanted));
+                    done.SetResult(new ModelGeometryReader(ui.Document).Read(min, max, luminaires, ui.ActiveView, wanted));
                 }
                 catch (Exception e)
                 {

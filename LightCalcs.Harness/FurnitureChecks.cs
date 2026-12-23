@@ -27,6 +27,9 @@ namespace LightCalcs.Harness
             double[] pink = PhotoMaterials.Plain(model.Materials["pink"]).Colour;
             ctx.Assert("3D furniture: slabs and rooms from an IFC file are not shown as things", full.Objects.All(o => !o.Colour.SequenceEqual(pink)), "");
 
+            // The model has one luminaire that is not calculated, as the normal ones are while emergency lighting is
+            ctx.Assert("3D furniture: a luminaire of the other lighting is faint", full.Objects.Count(o => o.IsFaint) == 1, "");
+
             const int w = 960, h = 600;
             ScenePlane plane = ScenePlane.Of(scene, PlanPicture.Of(run.Output, ResultQuantity.Illuminance, null));
             foreach (var (name, camera, shading) in new[] { ("inside", inside, SceneShading.Light), ("inside_colours", inside, SceneShading.FalseColours), ("over", over, SceneShading.Light), ("over_colours", over, SceneShading.FalseColours) })
@@ -90,6 +93,10 @@ namespace LightCalcs.Harness
             Vec3 chair = at + f * 0.75;
             Box("blue", chair + new Vec3(0, 0, 0.45), 0.45, 0.45, 0.08); Box("blue", chair + f * 0.22 + new Vec3(0, 0, 0.75), 0.05, 0.42, 0.5); Box("steel", chair + new Vec3(0, 0, 0.2), 0.06, 0.06, 0.4);
             Box("white", at + s * 0.4 + new Vec3(0, 0, 0.76), 0.2, 0.3, 0.04);
+
+            Box("white", at + f * 0.5 + new Vec3(0, 0, scene.CeilingHeights[room] - 0.25), 0.6, 0.6, 0.1);
+            m.Meshes[m.Meshes.Count - 1].Kind = PhotoPartKind.Luminaire;
+            m.Meshes[m.Meshes.Count - 1].LuminaireKey = "not calculated";
 
             Vec2 lo = r.BoundsMin, hi = r.BoundsMax;
             foreach (var (low, high, element) in new[] { (z - 0.2, z + 0.002, 1), (z, z + scene.CeilingHeights[room], 2) })

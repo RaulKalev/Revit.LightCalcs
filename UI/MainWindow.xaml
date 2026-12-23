@@ -1055,7 +1055,7 @@
                                                     AutomationProperties.Name="Use this type in the calculation"
                                                     IsChecked="{Binding IsUsed, UpdateSourceTrigger=PropertyChanged}"
                                                     Style="{StaticResource Input.Check}"
-                                                    ToolTip="Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting. Emergency and normal lighting (Grid page) each have their own ticks" />
+                                                    ToolTip="Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting. Emergency and normal lighting (Run page) each have their own ticks" />
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
@@ -2295,6 +2295,37 @@
                                         Style="{StaticResource Type.RowHint}"
                                         Text="{Binding EngineUnavailableNotice}"
                                         TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Lighting" />
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <Border
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Kind of lighting"
+                                    IsEnabled="{Binding CanEditAreas}"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Segmented}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton
+                                            Content="Emergency"
+                                            GroupName="RunLightingMode"
+                                            IsChecked="{Binding IsEmergencyLighting, Mode=TwoWay}"
+                                            Style="{StaticResource Segment}"
+                                            ToolTip="Direct light only, with escape routes and open areas (EN 1838)" />
+                                        <RadioButton
+                                            Content="Normal"
+                                            GroupName="RunLightingMode"
+                                            IsChecked="{Binding IsNormalLighting, Mode=TwoWay}"
+                                            Style="{StaticResource Segment}"
+                                            ToolTip="With reflected light: average, uniformity and UGR (EN 12464-1)" />
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Calculate" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="The plan hides the luminaires of the other lighting, and the 3D view shows them grey" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
