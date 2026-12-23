@@ -110,6 +110,8 @@ namespace LightCalcs.UI.Language
             ["The change was made in another area and was not undone."] = "Muudatus tehti teises alas ja seda ei võetud tagasi.",
             ["There are no luminaires yet. Pick them on the Luminaires page first."] = "Valgusteid veel pole. Vali need kõigepealt lehel Valgustid.",
             ["No luminaire has a value in the parameter '{0}'. Fill it in in Revit and refresh the luminaires, or make the groups another way."] = "Ühelgi valgustil pole parameetris '{0}' väärtust. Täida see Revitis ja värskenda valgusteid või tee grupid muul viisil.",
+            ["Enter the name of the group parameter on the Grid page first, or make the groups another way."] = "Sisesta kõigepealt lehel Arvutusvõrk grupi parameetri nimi või tee grupid muul viisil.",
+            ["'{0}' added with the same levels."] = "'{0}' lisatud samade tasemetega.",
             ["The groups from before are back."] = "Varasemad grupid on tagasi.",
             ["{0} luminaire group(s) made."] = "Valgustigruppe tehtud: {0}.",
             ["None of these are luminaires of this area. Pick them on the Luminaires page first."] = "Ükski neist pole selle ala valgusti. Vali need kõigepealt lehel Valgustid.",

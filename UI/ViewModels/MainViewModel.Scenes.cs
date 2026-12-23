@@ -64,9 +64,12 @@ namespace LightCalcs.UI.ViewModels
             LightGroupRows = _normal.LightGroups.Select(g => new LightGroupViewModel(g, g.Luminaires.Count(k => used.Contains(k) && groupOf[k] == g.Id), OnSceneNamed)).ToList();
             int rest = used.Count(k => !groupOf.ContainsKey(k));
             if (rest > 0 && LightGroupRows.Count > 0) LightGroupRows.Add(new LightGroupViewModel(null, rest, OnSceneNamed));
+            _selectedLightScene = null;                                             // first nothing chosen: a list filled again while a row is chosen does not mark the new one
+            OnPropertyChanged(nameof(SelectedLightScene));
             LightSceneRows = _normal.LightScenes.Select(s => new LightSceneViewModel(s, OnSceneChanged)).ToList();
+            OnPropertyChanged(nameof(LightSceneRows));
             _selectedLightScene = LightSceneRows.FirstOrDefault(s => s.GetScene().Id == selected) ?? LightSceneRows.FirstOrDefault();
-            foreach (string p in new[] { nameof(LightGroupRows), nameof(LightSceneRows), nameof(HasLightGroups), nameof(HasLightScenes), nameof(HasLinkedLuminaires), nameof(SelectedLightScene) })
+            foreach (string p in new[] { nameof(LightGroupRows), nameof(HasLightGroups), nameof(HasLightScenes), nameof(HasLinkedLuminaires), nameof(SelectedLightScene) })
                 OnPropertyChanged(p);
             ShowSceneLevels();
         }
@@ -114,8 +117,9 @@ namespace LightCalcs.UI.ViewModels
 
         public void GroupByType() => MakeGroups(LightScenes.ByType(ShownArea()), "There are no luminaires yet. Pick them on the Luminaires page first.");
 
-        public void GroupByParameter() => MakeGroups(LightScenes.ByParameter(ShownArea()),
-            $"No luminaire has a value in the parameter '{GroupParameterName}'. Fill it in in Revit and refresh the luminaires, or make the groups another way.");
+        public void GroupByParameter() => MakeGroups(LightScenes.ByParameter(ShownArea()), string.IsNullOrWhiteSpace(GroupParameterName)
+            ? "Enter the name of the group parameter on the Grid page first, or make the groups another way."
+            : $"No luminaire has a value in the parameter '{GroupParameterName}'. Fill it in in Revit and refresh the luminaires, or make the groups another way.");
 
         private void MakeGroups(List<LightGroup> groups, string none)
         {
@@ -179,6 +183,7 @@ namespace LightCalcs.UI.ViewModels
             scene.Name = UiText.T("{0} (copy)", scene.Name);
             _normal.LightScenes.Insert(_normal.LightScenes.IndexOf(_selectedLightScene.GetScene()) + 1, scene);
             StoreScenes(scene.Id);
+            StatusMessage = $"'{scene.Name}' added with the same levels.";
         }
 
         public void DeleteLightScene()
