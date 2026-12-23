@@ -7,6 +7,18 @@ using System.Text;
 
 namespace LightCalcs.Rendering
 {
+    /// <summary>Whom a surface is there for.</summary>
+    public enum PhotoSeen
+    {
+        Always,
+        /// <summary>The camera only: it takes no light away.</summary>
+        ByCamera,
+        /// <summary>The light only: the camera looks through it.</summary>
+        ByLight,
+        /// <summary>The camera looks through it from behind.</summary>
+        FromFront
+    }
+
     /// <summary>
     /// Turns Revit's appearance properties into Cycles shaders (XML). Revit's colours are sRGB. Pictures are named relative to
     /// the scene file and must be copied beside it (<see cref="Pictures"/>). Procedural textures cannot be read from Revit, so
@@ -72,23 +84,37 @@ namespace LightCalcs.Rendering
 
         public static string Shader(string name, string body, string attributes = "") => $"<shader name=\"{name}\"{attributes}>\n{body}\n</shader>";
 
-        public static string Diffuse(string name, double reflectance) =>
-            Shader(name, $"<diffuse_bsdf name=\"b\" color=\"{Rgb(new[] { reflectance, reflectance, reflectance })}\" />\n<connect from=\"b bsdf\" to=\"output surface\" />");
+        public static string Diffuse(string name, double reflectance, PhotoSeen seen = PhotoSeen.Always) =>
+            Shader(name, $"<diffuse_bsdf name=\"b\" color=\"{Rgb(new[] { reflectance, reflectance, reflectance })}\" />\n" + ToOutput("b bsdf", seen));
 
-        /// <summary>The shader of a material. A <paramref name="body"/> of a luminaire is only there for the camera, so that it takes no light away.</summary>
-        public string Of(string name, PhotoMaterial m, bool body = false)
+        /// <summary>A matt grey surface the camera also sees where no light reaches it: a luminaire's top, looked at from above the ceiling.</summary>
+        public static string Glowing(string name, double reflectance, double radiance, PhotoSeen seen) =>
+            Shader(name, $"<diffuse_bsdf name=\"b\" color=\"{Rgb(new[] { reflectance, reflectance, reflectance })}\" />\n<light_path name=\"ray\" />\n<emission name=\"glow\" color=\"1 1 1\" />\n<add_closure name=\"both\" />\n" +
+                         $"<math name=\"seen_only\" math_type=\"multiply\" value2=\"{N(radiance)}\" />\n<connect from=\"ray is_camera_ray\" to=\"seen_only value1\" />\n<connect from=\"seen_only value\" to=\"glow strength\" />\n" +
+                         "<connect from=\"b bsdf\" to=\"both closure1\" />\n<connect from=\"glow emission\" to=\"both closure2\" />\n" + ToOutput("both closure", seen));
+
+        /// <summary>The shader of a material.</summary>
+        public string Of(string name, PhotoMaterial m, PhotoSeen seen = PhotoSeen.Always)
         {
             var xml = new StringBuilder();
             string closure = Surface(m ?? new PhotoMaterial(), xml);
-            if (body)
+            return Shader(name, xml + ToOutput(closure, seen));
+        }
+
+        /// <summary>The nodes that connect a surface to the shader's output for those it is there for.</summary>
+        internal static string ToOutput(string closure, PhotoSeen seen)
+        {
+            if (seen == PhotoSeen.Always) return $"<connect from=\"{closure}\" to=\"output surface\" />";
+            const string none = "none bsdf";
+            string nodes = "<light_path name=\"path\" />\n<transparent_bsdf name=\"none\" color=\"1 1 1\" />\n<mix_closure name=\"seen\" />\n", share = "path is_camera_ray";
+            if (seen == PhotoSeen.FromFront)
             {
-                xml.Append("<light_path name=\"path\" />\n<transparent_bsdf name=\"none\" color=\"1 1 1\" />\n<mix_closure name=\"seen\" />\n")
-                   .Append("<connect from=\"path is_camera_ray\" to=\"seen fac\" />\n<connect from=\"none bsdf\" to=\"seen closure1\" />\n")
-                   .Append($"<connect from=\"{closure}\" to=\"seen closure2\" />\n");
-                closure = "seen closure";
+                nodes += "<geometry name=\"side\" />\n<math name=\"behind\" math_type=\"multiply\" />\n<connect from=\"path is_camera_ray\" to=\"behind value1\" />\n<connect from=\"side backfacing\" to=\"behind value2\" />\n";
+                share = "behind value";
             }
-            xml.Append($"<connect from=\"{closure}\" to=\"output surface\" />");
-            return Shader(name, xml.ToString());
+            bool only = seen == PhotoSeen.ByCamera;
+            return nodes + $"<connect from=\"{share}\" to=\"seen fac\" />\n<connect from=\"{(only ? none : closure)}\" to=\"seen closure1\" />\n<connect from=\"{(only ? closure : none)}\" to=\"seen closure2\" />\n" +
+                   "<connect from=\"seen closure\" to=\"output surface\" />";
         }
 
         /// <summary>Writes the nodes of the surface and returns the output to connect.</summary>

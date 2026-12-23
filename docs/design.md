@@ -76,7 +76,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   and the reason is shown under the buttons. The sidebar's Run item counts the open items. The checks are
   `Domain/RunPreflight.cs` (unit tested).
 - The Run and Grid pages have the same switch between emergency and normal lighting. Luminaires that are not in the shown
-  calculation are not on the plan; in the 3D view, with the furniture on, they are grey and see-through in any light and in false colours.
+  calculation are not on the plan; in the 3D view, with the furniture on, they are grey and see-through in any light and in false colours, and grey in the photorealistic picture.
+  Changing the lighting leaves the 3D view's camera where it is.
 - Empty states say what to do: *No walls yet*, *No luminaires yet*, *No results yet* (with *Go to Run* and
   *Import latest*).
 - The results summary shows each quantity's min – max or average, as its registry entry says (`QuantityRegistry`); with

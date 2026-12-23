@@ -36,8 +36,8 @@ namespace LightCalcs.UI
     /// The mouse works as in Revit's 3D view: the wheel goes to the cursor, middle-drag moves, Shift and middle-drag turns, Ctrl and
     /// middle-drag goes closer, a double-click with the wheel shows everything. As Revit turns about what is selected, this turns about
     /// what was clicked last. Double-click a floor to stand there: then turning is looking around, and the wheel walks.
-    /// The camera button makes a photorealistic picture of the building in Revit (<see cref="PhotoRenderer"/>); it stays until
-    /// the view moves.
+    /// The camera button makes a photorealistic picture of the same view with the building in Revit (<see cref="PhotoRenderer"/>); it stays
+    /// until the view moves.
     /// Keys: ZF, ZE, ZA (as in Revit) or Home show everything, arrows turn, + and - go closer and back.
     /// </summary>
     public partial class SceneViewerControl : UserControl
@@ -267,7 +267,8 @@ namespace LightCalcs.UI
             if (cts.IsCancellationRequested) { _sceneJob = ""; return; }
             if (scene == null) { Say(problem); return; }
             Say("");
-            string area = (output.AreaId ?? "") + "|" + input.Mode;
+            // The same place whichever lighting is shown: the camera stays when one changes between emergency and normal
+            string area = string.IsNullOrEmpty(output.AreaId) ? id : output.AreaId;
             if (area != _sceneArea) _camera = null;
             _sceneArea = area;
             SetScene(scene, plane);
@@ -520,7 +521,7 @@ namespace LightCalcs.UI
             if (_photoWork != null) return;                      // it tells how far the picture is
             if (_photo != null) { Reading(_photoText); return; }
             string text = _scene == null ? "" : _isReading ? "Reading furniture, doors and windows from Revit…" : _furnitureProblem.Length > 0 ? _furnitureProblem : _scene.HasReflections ? "Illuminance on the surfaces, with reflections" : "Illuminance on the surfaces, direct light only";
-            if (_scene != null && !_isReading && _furnitureProblem.Length == 0 && _scene.Objects.Any(o => o.IsFaint)) text += ". Grey luminaires are not in this calculation";
+            if (_scene != null && !_isReading && _furnitureProblem.Length == 0 && _scene.Objects.Any(o => o.IsFaint)) text += ". Grey luminaires give no light in this calculation";
             SceneHit hit = p is Point at && _scene != null ? At(at) : null;
             if (hit != null && hit.IsHidden) text = "From the model: only shown, not in the calculation";
             else if (hit != null && !double.IsNaN(hit.Lux))
@@ -823,10 +824,9 @@ namespace LightCalcs.UI
             string folder = OnPhotoFolder?.Invoke();
             if (folder == null) { Reading("No folder was chosen for the pictures, so none was made."); return; }
             if (_scene == null || _input == null || _photoWork != null) return;      // the question may have taken a while
-            if (!_camera.IsInside) Inside_Click(sender, e);      // from outside one would see the backs of walls and the roof
-            if (!_camera.IsInside) return;
 
             CalculationJobInput input = _input;
+            SurfaceScene shown = _bare;
             SceneCamera camera = _camera.Clone();
             PhotoSettings settings = PhotoSettings.Clone();
             (int w, int h) = settings.SizeFor(Aspect);
@@ -844,7 +844,7 @@ namespace LightCalcs.UI
             {
                 (Vec3 min, Vec3 max) = CyclesScene.BoxOf(input, camera.Eye);
                 Reading("Reading the building from Revit…");
-                Task<PhotoModel> reading = OnReadModel(input, Calculated(input), min, max, null);
+                Task<PhotoModel> reading = OnReadModel(input, LuminairesOf(input), min, max, null);
                 var stop = new TaskCompletionSource<bool>();
                 using (cts.Token.Register(() => stop.TrySetResult(true)))
                     if (await Task.WhenAny(reading, stop.Task) != reading) throw new OperationCanceledException();
@@ -855,10 +855,13 @@ namespace LightCalcs.UI
                 {
                     if (_photoWork == cts) Reading(p.Share < 1 ? $"Making the picture on the {p.Device}… {p.Share * 100:0} %" : "Removing the noise…");
                 });
-                PhotoResult result = await PhotoRenderer.Render(input, model, camera, w, h, settings, cts.Token, progress);
-                SKBitmap bitmap = await Task.Run(() => ToBitmap(new SceneImage { Width = result.Picture.Width, Height = result.Picture.Height, Bgra = result.Picture.ToBgra(settings.BrightnessStops) }));
+                PhotoResult result = await PhotoRenderer.Render(input, shown, model, camera, w, h, settings, cts.Token, progress);
+                Color back = Back;
+                SKBitmap bitmap = await Task.Run(() => ToBitmap(new SceneImage { Width = result.Picture.Width, Height = result.Picture.Height, Bgra = result.Picture.ToBgra(settings.BrightnessStops, new[] { back.B, back.G, back.R }) }));
                 if (cts.IsCancellationRequested) { bitmap.Dispose(); throw new OperationCanceledException(); }
                 _photo = bitmap;
+                // One may have moved meanwhile: the view goes on from where the picture was made
+                if (_whole == null) { _camera = camera; _card.Look(_camera); }
                 _photoText = $"Photorealistic picture ({result.Seconds.ToString("0", CultureInfo.InvariantCulture)} s, {result.Device}). The brightness is adjusted; surfaces reflect as the model's materials do."
                              + (input.Mode != CalculationMode.Normal ? " Reflected light is in the picture, unlike in the values." : "")
                              + string.Concat(result.Notes.Select(n => " Note: " + n + "."));

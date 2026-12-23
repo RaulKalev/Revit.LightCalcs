@@ -15,7 +15,10 @@ namespace LightCalcs.Rendering
         public int Height { get; private set; }
         public float[] Rgb { get; private set; }
 
-        public PhotoPicture(int width, int height, float[] rgb) { Width = width; Height = height; Rgb = rgb; }
+        /// <summary>How much of each pixel is filled, 0..1; null = all of them. A picture from outside is empty behind the rooms.</summary>
+        public float[] Alpha { get; private set; }
+
+        public PhotoPicture(int width, int height, float[] rgb, float[] alpha = null) { Width = width; Height = height; Rgb = rgb; Alpha = alpha; }
 
         // ------------------------------------------------------------------ reading
 
@@ -50,18 +53,22 @@ namespace LightCalcs.Rendering
             int[] rgb = new[] { "R", "G", "B" }.Select(c => channels.IndexOf(c)).ToArray();
             if (rgb.Any(c => c < 0)) throw new InvalidDataException("the picture has no colours");
             var pixels = new float[w * h * 3];
+            int clear = channels.IndexOf("A");
+            float[] alpha = clear < 0 ? null : new float[w * h];
             for (int block = 0; block < (h + per - 1) / per; block++)
             {
                 int at = checked((int)BitConverter.ToInt64(b, i + block * 8)), y = BitConverter.ToInt32(b, at) - y0, size = BitConverter.ToInt32(b, at + 4);
                 int rows = Math.Min(per, h - y), full = rows * row, from = at + 8;
                 byte[] data = b;
                 if (size < full) { data = Unpack(b, from, size, full); from = 0; }
+                for (int r = 0; r < rows && alpha != null; r++)
+                    for (int x = 0; x < w; x++) alpha[(y + r) * w + x] = BitConverter.ToSingle(data, from + r * row + (clear * w + x) * 4);
                 for (int r = 0; r < rows; r++)
                     for (int k = 0; k < 3; k++)
                         for (int x = 0; x < w; x++)
                             pixels[((y + r) * w + x) * 3 + k] = BitConverter.ToSingle(data, from + r * row + (rgb[k] * w + x) * 4);
             }
-            return new PhotoPicture(w, h, pixels);
+            return new PhotoPicture(w, h, pixels, alpha);
         }
 
         static byte[] Unpack(byte[] b, int from, int size, int full)
@@ -104,7 +111,7 @@ namespace LightCalcs.Rendering
         /// <summary>The mean brightness, with the lamps themselves held back so that they do not darken the rest.</summary>
         public double MeanLuminance()
         {
-            double[] y = Enumerable.Range(0, Width * Height).Select(Luminance).Where(v => !double.IsNaN(v)).ToArray();
+            double[] y = Enumerable.Range(0, Width * Height).Where(i => Alpha == null || Alpha[i] > 0.5).Select(Luminance).Where(v => !double.IsNaN(v)).ToArray();
             if (y.Length == 0) return 0;
             double[] sorted = y.OrderBy(v => v).ToArray();
             double median = sorted[sorted.Length / 2], most = median > 0 ? 20 * median : double.PositiveInfinity;
@@ -114,8 +121,9 @@ namespace LightCalcs.Rendering
         /// <summary>
         /// The picture for a screen, blue, green, red, alpha. The brightness is set by the picture's mean, as a camera does, so a dim
         /// room does not look dimmer than a bright one; <paramref name="stops"/> makes it brighter or darker.
+        /// <paramref name="behind"/> (blue, green, red) shows where the picture is empty.
         /// </summary>
-        public byte[] ToBgra(double stops = 0)
+        public byte[] ToBgra(double stops = 0, byte[] behind = null)
         {
             double mean = MeanLuminance(), gain = mean > 0 ? 0.25 / mean * Math.Pow(2, stops) : 1;
             var bytes = new byte[Width * Height * 4];
@@ -129,6 +137,10 @@ namespace LightCalcs.Rendering
                     bytes[i * 4 + 1] = Code(Out[3] * x + Out[4] * y + Out[5] * z);
                     bytes[i * 4] = Code(Out[6] * x + Out[7] * y + Out[8] * z);
                     bytes[i * 4 + 3] = 255;
+                    if (Alpha == null || behind == null || !(Alpha[i] < 1)) continue;
+                    // The light is already weighted with the filled share
+                    double empty = 1 - Math.Max(0, Alpha[i]);
+                    for (int k = 0; k < 3; k++) bytes[i * 4 + k] = (byte)Math.Min(255, bytes[i * 4 + k] + behind[k] * empty + 0.5);
                 }
             });
             return bytes;

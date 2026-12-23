@@ -1552,7 +1552,7 @@ namespace LightCalcs.UI.Language
 
             // Switching the lighting
             ["The plan hides the luminaires of the other lighting, and the 3D view shows them grey"] = "Plaan peidab teise valgustuse valgustid ja 3D-vaade näitab neid hallina",
-            ["Grey luminaires are not in this calculation"] = "Hallid valgustid ei ole selles arvutuses",
+            ["Grey luminaires give no light in this calculation"] = "Hallid valgustid ei anna selles arvutuses valgust",
             ["Emergency lighting"] = "Hädavalgustus",
             ["{0}: every luminaire type is ticked. Untick on the Luminaires page those that are not {1}, and the plan hides them."] = "{0}: kõik valgustitüübid on märgitud. Eemalda lehel Valgustid märge neilt, mis pole {1}, ja plaan peidab need.",
             ["{0}: the ticked luminaire types, the grid, the maintenance factor and the results are its own now."] = "{0}: märgitud valgustitüübid, arvutusvõrk, hooldetegur ja tulemused on nüüd selle omad.",
