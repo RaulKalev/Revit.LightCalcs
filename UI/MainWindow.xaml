@@ -1219,7 +1219,7 @@
                                         ElementStyle="{StaticResource Grid.EditableText}"
                                         Header="{t:T 'Name'}" />
                                     <DataGridTextColumn
-                                        Width="50"
+                                        Width="54"
                                         Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
