@@ -70,22 +70,48 @@ namespace LightCalcs.Report
             PhotometricData d = a.Data;
             if (d == null || a.Photometry.Distribution == null) { a.Name = fallbackName; return a; }
 
-            string Meta(params string[] keys) => keys.Select(k => d.Metadata.TryGetValue(k, out string v) ? OneLine(v) : "").FirstOrDefault(v => v.Length > 0) ?? "";
+            string Meta(params string[] keys) => keys.Select(k => d.Metadata.TryGetValue(k, out string v) ? Given(v) : "").FirstOrDefault(v => v.Length > 0) ?? "";
             a.Manufacturer = Meta("MANUFAC");
+            // Written by a maker's export program, not a part of the name
+            const string export = "Export from ";
+            if (a.Manufacturer.StartsWith(export, StringComparison.OrdinalIgnoreCase)) a.Manufacturer = a.Manufacturer.Substring(export.Length);
             a.ArticleNumber = Meta("LUMCAT");
-            // Some makers' programs write the name of the field where no number was given
-            if (string.Equals(a.ArticleNumber, "luminaire number", StringComparison.OrdinalIgnoreCase)) a.ArticleNumber = "";
             a.Name = Meta("LUMINAIRE");
             if (a.Name.Length == 0) a.Name = fallbackName;
             PhotometricLampSet set = d.LampSets?.FirstOrDefault();
-            a.Lamp = set != null ? OneLine((set.LampCount > 1 ? set.LampCount.ToString(Inv) + " × " : "") + set.LampType) : Meta("LAMP");
-            a.ColorTemperature = OneLine(set?.ColorTemperature);
-            if (int.TryParse(a.ColorTemperature, NumberStyles.None, Inv, out int _)) a.ColorTemperature += " K";
-            a.ColorRendering = OneLine(set?.ColorRendering);
+            a.Lamp = set != null ? OneLine((set.LampCount > 1 ? set.LampCount.ToString(Inv) + " × " : "") + Given(set.LampType)) : Meta("LAMP");
+            (a.ColorTemperature, a.ColorRendering) = ColourOf(set?.ColorTemperature, set?.ColorRendering);
             a.PowerW = d.InputPowerW > 0 ? d.InputPowerW : null;
             a.FluxLm = a.Photometry.Distribution.FluxLm();
             a.ImagePath = PictureBeside(LightFileParts.First(path));
             return a;
+        }
+
+        /// <summary>What makers' programs write where nothing was given.</summary>
+        static readonly HashSet<string> Placeholders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "null", "(null)", "nil", "none", "n/a", "undefined", "unknown", "0", "-", "--", "---", "–", "?", "luminaire number"
+        };
+
+        /// <summary>The text on one line; empty when it only fills the place of a missing value.</summary>
+        internal static string Given(string s)
+        {
+            string line = OneLine(s);
+            return Placeholders.Contains(line) ? "" : line;
+        }
+
+        /// <summary>
+        /// Colour temperature and colour rendering as the report writes them. Some files have the lamp's colour code in place of the
+        /// temperature: 840 is a colour rendering of 80 or more and 4000 K. A number that can be neither is left out.
+        /// </summary>
+        internal static (string Temperature, string Rendering) ColourOf(string temperature, string rendering)
+        {
+            string k = Given(temperature), ra = Given(rendering);
+            if (!int.TryParse(k, NumberStyles.None, Inv, out int n)) return (k, ra);
+            if (n >= 1000) return (n.ToString(Inv) + " K", ra);
+            int hundreds = n % 100;
+            if (n < 600 || hundreds < 18 || hundreds > 80) return ("", ra);
+            return ((hundreds * 100).ToString(Inv) + " K", ra.Length > 0 ? ra : "≥ " + (n / 100 * 10).ToString(Inv));
         }
 
         static string OneLine(string s) => string.Join(" ", (s ?? "").Split(new[] { '\r', '\n', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries));

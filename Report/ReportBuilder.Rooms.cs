@@ -45,7 +45,7 @@ namespace LightCalcs.Report
             if (o.IncludeContacts) AddContacts(b, p, t);
             if (o.IncludeDescription && !string.IsNullOrWhiteSpace(p.Description))
             {
-                b.Heading(1, t.Description, true);
+                b.Heading(1, t.Description, true, stays: true);
                 foreach (string part in p.Description.Replace("\r\n", "\n").Split('\n')) b.Add(new ParagraphBlock { Text = part });
             }
             if (o.IncludeImages) AddImages(b, p, t);
@@ -56,21 +56,22 @@ namespace LightCalcs.Report
             List<ComputeSource> all = SourcesOf(areas);
             if (o.IncludeLuminaireList && all.Count > 0)
             {
-                b.Heading(1, t.LuminaireList, true);
+                b.Heading(1, t.LuminaireList, true, stays: true);
                 AddLuminaireList(b, report, all, IndoorGlare(areas), t.ListGlareNote);
             }
             if (o.IncludeDataSheets && all.Count > 0) AddDataSheets(b, report, all, areas.Any(a => !a.IsExterior));
 
-            foreach (IGrouping<string, AreaAnalysis> storey in areas.GroupBy(a => FirstNonEmpty(a.Area.LevelName, LevelOf(a.Area))))
+            var storeys = areas.GroupBy(a => FirstNonEmpty(a.Area.LevelName, LevelOf(a.Area))).ToList();
+            foreach (IGrouping<string, AreaAnalysis> storey in storeys)
             {
                 token.ThrowIfCancellationRequested();
-                AddStorey(b, report, storey.Key, storey.ToList(), token);
+                AddStorey(b, report, storey.Key, storey.ToList(), storeys.Count > 1, token);
             }
             if (o.IncludeCriteria) AddCriteria(b, req.Criteria, t, areas);
             if (o.IncludeMethod) AddMethod(b, t, areas);
             if (o.IncludeGlossary)
             {
-                b.Heading(1, t.Glossary, true);
+                b.Heading(1, t.Glossary, true, stays: true);
                 var kv = new KeyValueBlock { Columns = 1 };
                 kv.Items.AddRange(t.GlossaryTerms.OrderBy(g => g.Key, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo(t.Language == ReportLanguage.Estonian ? "et-EE" : "en-GB"), true)));
                 b.Add(kv);
@@ -93,7 +94,7 @@ namespace LightCalcs.Report
             Part(t.Client, (t.Company, p.Client));
             Part(t.Site, (t.Project, p.ProjectName), (t.ProjectNumber, p.ProjectNumber), (t.Address, p.Address));
             if (string.IsNullOrWhiteSpace(p.Author + p.Company + p.Phone + p.Email)) return;
-            b.Heading(1, t.Contacts, true);
+            b.Heading(1, t.Contacts, true, stays: true);
             foreach (var part in parts)
             {
                 b.Heading(4, part.Title, false);
@@ -134,33 +135,41 @@ namespace LightCalcs.Report
         static double? PowerOf(List<(LuminaireArticle Article, int Count)> types) =>
             types.Count == 0 || types.Any(x => x.Article.PowerW == null) ? (double?)null : types.Sum(x => x.Article.PowerW.Value * x.Count);
 
-        static void AddLuminaireList(Blocks b, RoomReport report, List<ComputeSource> sources, Func<LuminaireArticle, double?> glare, string glareNote)
+        static void AddLuminaireList(Blocks b, RoomReport report, List<ComputeSource> sources, Func<LuminaireArticle, double?> glare, string glareNote, bool ofRoom = false)
         {
             ReportText t = report.Text;
             var types = report.Count(sources);
             double? power = PowerOf(types);
             double? flux = types.Any(x => x.Article.FluxLm == null) ? (double?)null : types.Sum(x => x.Article.FluxLm.Value * x.Count);
+            double? efficacy = power > 0 && flux != null ? flux / power : null;
             var totals = new KeyValueBlock();
             totals.Items.Add(new KeyValuePair<string, string>(t.TotalFlux, Lumens(flux)));
             totals.Items.Add(new KeyValuePair<string, string>(t.TotalPower, Watts(power)));
             totals.Items.Add(new KeyValuePair<string, string>(t.Luminaires, sources.Count.ToString(Inv)));
-            totals.Items.Add(new KeyValuePair<string, string>(t.Efficacy, PerWatt(power > 0 && flux != null ? flux / power : null)));
-            b.Add(totals);
+            totals.Items.Add(new KeyValuePair<string, string>(t.Efficacy, PerWatt(efficacy)));
+            if (!ofRoom) b.Add(totals);      // a room has them in the last row of its table
 
-            bool anyGlare = types.Any(x => glare(x.Article) != null);
+            bool anyGlare = types.Any(x => glare(x.Article) != null), numbers = types.Any(x => x.Article.ArticleNumber.Length > 0);
             var table = new TableBlock
             {
                 TextScale = 0.86f,
                 Columns =
                 {
-                    new TableColumn(t.Pieces, 0.5f, CellAlign.Right), new TableColumn(t.Manufacturer, 1.2f), new TableColumn(t.ArticleNumber, 1.2f),
-                    new TableColumn(t.ArticleName, 3.9f), new TableColumn("UGR", 0.7f, CellAlign.Right), new TableColumn("P", 0.8f, CellAlign.Right),
-                    new TableColumn("Φ", 0.9f, CellAlign.Right), new TableColumn(t.Efficacy, 1.2f, CellAlign.Right)
+                    new TableColumn(t.Pieces, 0.5f, CellAlign.Right), new TableColumn(t.Manufacturer, 1.9f), new TableColumn(t.ArticleNumber, 1.2f),
+                    new TableColumn(t.ArticleName, 3.4f), new TableColumn("UGR", 0.7f, CellAlign.Right), new TableColumn("P", 0.8f, CellAlign.Right),
+                    new TableColumn("Φ", 1.05f, CellAlign.Right), new TableColumn(t.Efficacy, 1.2f, CellAlign.Right)
                 }
             };
             foreach (var (a, n) in types)
                 table.AddRow(n.ToString(Inv), Dash(a.Manufacturer), Dash(a.ArticleNumber), a.FluxLm == null ? a.Name + " (" + t.NoPhotometry + ")" : a.Name,
                     glare(a) is double u ? En12464.Tabular(u) : "–", Watts(a.PowerW), Lumens(a.FluxLm), PerWatt(a.Efficacy));
+            if (ofRoom && sources.Count > 1)
+                table.Rows.Add(new TableRow(sources.Count.ToString(Inv), t.Total, "", "", "", Watts(power), Lumens(flux), PerWatt(efficacy)) { Bold = true });
+            if (!numbers)       // no file gives one: the names get the space
+            {
+                table.Columns.RemoveAt(2);
+                foreach (TableRow row in table.Rows) row.Cells = row.Cells.Where((c, i) => i != 2).ToArray();
+            }
             b.Add(table);
             if (anyGlare && glareNote.Length > 0) b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = glareNote });
             var noPower = types.Where(x => x.Article.FluxLm != null && x.Article.PowerW == null).Select(x => x.Article.Name).Distinct().ToList();
@@ -239,15 +248,16 @@ namespace LightCalcs.Report
 
         // ------------------------------------------------------------------ storeys and areas
 
-        static void AddStorey(Blocks b, RoomReport report, string name, List<AreaAnalysis> areas, CancellationToken token)
+        static void AddStorey(Blocks b, RoomReport report, string name, List<AreaAnalysis> areas, bool severalStoreys, CancellationToken token)
         {
             ReportOptions o = report.Options;
             ReportText t = report.Text;
             b.Heading(1, name.Length > 0 ? string.Format(t.Storey, name) : string.Format(t.AreaHeading, areas[0].Area.Label(t)), true);
             bool fresh = true;
 
+            // In a report of one storey this is the list of the whole project
             var sources = SourcesOf(areas);
-            if (o.IncludeLuminaireList && sources.Count > 0 && areas.GroupBy(a => a.Area.LayoutId).Sum(g => g.Max(a => a.Rooms.Count)) > 1)
+            if (severalStoreys && o.IncludeLuminaireList && sources.Count > 0 && areas.GroupBy(a => a.Area.LayoutId).Sum(g => g.Max(a => a.Rooms.Count)) > 1)
             {
                 b.Heading(2, t.LuminaireList, false);
                 AddLuminaireList(b, report, sources, IndoorGlare(areas), t.ListGlareNote);
@@ -257,7 +267,7 @@ namespace LightCalcs.Report
             foreach (AreaAnalysis a in areas)
             {
                 // The run's facts, warnings and escape routes; the plan over all rooms only when the rooms' own pages do not show it
-                b.Heading(2, string.Format(t.AreaOverview, a.Area.Label(t)), !fresh, "", Join(" · ", name, a.Area.Label(t)));
+                b.Heading(2, string.Format(t.AreaOverview, a.Area.Label(t)), !fresh, "", Join(" · ", name, a.Area.Label(t)), true);
                 fresh = false;
                 b.LevelShift = 1;
                 AddAreaResults(b, a, o, t, a.Rooms.Count != 1 || a.Zones.Count > 0);
@@ -297,12 +307,8 @@ namespace LightCalcs.Report
             string plane = "WP" + (++report.Planes).ToString(Inv), glare = output.Has(ResultQuantity.Ugr) || output.Has(ResultQuantity.OutdoorGlare) ? "CG" + (++report.GlareObjects).ToString(Inv) : "";
 
             b.Heading(2, name, true, storey, where);
-            bool first = true;
-            void Section(string title)
-            {
-                b.Heading(3, title, !first, first ? "" : where);
-                first = false;
-            }
+            // The room's parts follow each other on its pages; the page header says which room it is
+            void Section(string title) => b.Heading(3, title, false);
 
             PlanFigure Plan(ResultQuantity q, bool isolines)
             {
@@ -326,32 +332,44 @@ namespace LightCalcs.Report
                 return f;
             }
 
+            // The index of the calculation objects, on the layout plan or, without one, on a plan of its own
+            void Tag(PlanFigure f)
+            {
+                Vec2 at = room != null ? WorkingPlane.Middle(room, own.Select(i => new Vec2(input.Sources[i].Position.X, input.Sources[i].Position.Y)).ToList()) : new Vec2((f.MinX + f.MaxX) / 2, (f.MinY + f.MaxY) / 2);
+                f.Tags.Add(new FigureTag { Position = at, Text = glare.Length > 0 ? plane + " · " + glare : plane });
+            }
+            bool layout = o.IncludeRoomLayoutPlan && own.Count > 0;
+
             if (o.IncludeRoomSummary)
             {
                 Section(t.RoomSummary);
                 PlanFigure f = Lines(true);
                 string caption = string.Format(Inv, t.SummaryPlanCaption, t.ModeName(main));
                 if (f.Isolines.Count > 0) caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", f.Isolines.Select(l => l.Label)));
-                b.Add(new FigureBlock { Figure = f, Caption = caption, MaxHeightFraction = 0.25f });
-                AddRoomFacts(b, a, r, room, own, t);
+                b.Add(new FigureBlock { Figure = f, Caption = caption, MaxHeightFraction = 0.22f, Beside = RoomFacts(a, r, room, own, t) });
                 b.Heading(4, t.ResultsHeading, false);
                 AddRoomResults(b, report, a, index, own, plane, glare);
                 if (own.Count > 0)
                 {
                     b.Heading(4, t.LuminaireList, false);
                     List<ComputeSource> placed = own.Select(i => input.Sources[i]).ToList();
-                    AddLuminaireList(b, report, placed, x => a.IsNormal ? TabularGlare.OfType(x, placed, input.Normal, room) : null, "");
+                    AddLuminaireList(b, report, placed, x => a.IsNormal ? TabularGlare.OfType(x, placed, input.Normal, room) : null, "", true);
                 }
                 else b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.NoLuminaires });
             }
 
-            if (o.IncludeRoomLayoutPlan && own.Count > 0)
+            if (layout)
             {
                 Section(t.LayoutPlan);
                 PlanFigure f = Lines(false);
                 f.Origin = OriginOf(room);
                 f.LegendTitle = "";
-                b.Add(new FigureBlock { Figure = f, Caption = a.IsExterior ? t.OutdoorLayoutCaption : t.LayoutCaption, MaxHeightFraction = 0.42f });
+                if (o.IncludeCalculationObjects) Tag(f);
+                b.Add(new FigureBlock
+                {
+                    Figure = f, MaxHeightFraction = 0.36f,
+                    Caption = (a.IsExterior ? t.OutdoorLayoutCaption : t.LayoutCaption) + (o.IncludeCalculationObjects ? " " + t.ObjectsMark : "")
+                });
                 AddLayout(b, report, input, own, room);
             }
 
@@ -364,13 +382,13 @@ namespace LightCalcs.Report
             if (o.IncludeCalculationObjects)
             {
                 Section(t.CalculationObjects);
-                PlanFigure f = Lines(false);
-                f.LegendTitle = "";
-                Vec2 at = room != null ? WorkingPlane.Middle(room, own.Select(i => new Vec2(input.Sources[i].Position.X, input.Sources[i].Position.Y)).ToList()) : new Vec2((f.MinX + f.MaxX) / 2, (f.MinY + f.MaxY) / 2);
-                f.Rooms.Clear();
-                if (room != null) f.Rooms.Add(new FigureRoom { Rings = room.Rings().Select(x => x.ToList()).ToList(), LabelAt = at, Label = "" });
-                f.Tags.Add(new FigureTag { Position = at, Text = glare.Length > 0 ? plane + " · " + glare : plane });
-                b.Add(new FigureBlock { Figure = f, Caption = t.ObjectsCaption, MaxHeightFraction = 0.42f });
+                if (!layout)
+                {
+                    PlanFigure f = Lines(false);
+                    f.LegendTitle = "";
+                    Tag(f);
+                    b.Add(new FigureBlock { Figure = f, Caption = t.ObjectsCaption, MaxHeightFraction = 0.25f });
+                }
                 AddObjects(b, a, index, room, plane, glare, t);
             }
 
@@ -388,18 +406,25 @@ namespace LightCalcs.Report
             if (!planes) return;
             Section(PlaneName(a, t) + " (" + plane + ")");
             double height = input.Settings?.ReceiverHeightM ?? 0, eyes = input.Exterior?.EyeHeightM ?? input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM;
-            foreach (ResultQuantity q in output.Quantities.Where(QuantityRegistry.IsRegistered))
+            bool Coloured(ResultQuantity q) => o.IncludeFalseColours && ReportOptions.WithGlare(o.PlanModes).Contains(q);
+            bool Numbered(ResultQuantity q) => o.IncludeValueCharts && (o.ValueChartModes ?? new List<ResultQuantity>()).Contains(q);
+            List<ResultQuantity> shown = output.Quantities.Where(QuantityRegistry.IsRegistered).ToList();
+            // Plans of a deep room stand side by side; three of a wide one go under each other on one page, unless it is so large
+            // that its numbers need the space
+            Vec2 size = room != null ? room.BoundsMax - room.BoundsMin : new Vec2(1, 1);
+            float most = shown.Count(Coloured) + shown.Count(Numbered) > 2 && size.X > 0.8 * size.Y && size.Y <= 6 ? 0.25f : 0.39f;
+            foreach (ResultQuantity q in shown)
             {
-                if (o.IncludeFalseColours && ReportOptions.WithGlare(o.PlanModes).Contains(q))
+                if (Coloured(q))
                 {
                     PlanFigure f = Plan(q, o.ShowIsolines);
                     string caption = q == ResultQuantity.Ugr ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(q), eyes)
                         : q == ResultQuantity.OutdoorGlare ? string.Format(Inv, t.PlanCaptionOutdoorGlare, t.ModeName(q), eyes) : string.Format(Inv, t.PlanCaption, t.ModeName(q), height);
                     if (f.Isolines.Count > 0) caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", f.Isolines.Select(l => l.Label)));
                     if (f.Zones.Count > 0) caption += " " + t.TaskAreasCaption;
-                    b.Add(new FigureBlock { Figure = f, Caption = caption, MaxHeightFraction = 0.39f });
+                    b.Add(new FigureBlock { Figure = f, Caption = caption, MaxHeightFraction = most });
                 }
-                if (o.IncludeValueCharts && (o.ValueChartModes ?? new List<ResultQuantity>()).Contains(q))
+                if (Numbered(q))
                 {
                     PlanFigure f = PlanFigureBuilder.ForRoom(input, output, r, q, ranges[q], true, false, o.Language);
                     f.Luminaires.Clear();           // the numbers need the space
@@ -408,7 +433,7 @@ namespace LightCalcs.Report
                     string title = string.Format(Inv, t.ValueChart, t.ModeName(q)) + ". ";
                     b.Add(new FigureBlock
                     {
-                        Figure = f, MaxHeightFraction = 0.39f,
+                        Figure = f, MaxHeightFraction = most,
                         Caption = title + string.Format(Inv, t.ValueChartCaptionAll, ReportText.ModeShort(q), spacing),
                         CaptionWhenThinned = title + string.Format(Inv, t.ValueChartCaption, ReportText.ModeShort(q), spacing, "{0}")
                     });
@@ -452,7 +477,7 @@ namespace LightCalcs.Report
 
         static string Metres3(double m) => m.ToString("0.000", Inv) + " m";
 
-        static void AddRoomFacts(Blocks b, AreaAnalysis a, RoomStatistics r, RoomPolygon room, List<int> own, ReportText t)
+        static KeyValueBlock RoomFacts(AreaAnalysis a, RoomStatistics r, RoomPolygon room, List<int> own, ReportText t)
         {
             CalculationJobInput input = a.Area.Input;
             var kv = new KeyValueBlock();
@@ -477,7 +502,7 @@ namespace LightCalcs.Report
                 KV(a.IsNormal ? t.WorkingPlaneHeight : t.ReceiverHeight, Metres3(input.Settings.ReceiverHeightM));
                 KV(t.WallZone, Metres3(input.Settings.BoundaryOffsetM));
             }
-            b.Add(kv);
+            return kv;
         }
 
         static void AddRoomResults(Blocks b, RoomReport report, AreaAnalysis a, int index, List<int> own, string plane, string glareIndex)
@@ -497,7 +522,7 @@ namespace LightCalcs.Report
                 TextScale = 0.86f,
                 Columns =
                 {
-                    new TableColumn("", 2.2f), new TableColumn(t.Symbol, 1.5f), new TableColumn(t.CalculatedValue, 2.6f, CellAlign.Right),
+                    new TableColumn("", 2.8f), new TableColumn(t.Symbol, 1.2f), new TableColumn(t.CalculatedValue, 2.6f, CellAlign.Right),
                     new TableColumn(t.Required, 1.3f, CellAlign.Right), new TableColumn(t.Check, 1.0f), new TableColumn(t.Index, 0.8f)
                 }
             };

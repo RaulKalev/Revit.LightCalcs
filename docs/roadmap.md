@@ -228,6 +228,8 @@ The default report layout (`ReportLayout.RoomByRoom`) has the pages a DIALux evo
 - A luminaire's picture is shown when a PNG or JPEG with the photometric file's name lies beside it.
 - **3D views** (`ReportOptions.IncludeScenes`, on by default): two pictures per room, the look and the illuminance in colours. See *3D view* below.
 - **Light scenes** (`ReportOptions.IncludeLightScenes`, on by default): the levels, results and a plan of each scene, where an area has scenes.
+- **Pages**: a room starts a page and its parts follow each other; a chapter goes on under the one before when all of it fits there (`HeadingBlock.StaysIfItFits`). The painter puts two narrow plans side by side, does not split short tables and keeps the small print with its table. The index of the calculation objects is on the layout plan. The contents leave out the rooms' parts when they would need a second page. The harness checks that no page is nearly empty.
+- **Data of light files**: "Null", "n/a" and the like count as not given, and a colour code in place of the colour temperature is read as one (840: 4000 K, colour rendering 80 or more).
 - Not there: background areas of task areas, daylight.
 
 ### 3D view

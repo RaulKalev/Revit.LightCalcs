@@ -59,6 +59,8 @@ namespace LightCalcs.Report.Pdf
             public readonly List<Action<SKCanvas>> Ops = new List<Action<SKCanvas>>();
             public string Section = "";
             public bool Plain;       // cover: no header or footer
+            public bool Closed;      // contents: nothing follows on it
+            public float Bottom;     // where its content ends
             public bool Empty = true;
         }
 
@@ -82,6 +84,13 @@ namespace LightCalcs.Report.Pdf
         public IReadOnlyDictionary<string, int> AnchorPages
         {
             get { EnsureLayout(); return _anchorPages; }
+        }
+
+        /// <summary>How far down page <paramref name="index"/> is filled, 0..1; the cover counts as full.</summary>
+        public float FilledShare(int index)
+        {
+            EnsureLayout();
+            return _pages[index].Plain ? 1 : Math.Min(1, (_pages[index].Bottom - ContentTop) / ContentH);
         }
 
         float ContentW => _pageW - 2 * Margin;
@@ -210,17 +219,68 @@ namespace LightCalcs.Report.Pdf
         {
             if (_laidOut) return;
             _laidOut = true;
-            _contentsEntries.AddRange(_doc.Blocks.OfType<HeadingBlock>().Where(h => h.Level <= (_doc.Blocks.OfType<ContentsBlock>().FirstOrDefault()?.Levels ?? 2)));
-            for (int i = 0; i < _doc.Blocks.Count; i++)
+            // The parts of a section are listed only when that takes no second page
+            int levels = _doc.Blocks.OfType<ContentsBlock>().FirstOrDefault()?.Levels ?? 2;
+            List<HeadingBlock> Entries() => _doc.Blocks.OfType<HeadingBlock>().Where(h => h.Level <= levels).ToList();
+            while (levels > 2 && ContentsTitleH + Entries().Sum(ContentsLineHeight) > ContentH) levels--;
+            _contentsEntries.AddRange(Entries());
+            LayoutBlocks(0, _doc.Blocks.Count, false);
+            if (_pages.Count == 0) NewPage();
+            _page.Bottom = _y;
+        }
+
+        /// <summary>Where the section of the heading at <paramref name="index"/> ends: at the next page break or heading of its level.</summary>
+        int EndOfSection(int index)
+        {
+            int level = ((HeadingBlock)_doc.Blocks[index]).Level, end = index + 1;
+            while (end < _doc.Blocks.Count && !(_doc.Blocks[end] is PageBreakBlock) && !(_doc.Blocks[end] is HeadingBlock h && (h.PageBreakBefore || h.Level <= level))) end++;
+            return end;
+        }
+
+        /// <summary>Lays a section out on the rest of the page; when it does not fit there, everything is as before and the answer is false.</summary>
+        bool FitsHere(int from, int to)
+        {
+            if (_page == null || _page.Plain || _page.Empty || _page.Closed) return false;
+            Page page = _page;
+            int pages = _pages.Count, ops = page.Ops.Count;
+            float y = _y;
+            string section = _section, title = page.Section;
+            LayoutBlocks(from, to, true);
+            if (_pages.Count == pages) return true;
+            _pages.RemoveRange(pages, _pages.Count - pages);
+            page.Ops.RemoveRange(ops, page.Ops.Count - ops);
+            page.Section = title;
+            _page = page;
+            _y = y;
+            _section = section;
+            return false;
+        }
+
+        /// <param name="stay">Whether the first block, a heading, leaves out its page break.</param>
+        void LayoutBlocks(int from, int to, bool stay)
+        {
+            for (int i = from; i < to; i++)
             {
                 ReportBlock block = _doc.Blocks[i];
                 ReportBlock next = i + 1 < _doc.Blocks.Count ? _doc.Blocks[i + 1] : null;
+                bool stays = stay && i == from;
+                if (!stays && block is HeadingBlock { PageBreakBefore: true, StaysIfItFits: true })
+                {
+                    int end = EndOfSection(i);
+                    if (FitsHere(i, end)) { i = end - 1; continue; }
+                }
+                if (block is FigureBlock one && next is FigureBlock two && i + 1 < to && ArePair(one, two))
+                {
+                    LayoutPair(one, two);
+                    i++;
+                    continue;
+                }
                 switch (block)
                 {
                     case CoverBlock cover: LayoutCover(cover); break;
                     case ContentsBlock _: LayoutContents(); break;
                     case PageBreakBlock _: NewPage(); break;
-                    case HeadingBlock h: LayoutHeading(h, next); break;
+                    case HeadingBlock h: LayoutHeading(h, next, h.PageBreakBefore && !stays); break;
                     case ParagraphBlock p: LayoutParagraph(p); break;
                     case KeyValueBlock kv: LayoutKeyValue(kv); break;
                     case TableBlock t: LayoutTable(t); break;
@@ -231,11 +291,11 @@ namespace LightCalcs.Report.Pdf
                     case LuminaireBlock l: LayoutLuminaire(l); break;
                 }
             }
-            if (_pages.Count == 0) NewPage();
         }
 
         void NewPage()
         {
+            if (_page != null) _page.Bottom = _y;
             _page = new Page { Section = _section };
             _pages.Add(_page);
             _y = ContentTop;
@@ -343,16 +403,19 @@ namespace LightCalcs.Report.Pdf
 
         // ------------------------------------------------------------------ contents
 
+        const float ContentsTitleH = 30f;
+
+        static float ContentsLineHeight(HeadingBlock h) => h.Level == 1 ? 17f : h.Level == 2 ? 14.5f : 12.5f;
+
         void LayoutContents()
         {
             if (_contentsEntries.Count == 0) return;
             NewPage();
-            float titleH = 30;
             Emit(c => { using (SKPaint p = Text(_bold, 18f, Ink)) c.DrawText(_doc.ContentsTitle, Margin, ContentTop + 18, p); });
-            _y += titleH;
+            _y += ContentsTitleH;
             foreach (HeadingBlock h in _contentsEntries)
             {
-                float lh = h.Level == 1 ? 17f : h.Level == 2 ? 14.5f : 12.5f;
+                float lh = ContentsLineHeight(h);
                 if (_y + lh > ContentBottom) NewPage();
                 float y = _y + lh - 4;
                 HeadingBlock entry = h;
@@ -377,12 +440,13 @@ namespace LightCalcs.Report.Pdf
                 });
                 _y += lh;
             }
+            _page.Closed = true;
         }
 
         // ------------------------------------------------------------------ headings and text
 
         static float HeadingSize(int level) => level == 1 ? 17f : level == 2 ? 13f : level == 3 ? 10.8f : 9.8f;
-        static float HeadingBefore(int level) => level == 1 ? 6f : level == 2 ? 14f : level == 3 ? 10f : 8f;
+        static float HeadingBefore(int level) => level == 1 ? 20f : level == 2 ? 14f : level == 3 ? 10f : 8f;
         static float HeadingAfter(int level) => level == 1 ? 12f : level == 2 ? 6f : 4f;
 
         static float OverlineH(HeadingBlock h) => string.IsNullOrEmpty(h.Overline) ? 0 : 12f;
@@ -399,16 +463,16 @@ namespace LightCalcs.Report.Pdf
             return i >= 0 && i + 1 < _doc.Blocks.Count ? _doc.Blocks[i + 1] : null;
         }
 
-        void LayoutHeading(HeadingBlock h, ReportBlock next)
+        void LayoutHeading(HeadingBlock h, ReportBlock next, bool pageBreak)
         {
-            if (h.PageBreakBefore && (_page == null || _page.Plain || !_page.Empty)) NewPage();
+            if (pageBreak && (_page == null || _page.Plain || !_page.Empty)) NewPage();
             float height = HeadingHeight(h);
             EnsureSpace(height + (next is HeadingBlock nh && !nh.PageBreakBefore ? HeadingHeight(nh) + MinHeight(After(nh)) : MinHeight(next)));
             Page page = CurrentPage();
             if (h.Level == 1)
             {
                 _section = h.Text;
-                page.Section = h.Text;
+                if (page.Empty) page.Section = h.Text;      // a page is named after what it starts with
             }
             if (!string.IsNullOrEmpty(h.PageSection))
             {
@@ -448,9 +512,10 @@ namespace LightCalcs.Report.Pdf
             {
                 case null: return 0;
                 case ParagraphBlock p: return ParagraphLineHeight(p.Style) * 2 + 6;
-                case KeyValueBlock kv: return After(kv) is TableBlock kt ? (kv.Items.Count + 1) / 2 * 18 + MinHeight(kt) + 12 + FirstRowExtra(kt) : 30;
-                case TableBlock t: return TableHeaderHeight(t) + 18 * t.TextScale + (string.IsNullOrEmpty(t.Caption) ? 0 : 16);
-                case FigureBlock f: return FigureHeight(f, out _, out _, out _, out _);
+                case KeyValueBlock kv: return After(kv) is TableBlock kt ? (kv.Items.Count + 1) / 2 * 18 + MinHeight(kt) + 12 + FirstRowExtra(kt) : kv.Items.Count <= 14 ? 10 + KeyValueRows(kv).Sum(r => r.H) : 30;
+                case TableBlock t: return t.Rows.Count <= ShortTable ? 6 + TableHeight(t) + CaptionHeight(After(t))
+                    : TableHeaderHeight(t) + 18 * t.TextScale + (string.IsNullOrEmpty(t.Caption) ? 0 : 16);
+                case FigureBlock f: return After(f) is FigureBlock g && ArePair(f, g) ? PairHeight(f, g) : f.Beside != null && FitsHalf(f) ? BesideHeight(f) : FigureHeight(f, ContentW).Height;
                 case SceneBlock sc: return SceneHeight(sc, out _, out _, out _);
                 case DistributionBlock d: return DistributionHeight(d);
                 case HeadingBlock h: return HeadingHeight(h) + 30;
@@ -462,6 +527,13 @@ namespace LightCalcs.Report.Pdf
 
         static float ParagraphSize(ParagraphStyle s) => s == ParagraphStyle.Body ? BodySize : s == ParagraphStyle.Caption ? CaptionSize : s == ParagraphStyle.Warning ? 9f : NoteSize;
         static float ParagraphLineHeight(ParagraphStyle s) => ParagraphSize(s) * 1.38f;
+
+        /// <summary>Height of the small print under a table; 0 when something else follows.</summary>
+        float CaptionHeight(ReportBlock block)
+        {
+            if (!(block is ParagraphBlock p) || p.Style != ParagraphStyle.Caption || string.IsNullOrWhiteSpace(p.Text)) return 0;
+            using (SKPaint paint = Text(_regular, CaptionSize, Muted)) return 10 + Wrap(p.Text, paint, ContentW).Count * ParagraphLineHeight(p.Style);
+        }
 
         void LayoutParagraph(ParagraphBlock para)
         {
@@ -506,43 +578,51 @@ namespace LightCalcs.Report.Pdf
 
         // ------------------------------------------------------------------ key/value
 
+        const float FactSize = 9f, FactLine = FactSize * 1.38f;
+
+        /// <summary>The rows of a key/value block, wrapped, with their heights.</summary>
+        List<(List<(List<string> Key, List<string> Value)> Cells, float H)> KeyValueRows(KeyValueBlock kv)
+        {
+            int cols = Math.Max(1, Math.Min(2, kv.Columns));
+            float colW = ContentW / cols, keyW = colW * 0.42f, valW = colW - keyW - 10;
+            var rows = new List<(List<(List<string>, List<string>)>, float)>();
+            using (SKPaint kp = Text(_regular, FactSize, Muted))
+            using (SKPaint vp = Text(_bold, FactSize, Ink))
+                for (int r = 0; r * cols < kv.Items.Count; r++)
+                {
+                    var cells = kv.Items.Skip(r * cols).Take(cols).Select(cell => (Key: Wrap(cell.Key, kp, keyW - 4), Value: Wrap(cell.Value, vp, valW))).ToList();
+                    rows.Add((cells, cells.Max(w => Math.Max(w.Key.Count, w.Value.Count)) * FactLine + 3));
+                }
+            return rows;
+        }
+
         void LayoutKeyValue(KeyValueBlock kv)
         {
             if (kv.Items.Count == 0) return;
-            int cols = Math.Max(1, Math.Min(2, kv.Columns));
-            float colW = ContentW / cols, keyW = colW * 0.42f, valW = colW - keyW - 10;
-            float size = 9f, lh = size * 1.38f;
+            float colW = ContentW / Math.Max(1, Math.Min(2, kv.Columns)), keyW = colW * 0.42f, size = FactSize, lh = FactLine;
             _y += CurrentPage().Empty ? 0 : 4;
-            using (SKPaint kp = Text(_regular, size, Muted))
-            using (SKPaint vp = Text(_bold, size, Ink))
+            foreach (var (wrapped, h) in KeyValueRows(kv))
             {
-                for (int r = 0; r * cols < kv.Items.Count; r++)
+                EnsureSpace(h);
+                float y0 = _y;
+                Emit(c =>
                 {
-                    var cells = kv.Items.Skip(r * cols).Take(cols).ToList();
-                    var wrapped = cells.Select(cell => (Wrap(cell.Key, kp, keyW - 4), Wrap(cell.Value, vp, valW))).ToList();
-                    int lines = wrapped.Max(w => Math.Max(w.Item1.Count, w.Item2.Count));
-                    float h = lines * lh + 3;
-                    EnsureSpace(h);
-                    float y0 = _y;
-                    Emit(c =>
+                    using (SKPaint k = Text(_regular, size, Muted))
+                    using (SKPaint v = Text(_bold, size, Ink))
+                    using (var rule = new SKPaint { Color = Rule, StrokeWidth = 0.5f })
                     {
-                        using (SKPaint k = Text(_regular, size, Muted))
-                        using (SKPaint v = Text(_bold, size, Ink))
-                        using (var rule = new SKPaint { Color = Rule, StrokeWidth = 0.5f })
+                        for (int i = 0; i < wrapped.Count; i++)
                         {
-                            for (int i = 0; i < wrapped.Count; i++)
-                            {
-                                float x = Margin + i * colW;
-                                float y = y0;
-                                foreach (string line in wrapped[i].Item1) { y += lh; c.DrawText(line, x, y - lh * 0.28f, k); }
-                                y = y0;
-                                foreach (string line in wrapped[i].Item2) { y += lh; c.DrawText(line, x + keyW, y - lh * 0.28f, v); }
-                                c.DrawLine(x, y0 + h - 0.5f, x + colW - 10, y0 + h - 0.5f, rule);
-                            }
+                            float x = Margin + i * colW;
+                            float y = y0;
+                            foreach (string line in wrapped[i].Key) { y += lh; c.DrawText(line, x, y - lh * 0.28f, k); }
+                            y = y0;
+                            foreach (string line in wrapped[i].Value) { y += lh; c.DrawText(line, x + keyW, y - lh * 0.28f, v); }
+                            c.DrawLine(x, y0 + h - 0.5f, x + colW - 10, y0 + h - 0.5f, rule);
                         }
-                    });
-                    _y += h;
-                }
+                    }
+                });
+                _y += h;
             }
             _y += 6;
         }
@@ -596,16 +676,14 @@ namespace LightCalcs.Report.Pdf
                 return (t.Rows[0].Cells.Take(w.Length).Select((c, i) => Wrap(c, p, w[i] - 2 * CellPadX).Count).DefaultIfEmpty(1).Max() - 1) * size * 1.3f;
         }
 
-        void LayoutTable(TableBlock t)
-        {
-            if (t.Columns.Count == 0) return;
-            float size = 9f * t.TextScale, headSize = 8.6f * t.TextScale;
-            float lh = size * 1.3f, headLh = headSize * 1.3f;
-            float[] w = ColumnWidths(t);
-            float headerH = TableHeaderHeight(t);
-            float captionH = string.IsNullOrEmpty(t.Caption) ? 0 : 15f;
+        /// <summary>A table of up to this many rows is not split.</summary>
+        const int ShortTable = 4;
 
-            // Wrap every row once
+        float TableHeight(TableBlock t) => (string.IsNullOrEmpty(t.Caption) ? 0 : 15f) + TableHeaderHeight(t) + WrapRows(t, ColumnWidths(t)).Sum(r => r.H);
+
+        List<(TableRow Row, List<string>[] Lines, float H)> WrapRows(TableBlock t, float[] w)
+        {
+            float size = 9f * t.TextScale, lh = size * 1.3f;
             var rows = new List<(TableRow Row, List<string>[] Lines, float H)>();
             using (SKPaint rp = Text(_regular, size, Ink))
             using (SKPaint bp = Text(_bold, size, Ink))
@@ -628,8 +706,21 @@ namespace LightCalcs.Report.Pdf
                     rows.Add((row, lines, lines.Max(l => Math.Max(1, l.Count)) * lh + 2 * CellPadY));
                 }
             }
+            return rows;
+        }
+
+        void LayoutTable(TableBlock t)
+        {
+            if (t.Columns.Count == 0) return;
+            float size = 9f * t.TextScale, headSize = 8.6f * t.TextScale;
+            float lh = size * 1.3f, headLh = headSize * 1.3f;
+            float[] w = ColumnWidths(t);
+            float headerH = TableHeaderHeight(t);
+            float captionH = string.IsNullOrEmpty(t.Caption) ? 0 : 15f, under = CaptionHeight(After(t));
+            var rows = WrapRows(t, w);
 
             _y += CurrentPage().Empty ? 0 : 6;
+            if (rows.Count <= ShortTable) EnsureSpace(captionH + headerH + rows.Sum(r => r.H) + under);
             int index = 0;
             bool first = true;
             while (index < rows.Count || first)
@@ -644,6 +735,9 @@ namespace LightCalcs.Report.Pdf
                     y += rows[index].H;
                     index++;
                 }
+                // The small print never stands on the next page alone: the last rows go with it
+                if (index == rows.Count && y + under > ContentBottom)
+                    for (int k = 0; k < 2 && index - start > 2; k++) y -= rows[--index].H;
                 var slice = rows.GetRange(start, index - start);
                 bool isFirst = first;
                 Emit(c => PaintTable(c, t, w, y0, captionH, headerH, headSize, headLh, size, lh, slice, isFirst));
@@ -777,36 +871,118 @@ namespace LightCalcs.Report.Pdf
 
         // ------------------------------------------------------------------ figures
 
-        const float LegendW = 96f, LegendGap = 10f, ScaleBarH = 20f, LegendTitleLineH = 10f;
+        const float LegendW = 96f, NarrowLegendW = 68f, LegendGap = 10f, ScaleBarH = 20f, LegendTitleLineH = 10f;
 
         /// <summary>Offset of the first legend swatch below the figure top: under the (wrapped) legend title.</summary>
-        float LegendTop(string title)
+        float LegendTop(string title, float width = LegendW)
         {
             using (SKPaint head = Text(_bold, 8f, Ink))
-                return 16 + (Wrap(title ?? "", head, LegendW).Count - 1) * LegendTitleLineH;
+                return 16 + (Wrap(title ?? "", head, width).Count - 1) * LegendTitleLineH;
         }
 
-        /// <summary>Height of a figure block and where its plan goes (scale in points per metre).</summary>
-        float FigureHeight(FigureBlock f, out float planW, out float planH, out float scale, out List<string> caption)
+        /// <summary>How a figure block goes into a width: its plan (scale in points per metre), caption and whole height.</summary>
+        class FigureLayout
+        {
+            public float PlanW, PlanH, Scale, Height, LegendW;
+            public int Step;
+            public List<string> Caption;
+        }
+
+        const float ColumnGap = 18f;
+        float ColumnW => (ContentW - ColumnGap) / 2;
+
+        /// <summary>Whether a plan is narrow enough to stand in half the width: not much smaller, and with all its numbers.</summary>
+        bool FitsHalf(FigureBlock f)
+        {
+            const float least = 0.65f;
+            FigureLayout whole = FigureHeight(f, ContentW), half = FigureHeight(f, ColumnW);
+            return half.Scale >= least * whole.Scale && half.Step == whole.Step;
+        }
+
+        bool ArePair(FigureBlock a, FigureBlock b) => a.Figure != null && b.Figure != null && a.Beside == null && b.Beside == null && FitsHalf(a) && FitsHalf(b);
+
+        float PairHeight(FigureBlock a, FigureBlock b) => Math.Max(FigureHeight(a, ColumnW).Height, FigureHeight(b, ColumnW).Height);
+
+        void LayoutPair(FigureBlock a, FigureBlock b)
+        {
+            float h = PairHeight(a, b);
+            _y += CurrentPage().Empty ? 0 : 6;
+            EnsureSpace(h);
+            EmitFigure(a, FigureHeight(a, ColumnW), Margin);
+            EmitFigure(b, FigureHeight(b, ColumnW), Margin + ColumnW + ColumnGap);
+            _y += h;
+        }
+
+        void EmitFigure(FigureBlock f, FigureLayout l, float x)
+        {
+            float y0 = _y;
+            Emit(c => PaintFigure(c, f.Figure, x, y0, l));
+        }
+
+        /// <summary>The facts beside a figure, one under the other, wrapped to the column.</summary>
+        List<(List<string> Key, List<string> Value, float H)> FactsBeside(KeyValueBlock kv)
+        {
+            using (SKPaint k = Text(_regular, FactSize, Muted))
+            using (SKPaint v = Text(_bold, FactSize, Ink))
+                return kv.Items.Select(i =>
+                {
+                    List<string> key = Wrap(i.Key, k, ColumnW * 0.5f - 6), value = Wrap(i.Value, v, ColumnW * 0.5f);
+                    return (key, value, Math.Max(key.Count, value.Count) * FactLine + 3);
+                }).ToList();
+        }
+
+        float BesideHeight(FigureBlock f) => Math.Max(FigureHeight(f, ColumnW).Height, FactsBeside(f.Beside).Sum(i => i.H) + 6);
+
+        void LayoutBeside(FigureBlock f)
+        {
+            float h = BesideHeight(f);
+            _y += CurrentPage().Empty ? 0 : 6;
+            EnsureSpace(h);
+            EmitFigure(f, FigureHeight(f, ColumnW), Margin);
+            var facts = FactsBeside(f.Beside);
+            float y0 = _y, x = Margin + ColumnW + ColumnGap;
+            Emit(c =>
+            {
+                using (SKPaint k = Text(_regular, FactSize, Muted))
+                using (SKPaint v = Text(_bold, FactSize, Ink))
+                using (var rule = new SKPaint { Color = Rule, StrokeWidth = 0.5f })
+                {
+                    float y = y0;
+                    foreach (var (key, value, height) in facts)
+                    {
+                        for (int i = 0; i < key.Count; i++) c.DrawText(key[i], x, y + FactLine * (i + 0.72f), k);
+                        for (int i = 0; i < value.Count; i++) c.DrawText(value[i], x + ColumnW * 0.5f, y + FactLine * (i + 0.72f), v);
+                        y += height;
+                        c.DrawLine(x, y - 0.5f, x + ColumnW, y - 0.5f, rule);
+                    }
+                }
+            });
+            _y += h;
+        }
+
+        FigureLayout FigureHeight(FigureBlock f, float width)
         {
             PlanFigure fig = f.Figure;
             // A plan without a legend may use the whole width
             bool legend = fig.Legend.Count > 0 || !string.IsNullOrEmpty(fig.LegendTitle);
-            float maxW = legend ? ContentW - LegendW - LegendGap : ContentW;
+            float legendW = width < ContentW ? NarrowLegendW : LegendW, maxW = legend ? width - legendW - LegendGap : width;
             float maxH = ContentH * f.MaxHeightFraction;
             double wm = Math.Max(0.1, fig.WidthM), hm = Math.Max(0.1, fig.HeightM);
-            scale = (float)Math.Min(maxW / wm, maxH / hm);
-            planW = (float)(wm * scale);
-            planH = (float)(hm * scale);
-            float legendH = legend ? LegendTop(fig.LegendTitle) + fig.Legend.Count * 14 + 6 : 0;
+            float scale = (float)Math.Min(maxW / wm, maxH / hm), planW = (float)(wm * scale), planH = (float)(hm * scale);
+            float legendH = legend ? LegendTop(fig.LegendTitle, legendW) + fig.Legend.Count * 14 + 6 : 0;
             string text = f.Caption;
+            List<string> caption;
+            int step = ValueStep(fig, scale);
             if (!string.IsNullOrEmpty(f.CaptionWhenThinned) && fig.Values.Count > 0)
             {
-                int step = ValueStep(fig, scale);
                 if (step > 1) text = string.Format(Inv, f.CaptionWhenThinned, step);
             }
-            using (SKPaint p = Text(_regular, CaptionSize, Muted)) caption = Wrap(text, p, ContentW);
-            return Math.Max(planH, legendH) + ScaleBarH + caption.Count * CaptionSize * 1.38f + 8;
+            using (SKPaint p = Text(_regular, CaptionSize, Muted)) caption = Wrap(text, p, width);
+            return new FigureLayout
+            {
+                LegendW = legendW, PlanW = planW, PlanH = planH, Scale = scale, Step = step, Caption = caption,
+                Height = Math.Max(planH, legendH) + ScaleBarH + caption.Count * CaptionSize * 1.38f + 8
+            };
         }
 
         /// <summary>Every how many grid points a value is printed so the numbers do not overlap.</summary>
@@ -832,17 +1008,19 @@ namespace LightCalcs.Report.Pdf
         void LayoutFigure(FigureBlock f)
         {
             if (f.Figure == null) return;
-            float h = FigureHeight(f, out float planW, out float planH, out float scale, out List<string> caption);
+            if (f.Beside != null && FitsHalf(f)) { LayoutBeside(f); return; }
+            FigureLayout l = FigureHeight(f, ContentW);
             _y += CurrentPage().Empty ? 0 : 6;
-            EnsureSpace(h);
-            float y0 = _y;
-            int step = ValueStep(f.Figure, scale);
-            Emit(c => PaintFigure(c, f.Figure, Margin, y0, planW, planH, scale, step, caption));
-            _y += h;
+            EnsureSpace(l.Height);
+            EmitFigure(f, l, Margin);
+            _y += l.Height;
+            if (f.Beside != null) LayoutKeyValue(f.Beside);
         }
 
-        void PaintFigure(SKCanvas c, PlanFigure fig, float x0, float y0, float planW, float planH, float s, int step, List<string> caption)
+        void PaintFigure(SKCanvas c, PlanFigure fig, float x0, float y0, FigureLayout layout)
         {
+            float planW = layout.PlanW, planH = layout.PlanH, s = layout.Scale;
+            int step = layout.Step;
             var view = new PlanView(s, x0 - fig.MinX * s, y0 + fig.MaxY * s);
             SKPoint P(Vec2 v) => view.At(v);
             var planRect = SKRect.Create(x0, y0, planW, planH);
@@ -1056,7 +1234,7 @@ namespace LightCalcs.Report.Pdf
             using (var border = new SKPaint { Color = RuleStrong, Style = SKPaintStyle.Stroke, StrokeWidth = 0.8f })
                 c.DrawRect(planRect, border);
 
-            PaintLegend(c, fig.LegendTitle, fig.Legend, x0 + planW + LegendGap, y0);
+            PaintLegend(c, fig.LegendTitle, fig.Legend, x0 + planW + LegendGap, y0, layout.LegendW);
 
             // Scale bar
             double[] nice = { 0.5, 1, 2, 5, 10, 20, 50, 100, 200 };
@@ -1079,8 +1257,8 @@ namespace LightCalcs.Report.Pdf
             // Caption
             using (SKPaint p = Text(_regular, CaptionSize, Muted))
             {
-                float cy = y0 + Math.Max(planH, LegendTop(fig.LegendTitle) + fig.Legend.Count * 14 + 6) + ScaleBarH;
-                foreach (string line in caption)
+                float cy = y0 + Math.Max(planH, LegendTop(fig.LegendTitle, layout.LegendW) + fig.Legend.Count * 14 + 6) + ScaleBarH;
+                foreach (string line in layout.Caption)
                 {
                     cy += CaptionSize * 1.38f;
                     c.DrawText(line, x0, cy - CaptionSize * 0.35f, p);
@@ -1089,11 +1267,11 @@ namespace LightCalcs.Report.Pdf
         }
 
         /// <summary>The colours and their values; a title wider than the legend wraps onto more lines.</summary>
-        void PaintLegend(SKCanvas c, string text, List<LegendEntry> entries, float lx, float ly)
+        void PaintLegend(SKCanvas c, string text, List<LegendEntry> entries, float lx, float ly, float width = LegendW)
         {
             using (SKPaint head = Text(_bold, 8f, Ink))
             {
-                List<string> title = Wrap(text ?? "", head, LegendW);
+                List<string> title = Wrap(text ?? "", head, width);
                 for (int i = 0; i < title.Count; i++)
                     c.DrawText(title[i], lx, ly + 8 + i * LegendTitleLineH, head);
             }
@@ -1101,19 +1279,22 @@ namespace LightCalcs.Report.Pdf
             using (var sw = new SKPaint())
             using (var swb = new SKPaint { Color = Rule, Style = SKPaintStyle.Stroke, StrokeWidth = 0.4f })
             {
-                float sy = ly + LegendTop(text);
+                float sy = ly + LegendTop(text, width);
                 foreach (LegendEntry e in entries)
                 {
                     sw.Color = Sk(e.Color);
                     c.DrawRect(lx, sy, 11, 11, sw);
                     c.DrawRect(lx, sy, 11, 11, swb);
-                    c.DrawText(Fit(e.Label, p, LegendW - 16), lx + 15, sy + 8.4f, p);
+                    c.DrawText(Fit(e.Label, p, width - 16), lx + 15, sy + 8.4f, p);
                     sy += 14;
                 }
             }
         }
 
         // ------------------------------------------------------------------ rooms in three dimensions
+
+        /// <summary>Where the caption starts: under the picture and its legend, whichever is longer.</summary>
+        float SceneBottom(SceneBlock s, float h) => Math.Max(h, s.Legend.Count == 0 ? 0 : LegendTop(s.LegendTitle) + s.Legend.Count * 14);
 
         float SceneHeight(SceneBlock s, out float w, out float h, out List<string> caption)
         {
@@ -1123,7 +1304,7 @@ namespace LightCalcs.Report.Pdf
             float most = ContentH * s.MaxHeightFraction;
             if (h > most) { h = most; w = (float)(h * s.Aspect); }
             using (SKPaint p = Text(_regular, CaptionSize, Muted)) caption = Wrap(s.Caption, p, ContentW);
-            return h + 6 + caption.Count * CaptionSize * 1.38f + 12;
+            return SceneBottom(s, h) + 6 + caption.Count * CaptionSize * 1.38f + 12;
         }
 
         void LayoutScene(SceneBlock s)
@@ -1139,7 +1320,7 @@ namespace LightCalcs.Report.Pdf
                 if (s.Legend.Count > 0) PaintLegend(c, s.LegendTitle, s.Legend, Margin + w + LegendGap, y0);
                 using (SKPaint p = Text(_regular, CaptionSize, Muted))
                 {
-                    float y = y0 + h + 6;
+                    float y = y0 + SceneBottom(s, h) + 6;
                     foreach (string line in caption) { y += CaptionSize * 1.38f; c.DrawText(line, Margin, y - 3, p); }
                 }
             });
