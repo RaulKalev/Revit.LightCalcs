@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using LightCalcs.IO;
 using LightCalcs.Photometry;
 using LightCalcs.Report;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -20,12 +21,12 @@ namespace LightCalcs.UI.ViewModels
     /// </summary>
     public class LibraryViewModel : INotifyPropertyChanged
     {
-        private const string AllMakers = "All manufacturers";
+        private readonly string AllMakers = UiText.T("All manufacturers");
         private readonly MainViewModel _main;
         private readonly LuminaireGroupViewModel _target;
         private CancellationTokenSource _reading;
         private List<LibraryLuminaire> _all = new List<LibraryLuminaire>();
-        private string _search = "", _manufacturer = AllMakers, _status = "", _preferred, _shownFolder;
+        private string _search = "", _manufacturer, _status = "", _preferred, _shownFolder;
         private LibraryLuminaire _selected;
         private double _progress;
 
@@ -33,6 +34,7 @@ namespace LightCalcs.UI.ViewModels
         public LibraryViewModel(MainViewModel main, LuminaireGroupViewModel target)
         {
             _main = main;
+            _manufacturer = AllMakers;
             _target = target;
             _preferred = target?.PhotometricFilePath;
             Show(_all);
@@ -212,7 +214,7 @@ namespace LightCalcs.UI.ViewModels
                     await Task.Run(() =>
                     {
                         a = LuminaireArticle.OfFile(l.FilePath, PhotometryLibrary.Load(l.FilePath), glare);
-                        sheet = LuminaireLibrary.Sheet(a);
+                        sheet = LuminaireLibrary.Sheet(a, UiText.ReportWords);
                         polar = a.Polar();
                     });
                     if (Selected != l) return;

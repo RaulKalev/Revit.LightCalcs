@@ -13,6 +13,7 @@ using SkiaSharp.Views.WPF;
 using LightCalcs.Domain;
 using LightCalcs.UI.ViewModels;
 using LightCalcs.Visualization;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI
 {
@@ -797,7 +798,7 @@ namespace LightCalcs.UI
 
             string text = _rotatingLum != null
                 ? $"{(Math.Atan2(s.FacingDirection.Y, s.FacingDirection.X) * 180.0 / Math.PI + 360.0) % 360.0:F0}°"
-                : "Drag to rotate";
+                : UiText.T("Drag to rotate");
             float sx =  (float)s.Position.X * _zoom + _panX;
             float sy = -(float)s.Position.Y * _zoom + _panY;
             float r  = Math.Max(0.25f * _zoom, 8f) * 1.7f;
@@ -878,9 +879,9 @@ namespace LightCalcs.UI
             hint.TextSize = 10f * unit;
             hint.Color    = TextDim;
 
-            canvas.DrawText("Select boundary lines or pick luminaires",     cw * 0.5f, ch * 0.5f - 12f * unit, primary);
-            canvas.DrawText("to see the 2D scene, then run the calculation.",    cw * 0.5f, ch * 0.5f + 6f * unit, primary);
-            canvas.DrawText("Pan: left-drag  ·  Zoom: scroll wheel",      cw * 0.5f, ch * 0.5f + 26f * unit, hint);
+            canvas.DrawText(UiText.T("Select boundary lines or pick luminaires"),     cw * 0.5f, ch * 0.5f - 12f * unit, primary);
+            canvas.DrawText(UiText.T("to see the 2D scene, then run the calculation."),    cw * 0.5f, ch * 0.5f + 6f * unit, primary);
+            canvas.DrawText(UiText.T("Pan: left-drag  ·  Zoom: scroll wheel"),      cw * 0.5f, ch * 0.5f + 26f * unit, hint);
         }
 
         // ── Input: mouse ───────────────────────────────────────────────────
@@ -1100,9 +1101,9 @@ namespace LightCalcs.UI
         {
             if (TryFindResource(_probeMode ? "ViewerTool.Active" : "ViewerTool") is Style style)
                 ProbeBtn.Style = style;
-            ProbeBtn.ToolTip = _probeMode
+            ProbeBtn.ToolTip = UiText.T(_probeMode
                 ? "Probe is on: click the plan to pin a reading. Click here to turn it off."
-                : "Probe: click the plan to pin a reading";
+                : "Probe: click the plan to pin a reading");
         }
 
         void ClearPinsBtn_Click(object sender, RoutedEventArgs e)
@@ -1221,22 +1222,22 @@ namespace LightCalcs.UI
             WallLineGroup g = _selWall.GetGroup();
             WallTypeInfo type = g.WallType ?? WallTypeCatalog.Default;
 
-            WallCardTitle.Text = string.IsNullOrWhiteSpace(g.LineStyleName) ? "Wall" : g.LineStyleName;
+            WallCardTitle.Text = string.IsNullOrWhiteSpace(g.LineStyleName) ? UiText.T("Wall") : g.LineStyleName;
             WallCardTitle.ToolTip = WallCardTitle.Text;
-            WallCardSubtitle.Text = g.UserEdited == false ? "Wall group · type estimated" : "Wall group";
-            WallCardType.Text = type.DisplayName;
-            WallCardHeight.Text = g.HeightM > 0 ? $"{g.HeightM:F2} m (low wall)" : "Full height";
+            WallCardSubtitle.Text = UiText.T(g.UserEdited == false ? "Wall group · type estimated" : "Wall group");
+            WallCardType.Text = UiText.T(type.DisplayName);
+            WallCardHeight.Text = UiText.T(g.HeightM > 0 ? $"{g.HeightM:F2} m (low wall)" : "Full height");
 
             if (_selSeg != null)
             {
                 string thick = _selSeg.ThicknessM > 0 ? $"{_selSeg.ThicknessM * 1000.0:F0} mm thick" : "thickness not set";
-                WallCardSegment.Text = $"{_selSeg.Length:F2} m long · {thick}";
+                WallCardSegment.Text = UiText.T($"{_selSeg.Length:F2} m long · {thick}");
             }
             else WallCardSegment.Text = "—";
 
             int count = g.Segments.Count > 0 ? g.Segments.Count : g.SegmentCount;
             double total = g.TotalLengthM > 0 ? g.TotalLengthM : g.Segments.Sum(s => s.Length);
-            WallCardGroup.Text = $"{count} segment{(count == 1 ? "" : "s")} · {total:F1} m";
+            WallCardGroup.Text = UiText.T($"{count} segment{(count == 1 ? "" : "s")} · {total:F1} m");
         }
 
         // Keeps the card beside the clicked point (flipped to stay inside the viewer); hidden while that point is
@@ -1344,7 +1345,7 @@ namespace LightCalcs.UI
                 float sx =  p.WorldX * _zoom + _panX;
                 float sy = -p.WorldY * _zoom + _panY;
 
-                string header = $"Pin {p.Index}";
+                string header = UiText.T("Pin {0}", p.Index);
                 List<string> lines = ProbeLines(p);
 
                 float tw   = hdrPaint.MeasureText(header);

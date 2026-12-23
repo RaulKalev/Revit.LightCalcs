@@ -24,6 +24,10 @@ namespace LightCalcs.UI
         public Visualization.PlanDisplay PlanDisplay { get; set; } = Visualization.PlanDisplay.Isolines;
         /// <summary>The 3D view's false colours run into each other.</summary>
         public bool SeamlessColours { get; set; }
+        /// <summary>The window's language, "en" or "et".</summary>
+        public string Language { get; set; } = "en";
+        /// <summary>The keyboard shortcuts the user changed, by action (<see cref="Shortcuts.ShortcutMap"/>).</summary>
+        public Dictionary<string, string> Shortcuts { get; set; }
     }
 
     /// <summary>

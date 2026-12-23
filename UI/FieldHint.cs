@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI
 {
@@ -96,8 +97,8 @@ namespace LightCalcs.UI
         {
             string text = errorContent as string ?? errorContent?.ToString() ?? "";
             if (text.Length == 0 || text.IndexOf("could not be converted", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "Enter a number.";
-            return text;
+                return UiText.T("Enter a number.");
+            return UiText.T(text);
         }
 
         private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

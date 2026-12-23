@@ -1,6 +1,7 @@
 <UserControl x:Class="LightCalcs.UI.PlanViewerControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:LightCalcs.UI.Language"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:ui="clr-namespace:LightCalcs.UI"
              xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
@@ -10,7 +11,7 @@
 
         <!-- GPU-composited Skia surface: results + walls + luminaires -->
         <skia:SKElement x:Name="SkCanvas"
-                        AutomationProperties.Name="Plan viewer"
+                        AutomationProperties.Name="{t:T 'Plan viewer'}"
                         PaintSurface="OnPaintSurface"
                         MouseWheel="Canvas_MouseWheel"
                         MouseDown="Canvas_MouseDown"
@@ -28,51 +29,51 @@
                 Style="{DynamicResource Floating}">
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="FitBtn"
-                        AutomationProperties.Name="Fit to view"
+                        AutomationProperties.Name="{t:T 'Fit to view'}"
                         Click="FitBtn_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Fit the plan to the view">
+                        ToolTip="{t:T 'Fit the plan to the view'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="FitToScreenOutline" />
                 </Button>
                 <Button x:Name="ProbeBtn"
-                        AutomationProperties.Name="Probe"
+                        AutomationProperties.Name="{t:T 'Probe'}"
                         Click="ProbeBtn_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Probe: click the plan to pin a reading">
+                        ToolTip="{t:T 'Probe: click the plan to pin a reading'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="CrosshairsGps" />
                 </Button>
                 <Button x:Name="IsolinesBtn"
-                        AutomationProperties.Name="Isolines"
+                        AutomationProperties.Name="{t:T 'Isolines'}"
                         Click="Display_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Isolines: lines of equal value">
+                        ToolTip="{t:T 'Isolines: lines of equal value'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="Waves" />
                 </Button>
                 <Button x:Name="ColoursBtn"
-                        AutomationProperties.Name="False colours"
+                        AutomationProperties.Name="{t:T 'False colours'}"
                         Click="Display_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="False colours">
+                        ToolTip="{t:T 'False colours'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PaletteOutline" />
                 </Button>
                 <Button x:Name="ValuesBtn"
-                        AutomationProperties.Name="Value chart"
+                        AutomationProperties.Name="{t:T 'Value chart'}"
                         Click="Display_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Value chart: the calculated values">
+                        ToolTip="{t:T 'Value chart: the calculated values'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="Numeric" />
                 </Button>
                 <Button x:Name="ClearPinsBtn"
-                        AutomationProperties.Name="Clear probe pins"
+                        AutomationProperties.Name="{t:T 'Clear probe pins'}"
                         Click="ClearPinsBtn_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Remove all probe pins"
+                        ToolTip="{t:T 'Remove all probe pins'}"
                         Visibility="Collapsed">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PinOffOutline" />
                 </Button>
@@ -95,7 +96,7 @@
                 Padding="12,10,8,12"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
-                AutomationProperties.Name="Wall info"
+                AutomationProperties.Name="{t:T 'Wall info'}"
                 Cursor="Arrow"
                 Style="{DynamicResource Floating}"
                 Visibility="Collapsed">
@@ -105,11 +106,11 @@
                             Width="24"
                             Height="24"
                             VerticalAlignment="Top"
-                            AutomationProperties.Name="Close wall info"
+                            AutomationProperties.Name="{t:T 'Close wall info'}"
                             Click="WallCardCloseBtn_Click"
                             DockPanel.Dock="Right"
                             Style="{DynamicResource Button.Icon}"
-                            ToolTip="Close (Esc)">
+                            ToolTip="{t:T 'Close (Esc)'}">
                         <materialDesign:PackIcon Width="14" Height="14" Kind="Close" />
                     </Button>
                     <StackPanel Margin="0,2,8,0">
@@ -130,13 +131,13 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{DynamicResource Type.Label}" Text="Wall type" VerticalAlignment="Top" Margin="0,0,12,4" />
+                    <TextBlock Grid.Row="0" Style="{DynamicResource Type.Label}" Text="{t:T 'Wall type'}" VerticalAlignment="Top" Margin="0,0,12,4" />
                     <TextBlock x:Name="WallCardType" Grid.Row="0" Grid.Column="1" Margin="{DynamicResource Gap.Bottom.XS}" Style="{DynamicResource Type.Body}" />
-                    <TextBlock Grid.Row="1" Style="{DynamicResource Type.Label}" Text="Height" VerticalAlignment="Top" Margin="0,0,12,4" />
+                    <TextBlock Grid.Row="1" Style="{DynamicResource Type.Label}" Text="{t:T 'Height'}" VerticalAlignment="Top" Margin="0,0,12,4" />
                     <TextBlock x:Name="WallCardHeight" Grid.Row="1" Grid.Column="1" Margin="{DynamicResource Gap.Bottom.XS}" Style="{DynamicResource Type.Body}" />
-                    <TextBlock Grid.Row="2" Style="{DynamicResource Type.Label}" Text="Segment" VerticalAlignment="Top" Margin="0,0,12,4" />
+                    <TextBlock Grid.Row="2" Style="{DynamicResource Type.Label}" Text="{t:T 'Segment'}" VerticalAlignment="Top" Margin="0,0,12,4" />
                     <TextBlock x:Name="WallCardSegment" Grid.Row="2" Grid.Column="1" Margin="{DynamicResource Gap.Bottom.XS}" Style="{DynamicResource Type.Body}" />
-                    <TextBlock Grid.Row="3" Style="{DynamicResource Type.Label}" Text="Group" VerticalAlignment="Top" Margin="0,0,12,0" />
+                    <TextBlock Grid.Row="3" Style="{DynamicResource Type.Label}" Text="{t:T 'Group'}" VerticalAlignment="Top" Margin="0,0,12,0" />
                     <TextBlock x:Name="WallCardGroup" Grid.Row="3" Grid.Column="1" Style="{DynamicResource Type.Body}" />
                 </Grid>
             </StackPanel>

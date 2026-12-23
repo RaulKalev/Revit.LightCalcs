@@ -145,10 +145,11 @@ namespace LightCalcs.Report
             return files;
         }
 
-        /// <summary>The data sheet of one light file: what the report's luminaire page has, with the lamp flux, sizes and UGR.</summary>
-        public static List<KeyValuePair<string, string>> Sheet(LuminaireArticle a)
+        /// <summary>The data sheet of one light file: what the report's luminaire page has, with the lamp flux, sizes and UGR, in the words of <paramref name="words"/> (null = English).</summary>
+        public static List<KeyValuePair<string, string>> Sheet(LuminaireArticle a, ReportText words = null)
         {
-            var t = new ReportText(ReportLanguage.English);
+            ReportText t = words ?? new ReportText(ReportLanguage.English);
+            bool et = t.Language == ReportLanguage.Estonian;
             List<KeyValuePair<string, string>> items = ReportBuilder.ArticleItems(a, t, true);
             PhotometricData d = a.Photometry?.Result?.Data;
             if (d == null) return items;
@@ -159,10 +160,10 @@ namespace LightCalcs.Report
                 items.Insert(i < 0 ? items.Count : i, new KeyValuePair<string, string>(key, value));
             }
             double lamps = d.RatedLumensPerLamp * d.LampCount;
-            if (!d.IsAbsolute && lamps > 0) Put(t.LuminaireFlux, "Lamp flux Φ", lamps.ToString("0", inv) + " lm");
+            if (!d.IsAbsolute && lamps > 0) Put(t.LuminaireFlux, et ? "Lampide valgusvoog Φ" : "Lamp flux Φ", lamps.ToString("0", inv) + " lm");
             string Mm(double m) => (m * 1000).ToString("0", inv);
             if (d.HousingLengthM > 0)
-                Put(t.LuminousOpening, "Size", (d.HousingWidthM > 0 ? Mm(d.HousingLengthM) + " × " + Mm(d.HousingWidthM) : "Ø " + Mm(d.HousingLengthM))
+                Put(t.LuminousOpening, et ? "Mõõdud" : "Size", (d.HousingWidthM > 0 ? Mm(d.HousingLengthM) + " × " + Mm(d.HousingWidthM) : "Ø " + Mm(d.HousingLengthM))
                     + (d.HousingHeightM > 0 ? " × " + Mm(d.HousingHeightM) : "") + " mm");
             if (a.StandardGlare() is double ugr) Put(t.LightFile, "UGR (4H × 8H, 70/50/20 %)", ugr <= Compute.GlareRating.Lowest ? "≤ 10" : ugr.ToString("0.0", inv));
             return items;

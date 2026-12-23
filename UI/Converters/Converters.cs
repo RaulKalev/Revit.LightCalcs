@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Data;
 using LightCalcs.Domain;
 using LightCalcs.UI.ViewModels;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.Converters
 {
@@ -63,7 +64,7 @@ namespace LightCalcs.UI.Converters
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
             if (value is ResultQuantity q && QuantityRegistry.IsRegistered(q))
-                return QuantityRegistry.Get(q).DisplayName;
+                return UiText.T(QuantityRegistry.Get(q).DisplayName);
             return value?.ToString() ?? "";
         }
 
@@ -91,7 +92,7 @@ namespace LightCalcs.UI.Converters
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
             if (value is MountingType m)
-                return m == MountingType.WallMounted ? "Wall" : "Ceiling";
+                return UiText.T(m == MountingType.WallMounted ? "Wall" : "Ceiling");
             return value?.ToString() ?? "";
         }
 

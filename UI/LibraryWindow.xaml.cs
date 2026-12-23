@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using LightCalcs.Report.Pdf;
+using LightCalcs.UI.Language;
 using LightCalcs.UI.ViewModels;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
@@ -51,7 +52,7 @@ namespace LightCalcs.UI
 
         void LinkFolder_Click(object sender, RoutedEventArgs e)
         {
-            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder of your light files (IES, LDT)", ShowNewFolderButton = false })
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = UiText.T("Folder of your light files (IES, LDT)"), ShowNewFolderButton = false })
             {
                 if (_vm.HasFolder && Directory.Exists(_vm.Folder)) dialog.SelectedPath = _vm.Folder;
                 if (dialog.ShowDialog(new DialogOwner(this)) == System.Windows.Forms.DialogResult.OK) _vm.LinkFolder(dialog.SelectedPath);
@@ -107,8 +108,8 @@ namespace LightCalcs.UI
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Light distribution of " + type.DisplayName,
-                Filter = "Photometric files (*.ies;*.ldt)|*.ies;*.ldt",
+                Title = UiText.T("Light distribution of {0}", type.DisplayName),
+                Filter = UiText.T("Photometric files (*.ies;*.ldt)") + "|*.ies;*.ldt",
                 CheckFileExists = true
             };
             if (type.PhotometricFilePath.Length > 0)

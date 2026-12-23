@@ -25,7 +25,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 
 - **Sidebar** in workflow order: *Set up* (Model, Luminaires, Zones, Grid) then *Calculation* (Layout, Run, Results). Ctrl+1…7 switch
   pages. The Luminaires item counts the luminaire types; Run shows the progress while an analysis runs. Below 1240 px
-  the sidebar is icon-only. The appearance toggle sits at the bottom.
+  the sidebar is icon-only. Settings sits at the bottom and opens
+  `SettingsWindow`, with the same frame: sections in a sidebar (general, shortcuts, 3D view shortcuts, graphics card).
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
   The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work.
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
@@ -131,3 +132,22 @@ check for net48 and net8.0-windows. In SoundCalcs the window was also rendered o
 dark and light) by a small WPF host with stand-in `RevitAPI` / `RevitAPIUI` assemblies; that host is not in this
 repository, and the renamed, luminaire-based window has not been rendered or run inside Revit. The plan viewer's
 pointer motion (glide, smooth zoom, animated fit) has not been exercised inside Revit either.
+
+## Language
+
+The window is in English or Estonian (Settings; the PDF report has its own choice). All code, messages and stored data stay
+in English, and texts are translated only where they are shown, by `UI/Language/UiText.cs` from the table in
+`UI/Language/EstonianTexts.cs` (English text → Estonian, `{0}` for what changes). A text without a translation shows in English.
+
+- XAML: `Text="{t:T 'Read rooms'}"`. The markup compiler refuses an apostrophe inside it, so write `’`; `TExtension` turns
+  it back. Bindings of messages: `Converter={StaticResource Tr}`.
+- C#: messages stay plain English when a binding with `Tr` shows them; otherwise `UiText.T("…")`.
+- After adding a text run `python3 scripts/textcheck.py`: it names every text without Estonian. `--wrap` puts `{t:T}`
+  round new XAML texts.
+- Changing the language closes the window and opens it again (`MainViewModel.ReopenWindow`); it is refused during a calculation.
+
+## Keyboard shortcuts
+
+`UI/Shortcuts/ShortcutMap.cs` holds every action, its default keys and the rules for allowed keys. The settings window, the
+key handling and the tooltips all read it. To add an action, add it to the map and a case where the keys are handled; the ids
+are stored in `ui.json`, so never rename one. In the 3D view the mouse and ZF / ZE / ZA are fixed, as in Revit.

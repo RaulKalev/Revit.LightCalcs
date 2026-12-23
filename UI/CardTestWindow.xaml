@@ -2,7 +2,8 @@
     x:Class="LightCalcs.UI.CardTestWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Graphics card test"
+    xmlns:t="clr-namespace:LightCalcs.UI.Language"
+    Title="{t:T 'Graphics card test'}"
     Width="760"
     Height="620"
     MinWidth="520"
@@ -28,11 +29,11 @@
         TextElement.FontSize="{StaticResource FontSize.Body}"
         TextElement.Foreground="{DynamicResource Text.Primary}">
         <StackPanel Margin="0,0,0,12" DockPanel.Dock="Top">
-            <TextBlock Style="{StaticResource Type.Title}" Text="Graphics card test" />
+            <TextBlock Style="{StaticResource Type.Title}" Text="{t:T 'Graphics card test'}" />
             <TextBlock
                 Margin="0,2,0,12"
                 Style="{StaticResource Type.Secondary}"
-                Text="Makes test pictures on the graphics card and on the processor and compares them. The Revit model is not used or changed."
+                Text="{t:T 'Makes test pictures on the graphics card and on the processor and compares them. The Revit model is not used or changed.'}"
                 TextWrapping="Wrap" />
             <TextBlock
                 x:Name="VerdictText"
@@ -57,22 +58,22 @@
                     x:Name="AgainButton"
                     Margin="0,0,8,0"
                     Click="Again_Click"
-                    Content="Test again"
+                    Content="{t:T 'Test again'}"
                     Style="{StaticResource Button.Secondary}" />
                 <Button
                     x:Name="CopyButton"
                     Margin="0,0,8,0"
                     Click="Copy_Click"
-                    Content="Copy log"
+                    Content="{t:T 'Copy log'}"
                     Style="{StaticResource Button.Secondary}" />
                 <Button
                     x:Name="FolderButton"
                     Margin="0,0,8,0"
                     Click="Folder_Click"
-                    Content="Show log file"
+                    Content="{t:T 'Show log file'}"
                     Style="{StaticResource Button.Primary}" />
                 <Button
-                    Content="Close"
+                    Content="{t:T 'Close'}"
                     IsCancel="True"
                     Style="{StaticResource Button.Secondary}" />
             </StackPanel>
@@ -83,7 +84,7 @@
             Padding="8"
             VerticalContentAlignment="Top"
             AcceptsReturn="True"
-            AutomationProperties.Name="Log"
+            AutomationProperties.Name="{t:T 'Log'}"
             Background="{DynamicResource Window.Background}"
             BorderBrush="{DynamicResource Text.Disabled}"
             FontFamily="Consolas"

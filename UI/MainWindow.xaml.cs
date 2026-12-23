@@ -7,6 +7,8 @@ using System.Windows.Data;
 using System.Windows.Input;
 using Autodesk.Revit.UI;
 using LightCalcs.UI.Converters;
+using LightCalcs.UI.Language;
+using LightCalcs.UI.Shortcuts;
 using LightCalcs.UI.ViewModels;
 
 namespace LightCalcs.UI
@@ -28,17 +30,21 @@ namespace LightCalcs.UI
 
         private readonly MainViewModel _vm;
         private readonly ThemeManager _theme;
+        private readonly ShortcutMap _shortcuts;
         private LightCalcsPage _page = LightCalcsPage.Model;
 
         public MainWindow(UIApplication uiApp)
         {
-            InitializeComponent();
             _theme = new ThemeManager(this);
+            var prefs = _theme.Preferences;
+            _shortcuts = new ShortcutMap(prefs.Shortcuts);
+            SceneViewerControl.Shortcuts = _shortcuts;
+            UiText.Language = UiText.FromCode(prefs.Language);   // the XAML reads its texts as it loads
+            InitializeComponent();
             _theme.ApplyTheme();
             _theme.ThemeChanged += (s, e) => OnAppearanceChanged();
-            UpdateThemeButton();
+            ShowShortcuts();
 
-            var prefs = _theme.Preferences;
             Width = Math.Max(MinWidth, prefs.WindowWidth);
             Height = Math.Max(MinHeight, prefs.WindowHeight);
             Left = Math.Max(SystemParameters.VirtualScreenLeft, Math.Min(SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - Width, prefs.WindowLeft));
@@ -121,8 +127,8 @@ namespace LightCalcs.UI
             ResultsPage.Visibility = page == LightCalcsPage.Results ? Visibility.Visible : Visibility.Collapsed;
 
             NavButton(page).IsChecked = true;
-            PageTitleText.Text = page.ToString();
-            PageSubtitleText.Text = PageSubtitle(page);
+            PageTitleText.Text = UiText.T(page.ToString());
+            PageSubtitleText.Text = UiText.T(PageSubtitle(page));
             _vm?.ShowLayoutPage(page == LightCalcsPage.Layout);
         }
 
@@ -224,8 +230,9 @@ namespace LightCalcs.UI
             Thickness frame = SystemParameters.WindowResizeBorderThickness;
             RootGrid.Margin = maximized ? new Thickness(frame.Left + 4, frame.Top + 4, frame.Right + 4, frame.Bottom + 4) : new Thickness(0);
             MaximizeIcon.Kind = maximized ? MaterialDesignThemes.Wpf.PackIconKind.WindowRestore : MaterialDesignThemes.Wpf.PackIconKind.WindowMaximize;
-            MaximizeButton.ToolTip = maximized ? "Restore down" : "Maximize";
-            System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, maximized ? "Restore down" : "Maximize");
+            string name = UiText.T(maximized ? "Restore down" : "Maximize");
+            MaximizeButton.ToolTip = name;
+            System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, name);
         }
 
         /// <summary>Shows the plan or the 3D view.</summary>
@@ -245,42 +252,73 @@ namespace LightCalcs.UI
 
         private void OnAppearanceChanged()
         {
-            UpdateThemeButton();
             PlanViewer.ApplyAppearance();
             SceneViewer.ApplyAppearance();
         }
 
-        private void UpdateThemeButton()
+        // ------------------------------------------------------------------ settings
+
+        /// <summary>Set by the command that opened the window: closes this one and opens it again, in the language the preferences now have.</summary>
+        internal Action Reopen { get; set; }
+
+        private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings();
+
+        internal void ShowSettings()
         {
-            ThemeIcon.Kind = _theme.IsDarkMode ? MaterialDesignThemes.Wpf.PackIconKind.WeatherNight : MaterialDesignThemes.Wpf.PackIconKind.WhiteBalanceSunny;
-            ThemeText.Text = _theme.IsDarkMode ? "Dark appearance" : "Light appearance";
+            var settings = new SettingsWindow(_theme, _shortcuts, ChangeLanguage) { Owner = this };
+            settings.ShortcutsChanged += ShowShortcuts;
+            settings.ShowDialog();
         }
 
-        private void ToggleTheme_Click(object sender, RoutedEventArgs e) => _theme.ToggleTheme();
-
-        private void CardTest_Click(object sender, RoutedEventArgs e) => new CardTestWindow { Owner = this }.ShowDialog();
+        /// <summary>The texts are read as the window is made, so another language needs a new window. Returns why not, or null.</summary>
+        private string ChangeLanguage(UiLanguage language)
+        {
+            if (!_vm.CanEditAreas || _vm.IsRunning || Reopen == null) return "A calculation is running. Change the language when it has ended.";
+            CommitNumberField();
+            _theme.Preferences.Language = UiText.Code(language);
+            _theme.Save();
+            _vm.ReopenWindow(Reopen);
+            return null;
+        }
 
         // ------------------------------------------------------------------ keyboard
 
+        /// <summary>The tooltips that name a key.</summary>
+        private void ShowShortcuts()
+        {
+            string Tip(string text, string action)
+            {
+                string keys = ShortcutMap.Shown(_shortcuts.KeysOf(action), UiText.T);
+                return UiText.T(text) + (keys.Length > 0 ? " (" + keys + ")" : "");
+            }
+            foreach (LightCalcsPage page in Enum.GetValues(typeof(LightCalcsPage))) NavButton(page).ToolTip = Tip(PageSubtitle(page), "Page" + page);
+            ContinueToRunButton.ToolTip = Tip("Check the setup and calculate", "PageRun");
+            UndoButton.ToolTip = Tip("Undo the last action", "Undo");
+            SettingsButton.ToolTip = Tip("Language, appearance, keyboard shortcuts and the graphics card test", "Settings");
+        }
+
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) CommitNumberField();
-            if (Keyboard.Modifiers != ModifierKeys.Control) return;
-            switch (key)
+            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) CommitNumberField();
+            string action = _shortcuts.ActionOn(ShortcutKeys.Of(e), inScene: false);
+            if (action == null) return;
+            if (action.StartsWith("Page", StringComparison.Ordinal))
+            {
+                ShowPage((LightCalcsPage)Enum.Parse(typeof(LightCalcsPage), action.Substring("Page".Length)));
+                e.Handled = true;
+                return;
+            }
+            switch (action)
             {
                 // Text fields keep their own Ctrl+Z (typing undo).
-                case Key.Z when _vm.CanUndo && !(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase):
-                    _vm.Undo(); e.Handled = true; break;
-                case Key.D1: case Key.NumPad1: ShowPage(LightCalcsPage.Model); e.Handled = true; break;
-                case Key.D2: case Key.NumPad2: ShowPage(LightCalcsPage.Luminaires); e.Handled = true; break;
-                case Key.D3: case Key.NumPad3: ShowPage(LightCalcsPage.Zones); e.Handled = true; break;
-                case Key.D4: case Key.NumPad4: ShowPage(LightCalcsPage.Grid); e.Handled = true; break;
-                case Key.D5: case Key.NumPad5: ShowPage(LightCalcsPage.Layout); e.Handled = true; break;
-                case Key.D6: case Key.NumPad6: ShowPage(LightCalcsPage.Run); e.Handled = true; break;
-                case Key.D7: case Key.NumPad7: ShowPage(LightCalcsPage.Results); e.Handled = true; break;
-                case Key.S: CommitNumberField(); _vm.SaveSettings(); e.Handled = true; break;
+                case "Undo" when _vm.CanUndo && !(Keyboard.FocusedElement is TextBoxBase): _vm.Undo(); break;
+                case "Save": CommitNumberField(); _vm.SaveSettings(); break;
+                case "Calculate" when !e.IsRepeat: ShowPage(LightCalcsPage.Run); if (_vm.CanRun) _vm.StartJob(LightCalcs.Domain.CalculationQuality.Full); break;
+                case "SwitchView": (SceneTab.IsChecked == true ? PlanTab : SceneTab).IsChecked = true; break;
+                case "Settings": e.Handled = true; ShowSettings(); return;
+                default: return;
             }
+            e.Handled = true;
         }
 
         /// <summary>
@@ -368,8 +406,8 @@ namespace LightCalcs.UI
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Original IFC file of the linked model",
-                Filter = "IFC files (*.ifc)|*.ifc",
+                Title = UiText.T("Original IFC file of the linked model"),
+                Filter = UiText.T("IFC files (*.ifc)") + "|*.ifc",
                 CheckFileExists = true
             };
             string current = _vm.SelectedLink?.IfcFilePath;
