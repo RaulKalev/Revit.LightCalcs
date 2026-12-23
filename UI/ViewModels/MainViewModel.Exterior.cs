@@ -119,6 +119,9 @@ namespace LightCalcs.UI.ViewModels
             set { if (value) SetMode(CalculationMode.Exterior); }
         }
 
+        /// <summary>The edge of an outdoor area, for the plan: outdoors there are often no walls that show it.</summary>
+        public IEnumerable<RoomPolygon> PlanBoundary => IsExteriorLighting ? DetectedRooms : null;
+
         /// <summary>Normal and outdoor lighting have task areas on the Zones page.</summary>
         public bool HasTaskAreas => _mode != CalculationMode.Emergency;
 
@@ -141,7 +144,7 @@ namespace LightCalcs.UI.ViewModels
             _exteriorTexts.Clear();
             ValidateExterior();
             foreach (string property in ExteriorFields.Keys) OnPropertyChanged(property);
-            foreach (string property in new[] { nameof(OutdoorProfileText), nameof(SelectedExteriorProfile), nameof(SelectedEnvironmentalZone), nameof(IsExteriorLighting), nameof(HasTaskAreas), nameof(ShowTilt) })
+            foreach (string property in new[] { nameof(OutdoorProfileText), nameof(SelectedExteriorProfile), nameof(SelectedEnvironmentalZone), nameof(IsExteriorLighting), nameof(PlanBoundary), nameof(HasTaskAreas), nameof(ShowTilt) })
                 OnPropertyChanged(property);
         }
 

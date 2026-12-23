@@ -501,7 +501,7 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="{t:T 'Choose the rooms to calculate. The plan on the right follows every change.'}" />
+                            Text="{t:T 'Choose the rooms or the outdoor area to calculate. The plan on the right follows every change.'}" />
 
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Linked model'}" />
                         <Border Padding="0,6" Style="{StaticResource Card}">
@@ -606,10 +606,10 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Room boundary'}" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Boundary'}" />
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Type.Secondary}" Text="{t:T 'Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room. Each wall type or line style can be set below. After changing the model, press Refresh.'}" />
+                                <TextBlock Style="{StaticResource Type.Secondary}" Text="{t:T 'Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room or the outdoor area; walls inside an outdoor area are buildings. Each wall type or line style can be set below. After changing the model, press Refresh.'}" />
                                 <DockPanel Margin="0,12,0,0">
                                     <Button
                                         Height="28"
@@ -3801,6 +3801,7 @@
                             Mode="{Binding SelectedVisualizationMode}"
                             LuminaireGroupsSource="{Binding PlanLuminaireGroups}"
                             WallGroupsSource="{Binding WallLineGroups}"
+                            BoundarySource="{Binding PlanBoundary}"
                             Zones="{Binding PlanZones}">
                             <ui:PlanViewerControl.Clip>
                                 <RectangleGeometry RadiusX="9" RadiusY="9">

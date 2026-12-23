@@ -132,7 +132,7 @@ namespace LightCalcs.Domain
             {
                 Exterior = area.Exterior,
                 BuildingCount = outdoors ? grounds.Sum(b => JobInputBuilder.BuildingsIn(b, walls).Count) : 0,
-                WallsWithoutHeightCount = outdoors ? area.WallGroups.Where(g => !JobInputBuilder.IsOpening(g.WallType) && !(g.HeightM > 0)).Sum(g => g.Segments.Count) : 0,
+                WallsWithoutHeightCount = outdoors ? area.WallGroups.Where(g => !JobInputBuilder.IsOpening(g.WallType) && !(g.HeightM > 0)).Sum(g => g.Segments.Count(s => !JobInputBuilder.IsAreaOutline(area, g, s))) : 0,
                 LightOnGroundCount = !outdoors || grounds.Count == 0 ? 0 : used.Sum(g => g.Instances.Where(Included)
                     .Count(i => JobInputBuilder.LightPosition(i, g.Mapping).Z < grounds.Min(r => r.FloorElevationM) + LowestLightM)),
                 Boundary = area.BoundaryRooms.ToList(),

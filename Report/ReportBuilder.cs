@@ -275,7 +275,7 @@ namespace LightCalcs.Report
         static void AddSummary(Blocks b, List<AreaAnalysis> areas, ReportOptions o, ReportText t, bool samePage)
         {
             b.Heading(1, t.Summary, !samePage);
-            b.Add(new ParagraphBlock { Text = t.SummaryIntro, Style = ParagraphStyle.Note });
+            b.Add(new ParagraphBlock { Text = areas.All(a => a.IsExterior) ? t.SummaryIntroOutdoors : t.SummaryIntro, Style = ParagraphStyle.Note });
             foreach (AreaAnalysis a in areas.Where(a => a.Area.Status == AreaResultStatus.Outdated))
                 b.Add(new ParagraphBlock { Text = (areas.Count > 1 ? a.Area.Label(t) + ": " : "") + t.Outdated, Style = ParagraphStyle.Warning });
             List<SummaryColumn> cols = SummaryColumns(o, t, areas);
@@ -299,7 +299,7 @@ namespace LightCalcs.Report
                 {
                     Style = ParagraphStyle.Note,
                     Text = (areas.Count > 1 ? a.Area.Label(t) + ": " : "") +
-                           string.Format(Inv, a.Rooms.Count == 1 ? t.AreaSummaryLineOne : t.AreaSummaryLine,
+                           string.Format(Inv, a.IsExterior ? t.AreaSummaryLineOutdoors : a.Rooms.Count == 1 ? t.AreaSummaryLineOne : t.AreaSummaryLine,
                                a.Rooms.Count, a.PassCount, a.FailCount, a.NotAssessedCount)
                 });
 

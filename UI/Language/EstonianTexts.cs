@@ -187,7 +187,7 @@ namespace LightCalcs.UI.Language
             ["The lux values are worked out from the last calculation. UGR at the points is for information: the limits of EN 12464-1 are for full light."] = "Luksid on leitud viimasest arvutusest. UGR punktides on teadmiseks: EN 12464-1 piirid kehtivad täisvalgusele.",
 
             // Model page
-            ["Choose the rooms to calculate. The plan on the right follows every change."] = "Vali arvutatavad ruumid. Parempoolne plaan järgib iga muudatust.",
+            ["Choose the rooms or the outdoor area to calculate. The plan on the right follows every change."] = "Vali arvutatavad ruumid või välisala. Parempoolne plaan järgib iga muudatust.",
             ["Linked model"] = "Lingitud mudel",
             ["Linked models"] = "Lingitud mudelid",
             ["Refresh linked models"] = "Värskenda linke",
@@ -203,7 +203,7 @@ namespace LightCalcs.UI.Language
             ["Choose the .ifc file this link was made from"] = "Vali .ifc-fail, millest see link tehti",
             ["Choose file"] = "Vali fail",
             ["Room boundary"] = "Ruumi piirjoon",
-            ["Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room. Each wall type or line style can be set below. After changing the model, press Refresh."] = "Loe avatud korruseplaani ruumid (Room) sellest mudelist ja selle linkidest ning märgi arvutatavad. Kui ruume pole, vali ruumi piiravad detailjooned. Iga seinatüübi või joonestiili saab all määrata. Pärast mudeli muutmist vajuta Värskenda.",
+            ["Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room or the outdoor area; walls inside an outdoor area are buildings. Each wall type or line style can be set below. After changing the model, press Refresh."] = "Loe avatud korruseplaani ruumid (Room) sellest mudelist ja selle linkidest ning märgi arvutatavad. Kui ruume pole, vali ruumi või välisala piiravad detailjooned; välisala sees olevad seinad on hooned. Iga seinatüübi või joonestiili saab all määrata. Pärast mudeli muutmist vajuta Värskenda.",
             ["Clear walls"] = "Eemalda seinad",
             ["Remove the current wall selection so you can pick new lines"] = "Eemalda praegune seinavalik, et saaksid uued jooned valida",
             ["List the Revit Rooms on the floor of the active plan"] = "Loetle avatud plaani korruse Reviti ruumid",

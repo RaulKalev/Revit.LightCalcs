@@ -264,6 +264,33 @@ namespace LightCalcs.Tests
         // ------------------------------------------------------------------ before the run, report, automation, language
 
         [Fact]
+        public void ThePickedOutline_IsNoWall_UnlessItHasAHeight()
+        {
+            // The post stands outside the area: the line that ends the area must not take its light
+            AnalysisArea bare = Yard(Type(new LuminaireTypeMapping { LightAboveM = 6 }, At(-1, 10, 0)));
+            AnalysisArea lined = Yard(Type(new LuminaireTypeMapping { LightAboveM = 6 }, At(-1, 10, 0)));
+            lined.WallGroups.Add(new WallLineGroup { WallType = new WallTypeInfo("line", "Thin Lines", WallKind.Solid), Segments = WallsAround(Box(0, 0, 20, 20)) });
+            double[] free = Run(bare, out _).Results.Select(r => r.Values[0]).ToArray();
+            CalculationJobOutput o = Run(lined, out CalculationJobInput input);
+            Assert.True(free.Max() > 1);
+            Assert.Equal(free, o.Results.Select(r => r.Values[0]).ToArray());
+            Assert.Empty(input.Walls);
+            Assert.Equal("Car park", Assert.Single(input.Rooms).Name);
+            string[] Titles() => RunPreflight.Check(RunPreflight.InputFor(lined, "")).Select(i => i.Title).ToArray();
+            Assert.DoesNotContain(Titles(), t => t.Contains("Walls without a height"));
+            // A height makes it a fence, and lines read as walls are walls
+            lined.WallGroups[0].HeightM = 3;
+            Assert.True(Run(lined, out _).Results.Sum(r => r.Values[0]) < free.Sum() * 0.9);
+            lined.WallGroups[0].HeightM = 0;
+            lined.WallsDetected = true;
+            Assert.True(Run(lined, out _).Results.Sum(r => r.Values[0]) < 1e-6);
+            Assert.Contains(Titles(), t => t.Contains("Walls without a height"));
+            // Indoors nothing changes
+            lined.WallsDetected = false;
+            Assert.False(JobInputBuilder.IsAreaOutline(new AnalysisArea { Mode = CalculationMode.Normal, BoundaryRooms = lined.BoundaryRooms }, lined.WallGroups[0], lined.WallGroups[0].Segments[0]));
+        }
+
+        [Fact]
         public void Preflight_NamesWhatIsWrongOutdoors()
         {
             AnalysisArea a = Yard(Type(new LuminaireTypeMapping(), At(10, 10, 0), At(80, 10, 0, id: 2)));

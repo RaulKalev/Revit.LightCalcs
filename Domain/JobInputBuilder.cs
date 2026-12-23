@@ -121,6 +121,7 @@ namespace LightCalcs.Domain
             // Ceiling height per room from the tallest ceiling-mounted element in it
             if (!outdoors) ApplyCeilingHeights(built.Rooms, area.LuminaireGroups
                 .Where(g => IsUsed(g) && g.Mapping?.Mounting != MountingType.WallMounted).SelectMany(g => g.Instances));
+            if (outdoors) NameOutdoorArea(built.Rooms, area.Name);
             foreach (RoomPolygon room in built.Rooms)
                 FileLogger.Log($"'{room.Name}': {built.Receivers.Count(r => built.Rooms.IndexOf(room) == r.RoomIndex)} grid pts, " +
                     $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m, enclosure={room.EnclosureRatio:F2}");
@@ -131,6 +132,7 @@ namespace LightCalcs.Domain
                 FileLogger.Log($"  WallGroup '{g.LineStyleName}': {g.SegmentCount} segs, type='{g.WallType?.DisplayName}', kind={g.WallType?.Kind}");
                 foreach (WallSegment2D seg in g.Segments)
                 {
+                    if (IsAreaOutline(area, g, seg)) continue;
                     ComputeWall w = ToComputeWall(seg, g.WallType, g.HeightM);
                     w.IsObstacle = g.IsObstacle;
                     walls.Add(w);
@@ -423,6 +425,27 @@ namespace LightCalcs.Domain
             List<RoomPolygon> inside = RoomDetector.DetectRooms(enclosingSegments, boundary.FloorElevationM)
                 .Where(r => r.Area >= 1.0 && r.Area <= 0.9 * boundary.Area && boundary.ContainsPoint(VertexCentroid(r))).ToList();
             return inside.Sum(r => r.Area) > boundary.Area - 1.0 ? new List<RoomPolygon>() : inside;
+        }
+
+        /// <summary>
+        /// Whether a line only says where an outdoor area ends: it was selected as the area's outline and has no height, so there
+        /// is no wall or fence, and the luminaires outside it light the area. Walls read from the model are always walls.
+        /// </summary>
+        public static bool IsAreaOutline(AnalysisArea area, WallLineGroup group, WallSegment2D segment)
+        {
+            if (area.Mode != CalculationMode.Exterior || area.WallsDetected || group.HeightM > 0) return false;
+            Vec2 middle = (segment.Start + segment.End) * 0.5;
+            return area.BoundaryRooms.Any(b => !b.IsModelRoom && b.Vertices.Count >= 3 && Enumerable.Range(0, b.Vertices.Count).Any(i =>
+                new[] { segment.Start, middle, segment.End }.All(p => PointSegmentDistance(p, b.Vertices[i], b.Vertices[(i + 1) % b.Vertices.Count]) < OutlineToleranceM)));
+        }
+
+        private const double OutlineToleranceM = 0.05;
+
+        /// <summary>An outdoor area has no rooms to name: the part that is calculated is called as the area is now.</summary>
+        public static void NameOutdoorArea(IList<RoomPolygon> parts, string areaName)
+        {
+            for (int i = 0; parts != null && i < parts.Count; i++)
+                if (!parts[i].IsModelRoom) parts[i].Name = parts.Count == 1 ? areaName ?? "" : areaName + " " + (i + 1);
         }
 
         /// <summary>The outdoor areas with the buildings that stand in them cut out.</summary>

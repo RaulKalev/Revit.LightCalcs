@@ -332,7 +332,7 @@ namespace LightCalcs.UI.ViewModels
             RoomResults = rooms.SelectMany(a =>
             {
                 List<TaskAreaAssessment> own = tasks.Where(x => x.Result.RoomIndex == a.Room.RoomIndex).ToList();
-                string room = PlanFigureBuilder.RoomDisplayName(a.Room.Name);
+                string room = outdoors && rooms.Count == 1 ? ActiveAreaName : PlanFigureBuilder.RoomDisplayName(a.Room.Name);
                 return new[] { Row(room, outdoors ? En12464Part2.Line(a.Room, _lastOutput, _exterior, own.Count > 0) : En12464.Line(a.Room, _normal, own.Count > 0), a.Outcome) }.Concat(own.Select(x => Row(room + ": " + x.Area.Name, En12464.Line(x), x.Outcome)));
             }).ToList();
             IEnumerable<string> notes = rooms.Select(a => a.Reason).Distinct().Select(r => outdoors ? t.OutdoorNotAssessedText(r) : t.RoomNotAssessedText(r));
