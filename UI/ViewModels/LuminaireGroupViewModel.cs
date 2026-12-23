@@ -124,6 +124,16 @@ namespace LightCalcs.UI.ViewModels
             }
         }
 
+        /// <summary>Sets the file and its turn together, so that no listener sees the new file with the old turn.</summary>
+        public void SetLightFile(string path, int turnDeg)
+        {
+            bool file = PhotometricFilePath != path, turn = PhotometryTurnDeg != turnDeg;
+            _group.Mapping.PhotometricFilePath = path ?? "";
+            _group.Mapping.PhotometryTurnDeg = turnDeg;
+            if (file) OnPhotometryChanged();
+            if (turn) OnPropertyChanged(nameof(PhotometryTurnDeg));
+        }
+
         private void OnPhotometryChanged()
         {
             OnPropertyChanged(nameof(PhotometryProblem));

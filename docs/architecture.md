@@ -83,6 +83,7 @@ Every box that draws a value takes its unit, number format, colour range, legend
 | Areas of a project (boundary, walls, luminaires, grid settings, mode, zones, last result path and fingerprint) and report options | `%AppData%\RK Tools\LightCalcs\projects\<project>.json` | `IO/ProjectStore.cs`, `LightCalcsProject` in `Domain/AnalysisArea.cs` |
 | Copy of the areas inside the Revit model | DataStorage element, schema `LightCalcsProjectAreas` (GUID in `Revit/ProjectModelStorage.cs`) | `Store in model` / `Load from model` buttons |
 | Luminaire rotation correction | per-element Extensible Storage, schema `LightCalcsLuminaireRotation` | `Revit/LuminaireRotationStorage.cs` |
+| Light file, turn and product data of a luminaire type | shared type parameters `LightCalcs_…` in the model (GUIDs in `Report/TypeParameters.cs`, never change) | `Revit/TypeParameterStorage.cs`, `Domain/TypeLightFile.cs` |
 | User settings, linked light file folder and luminaire type library (mounting everywhere, light file only in the project it was chosen in) | `%AppData%\RK Tools\LightCalcs\settings.json` | `IO/SettingsStore.cs` |
 | Job input and output (results) | `%AppData%\RK Tools\LightCalcs\jobs\` | `IO/JobSerializer.cs`; results are not stored in the model |
 | Window state, theme, last page | `%LocalAppData%\RK Tools\LightCalcs\ui.json` | `UI/Themes/ThemeManager.cs` |

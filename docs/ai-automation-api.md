@@ -37,6 +37,9 @@ version 5 added `report` and `draw`, and reports in `job` and `lastJob`; version
 version 7 added `listProfiles`, and room types, task areas and cylindrical, wall and ceiling values in `run`, `tryLayout`, `getResults` and `draw`;
 version 8 added `luminaireLinks` in `listRooms`, `listLuminaires`, `run` and `tryLayout`, and `linkedLuminaires` and `linkedElementIds` in the answers.
 
+A type without a light file chosen in LightCalcs uses the one its shared parameters name in the model (`LightCalcs_Valgusfail`), when it is on this
+computer. `setLightFile` does not write these parameters; the window's *Save on types* does.
+
 ### `status`
 
 `document`, `version`, `operations`, `windowOpen`, and `areas`: `id`, `name`, `rooms`, `luminaires` and `lightings`

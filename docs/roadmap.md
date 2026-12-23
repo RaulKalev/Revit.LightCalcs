@@ -160,6 +160,7 @@ The Layout page finds the fewest luminaires of one type, in even rows along the 
 - What a file does not say stays empty; without a name the file's name is shown. The makers fill the files in unevenly: some give only their own name.
 - UGR in the data sheet is the tabular method in a 4H × 8H room, reflectances 70 / 50 / 20 %. The luminaire's own size is read from LDT files only; IES files have none.
 - A light file belongs to the project it was chosen in: the families are general ("Round : Recessed"), so the next project starts without files and only keeps the mounting. Settings from before this rule name no project, so their files are not offered; the areas have theirs.
+- The file can also be kept on the family type in the model (`Revit/TypeParameterStorage.cs`): shared type parameters with fixed GUIDs (`Report/TypeParameters.cs`), bound to the luminaire category from a temporary shared parameter file, so that the user's own file is neither needed nor changed. No family is edited. The path starts at the linked folder, which can be elsewhere on another computer. Order: what was chosen in the project's areas, then on this computer for the project, then the type's own; a difference is shown and never settled by itself. The office's own parameters (manufacturer, model, power as text) are left alone: people fill them in by hand.
 - Next: a product of the library points to a Revit family and mounting, so that the plugin can make the project's type from it. Makers' catalogues on the web last.
 
 ## Known gaps and follow-ups from the migration
