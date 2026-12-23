@@ -5,7 +5,7 @@ Drives LightCalcs without its window, for an AI agent through the revit_mcp conn
 tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a run's settings and its area),
 `AutomationJob` (the running calculation), `AutomationResults` (values and verdicts), `AutomationLightFile` (a type's light file) and
 `AutomationTrialRequest` / `AutomationTrial` (layouts that are not in the model), `AutomationReportRequest` / `AutomationReport` (the PDF),
-`AutomationDrawing` (results in a plan view) and `AutomationZones` (escape routes and open areas).
+`AutomationDrawing` (results in a plan view) `AutomationZones` (escape routes and open areas) and `AutomationTaskAreas` (task areas and room types).
 
 ## Calling it
 
@@ -13,7 +13,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 6
+    public static readonly int ApiVersion;                          // 7
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -33,7 +33,8 @@ Every answer has `ok`, `status` (`done`, `refused` = the request must change, `f
 Only `draw` changes the model. `run` and `setZones` change the project's LightCalcs areas, `job` can cancel and save and `setLightFile` changes the
 light file of a type; `report` writes a file; the others only read. Version 2 added `run`, `job` and `getResults`, and `lastJob` in `status`;
 version 3 added `setLightFile`; version 4 added `tryLayout`, trials in `job` and `lastJob`, and light files for types that are loaded but not placed;
-version 5 added `report` and `draw`, and reports in `job` and `lastJob`; version 6 added `setZones`, and `zones` in `run`.
+version 5 added `report` and `draw`, and reports in `job` and `lastJob`; version 6 added `setZones`, and `zones` in `run`;
+version 7 added `listProfiles`, and room types, task areas and cylindrical, wall and ceiling values in `run`, `tryLayout`, `getResults` and `draw`.
 
 ### `status`
 
@@ -83,6 +84,9 @@ calculated by the window's code, and the area is saved, so the window shows it a
 | `ceilingReflectance`, `wallReflectance`, `floorReflectance` | 0-0.95, Normal only. |
 | `ceilingHeightM`, `eyeHeightM` | 1-50 and 0.5-3, Normal only. Without a ceiling height each room's highest ceiling luminaire gives it. |
 | `requiredAverageLx`, `requiredUniformity`, `highestUgr`, `utilisationProfile` | Normal only. At least one value is required unless the area has one or `withoutVerdict` is set. |
+| `requiredCylindricalLx`, `requiredWallLx`, `requiredCeilingLx` | Normal only. Averages of the cylindrical illuminance at eye height, of all walls together and of the ceiling. |
+| `profile` | Normal only. A room type of `listProfiles`, such as `34.2`: its values are taken, and a value given beside it wins. The user chooses the room type; never pick it for them. |
+| `taskAreas` | Normal only. The area's task areas from now on, at most 200 of `{"name": "Desk 1", "points": [{"x": 1, "y": 2}, …], "heightM": 0.75, "requiredAverageLx": 500, "requiredUniformity": 0.6}`; `[]` takes them all away, missing keeps them. `points` go around it, in m, in the model's internal coordinates. What a task area does not say is as for the room. In a room with task areas the average and the uniformity are judged on them and the 0.5 m around them. |
 | `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. |
 | `withoutVerdict` | The user agreed to values without a pass or fail. |
 | `zones` | Emergency only: escape routes and open areas to add or change, as in `setZones`. |
@@ -110,12 +114,19 @@ them. A job of an earlier session is found by its files when it completed.
 
 - `rooms`: `room`, `key`, `areaM2`, `luminaires`, `points`, `averageLx`, `minimumLx`, `maximumLx`, `uniformity`; for normal
   lighting also `ugr` (tabular method, the judged one), `ugrAtPointsUpTo`, `verdict` (`Pass`, `Fail`, `NotAssessed`), `reason`
-  and `checks` (`name`, `required`, `value`, `passed`), with the area's `required` values beside them;
+  and `checks` (`name`, `required`, `value`, `passed`), with the area's `required` values beside them. Also `cylindricalLx`, `wallLx`, `ceilingLx`
+  (averages; null in results of an older version) and, in a room that has some, `taskAreas` (`name`, `heightM`, `points`, `averageLx`, `uniformity`,
+  `surroundingAverageLx`, `surroundingUniformity`, what is required of them, `verdict`);
 - `zones` (emergency lighting): `zone`, `kind`, `points`, the lx values, `verdict`, `reason` and `checks` with their `clause` of EN 1838.
 
 Values are rounded as in the window and the report: a lowest value and a uniformity are cut off, so none reads as reaching a
 limit it misses. Outdated results are not judged. `Current` compares with the area's stored inputs, not with the model:
 calculate the area again to take in model changes.
+
+### `listProfiles`
+
+No fields. Returns `edition` and `profiles`: `profile` (the row of the standard's tables), `name`, `nameEt` and the required values under the
+names of `run`. They come from public summaries (docs/roadmap.md, section 8), so tell the user to check them against the standard.
 
 ### `setLightFile`
 

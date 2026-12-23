@@ -297,7 +297,7 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Escape routes and open areas (Ctrl+3)">
+                        ToolTip="Escape routes, open areas and task areas (Ctrl+3)">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="ExitRun" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Zones" />
@@ -1122,7 +1122,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" MinHeight="140" />
                     </Grid.RowDefinitions>
-                    <DockPanel Margin="0,0,0,12">
+                    <DockPanel Margin="0,0,0,12" Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
                         <Button
                             Height="28"
                             AutomationProperties.Name="Remove the selected zone"
@@ -1178,14 +1178,8 @@
                         Grid.Row="1"
                         Margin="0,0,0,12"
                         Padding="0,2"
-                        Style="{StaticResource Card}">
-                        <StackPanel>
-                        <TextBlock
-                            Margin="14,8"
-                            Style="{StaticResource Type.Secondary}"
-                            Text="This area calculates normal lighting, so its zones are left out. Choose Emergency on the Grid page to calculate them."
-                            TextWrapping="Wrap"
-                            Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}" />
+                        Style="{StaticResource Card}"
+                        Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
                         <DockPanel Style="{StaticResource SettingRow}">
                             <TextBox
                                 x:Name="MaintenanceFactorBox"
@@ -1203,12 +1197,12 @@
                                     Text="Light left with dirt, ageing and a battery at the end of its duration, 0 to 1" />
                             </StackPanel>
                         </DockPanel>
-                        </StackPanel>
                     </Border>
                     <Border
                         Grid.Row="2"
                         Padding="0,4"
-                        Style="{StaticResource Surface}">
+                        Style="{StaticResource Surface}"
+                        Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <DataGrid
                                 AutomationProperties.Name="Escape routes and open areas"
@@ -1295,6 +1289,139 @@
                                     Style="{StaticResource Type.Secondary}"
                                     Text="Add what has to be judged by EN 1838. Draw a route's centre line as detail lines in Revit first."
                                     TextAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!--  Normal lighting: task areas instead  -->
+                    <DockPanel Margin="0,0,0,12" Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
+                        <Button
+                            Height="28"
+                            AutomationProperties.Name="Remove the selected task area"
+                            Click="DeleteTaskArea_Click"
+                            DockPanel.Dock="Right"
+                            IsEnabled="{Binding HasSelectedTaskArea}"
+                            Style="{StaticResource Button.Plain.Destructive}"
+                            ToolTip="Remove the selected task area (you can undo this)">
+                            Remove
+                        </Button>
+                        <Button
+                            HorizontalAlignment="Left"
+                            Click="AddTaskAreas_Click"
+                            Style="{StaticResource Button.Primary}"
+                            ToolTip="Pick the detail lines around desks or other places of work in the Revit view, several at once if you like (this window hides while you pick)">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource ButtonIconLabel}" />
+                                <TextBlock Text="Pick task areas" />
+                            </StackPanel>
+                        </Button>
+                    </DockPanel>
+                    <Border
+                        Grid.Row="1"
+                        Margin="0,0,0,12"
+                        Padding="14,10"
+                        Style="{StaticResource Card}"
+                        Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
+                        <TextBlock
+                            Style="{StaticResource Type.Secondary}"
+                            Text="In a room with task areas the average and the uniformity are judged on them and on the 0.5 m around them, not over the whole room. Escape routes and open areas belong to emergency lighting (Grid page)."
+                            TextWrapping="Wrap" />
+                    </Border>
+                    <Border
+                        Grid.Row="2"
+                        Padding="0,4"
+                        Style="{StaticResource Surface}"
+                        Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <DataGrid
+                                AutomationProperties.Name="Task areas"
+                                ItemsSource="{Binding TaskAreas}"
+                                SelectedItem="{Binding SelectedTaskArea}"
+                                Style="{StaticResource DataGrid.Edit}"
+                                Visibility="{Binding TaskAreas.Count, Converter={StaticResource CountToVis}}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn
+                                        Width="116"
+                                        Binding="{Binding TaskName, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox}"
+                                        ElementStyle="{StaticResource Grid.EditableText}"
+                                        Header="Name" />
+                                    <DataGridTextColumn
+                                        Width="64"
+                                        Binding="{Binding TaskHeightText, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                        <DataGridTextColumn.Header>
+                                            <TextBlock Text="Height" ToolTip="Height above the floor in metres. Empty = the height on the Grid page" />
+                                        </DataGridTextColumn.Header>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn
+                                        Width="70"
+                                        Binding="{Binding TaskLuxText, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                        <DataGridTextColumn.Header>
+                                            <TextBlock Text="Needs lx" ToolTip="Average illuminance it needs in lux. Empty = as required on the Grid page" />
+                                        </DataGridTextColumn.Header>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn
+                                        Width="80"
+                                        Binding="{Binding TaskUniformityText, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                        <DataGridTextColumn.Header>
+                                            <TextBlock Text="Needs U0" ToolTip="Lowest value divided by the average it needs, 0 to 1. Empty = as required on the Grid page" />
+                                        </DataGridTextColumn.Header>
+                                    </DataGridTextColumn>
+                                    <DataGridTemplateColumn Width="100" Header="Result">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding Verdict}">
+                                                    <TextBlock.Style>
+                                                        <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPassed}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn
+                                        Width="76"
+                                        Binding="{Binding SizeText, Mode=OneWay}"
+                                        ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                        Header="Size"
+                                        IsReadOnly="True" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <StackPanel
+                                MaxWidth="320"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding TaskAreas.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}">
+                                <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource EmptyGlyph}" />
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    Style="{StaticResource Type.Heading}"
+                                    Text="No task areas yet" />
+                                <TextBlock
+                                    Margin="0,4,0,0"
+                                    Style="{StaticResource Type.Secondary}"
+                                    Text="Without them the whole room is judged. Draw detail lines around the desks in Revit, then pick them."
+                                    TextAlignment="Center"
+                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -1526,6 +1653,26 @@
                             <Border Padding="0,2" Style="{StaticResource Card}">
                                 <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Room type"
+                                        DisplayMemberPath="Name"
+                                        DockPanel.Dock="Right"
+                                        ItemsSource="{Binding RoomProfileOptions}"
+                                        SelectedItem="{Binding SelectedRoomProfile}"
+                                        Style="{StaticResource Input.Combo}"
+                                        ToolTip="Fills in the values below. You can change them afterwards" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Room type" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Fills in the values from public summaries of EN 12464-1:2021. Check them against the standard"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
                                     <StackPanel
                                         VerticalAlignment="Center"
                                         DockPanel.Dock="Right"
@@ -1585,6 +1732,69 @@
                                             ui:FieldHint.For="{Binding ElementName=HighestUgrBox}"
                                             Style="{StaticResource Type.RowHint}"
                                             Text="Checked by the tabular method, rounded. Empty = not checked" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="RequiredCylindricalBox"
+                                            AutomationProperties.Name="Required cylindrical illuminance in lux"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding RequiredCylindricalText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Cylindrical illuminance, at least" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=RequiredCylindricalBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Light on faces: average on upright planes at eye height. Empty = not checked" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="RequiredWallBox"
+                                            AutomationProperties.Name="Required average on the walls in lux"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding RequiredWallText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Walls, at least" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=RequiredWallBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Average on all walls of a room. Empty = not checked" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="RequiredCeilingBox"
+                                            AutomationProperties.Name="Required average on the ceiling in lux"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding RequiredCeilingText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Ceiling, at least" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=RequiredCeilingBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="Average on the ceiling. Empty = not checked" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -2143,7 +2353,7 @@
                                                 Click="VisualizeZones_Click"
                                                 Style="{StaticResource Button.Plain}"
                                                 ToolTip="Draw the zones and their verdicts without the heatmap in the active plan view"
-                                                Visibility="{Binding ShowZoneResults, Converter={StaticResource BoolToVis}}">
+                                                Visibility="{Binding CanDrawZones, Converter={StaticResource BoolToVis}}">
                                                 Draw zones only
                                             </Button>
                                             <Button

@@ -303,10 +303,23 @@ namespace LightCalcs.Domain
 
             if (!n.HasRequirements)
                 items.Add(Warning("No required values",
-                    "The average, uniformity and UGR are calculated, but the rooms are not judged. Enter the values from EN 12464-1 or the brief.", "Grid"));
-            else if (n.RequiredAverageLx != null && input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
+                    "The rooms are calculated, but not judged. Choose what they are used for, or enter the values from EN 12464-1 or the brief.", "Grid"));
+            else if (n.NeedsFactor && input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
                 items.Add(Warning("No maintenance factor",
                     "The required average is a maintained value, so the rooms are not judged without the factor.", "Grid"));
+
+            var areas = n.TaskAreas ?? new List<TaskArea>();
+            if (hasBoundary && areas.Count > 0)
+            {
+                string Names(IEnumerable<TaskArea> a) => string.Join(", ", a.Select(x => $"'{x.Name}'"));
+                var points = areas.Select(a => (Area: a, Set: TaskAreaGeometry.Points(a, areas, rooms))).ToList();
+                var none = points.Where(p => p.Set.Task.Count == 0).Select(p => p.Area).ToList();
+                var part = points.Where(p => p.Set.Task.Count > 0 && p.Set.OutsideCount > 0).Select(p => p.Area).ToList();
+                if (none.Count > 0)
+                    items.Add(Warning($"{none.Count} task area{Plural(none.Count)} outside the rooms", $"{Names(none)}: nothing is calculated there. Check the outline.", "Zones"));
+                if (part.Count > 0)
+                    items.Add(Warning($"{part.Count} task area{Plural(part.Count)} partly outside the room", $"{Names(part)}: only the part inside one room is judged.", "Zones"));
+            }
 
             int zones = input.Zones?.Count ?? 0;
             if (zones > 0 && !input.HasOtherLighting)

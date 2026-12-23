@@ -78,7 +78,8 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Shows the area's other lighting: its luminaire types, grid, maintenance factor and results change places with the
-        /// shown ones. A lighting seen for the first time starts with every luminaire type, no factor and the shown one's grid.
+        /// shown ones. A lighting seen for the first time starts with every luminaire type, no factor and the shown one's grid
+        /// (emergency lighting on the floor).
         /// One in which nothing was set up is not kept, so looking at it does not add a calculation.
         /// </summary>
         public void SwitchTo(CalculationMode mode) => SwitchTo(mode, false);
@@ -89,6 +90,8 @@ namespace LightCalcs.Domain
             LightingState shown = Shown();
             LightingState next = Other != null && Other.Mode == mode ? Other
                 : new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter };
+            // Emergency lighting is judged on the floor, so it does not start at the desk height of the normal one
+            if (next != Other && mode == CalculationMode.Emergency) next.Settings.ReceiverHeightM = 0;
 
             Mode = mode;
             // Where luminaires are picked from is the area's
@@ -372,6 +375,12 @@ namespace LightCalcs.Domain
                 NormalLighting n = a.Normal ?? new NormalLighting();
                 sb.Append("N:"); N(n.CeilingReflectance); N(n.WallReflectance); N(n.FloorReflectance); N(n.EyeHeightM);
                 if (n.CeilingHeightM is double height) { sb.Append('h'); N(height); }
+                foreach (TaskArea t in n.TaskAreas ?? new List<TaskArea>())
+                {
+                    sb.Append("T:"); S(t.Id);
+                    if (t.HeightM is double at) { sb.Append('h'); N(at); }
+                    foreach (Vec2 v in t.Outline) P(v);
+                }
             }
             if (a.MaintenanceFactor is double mf) { sb.Append("M:"); N(mf); }
             // Normal lighting does not calculate the zones

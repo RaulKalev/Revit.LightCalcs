@@ -127,7 +127,7 @@ namespace LightCalcs.UI
             {
                 case LightCalcsPage.Model: return "Linked model, room boundary and walls";
                 case LightCalcsPage.Luminaires: return "Picked luminaires and their type settings";
-                case LightCalcsPage.Zones: return "Escape routes and open areas (EN 1838)";
+                case LightCalcsPage.Zones: return "Escape routes, open areas and task areas";
                 case LightCalcsPage.Grid: return "What is calculated, the grid and the display";
                 case LightCalcsPage.Run: return "Run the calculation";
                 default: return "Heatmaps, figures and the Revit view";
@@ -283,7 +283,7 @@ namespace LightCalcs.UI
             BindingExpression binding = box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty);
             string path = binding?.ParentBinding.Path?.Path;
             if (binding?.ParentBinding.Converter is NumberFieldConverter ||
-                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || MainViewModel.IsNormalField(path)) binding.UpdateSource();
+                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || TaskAreaViewModel.IsEdit(path) || MainViewModel.IsNormalField(path)) binding.UpdateSource();
         }
 
         // ------------------------------------------------------------------ chrome
@@ -430,6 +430,10 @@ namespace LightCalcs.UI
         private void AddEquipment_Click(object sender, RoutedEventArgs e) => _vm.AddEquipment(() => Hide(), () => { Show(); Activate(); });
 
         private void DeleteZone_Click(object sender, RoutedEventArgs e) => _vm.DeleteSelectedZone();
+
+        private void AddTaskAreas_Click(object sender, RoutedEventArgs e) => _vm.AddTaskAreas(() => Hide(), () => { Show(); Activate(); });
+
+        private void DeleteTaskArea_Click(object sender, RoutedEventArgs e) => _vm.DeleteSelectedTaskArea();
 
         // ============ Status line ============
 

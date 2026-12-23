@@ -58,6 +58,7 @@ Built-in scenarios (`--list`):
 | `direct_asymmetric` | Real engine: one asymmetric luminaire; brightest to the east (C0), then north, south and west, within 0.5 % of the reference |
 | `normal_office` | Real engine, normal lighting: a 6 × 4 m room with two test luminaires; illuminance and UGR at four points against `scripts/room_reference.py`, and the verdict on the required values |
 | `normal_joined_rooms` | Real engine, normal lighting: two Revit rooms joined by a room separation line; light passes and is reflected between them as in the L-shaped room they form together |
+| `normal_task_areas` | Real engine, normal lighting: the room of `normal_office` judged on two desks and the 0.5 m around them, the cylindrical illuminance, the walls and the ceiling, against `scripts/room_reference.py areas` |
 | `two_rooms` | A partition splits the boundary into 80 m² and 48 m² rooms; every grid point in its room; ceiling height from the ceiling element; 1.2 m and 0.7 m door gaps merge the rooms; rotated 30° the same rooms |
 | `aimed_elements` | Wall-mounted elements face along their aim and follow a rotation; ceiling elements always face down; only ceiling elements set the ceiling height |
 | `wall_types` | The neutral wall-type catalog; "Open (No Wall)" lines neither enclose nor bound the area; a low partition does not split a room, a full-height line of any other type does; a constant field widens the colour range |
@@ -106,6 +107,8 @@ The same area is also written room by room (`rooms.pdf`, `rooms_pNN.png`, with a
 `RoomLightingTests.cs` checks the normal lighting engine: an evenly lit room against 1 / (1 - reflectance), the light exchange between surfaces against its closed form, all of the luminaires' light taken up by the surfaces, no reflection giving exactly the direct light, emergency lighting ignoring the reflectances, UGR of a small luminaire, and four rooms against `scripts/room_reference.py` (illuminance, its reflected part and UGR). That script is a path tracer that shares no code with the plugin; it needs numpy and only has to run again when a scene changes.
 
 `NormalLightingTests.cs` covers what surrounds it: the comparison with the required values and when there is no verdict, rounding, the grid spacing advice, storing and the fingerprint, the checklist, colours and the report in both languages. `LC-TEST-C.ies` is computed test photometry (1000 cd × cos γ), not a real luminaire.
+
+`TaskAreaTests.cs` covers the room types, the points and outlines of task areas, their verdict and that of their surroundings, walls and ceiling, the report and the automation. `RoomLightingTests.cs` compares the calculated values with `scripts/room_reference.py areas` (a minute or two; `areas 200000` takes 10 s).
 
 `PhotometricFileTests.cs` covers the IES and EULUMDAT readers: files written from a known intensity function in every symmetry and read back at every angle, factors and units, damaged files, and the flux against closed forms.
 

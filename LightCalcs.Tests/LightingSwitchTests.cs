@@ -109,6 +109,29 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void EmergencyLightingStartsOnTheFloor_NotAtTheDeskHeight()
+        {
+            // An area set up for normal lighting before anything was done for the emergency one
+            var a = new AnalysisArea();
+            a.SwitchTo(CalculationMode.Normal);
+            a.Settings.ReceiverHeightM = 0.75;
+            a.SwitchTo(CalculationMode.Emergency);
+            Assert.Equal(0, a.Settings.ReceiverHeightM);
+
+            // Looking at it does not add a calculation, and the normal one has its height back
+            a.SwitchTo(CalculationMode.Normal);
+            Assert.Equal(0.75, a.Settings.ReceiverHeightM);
+            Assert.Null(a.Other);
+
+            // A height the user chose for it is kept
+            a.SwitchTo(CalculationMode.Emergency);
+            a.Settings.ReceiverHeightM = 0.02;
+            a.SwitchTo(CalculationMode.Normal);
+            a.SwitchTo(CalculationMode.Emergency);
+            Assert.Equal(0.02, a.Settings.ReceiverHeightM);
+        }
+
+        [Fact]
         public void In_LeavesTheAreaAlone_AndKeepsBothLightings()
         {
             AnalysisArea a = Area();

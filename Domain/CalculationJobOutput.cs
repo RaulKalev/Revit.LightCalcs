@@ -155,6 +155,15 @@ namespace LightCalcs.Domain
         /// <summary>One result per zone that had points (escape routes, open areas); empty without zones.</summary>
         public List<ZoneResult> ZoneResults { get; set; } = new List<ZoneResult>();
 
+        /// <summary>
+        /// Cylindrical illuminance and the light on the walls and the ceiling, one entry per room with grid points; empty for
+        /// emergency lighting and in results of versions that did not calculate them.
+        /// </summary>
+        public List<RoomLight> RoomLights { get; set; } = new List<RoomLight>();
+
+        /// <summary>One result per task area with points in a room; normal lighting only.</summary>
+        public List<TaskAreaResult> TaskAreas { get; set; } = new List<TaskAreaResult>();
+
         /// <summary>The maintenance factor all values include; null = none was entered.</summary>
         public double? MaintenanceFactor { get; set; }
 

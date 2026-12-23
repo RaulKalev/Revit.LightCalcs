@@ -54,6 +54,9 @@ namespace LightCalcs.Report
         /// <summary>UGR by the tabular method (<see cref="TabularGlare"/>), not rounded; null for emergency lighting and when it cannot be calculated.</summary>
         public double? TabularUgr { get; set; }
 
+        /// <summary>Cylindrical illuminance and the light on walls and ceiling; null for emergency lighting and in older results.</summary>
+        public RoomLight Light { get; set; }
+
         public Dictionary<ResultQuantity, ModeStatistics> Modes { get; set; } =
             new Dictionary<ResultQuantity, ModeStatistics>();
 
@@ -124,6 +127,7 @@ namespace LightCalcs.Report
                 if (room != null && input?.Sources != null)
                     s.LuminaireCount = input.Sources.Count(src => room.ContainsLuminairePosition(src.Position));
                 if (En12464.Applies(output)) s.TabularUgr = TabularGlare.OfRoom(input, room);
+                s.Light = output?.RoomLights?.FirstOrDefault(l => l.RoomIndex == ri);
 
                 // Every quantity the job produced, in the job's order
                 var quantities = output?.Quantities ?? new List<ResultQuantity>();

@@ -20,13 +20,39 @@ namespace LightCalcs.Report
         /// <summary>A highest UGR is required, but the tabular method gives none for the room (<see cref="TabularGlare"/>).</summary>
         NoGlare,
         /// <summary>The area's inputs changed after the run.</summary>
-        Outdated
+        Outdated,
+        /// <summary>The result is from a version that did not calculate everything the verdict needs.</summary>
+        OlderResult
+    }
+
+    /// <summary>The verdict on one task area: the area itself and the strip around it.</summary>
+    public class TaskAreaAssessment
+    {
+        public TaskArea Area { get; set; }
+        public TaskAreaResult Result { get; set; }
+
+        /// <summary>The task area's own required values, else those of the room; null = not checked.</summary>
+        public double? RequiredLx { get; set; }
+        public double? RequiredUniformity { get; set; }
+
+        /// <summary>What the surroundings need, from <see cref="RequiredLx"/> (<see cref="En12464.SurroundingLx"/>).</summary>
+        public double? SurroundingLx { get; set; }
+        public double? SurroundingUniformity { get; set; }
+
+        /// <summary>One for the task area and one for its surroundings, as far as something is required.</summary>
+        public List<CriterionResult> Results { get; } = new List<CriterionResult>();
+        public RoomOutcome Outcome => Results.Count == 0 ? RoomOutcome.NotAssessed : Results.All(r => r.Passed) ? RoomOutcome.Pass : RoomOutcome.Fail;
     }
 
     /// <summary>
     /// Compares the rooms of a normal lighting area with the values the user entered for it: the average
-    /// illuminance Em, the uniformity U0 = lowest : average, and the highest UGR. EN 12464-1 sets these per task and room, so the plugin has
-    /// no values of its own (<see cref="NormalLighting"/>).
+    /// illuminance Em, the uniformity U0 = lowest : average, the highest UGR, and the averages of the cylindrical illuminance, the
+    /// walls and the ceiling. EN 12464-1 sets these per task and room, so nothing is required until the user enters it or picks
+    /// a row of <see cref="RoomProfiles"/>.
+    /// <para>
+    /// In a room with task areas Em and U0 are judged there, as the standard means them, and not over the whole room. The 0.5 m around a task
+    /// area may have less light, by the standard's steps. The background area farther out is not judged.
+    /// </para>
     /// <para>
     /// Em is a maintained value, so it is not judged without a maintenance factor. UGR is judged by the tabular method, which the
     /// standard's limits are meant for, rounded to a whole number as DIALux does. UGR at the points shows where it glares and is
@@ -36,6 +62,48 @@ namespace LightCalcs.Report
     public static class En12464
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        /// <summary>Lowest uniformity of a task area's surroundings, and of the cylindrical illuminance, the walls and the ceiling.</summary>
+        public const double SurroundingUniformity = 0.4, SurfaceUniformity = 0.1;
+
+        /// <summary>Average illuminance the immediate surroundings of a task area need, lx; between the standard's steps the lower one counts.</summary>
+        public static double SurroundingLx(double taskLx) => taskLx >= 750 ? 500 : taskLx >= 500 ? 300 : taskLx >= 300 ? 200 : taskLx >= 200 ? 150 : Math.Min(taskLx, 150);
+
+        /// <summary>The task areas of a room (of all rooms when <paramref name="room"/> is null) that the results hold, judged when <paramref name="canJudge"/>.</summary>
+        public static List<TaskAreaAssessment> TaskAreas(CalculationJobOutput output, NormalLighting required, int? room, bool canJudge, ReportText t)
+        {
+            var list = new List<TaskAreaAssessment>();
+            foreach (TaskArea area in required?.TaskAreas ?? new List<TaskArea>())
+            {
+                TaskAreaResult r = output?.TaskAreas?.FirstOrDefault(x => x.TaskAreaId == area.Id);
+                if (r?.Task == null || (room != null && r.RoomIndex != room)) continue;
+                var a = new TaskAreaAssessment
+                {
+                    Area = area, Result = r, RequiredLx = area.RequiredAverageLx ?? required.RequiredAverageLx, RequiredUniformity = area.RequiredUniformity ?? required.RequiredUniformity
+                };
+                if (a.RequiredLx is double lx) a.SurroundingLx = SurroundingLx(lx);
+                if (a.RequiredUniformity != null) a.SurroundingUniformity = SurroundingUniformity;
+                list.Add(a);
+                if (!canJudge || (a.RequiredLx != null && output.MaintenanceFactor == null)) continue;
+                Judge(a.Results, string.Format(Inv, t.TaskAreaNamed, area.Name), r.Task, a.RequiredLx, a.RequiredUniformity);
+                Judge(a.Results, string.Format(Inv, t.SurroundingNamed, area.Name), r.Surrounding, a.SurroundingLx, a.SurroundingUniformity);
+            }
+            return list;
+        }
+
+        /// <summary>Adds one result for an average and its uniformity, when either is required and there are values.</summary>
+        static void Judge(List<CriterionResult> results, string name, LightLevel level, double? lx, double? uniformity)
+        {
+            if (level == null || (lx == null && uniformity == null)) return;
+            string Both(string average, string u0) => string.Join(", ", new[] { average, u0 }.Where(s => s != null));
+            results.Add(new CriterionResult
+            {
+                Name = name,
+                Target = Both(lx is double e ? "≥ " + Number(e) + " lx" : null, uniformity is double u ? "U0 ≥ " + Number(u) : null),
+                Value = Both(Lux(level.AverageLx, lx) + " lx", uniformity == null ? null : "U0 " + Uniformity(level.Uniformity)),
+                Passed = !(lx is double min && !(level.AverageLx >= min - 1e-9)) && !(uniformity is double least && !(level.Uniformity >= least - 1e-9))
+            });
+        }
 
         /// <summary>Whether these results are of normal lighting.</summary>
         public static bool Applies(CalculationJobOutput output) => output?.Engine == RoomLightingEngine.EngineId && output.Has(ResultQuantity.Illuminance);
@@ -49,17 +117,25 @@ namespace LightCalcs.Report
             if (required == null || !required.HasRequirements) return Not(RoomNotAssessedReason.NoRequirements);
             if (outdated) return Not(RoomNotAssessedReason.Outdated);
             if (e == null || e.Count == 0 || e.Count < room.ReceiverCount) return Not(RoomNotAssessedReason.NoValues);
-            if (required.RequiredAverageLx != null && output.MaintenanceFactor == null) return Not(RoomNotAssessedReason.NoMaintenanceFactor);
+            if (required.NeedsFactor && output.MaintenanceFactor == null) return Not(RoomNotAssessedReason.NoMaintenanceFactor);
 
-            if (required.RequiredAverageLx is double lx)
+            List<TaskAreaAssessment> tasks = TaskAreas(output, required, room.RoomIndex, true, t);
+            if (tasks.Count == 0 && required.RequiredAverageLx is double lx)
                 a.Results.Add(new CriterionResult { Name = t.CritEm, Target = "≥ " + Number(lx) + " lx", Value = Lux(e.Mean, lx) + " lx", Passed = e.Mean >= lx - 1e-9 });
-            if (required.RequiredUniformity is double u)
+            if (tasks.Count == 0 && required.RequiredUniformity is double u)
                 a.Results.Add(new CriterionResult { Name = t.CritU0, Target = "≥ " + Number(u), Value = Uniformity(e.UniformityMinToMean()), Passed = e.UniformityMinToMean() >= u - 1e-9 });
             bool noGlare = required.HighestUgr != null && room.TabularUgr == null;
             if (required.HighestUgr is double limit && room.TabularUgr is double ugr)
                 a.Results.Add(new CriterionResult { Name = t.CritUgr, Target = "≤ " + Number(limit), Value = Tabular(ugr), Passed = Whole(ugr) <= limit + 1e-9 });
-            a.Outcome = a.Results.Any(r => !r.Passed) ? RoomOutcome.Fail : noGlare ? RoomOutcome.NotAssessed : RoomOutcome.Pass;
-            if (noGlare) a.Reason = RoomNotAssessedReason.NoGlare;
+            if (required.RequiredCylindricalLx != null) Judge(a.Results, t.CritCylindrical, room.Light?.Cylindrical, required.RequiredCylindricalLx, SurfaceUniformity);
+            if (required.RequiredWallLx != null) Judge(a.Results, t.CritWalls, room.Light?.Walls, required.RequiredWallLx, SurfaceUniformity);
+            if (required.RequiredCeilingLx != null) Judge(a.Results, t.CritCeiling, room.Light?.Ceiling, required.RequiredCeilingLx, SurfaceUniformity);
+            foreach (TaskAreaAssessment task in tasks) a.Results.AddRange(task.Results);
+            bool older = required.HasSurfaceRequirements && room.Light == null;
+            a.Outcome = a.Results.Any(r => !r.Passed) ? RoomOutcome.Fail : noGlare || older || a.Results.Count == 0 ? RoomOutcome.NotAssessed : RoomOutcome.Pass;
+            if (older) a.Reason = RoomNotAssessedReason.OlderResult;
+            else if (noGlare) a.Reason = RoomNotAssessedReason.NoGlare;
+            else if (a.Results.Count == 0) a.Reason = RoomNotAssessedReason.NoRequirements;       // only a desk in another room asks for something
             return a;
         }
 
@@ -74,14 +150,31 @@ namespace LightCalcs.Report
         }
 
         /// <summary>The room's numbers in one line for the Results page: "Em 512.3 lx (≥ 500), U0 0.64 (≥ 0.6), UGR 18 (≤ 19), at the points up to 19.4".</summary>
-        public static string Line(RoomStatistics room, NormalLighting required)
+        public static string Line(RoomStatistics room, NormalLighting required, bool byTaskArea = false)
         {
             string Limit(string sign, double? v) => v is double x ? $" ({sign} {Number(x)})" : "";
             ModeStatistics e = room[ResultQuantity.Illuminance], ugr = room[ResultQuantity.Ugr];
             if (e == null || e.Count == 0) return "";
-            string line = $"Average {Lux(e.Mean, required?.RequiredAverageLx)} lx{Limit("≥", required?.RequiredAverageLx)}, uniformity {Uniformity(e.UniformityMinToMean())}{Limit("≥", required?.RequiredUniformity)}";
+            string line = $"Average {Lux(e.Mean, byTaskArea ? null : required?.RequiredAverageLx)} lx{Limit("≥", byTaskArea ? null : required?.RequiredAverageLx)}, uniformity {Uniformity(e.UniformityMinToMean())}{Limit("≥", byTaskArea ? null : required?.RequiredUniformity)}";
             line += room.TabularUgr is double u ? $", UGR {Tabular(u)}{Limit("≤", required?.HighestUgr)}" : ", UGR not calculated";
-            return line + (ugr == null || ugr.Count == 0 ? "" : $", at the points up to {Glare(ugr.Max)}");
+            if (ugr != null && ugr.Count > 0) line += $", at the points up to {Glare(ugr.Max)}";
+            void Level(string name, LightLevel level, double? limit)
+            {
+                if (level != null) line += $", {name} {Lux(level.AverageLx, limit)} lx{Limit("≥", limit)}";
+            }
+            Level("cylindrical", room.Light?.Cylindrical, required?.RequiredCylindricalLx);
+            Level("walls", room.Light?.Walls, required?.RequiredWallLx);
+            Level("ceiling", room.Light?.Ceiling, required?.RequiredCeilingLx);
+            return line;
+        }
+
+        /// <summary>A task area in one line for the window: "512.3 lx (≥ 500), uniformity 0.71 (≥ 0.6); around it 420.1 lx (≥ 300), uniformity 0.55 (≥ 0.4)".</summary>
+        public static string Line(TaskAreaAssessment a)
+        {
+            string Limit(double? v) => v is double x ? $" (≥ {Number(x)})" : "";
+            string Of(LightLevel l, double? lx, double? u) => $"{Lux(l.AverageLx, lx)} lx{Limit(lx)}, uniformity {Uniformity(l.Uniformity)}{Limit(u)}";
+            return Of(a.Result.Task, a.RequiredLx, a.RequiredUniformity) +
+                   (a.Result.Surrounding == null ? "" : "; around it " + Of(a.Result.Surrounding, a.SurroundingLx, a.SurroundingUniformity));
         }
 
         /// <summary>An average with one decimal; one just below what is required is cut off, so 499.97 does not read as 500.0.</summary>

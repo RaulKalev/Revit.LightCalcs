@@ -2,6 +2,8 @@
 """Reference values for LightCalcs.Tests/RoomLightingTests.cs: path tracing, shares no code with the plugin.
 
 Needs numpy. Prints direct + reflected illuminance (lx) and UGR at points, with the standard error of the random paths.
+With "areas" as the first argument: the averages on the walls, the ceiling, a task area and the 0.5 m around it, and the
+cylindrical illuminance at a point.
 Luminaire: flat rectangle facing down, 1000 cd x cos(gamma). Surfaces: ceiling 0.7, walls 0.5, floor 0.2, diffuse.
 """
 import sys
@@ -71,7 +73,7 @@ def indirect(p, n, scene, paths, seed):
     rng = np.random.default_rng(seed)
     outline, height, screens, *_ = scene
     walls = walls_of(outline, height, screens)
-    o, n = np.tile(np.array(p, float), (paths, 1)), np.tile(np.array(n, float), (paths, 1))
+    o, n = np.array(np.broadcast_to(p, (paths, 3)), float), np.array(np.broadcast_to(n, (paths, 3)), float)
     weight, total = np.ones(paths), np.zeros(paths)
     for _ in range(24):
         d = bounce(n, rng)
@@ -126,7 +128,57 @@ def glare_sum(eye, view, scene, k=24):
     return total
 
 
-if __name__ == "__main__":
+DESK = (2.2, 1.3, 3.8, 2.1)      # x1, y1, x2, y2: the task area, 0.75 m above the floor
+
+
+def places(what, scene, count, rng):
+    """Random points and normals of what is averaged."""
+    outline, height = scene[0], scene[1]
+    if what == "walls":
+        w = walls_of(outline, height, [])
+        length = np.hypot(w[:, 2] - w[:, 0], w[:, 3] - w[:, 1])
+        i = rng.choice(len(w), count, p=length / length.sum())
+        f = rng.random(count)
+        n = np.c_[-(w[i, 3] - w[i, 1]), w[i, 2] - w[i, 0], np.zeros(count)] / length[i, None]      # inwards: the outlines run counter-clockwise
+        return np.c_[w[i, 0] + f * (w[i, 2] - w[i, 0]), w[i, 1] + f * (w[i, 3] - w[i, 1]), rng.random(count) * height] + n * 1e-6, n
+    if isinstance(what, tuple):
+        a = rng.random(count) * 2 * np.pi
+        return np.tile([*what, 1.2], (count, 1)), np.c_[np.cos(a), np.sin(a), np.zeros(count)]
+    x1, y1, x2, y2 = DESK
+    grow = 0.5 if what == "around" else 0
+    p = np.empty((0, 2))
+    lo, hi = np.min(outline, 0), np.max(outline, 0)
+    while len(p) < count:
+        q = rng.random((count, 2)) * ((hi - lo) if what == "ceiling" else (x2 - x1 + 2 * grow, y2 - y1 + 2 * grow)) + (lo if what == "ceiling" else (x1 - grow, y1 - grow))
+        if what == "ceiling" and len(outline) == 6:
+            q = q[(q[:, 0] < 3) | (q[:, 1] < 3)]
+        if what == "around":
+            q = q[np.hypot(np.maximum(0, np.maximum(x1 - q[:, 0], q[:, 0] - x2)), np.maximum(0, np.maximum(y1 - q[:, 1], q[:, 1] - y2))) <= 0.5]
+            q = q[(q[:, 0] < x1) | (q[:, 0] > x2) | (q[:, 1] < y1) | (q[:, 1] > y2)]
+        p = np.r_[p, q]
+    up = -1.0 if what == "ceiling" else 1.0
+    return np.c_[p[:count], np.full(count, height - 1e-6 if what == "ceiling" else 0.75)], np.tile([0, 0, up], (count, 1))
+
+
+def area_job(a):
+    what, name, paths, seed = a
+    rng = np.random.default_rng(1000 + seed)
+    p, n = places(what, SCENES[name], paths, rng)
+    e = np.mean([direct(p, n, SCENES[name], rng).mean() for _ in range(4)])
+    return e + indirect(p, n, SCENES[name], paths, seed)[0]
+
+
+def areas(pool, paths, parts=16):
+    for name in ("rectangle", "suspended", "lshape"):
+        for what in ["walls", "ceiling"] + [(x, y) for x, y in SCENES[name][5][1:3]] + (["task", "around"] if name == "rectangle" else []):
+            r = np.array(pool.map(area_job, [(what, name, paths // parts, s) for s in range(parts)]))
+            print(f"{name:10} {str(what):12} {r.mean():8.2f} +- {r.std() / np.sqrt(parts - 1):.2f}", flush=True)
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["areas"]:
+    with Pool() as pool:
+        areas(pool, int(sys.argv[2]) if len(sys.argv) > 2 else 1_600_000)
+elif __name__ == "__main__":
     paths = int(sys.argv[1]) if len(sys.argv) > 1 else 600_000
     with Pool() as pool:
         for name, scene in SCENES.items():

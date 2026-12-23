@@ -55,17 +55,19 @@ namespace LightCalcs.Automation
         public DrawnResults Results(AnalysisArea area, CalculationJobOutput output)
         {
             bool current = area.ResultStatus == AreaResultStatus.Current;
-            // As in the window: normal lighting has no zones, and an area changed since gets no verdicts
-            bool zones = area.Mode == CalculationMode.Emergency && area.Zones.Count > 0;
+            // As in the window: normal lighting has task areas instead of zones, and an area changed since gets no verdicts
+            List<FigureZone> zones = area.Mode == CalculationMode.Normal
+                ? PlanFigureBuilder.TaskAreas(area.Normal.TaskAreas, current ? En12464.TaskAreas(output, area.Normal, null, true, new ReportText(ReportLanguage.English)) : null)
+                : area.Zones.Count > 0 ? PlanFigureBuilder.Zones(area.Zones, current ? En1838.Assess(output) : new List<ZoneAssessment>()) : new List<FigureZone>();
             var d = new DrawnResults
             {
                 Output = output, Current = current,
-                Zones = zones ? PlanFigureBuilder.Zones(area.Zones, current ? En1838.Assess(output) : new List<ZoneAssessment>()) : new List<FigureZone>(),
+                Zones = zones,
                 Luminaires = area.LuminaireGroups.Where(g => g.Mapping?.IsLeftOut != true).SelectMany(g => g.Instances).Select(l => new Vec2(l.Position.X, l.Position.Y)).ToList()
             };
             if (ZonesOnly)
             {
-                if (d.Zones.Count == 0) throw new AutomationRefusedException($"The area '{area.Name}' has no zones to draw.");
+                if (d.Zones.Count == 0) throw new AutomationRefusedException($"The area '{area.Name}' has no zones or task areas to draw.");
                 return d;
             }
             if (!output.Has(Quantity)) throw new AutomationRefusedException($"The results of '{area.Name}' have no {Quantity}: only Normal lighting has it.");
