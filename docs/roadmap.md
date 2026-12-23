@@ -179,11 +179,9 @@ The Energy page of normal lighting gives the kWh a year and LENI of each room af
 
 ## Outdoor areas, EN 12464-2 (done, tried in Revit 2026)
 
-The outline selected from detail lines is only the edge of the area: it is a wall or a fence when its line style gets a height, or when the walls were read from the model (`JobInputBuilder.IsAreaOutline`). Found in the Revit trial, where the outline kept out the light of a lamp post beside the area.
-
 An area can hold the lighting of an outdoor work place or car park: Outdoor in the switch on the Grid and Run pages. `Compute/ExteriorLightingEngine.cs` gives the horizontal illuminance from direct light, the glare rating RG at every grid point in eight directions and the share of the light that goes upwards (RUL). `Report/En12464Part2.cs` compares them with the values the user picked or typed.
 
-- **Boundary.** Detail lines outline the area. Closed wall outlines inside it are buildings: they are cut out and shade light up to their height. A wall without a height shades at any height; the checklist warns about it.
+- **Boundary.** Detail lines outline the area; they are a wall or a fence only when their line style gets a height (`JobInputBuilder.IsAreaOutline`), so a lamp post beside the area lights it. Closed wall outlines inside it are buildings: they are cut out and shade light up to their height. A wall without a height shades at any height; the checklist warns about it.
 - **Luminaires.** A type can have a tilt (0 = straight down, 90 = level) towards its front and a height of the light above its insertion point, for a lamp post inserted at its foot. All levels light the ground.
 - **Required values** (`Domain/ExteriorProfiles.cs`): rows from EVS-EN 12464-2:2025, checked against its text on 2026-12-23, filled in only when the user picks one. The environmental zone E0 to E4 limits the light upwards and is the user's choice as well.
 - **Task areas** are judged as in rooms, with 2 m around them. In an area that has them Em and U0 are not judged over the whole area.
