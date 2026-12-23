@@ -2048,7 +2048,7 @@
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="Mounting height" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Height of the luminaire above the floor. A pendant hangs from here" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Height of the family's insertion point above the floor" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -2830,7 +2830,7 @@
                         </ui:PlanViewerControl>
                         <!--  The plan shows a layout that is not placed; the 3D view, which does not, covers this  -->
                         <Border
-                            Margin="10"
+                            Margin="10,54,10,10"
                             Padding="10,4"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Top"
