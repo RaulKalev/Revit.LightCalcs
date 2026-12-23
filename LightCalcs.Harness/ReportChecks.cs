@@ -197,6 +197,9 @@ namespace LightCalcs.Harness
             byte[] head = File.ReadAllBytes(pdf).Take(5).ToArray();
             ctx.Assert("report: PDF written", pages >= 3 && System.Text.Encoding.ASCII.GetString(head) == "%PDF-", $"{pages} pages");
 
+            double? coarse = CoarsestPicture(pdf);
+            ctx.Assert("report: pictures in the PDF keep their quality", coarse == null || coarse <= 16, $"mean JPEG quantisation step {coarse:0.0}");
+
             string text = PdfText(pdf);
             if (text != null)
             {
@@ -270,6 +273,8 @@ namespace LightCalcs.Harness
                 using (var painter = new SkiaReportPainter(d)) return painter.AnchorPages["a"] == painter.AnchorPages["b"];
             }
             ctx.Assert("rooms: a room follows on a page with little on it, and on no other", FollowsAfter(4) && !FollowsAfter(28), $"{FollowsAfter(4)}, {FollowsAfter(28)}");
+            double? coarse = CoarsestPicture(pdf);
+            ctx.Assert("rooms: pictures in the PDF keep their quality", coarse != null && coarse <= 16, $"mean JPEG quantisation step {coarse:0.0}");
             string text = PdfText(pdf);
             if (text != null && area.IsSynthetic)
             {
@@ -292,6 +297,25 @@ namespace LightCalcs.Harness
                 using (var data = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90))
                 using (var fs = File.Create(path)) data.SaveTo(fs);
             }
+        }
+
+        /// <summary>
+        /// The mean brightness step of the coarsest JPEG in the PDF (about 12 at quality 90, 58 at 50, 255 at the worst),
+        /// or null without a JPEG.
+        /// </summary>
+        static double? CoarsestPicture(string pdf)
+        {
+            byte[] b = File.ReadAllBytes(pdf);
+            double? worst = null;
+            for (int i = 0; i + 3 < b.Length; i++)
+            {
+                if (b[i] != 0xFF || b[i + 1] != 0xD8 || b[i + 2] != 0xFF) continue;
+                // The segments of the header up to the picture data: FF, kind, length (2 bytes)
+                for (int k = i + 2; k + 69 < b.Length && b[k] == 0xFF && b[k + 1] != 0xDA; k += 2 + b[k + 2] * 256 + b[k + 3])
+                    if (b[k + 1] == 0xDB && b[k + 4] == 0)
+                        worst = Math.Max(worst ?? 0, b.Skip(k + 5).Take(64).Average(x => (double)x));
+            }
+            return worst;
         }
 
         /// <summary>The PDF's text by pdftotext, or null when the tool is not installed.</summary>

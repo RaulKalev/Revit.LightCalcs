@@ -55,7 +55,9 @@ namespace LightCalcs.Report.Pdf
                 Producer = "LightCalcs (SkiaSharp)",
                 Creation = doc.Created,
                 Modified = doc.Created,
-                RasterDpi = 216
+                RasterDpi = 216,
+                // Left out it is 0, not Skia's default: the pictures then become JPEGs of the worst quality
+                EncodingQuality = 92
             };
             using (var painter = new SkiaReportPainter(doc))
             using (var wstream = new SKManagedWStream(stream))
