@@ -32,8 +32,11 @@ namespace LightCalcs.UI
         internal RadioButton PlanTab = null, SceneTab = null;
         internal PlanViewerControl PlanViewer = null;
         internal ListBox LinksListBox = null;
-        internal ComboBox CategoryCombo = null, AreaCombo = null;
-        internal TextBox AreaNameBox = null;
+        internal ComboBox CategoryCombo = null;
+        internal System.Windows.Controls.Primitives.ToggleButton AreaButton = null;
+        internal System.Windows.Controls.Primitives.Popup AreaPopup = null;
+        internal ListBox AreaList = null;
+        internal TextBox AreaNameBox = null, AreaFilterBox = null;
         internal Grid RootGrid = null, LuminairesPage = null, ZonesPage = null;
         internal System.Windows.Controls.DataGridTextColumn TiltColumn = null, LightAboveColumn = null;
         internal ColumnDefinition SidebarColumn = null, PageColumn = null;

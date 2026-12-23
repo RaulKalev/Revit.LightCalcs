@@ -951,6 +951,95 @@
         </Setter>
     </Style>
 
+    <!--  A line of a list that opens under a button: the selected one is where the arrow keys are  -->
+    <Style x:Key="MenuListItem" TargetType="{x:Type ListBoxItem}">
+        <Setter Property="Padding" Value="8,5" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="FontSize" Value="{StaticResource FontSize.Body}" />
+        <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                    <StackPanel>
+                        <Border
+                            x:Name="Line"
+                            Height="1"
+                            Margin="12,4"
+                            Background="{DynamicResource Separator}"
+                            Visibility="Collapsed" />
+                        <Border
+                            x:Name="Bd"
+                            MinHeight="{TemplateBinding MinHeight}"
+                            Margin="4,1"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="{StaticResource Radius.Small}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding HasLine}" Value="True">
+                            <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <Trigger SourceName="Bd" Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Row.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Accent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Text.OnAccent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--  Looks as a combo box and opens a list of its own  -->
+    <Style x:Key="Input.MenuButton" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Height" Value="{StaticResource Size.Control}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSize.Body}" />
+        <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+        <Setter Property="ClickMode" Value="Press" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Border
+                        x:Name="Bd"
+                        Background="{DynamicResource Control.Fill}"
+                        BorderBrush="{DynamicResource Control.Stroke}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource Radius.Control}">
+                        <DockPanel>
+                            <materialDesign:PackIcon
+                                Width="16"
+                                Height="16"
+                                Margin="6,0,8,0"
+                                VerticalAlignment="Center"
+                                DockPanel.Dock="Right"
+                                Foreground="{DynamicResource Text.Secondary}"
+                                Kind="UnfoldMoreHorizontal" />
+                            <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.FillHover}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.FillPressed}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Text.Disabled}" />
+                            <Setter Property="Opacity" Value="0.7" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="MasterList" TargetType="{x:Type ListBox}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />

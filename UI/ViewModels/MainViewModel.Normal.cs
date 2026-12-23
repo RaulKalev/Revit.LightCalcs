@@ -284,10 +284,10 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>Whether the page shows the zones' verdicts.</summary>
-        public bool ShowZoneResults => IsEmergencyLighting && Zones.Count > 0;
+        public bool ShowZoneResults => IsEmergencyLighting && ResultZones.Count > 0;
 
         /// <summary>Whether there is something to draw in the Revit view besides the heatmap.</summary>
-        public bool CanDrawZones => ShowZoneResults || (HasTaskAreas && TaskAreas.Count > 0);
+        public bool CanDrawZones => (IsEmergencyLighting && Zones.Count > 0) || (HasTaskAreas && TaskAreas.Count > 0);
 
         private CalculationJobOutput _roomStatisticsOf;
         /// <summary>The input of the shown results of normal or outdoor lighting; null when its file is gone.</summary>
@@ -297,6 +297,7 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>Compares the rooms with the required values as they are entered now, unless an input changed since the run.</summary>
         private void RefreshRoomResults(bool current)
         {
+            OnPropertyChanged(nameof(ResultZones));
             OnPropertyChanged(nameof(ShowZoneResults));
             OnPropertyChanged(nameof(CanDrawZones));
             bool outdoors = En12464Part2.Applies(_lastOutput);
@@ -329,6 +330,7 @@ namespace LightCalcs.UI.ViewModels
                 RoomName = name, Detail = detail, Verdict = CriteriaEvaluator.OutcomeText(outcome, t),
                 IsPassed = outcome == RoomOutcome.Pass, IsFailed = outcome == RoomOutcome.Fail
             };
+            if (ShownRoom != null) rooms = rooms.Where(a => a.Room.RoomIndex == AreaMenu.IndexOf(_lastOutput.Rooms, ShownRoom)).ToList();
             RoomResults = rooms.SelectMany(a =>
             {
                 List<TaskAreaAssessment> own = tasks.Where(x => x.Result.RoomIndex == a.Room.RoomIndex).ToList();

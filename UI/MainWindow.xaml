@@ -397,29 +397,39 @@
                                 <materialDesign:PackIcon Width="18" Height="18" Kind="Plus" />
                             </Button>
                             <Button
-                                AutomationProperties.Name="{t:T 'Duplicate area'}"
-                                Click="DuplicateArea_Click"
+                                AutomationProperties.Name="{t:T 'More for this area'}"
+                                Click="AreaMore_Click"
                                 IsEnabled="{Binding CanEditAreas}"
                                 Style="{StaticResource Button.Icon}"
-                                ToolTip="{t:T 'Duplicate this area (layout, luminaires and settings)'}">
-                                <materialDesign:PackIcon Width="16" Height="16" Kind="ContentCopy" />
-                            </Button>
-                            <Button
-                                AutomationProperties.Name="{t:T 'Rename area'}"
-                                Click="RenameArea_Click"
-                                IsEnabled="{Binding CanEditAreas}"
-                                Style="{StaticResource Button.Icon}"
-                                ToolTip="{t:T 'Rename this area'}">
-                                <materialDesign:PackIcon Width="16" Height="16" Kind="PencilOutline" />
-                            </Button>
-                            <Button
-                                AutomationProperties.Name="{t:T 'Delete area'}"
-                                Click="DeleteArea_Click"
-                                Foreground="{DynamicResource Status.Error}"
-                                IsEnabled="{Binding CanDeleteArea}"
-                                Style="{StaticResource Button.Icon}"
-                                ToolTip="{t:T 'Delete this area (Undo brings it back)'}">
-                                <materialDesign:PackIcon Width="16" Height="16" Kind="TrashCanOutline" />
+                                ToolTip="{t:T 'Duplicate, rename or delete this area'}">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem
+                                            Click="DuplicateArea_Click"
+                                            Header="{t:T 'Duplicate area'}"
+                                            ToolTip="{t:T 'Duplicate this area (layout, luminaires and settings)'}">
+                                            <MenuItem.Icon>
+                                                <materialDesign:PackIcon Width="16" Height="16" Kind="ContentCopy" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Click="RenameArea_Click" Header="{t:T 'Rename area'}">
+                                            <MenuItem.Icon>
+                                                <materialDesign:PackIcon Width="16" Height="16" Kind="PencilOutline" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <Separator Style="{StaticResource MenuSeparator}" />
+                                        <MenuItem
+                                            Click="DeleteArea_Click"
+                                            Header="{t:T 'Delete area'}"
+                                            IsEnabled="{Binding CanDeleteArea}"
+                                            ToolTip="{t:T 'Delete this area (Undo brings it back)'}">
+                                            <MenuItem.Icon>
+                                                <materialDesign:PackIcon Width="16" Height="16" Kind="TrashCanOutline" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <materialDesign:PackIcon Width="18" Height="18" Kind="DotsHorizontal" />
                             </Button>
                         </StackPanel>
                         <TextBlock
@@ -427,59 +437,159 @@
                             VerticalAlignment="Center"
                             DockPanel.Dock="Left"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="{t:T 'Area'}" />
+                            Text="{t:T 'View'}" />
                         <Grid>
-                            <ComboBox
-                                x:Name="AreaCombo"
-                                AutomationProperties.Name="{t:T 'Area'}"
+                            <ToggleButton
+                                x:Name="AreaButton"
+                                AutomationProperties.Name="{t:T 'Area or room'}"
+                                IsChecked="{Binding IsOpen, ElementName=AreaPopup, Mode=TwoWay}"
                                 IsEnabled="{Binding CanEditAreas}"
-                                ItemsSource="{Binding Areas}"
-                                SelectedItem="{Binding SelectedAreaItem}"
-                                Style="{StaticResource Input.Combo}"
-                                ToolTip="{t:T 'The area the pages edit and the plan shows'}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel>
-                                            <materialDesign:PackIcon
-                                                x:Name="StatusGlyph"
-                                                Width="12"
-                                                Height="12"
-                                                Margin="0,0,8,0"
+                                Style="{StaticResource Input.MenuButton}"
+                                ToolTip="{t:T 'The area or room to see. The settings on the pages are for the whole area'}">
+                                <DockPanel>
+                                    <ContentControl
+                                        Content="{Binding SelectedAreaItem}"
+                                        DockPanel.Dock="Left"
+                                        Focusable="False">
+                                        <ContentControl.ContentTemplate>
+                                            <DataTemplate>
+                                                <materialDesign:PackIcon
+                                                    x:Name="StatusGlyph"
+                                                    Width="12"
+                                                    Height="12"
+                                                    Margin="0,0,8,0"
+                                                    VerticalAlignment="Center"
+                                                    DockPanel.Dock="Left"
+                                                    Foreground="{DynamicResource Text.Tertiary}"
+                                                    Kind="CircleOutline" />
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                        <Setter TargetName="StatusGlyph" Property="Kind" Value="CheckCircle" />
+                                                        <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsOutdated}" Value="True">
+                                                        <Setter TargetName="StatusGlyph" Property="Kind" Value="AlertCircle" />
+                                                        <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ContentControl.ContentTemplate>
+                                    </ContentControl>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Left"
+                                        Text="{Binding ShownTitle}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Margin="10,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource Type.Caption}"
+                                        Text="{Binding ShownDetail}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap" />
+                                </DockPanel>
+                            </ToggleButton>
+                            <Popup
+                                x:Name="AreaPopup"
+                                AllowsTransparency="True"
+                                Closed="AreaPopup_Closed"
+                                Opened="AreaPopup_Opened"
+                                Placement="Bottom"
+                                PlacementTarget="{Binding ElementName=AreaButton}"
+                                PopupAnimation="Fade"
+                                PreviewKeyDown="AreaPopup_PreviewKeyDown"
+                                StaysOpen="False"
+                                VerticalOffset="2">
+                                <Border
+                                    MinWidth="{Binding ActualWidth, ElementName=AreaButton}"
+                                    MaxWidth="520"
+                                    Style="{StaticResource PopupSurface}">
+                                    <DockPanel>
+                                        <Grid
+                                            Margin="6,4,6,6"
+                                            DockPanel.Dock="Top"
+                                            Visibility="{Binding HasAreaMenuFilter, Converter={StaticResource BoolToVis}}">
+                                            <TextBox
+                                                x:Name="AreaFilterBox"
+                                                AutomationProperties.Name="{t:T 'Find a room or an area'}"
+                                                Style="{StaticResource Input.Text}"
+                                                Text="{Binding AreaMenuFilter, UpdateSourceTrigger=PropertyChanged}"
+                                                ToolTip="{t:T 'Part of the room’s number or name, or of the area’s name'}" />
+                                            <TextBlock
+                                                Margin="12,0"
                                                 VerticalAlignment="Center"
-                                                DockPanel.Dock="Left"
                                                 Foreground="{DynamicResource Text.Tertiary}"
-                                                Kind="CircleOutline" />
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                DockPanel.Dock="Left"
-                                                Text="{Binding Name}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                x:Name="StatusLabel"
-                                                Margin="10,0,0,0"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Center"
-                                                Style="{StaticResource Type.Caption}"
-                                                Text="{Binding StatusText, Converter={StaticResource Tr}}"
-                                                TextTrimming="CharacterEllipsis"
-                                                TextWrapping="NoWrap" />
-                                        </DockPanel>
-                                        <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                <Setter TargetName="StatusGlyph" Property="Kind" Value="CheckCircle" />
-                                                <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource Status.Ok}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsOutdated}" Value="True">
-                                                <Setter TargetName="StatusGlyph" Property="Kind" Value="AlertCircle" />
-                                                <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource Status.Warning}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsHighlighted, RelativeSource={RelativeSource AncestorType={x:Type ComboBoxItem}}, FallbackValue=False}" Value="True">
-                                                <Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource Text.OnAccent}" />
-                                            </DataTrigger>
-                                        </DataTemplate.Triggers>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
+                                                IsHitTestVisible="False"
+                                                Text="{t:T 'Find a room or an area'}"
+                                                Visibility="{Binding AreaMenuFilter.Length, Converter={StaticResource CountToVis}, ConverterParameter=Invert}" />
+                                        </Grid>
+                                        <TextBlock
+                                            Margin="14,4,14,8"
+                                            DockPanel.Dock="Top"
+                                            Style="{StaticResource Type.Caption}"
+                                            Text="{t:T 'No room or area with this in its name'}"
+                                            Visibility="{Binding AreaMenuRows.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}" />
+                                        <ListBox
+                                            x:Name="AreaList"
+                                            MaxHeight="420"
+                                            Padding="0"
+                                            AutomationProperties.Name="{t:T 'Areas and rooms'}"
+                                            ItemContainerStyle="{StaticResource MenuListItem}"
+                                            ItemsSource="{Binding AreaMenuRows}"
+                                            PreviewMouseLeftButtonUp="AreaList_MouseUp"
+                                            SelectedItem="{Binding SelectedAreaMenuRow}"
+                                            Style="{StaticResource MasterList}">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel>
+                                                        <materialDesign:PackIcon
+                                                            x:Name="StatusGlyph"
+                                                            Width="12"
+                                                            Height="12"
+                                                            Margin="0,0,8,0"
+                                                            VerticalAlignment="Center"
+                                                            DockPanel.Dock="Left"
+                                                            Foreground="{DynamicResource Text.Tertiary}"
+                                                            Kind="CircleOutline" />
+                                                        <TextBlock
+                                                            x:Name="Detail"
+                                                            Margin="16,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            DockPanel.Dock="Right"
+                                                            Style="{StaticResource Type.Caption}"
+                                                            Text="{Binding Detail}"
+                                                            TextWrapping="NoWrap" />
+                                                        <TextBlock
+                                                            x:Name="TitleText"
+                                                            VerticalAlignment="Center"
+                                                            FontWeight="SemiBold"
+                                                            Text="{Binding Title}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Area.IsCurrent}" Value="True">
+                                                            <Setter TargetName="StatusGlyph" Property="Kind" Value="CheckCircle" />
+                                                            <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Area.IsOutdated}" Value="True">
+                                                            <Setter TargetName="StatusGlyph" Property="Kind" Value="AlertCircle" />
+                                                            <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsRoom}" Value="True">
+                                                            <Setter TargetName="StatusGlyph" Property="Visibility" Value="Hidden" />
+                                                            <Setter TargetName="TitleText" Property="FontWeight" Value="Normal" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}, FallbackValue=False}" Value="True">
+                                                            <Setter TargetName="Detail" Property="Foreground" Value="{DynamicResource Text.OnAccent}" />
+                                                            <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource Text.OnAccent}" />
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </DockPanel>
+                                </Border>
+                            </Popup>
                             <TextBox
                                 x:Name="AreaNameBox"
                                 AutomationProperties.Name="{t:T 'Area name'}"
@@ -2835,6 +2945,12 @@
                                 Margin="4,2,0,0"
                                 Style="{StaticResource Type.Secondary}"
                                 Text="{Binding LastRunSummary, Converter={StaticResource Tr}}" />
+                            <TextBlock
+                                Margin="4,8,0,0"
+                                Style="{StaticResource Type.RowLabel}"
+                                Text="{Binding ShownRoomNote, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{Binding IsRoomShown, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
 
                             <StackPanel Visibility="{Binding RoomResults.Count, Converter={StaticResource CountToVis}}">
                                 <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{Binding RoomResultsTitle, Converter={StaticResource Tr}}" />
@@ -2886,7 +3002,7 @@
                             <StackPanel Visibility="{Binding ShowZoneResults, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Zones (EN 1838:2024)'}" />
                                 <Border Padding="0,2" Style="{StaticResource Card}">
-                                    <ItemsControl Focusable="False" ItemsSource="{Binding Zones}">
+                                    <ItemsControl Focusable="False" ItemsSource="{Binding ResultZones}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -2983,7 +3099,7 @@
                             <Border Padding="0,2" Style="{StaticResource Card}">
                                 <StackPanel>
                                     <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.ReceiverCount}" />
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding ShownPointCount, Mode=OneWay}" />
                                         <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="{t:T 'Calculation points'}" />
                                     </DockPanel>
                                     <Rectangle Style="{StaticResource Hairline}" />
@@ -3814,6 +3930,7 @@
                             LuminaireGroupsSource="{Binding PlanLuminaireGroups}"
                             WallGroupsSource="{Binding WallLineGroups}"
                             BoundarySource="{Binding PlanBoundary}"
+                            ShownRoom="{Binding ShownRoom, Mode=OneWay}"
                             Zones="{Binding PlanZones}">
                             <ui:PlanViewerControl.Clip>
                                 <RectangleGeometry RadiusX="9" RadiusY="9">
@@ -3853,6 +3970,7 @@
                         <ui:SceneViewerControl
                             x:Name="SceneViewer"
                             JobOutput="{Binding View3DOutput}"
+                            ShownRoom="{Binding ShownRoom, Mode=OneWay}"
                             Visibility="Collapsed">
                             <ui:SceneViewerControl.Clip>
                                 <RectangleGeometry RadiusX="9" RadiusY="9">
