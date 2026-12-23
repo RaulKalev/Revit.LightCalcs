@@ -81,6 +81,10 @@ namespace LightCalcs.Report
         /// <summary>With <see cref="PageBreakBefore"/>: stays on the page before when all of its section still fits there.</summary>
         public bool StaysIfItFits { get; set; }
 
+        /// <summary>With <see cref="PageBreakBefore"/>: starts on the page before when that is filled to at most this share (0..1)
+        /// and goes on over the page; 0 = never.</summary>
+        public float FollowsBelow { get; set; }
+
         /// <summary>Where the section belongs ("Storey 1 · Room 101"), printed small above the heading; empty = nothing.</summary>
         public string Overline { get; set; } = "";
 

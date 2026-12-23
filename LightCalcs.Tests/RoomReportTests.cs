@@ -148,6 +148,14 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void RoomByRoom_ARoomMayFollowOnAPageWithLittleOnIt()
+        {
+            List<HeadingBlock> all = ReportBuilder.Build(Request()).Document.Blocks.OfType<HeadingBlock>().ToList();
+            Assert.All(all.Where(h => h.Overline.Length > 0), h => Assert.True(h.PageBreakBefore && h.FollowsBelow > 0));
+            Assert.Equal(0, all.Single(h => h.Text == "Product data sheets").FollowsBelow);
+        }
+
+        [Fact]
         public void RoomByRoom_LeavesOutWhatIsUnticked()
         {
             ReportRequest req = Request();
