@@ -39,6 +39,7 @@ namespace LightCalcs.UI
             _shortcuts = shortcuts;
             _changeLanguage = changeLanguage;
             InitializeComponent();
+            DialogFrame.Apply(this);
             ApplyAppearance(null, null);
             _theme.ThemeChanged += ApplyAppearance;
             Closed += (s, e) => _theme.ThemeChanged -= ApplyAppearance;
@@ -48,7 +49,7 @@ namespace LightCalcs.UI
             foreach (ShortcutAction a in ShortcutMap.Actions) AddRow(a);
             ShowKeys(null);
             PreviewKeyDown += OnPreviewKeyDown;
-            StateChanged += (s, e) => FitMaximized();
+            KeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
             ApplyTextScale();
             Deactivated += (s, e) => { if (_asking != null) ShowKeys(null); };
             _isReady = true;
@@ -83,13 +84,6 @@ namespace LightCalcs.UI
             var scale = new System.Windows.Media.ScaleTransform(by, by);
             SidebarBorder.LayoutTransform = scale;
             ContentGrid.LayoutTransform = scale;
-        }
-
-        /// <summary>A maximized window with its own frame extends past the work area by the resize frame.</summary>
-        private void FitMaximized()
-        {
-            Thickness frame = SystemParameters.WindowResizeBorderThickness;
-            RootGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(frame.Left + 4, frame.Top + 4, frame.Right + 4, frame.Bottom + 4) : new Thickness(0);
         }
 
         // ------------------------------------------------------------------ general

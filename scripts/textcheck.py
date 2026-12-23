@@ -44,7 +44,7 @@ DEVELOPER = {
     '{0} {1}, LightCalcs build {2}', 'could not be read: {0}', ', driver {0}.{1}.{2}.{3}', '{0}, {1} MB of its own{2}', 'Drawn by {0} (Direct3D {1})',
     'NOT drawn by a graphics card but by the processor ({0})',
     # parts of a text that is in the table whole
-    ', {0} cannot be used', '. Grey luminaires are not in this calculation', '; {0} identical copies not shown', ' is', 's are', ' or ', ', nor any above it.', 'average', 'uniformity', 'cylindrical', 'walls', 'ceiling',
+    'CaptionButton', 'CaptionCloseButton', ', {0} cannot be used', '. Grey luminaires are not in this calculation', '; {0} identical copies not shown', ' is', 's are', ' or ', ', nor any above it.', 'average', 'uniformity', 'cylindrical', 'walls', 'ceiling',
     'This family is placed on a ceiling, and there is none {0} above the floor', '. The ceiling is at {0}: enter that as the mounting height.',
     # numbers with units only
     '{0} cm', '{0} m²', '{0}, {1} m²', '{0} m² · {1} {2}', ' · {0} m²', '{0} luminaire{1}{2}',

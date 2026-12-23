@@ -21,6 +21,7 @@ namespace LightCalcs.UI
         public CardTestWindow()
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
             new ThemeManager(this).ApplyTheme();
             Loaded += (s, e) => Start();
             Closed += (s, e) => _work?.Cancel();

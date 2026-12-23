@@ -27,6 +27,7 @@ namespace LightCalcs.UI
         public ReportWindow(MainViewModel main)
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
             _theme = new ThemeManager(this);
             _theme.ApplyTheme();
 

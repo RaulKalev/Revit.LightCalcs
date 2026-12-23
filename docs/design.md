@@ -26,7 +26,8 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 - **Sidebar** in workflow order: *Set up* (Model, Luminaires, Zones, Grid) then *Calculation* (Layout, Run, Results). Ctrl+1…7 switch
   pages. The Luminaires item counts the luminaire types; Run shows the progress while an analysis runs. Below 1240 px
   the sidebar is icon-only. Settings sits at the bottom and opens
-  `SettingsWindow`, with the same frame: sections in a sidebar (general, shortcuts, 3D view shortcuts, graphics card).
+  `SettingsWindow`, with the same frame: sections in a sidebar (general, shortcuts, 3D view shortcuts, graphics card). The
+  plugin's other windows get the main window's frame from `DialogFrame.Apply(this)` instead of the Windows title bar.
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
   The window uses WindowChrome, so Snap, Win+arrows, native resize borders and the DWM shadow work.
 - **Body**: the page on the left, the live plan on the right in a rounded surface. The splitter between them shows
