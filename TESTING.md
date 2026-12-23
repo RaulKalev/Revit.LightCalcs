@@ -31,7 +31,7 @@ For every scenario it writes, under `harness-output/`:
 - `<scenario>/input.json` and `output.json` hold the exact job input and (synthetic) results.
 - With `--report` (or `--report-lang et` for Estonian, `--report-quantities TEST` to choose the table and CSV quantities): `<scenario>/report.pdf` and `<scenario>/report_pNN.png` (every page at 110 dpi, to look at), plus `report_all.pdf` and `report_all_summary.csv` with every scenario as an area of one project.
 
-- With `--cycles <path to cycles.exe>`: the photorealistic picture's light (`CyclesChecks.cs`) in the scenarios of the plugin's own engine, compared pixel by pixel with the calculation. Middle difference under 2 %, 90 % of the pixels under 8 %. It needs the Cycles program (docs/roadmap.md), so `selftest.sh` does not run it. Furniture, Revit's materials and textures are not covered; look at them in Revit.
+- With `--cycles <path to cycles.exe>`: the photorealistic picture's light (`CyclesChecks.cs`) in the scenarios of the plugin's own engine, compared pixel by pixel with the calculation. Middle difference under 2 %, 90 % of the pixels under 8 %. It needs the Cycles program (docs/roadmap.md), so `selftest.sh` does not run it. It also writes `photo_inside.png` and `photo_over.png`, the made-up furnished room: look at them beside `scene_furnished_inside.png` and `scene_furnished_over.png`, the same things must be in the same places. Revit's own materials and textures are not covered; look at them in Revit.
 
 The exit code is 0 when there are no failures. Warnings are allowed.
 

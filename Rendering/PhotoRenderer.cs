@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using LightCalcs.Compute;
 using LightCalcs.Domain;
 using LightCalcs.IO;
 using LightCalcs.Visualization;
@@ -24,7 +25,7 @@ namespace LightCalcs.Rendering
     {
         public const int Samples = 256;
 
-        public static async Task<PhotoResult> Render(CalculationJobInput input, PhotoModel model, SceneCamera camera, int width, int height,
+        public static async Task<PhotoResult> Render(CalculationJobInput input, SurfaceScene shown, PhotoModel model, SceneCamera camera, int width, int height,
             CancellationToken token, IProgress<(double Share, string Device)> progress = null)
         {
             string exe = CyclesRunner.Find() ?? throw new InvalidOperationException(NotInstalled);
@@ -33,7 +34,7 @@ namespace LightCalcs.Rendering
             try
             {
                 var result = new PhotoResult();
-                string scene = await Task.Run(() => CyclesScene.Write(folder, input, model, camera, width, height, result.Notes));
+                string scene = await Task.Run(() => CyclesScene.Write(folder, input, model, camera, width, height, result.Notes, null, shown));
                 token.ThrowIfCancellationRequested();
                 string exr = Path.Combine(folder, "picture.exr");
                 (string device, int missing) = await CyclesRunner.Render(exe, scene, exr, width, height, Samples, token, progress);

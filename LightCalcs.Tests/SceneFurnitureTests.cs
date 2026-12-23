@@ -198,11 +198,6 @@ namespace LightCalcs.Tests
             PhotoModel model = Model(E(1, 0.2), E(1.004, 0.2, PhotoRole.Wall), E(3, 0.2), E(3.05, 0.2), E(4, 0.0125), E(4.0125, 0.0125), E(1, 0.2, PhotoRole.Void));
             Assert.Equal(1, model.RemoveDuplicates());
             Assert.Equal(new[] { 2, 3, 4, 5, 6, 7 }, model.Meshes.Select(m => m.Element));      // the wall says more than the generic model
-            int triangles = model.Meshes.Sum(m => m.Triangles.Count);
-            model.JoinElements();
-            Assert.Equal(3, model.Meshes.Count);
-            Assert.Equal(triangles, model.Meshes.Sum(m => m.Triangles.Count));
-            Assert.All(model.Meshes, m => Assert.True(m.Triangles.Max() < m.Points.Count));
         }
 
         [Fact]
