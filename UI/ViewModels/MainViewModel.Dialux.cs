@@ -102,14 +102,14 @@ namespace LightCalcs.UI.ViewModels
 
         private Task<DialuxReading> BesideRevit(LightCalcsProject project, DialuxComparison comparison) => AskRevit(project, doc =>
         {
-            var reading = new DialuxReading { Comparison = comparison, Project = project };
             var collector = new RevitDataCollector(doc);
-            reading.Types = collector.LoadedTypes(LuminaireCategoryName);
-            Dictionary<string, LuminaireInstance> now = collector.CollectLuminairesById(comparison.Sent.Luminaires.Select(l => l.Key), "", out _).ToDictionary(l => l.Key);
+            Dictionary<string, LuminaireInstance> now = collector.CollectLuminairesById(comparison.Sent.Versions().SelectMany(v => v.Luminaires).Select(l => l.Key).Distinct(), "", out _).ToDictionary(l => l.Key);
+            DialuxExport asIn = comparison.Sent.AsIn(now);                 // an earlier one when the changes were undone in Revit
+            if (asIn != comparison.Sent) comparison = DialuxComparison.Of(asIn, comparison.Project);
+            var reading = new DialuxReading { Comparison = comparison, Project = project, Types = collector.LoadedTypes(LuminaireCategoryName) };
             foreach (SentLuminaire l in comparison.Sent.Luminaires)
                 if (!now.TryGetValue(l.Key, out LuminaireInstance here)) reading.GoneInRevit.Add(l.Key);
-                else if ((here.Position - l.Insertion).Length > DialuxComparison.SamePlaceM ||
-                         (l.FrontDeg is double was && DialuxComparison.FrontOf(here) is double front && Math.Abs(LuminaireAim.Normalize(front - was)) > DialuxComparison.SameTurnDeg)) reading.MovedInRevit.Add(l.Key);
+                else if (DialuxComparison.IsMovedSince(l, here)) reading.MovedInRevit.Add(l.Key);
             return reading;
         });
 
@@ -121,7 +121,7 @@ namespace LightCalcs.UI.ViewModels
             DialuxApplied done = new LuminairePlacer(doc, _uiApp.ActiveUIDocument.ActiveView).Apply(c, changes, x => (IdOf(typeOf(x)), typeOf(x)), KnownMappings());
             FileLogger.Log($"DIALux: {done.Made.Count} change(s) made, {done.Refused.Count} not");
             c.Remember(done.Made, typeOf);
-            reading.Project.DialuxExports.Remove(c.Sent);                 // the newest of its area
+            reading.Project.DialuxExports.RemoveAll(e => e.Versions().Contains(c.Sent));   // the newest of its area
             reading.Project.Keep(c.Sent);
 
             List<int> added = done.Made.Where(m => m.Key.Kind == DialuxChangeKind.Added).Select(m => m.Value.ElementId).ToList();

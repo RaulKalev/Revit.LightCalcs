@@ -335,7 +335,7 @@
                             <DataGridTextColumn
                                 Width="*"
                                 Binding="{Binding Text}"
-                                Header="{t:T 'Change'}">
+                                Header="{t:T 'What changed'}">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style BasedOn="{StaticResource Grid.ReadOnlyText}" TargetType="{x:Type TextBlock}">
                                         <Setter Property="ToolTip" Value="{Binding Text}" />

@@ -673,6 +673,7 @@ namespace LightCalcs.UI.Language
             ["Replace the luminaires in the room"] = "Asenda ruumi valgustid",
             ["Ticked: they are left out of the calculation and removed from the model when you place the layout. Not ticked: they stay and their light counts."] = "Märgitud: need jäävad arvutusest välja ja eemaldatakse mudelist, kui paigutuse kinnitad. Märkimata: need jäävad alles ja nende valgus läheb arvesse.",
             ["Change"] = "Muuda",
+            ["What changed"] = "Muudatus",
             ["Find a layout"] = "Leia paigutus",
             ["Calculates layouts until the fewest luminaires that meet the required values are found"] = "Arvutab paigutusi, kuni leitakse väikseim arv valgusteid, mis täidab nõutud väärtused",
             ["Find the layout"] = "Leia paigutus",

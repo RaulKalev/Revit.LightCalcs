@@ -257,6 +257,7 @@ namespace LightCalcs.Dialux
         public void Remember(IReadOnlyDictionary<DialuxChange, LuminaireInstance> made, Func<DialuxChange, string> typeOf)
         {
             foreach (KeyValuePair<SentLuminaire, EvoLuminaire> p in _pairs) p.Key.DialuxId = p.Value.Id;
+            if (made.Count > 0) Sent.KeepBefore();
             foreach (KeyValuePair<DialuxChange, LuminaireInstance> m in made)
             {
                 DialuxChange c = m.Key;
@@ -281,6 +282,10 @@ namespace LightCalcs.Dialux
                 if (c.IsOtherProduct) c.Sent.TypeKey = typeOf(c);
             }
         }
+
+        /// <summary>Whether a luminaire is elsewhere in Revit, or turned, since it was sent.</summary>
+        public static bool IsMovedSince(SentLuminaire was, LuminaireInstance here) =>
+            (here.Position - was.Insertion).Length > SamePlaceM || (was.FrontDeg is double front && FrontOf(here) is double now && Math.Abs(LuminaireAim.Normalize(now - front)) > SameTurnDeg);
 
         /// <summary>The direction of a luminaire's front, as it is sent.</summary>
         public static double? FrontOf(LuminaireInstance l) => JobInputBuilder.BuildSource(l, null, "").RotationDeg;

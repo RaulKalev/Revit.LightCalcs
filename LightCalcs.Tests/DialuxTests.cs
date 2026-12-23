@@ -267,6 +267,36 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void Export_IsTheOneBeforeWhenTheChangesWereUndoneInRevit()
+        {
+            DialuxExport sent = Sent();
+            LuminaireInstance Here(SentLuminaire l) => new LuminaireInstance { ElementId = int.Parse(l.Key), TypeKey = l.TypeKey, Position = l.Insertion };
+            Dictionary<string, LuminaireInstance> before = sent.Luminaires.ToDictionary(l => l.Key, Here);
+            EvoProject now = With((3, 2.5, 2.7, 0, P1), (4, 2.5, 2.7, 0, P2), (9, 1, 2.5, 45, P1));
+            now.Luminaires.RemoveAt(1);
+            DialuxComparison c = DialuxComparison.Of(sent, now);
+            int found = c.Changes.Count, luminaires = sent.Luminaires.Count;
+            Assert.Contains(c.Changes, x => x.Kind == DialuxChangeKind.Removed);
+            c.Remember(c.Changes.ToDictionary(x => x, x => x.Sent == null ? new LuminaireInstance { ElementId = 77 } : new LuminaireInstance { ElementId = int.Parse(x.Sent.Key), TypeKey = x.Sent.TypeKey, Position = new Vec3(1, 1, 1) }), x => "V1 : Tava");
+            Dictionary<string, LuminaireInstance> after = sent.Luminaires.ToDictionary(l => l.Key, Here);
+            Assert.Same(sent, sent.AsIn(after));
+            Assert.Empty(DialuxComparison.Of(sent.AsIn(after), now).Changes);
+
+            DialuxExport undone = sent.AsIn(before);
+            Assert.Same(sent.Before, undone);
+            Assert.Equal(luminaires, undone.Luminaires.Count);
+            Assert.Equal(found, DialuxComparison.Of(undone, now).Changes.Count);
+
+            // It is kept in the project's file too, and no more of them than can be undone
+            var project = new LightCalcsProject();
+            project.Keep(sent);
+            Assert.Same(sent, project.DialuxExports[0]);
+            Assert.Equal(luminaires, IO.ProjectStore.Deserialize(IO.ProjectStore.Serialize(project)).DialuxExports[0].Before.Luminaires.Count);
+            for (int i = 0; i < 9; i++) sent.KeepBefore();
+            Assert.Equal(DialuxExport.KeptBefore + 1, sent.Versions().Count());
+        }
+
+        [Fact]
         public void Source_IsTheExportWithTheSameRooms()
         {
             DialuxExport other = Sent(), older = Sent(), newer = Sent();

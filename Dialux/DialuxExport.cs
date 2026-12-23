@@ -49,6 +49,8 @@ namespace LightCalcs.Dialux
 
         /// <summary>The luminaire's own id in DIALux, once a project was read back; it stays when the product is changed there.</summary>
         public string DialuxId { get; set; } = "";
+
+        public SentLuminaire Copy() => (SentLuminaire)MemberwiseClone();
     }
 
     /// <summary>A plain box in a room: a column, a piece of furniture. <see cref="Middle"/>'s height is above the floor.</summary>
@@ -80,6 +82,46 @@ namespace LightCalcs.Dialux
         public List<SentRoom> Rooms { get; set; } = new List<SentRoom>();
         public List<SentType> Types { get; set; } = new List<SentType>();
         public List<SentLuminaire> Luminaires { get; set; } = new List<SentLuminaire>();
+
+        /// <summary>The same as it was before the last changes were made in Revit, for when they are undone there. Null when none were.</summary>
+        public DialuxExport Before { get; set; }
+
+        /// <summary>This and the ones before it, the newest first.</summary>
+        public IEnumerable<DialuxExport> Versions()
+        {
+            for (DialuxExport e = this; e != null; e = e.Before) yield return e;
+        }
+
+        /// <summary>How many times changes can be undone in Revit and still be known.</summary>
+        public const int KeptBefore = 5;
+
+        /// <summary>Keeps what this says now as the one before it.</summary>
+        public void KeepBefore()
+        {
+            var was = (DialuxExport)MemberwiseClone();
+            was.Types = Types.ToList();
+            was.Luminaires = Luminaires.Select(l => l.Copy()).ToList();
+            Before = was;
+            DialuxExport last = Versions().Skip(KeptBefore).FirstOrDefault();
+            if (last != null) last.Before = null;
+        }
+
+        /// <summary>
+        /// The version the model agrees with best, the newest of equals: an earlier one when the changes were undone in Revit.
+        /// </summary>
+        /// <param name="now">The luminaires of all versions that are in the model, by their key.</param>
+        public DialuxExport AsIn(IReadOnlyDictionary<string, LuminaireInstance> now)
+        {
+            List<string> all = Versions().SelectMany(v => v.Luminaires).Select(l => l.Key).Distinct().ToList();
+            int Differs(DialuxExport v)
+            {
+                Dictionary<string, SentLuminaire> then = v.Luminaires.GroupBy(l => l.Key).ToDictionary(g => g.Key, g => g.First());
+                return all.Count(k => then.TryGetValue(k, out SentLuminaire was)
+                    ? !now.TryGetValue(k, out LuminaireInstance here) || here.TypeKey != was.TypeKey || DialuxComparison.IsMovedSince(was, here)
+                    : now.ContainsKey(k));
+            }
+            return Versions().OrderBy(Differs).First();
+        }
 
         /// <summary>Only for writing the file.</summary>
         [Newtonsoft.Json.JsonIgnore]
