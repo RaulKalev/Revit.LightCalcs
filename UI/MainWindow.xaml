@@ -2165,10 +2165,10 @@
                                         Style="{StaticResource Input.Text}"
                                         Tag="{t:T 'Parameter name'}"
                                         Text="{Binding GroupParameterName, UpdateSourceTrigger=PropertyChanged}"
-                                        ToolTip="{t:T 'Name of the Revit instance parameter that holds the luminaire’s group, A or B (e.g. an emergency circuit). Leave empty to turn off the group filter.'}" />
+                                        ToolTip="{t:T 'Name of the Revit instance parameter that holds the luminaire’s group, e.g. its circuit. The Scenes page can make its groups from it. Leave empty if you do not need it.'}" />
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Group parameter'}" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Instance parameter with the luminaire’s group (A or B). Leave empty to turn off.'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Instance parameter with the luminaire’s group, for the light scenes'}" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
@@ -2566,42 +2566,6 @@
                                 <StackPanel Style="{StaticResource SettingText}">
                                     <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Calculate'}" />
                                     <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'The plan hides the luminaires of the other lighting, and the 3D view shows them grey'}" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Luminaires to include'}" />
-                        <Border Padding="0,2" Style="{StaticResource Card}">
-                            <DockPanel Style="{StaticResource SettingRow}">
-                                <Border
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.Name="{t:T 'Luminaire group'}"
-                                    DockPanel.Dock="Right"
-                                    Style="{StaticResource Segmented}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton
-                                            Content="{t:T 'All groups'}"
-                                            GroupName="GroupFilter"
-                                            IsChecked="{Binding FilterAllGroups, Mode=TwoWay}"
-                                            Style="{StaticResource Segment}"
-                                            ToolTip="{t:T 'Calculate with all luminaires (groups A and B)'}" />
-                                        <RadioButton
-                                            Content="{t:T 'Group A'}"
-                                            GroupName="GroupFilter"
-                                            IsChecked="{Binding FilterGroupA, Mode=TwoWay}"
-                                            Style="{StaticResource Segment}"
-                                            ToolTip="{t:T 'Calculate with group A luminaires only'}" />
-                                        <RadioButton
-                                            Content="{t:T 'Group B'}"
-                                            GroupName="GroupFilter"
-                                            IsChecked="{Binding FilterGroupB, Mode=TwoWay}"
-                                            Style="{StaticResource Segment}"
-                                            ToolTip="{t:T 'Calculate with group B luminaires only'}" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Group'}" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Uses the group parameter set on the Grid page'}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>

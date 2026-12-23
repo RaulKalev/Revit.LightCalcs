@@ -65,8 +65,8 @@ namespace LightCalcs.Domain
         public double WallHeightM { get; set; } = 0.0;
 
         /// <summary>
-        /// Name of the Revit instance parameter that holds each luminaire's group, A or B (e.g. an emergency
-        /// circuit). Leave empty to disable the group filter.
+        /// Name of the Revit instance parameter that holds each luminaire's group (e.g. its circuit), for the groups of the
+        /// light scenes (<see cref="LightScenes.ByParameter"/>). Empty when it is not used.
         /// </summary>
         public string GroupParameterName { get; set; } = "";
     }
@@ -79,17 +79,5 @@ namespace LightCalcs.Domain
     {
         Draft,
         Full
-    }
-
-    /// <summary>
-    /// Which group (A, B, or all) of picked luminaires to include in the calculation. The group comes from the
-    /// instance parameter named in <see cref="AnalysisSettings.GroupParameterName"/>. Persisted as an integer:
-    /// append-only.
-    /// </summary>
-    public enum GroupFilterType
-    {
-        All = 0,
-        GroupA = 1,
-        GroupB = 2
     }
 }

@@ -14,7 +14,6 @@ namespace LightCalcs.Domain
     {
         public CalculationMode Mode { get; set; }
         public AnalysisSettings Settings { get; set; } = new AnalysisSettings();
-        public GroupFilterType GroupFilter { get; set; } = GroupFilterType.All;
 
         /// <summary>Type keys of the luminaires that take no part (<see cref="LuminaireTypeMapping.IsLeftOut"/>).</summary>
         public List<string> LeftOutTypes { get; set; } = new List<string>();
@@ -53,7 +52,7 @@ namespace LightCalcs.Domain
 
         /// <summary>Whether the user set anything up here, apart from the luminaire types, that the other lighting does not have as well; emergency and outdoor lighting start on the floor.</summary>
         internal bool DiffersFrom(LightingState other) =>
-            !string.IsNullOrEmpty(LastJobId) || MaintenanceFactor != null || GroupFilter != other.GroupFilter ||
+            !string.IsNullOrEmpty(LastJobId) || MaintenanceFactor != null ||
             Settings.GridSpacingM != other.Settings.GridSpacingM || Settings.ReceiverHeightM != (AnalysisArea.StartsOnFloor(Mode) ? 0 : other.Settings.ReceiverHeightM) ||
             Settings.BoundaryOffsetM != other.Settings.BoundaryOffsetM || Settings.UseMinValueThreshold != other.Settings.UseMinValueThreshold ||
             Settings.MinValueThreshold != other.Settings.MinValueThreshold;

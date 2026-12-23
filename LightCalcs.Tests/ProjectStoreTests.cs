@@ -161,10 +161,6 @@ namespace LightCalcs.Tests
             aimed.LuminaireGroups[0].Instances[0].FacingDirection = new Vec3(0, 1, 0);
             Assert.NotEqual(f, AreaFingerprint.Compute(aimed));
 
-            AnalysisArea filtered = a.DeepCopy();
-            filtered.GroupFilter = GroupFilterType.GroupA;
-            Assert.NotEqual(f, AreaFingerprint.Compute(filtered));
-
             AnalysisArea wall = a.DeepCopy();
             wall.WallGroups[0].WallType = WallTypeCatalog.All[0];
             Assert.NotEqual(f, AreaFingerprint.Compute(wall));

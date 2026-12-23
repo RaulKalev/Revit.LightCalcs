@@ -362,7 +362,6 @@ namespace LightCalcs.UI.ViewModels
             if (!IsNormalLighting) return ("A layout is found for normal lighting. Emergency lighting is judged on escape routes and open areas, so choose Normal on the Grid page first.", nameof(LightCalcsPage.Grid));
             if (HasErrors) return ("Some values are not valid. Correct the marked fields first.", nameof(LightCalcsPage.Grid));
             if (LayoutRooms.Count == 0) return ("There is no room yet. Read the rooms and tick the ones to calculate.", nameof(LightCalcsPage.Model));
-            if (area.GroupFilter != GroupFilterType.All) return ("Only one luminaire group is calculated, and new luminaires belong to none. Choose All groups on the Run page.", nameof(LightCalcsPage.Run));
             if (_selectedLayoutRoom == null) return ("Choose the room.", null);
             if (_loadedTypes.Count == 0) return ("The model has no luminaire types of the category chosen on the Luminaires page. Load a luminaire family in Revit.", nameof(LightCalcsPage.Luminaires));
             if (_selectedLayoutType == null) return ("Choose the luminaire type.", null);

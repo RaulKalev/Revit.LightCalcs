@@ -70,7 +70,7 @@ namespace LightCalcs.Domain
 
         /// <summary>The luminaires that take part in the area's calculation.</summary>
         public static List<LuminaireInstance> Used(AnalysisArea area) => area.LuminaireGroups.Where(JobInputBuilder.IsUsed)
-            .SelectMany(g => g.Instances).Where(i => JobInputBuilder.IsIncluded(i, area.GroupFilter)).ToList();
+            .SelectMany(g => g.Instances).ToList();
 
         /// <summary>One group for each luminaire type.</summary>
         public static List<LightGroup> ByType(AnalysisArea area)

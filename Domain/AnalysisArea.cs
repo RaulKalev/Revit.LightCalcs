@@ -29,7 +29,6 @@ namespace LightCalcs.Domain
         public bool WallsDetected { get; set; }
 
         public List<LuminaireTypeGroup> LuminaireGroups { get; set; } = new List<LuminaireTypeGroup>();
-        public GroupFilterType GroupFilter { get; set; } = GroupFilterType.All;
 
         /// <summary>
         /// The linked models with luminaires in the area's rooms. Those of the used ones are in <see cref="LuminaireGroups"/>,
@@ -101,7 +100,7 @@ namespace LightCalcs.Domain
         /// <summary>A lighting seen for the first time (<see cref="SwitchTo"/>).</summary>
         private LightingState First(CalculationMode mode, LightingState shown)
         {
-            var next = new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter, LeftOutTypes = StartsWithout(shown) };
+            var next = new LightingState { Mode = mode, Settings = shown.Settings.Clone(), LeftOutTypes = StartsWithout(shown) };
             // Emergency and outdoor lighting are judged on the floor, so they do not start at the desk height of the normal one
             if (StartsOnFloor(mode)) next.Settings.ReceiverHeightM = 0;
             return next;
@@ -138,7 +137,6 @@ namespace LightCalcs.Domain
             settings.LuminaireCategoryName = shown.Settings.LuminaireCategoryName;
             settings.GroupParameterName = shown.Settings.GroupParameterName;
             Settings = settings;
-            GroupFilter = next.GroupFilter;
             foreach (LuminaireTypeGroup g in LuminaireGroups)
             {
                 bool leftOut = next.LeftOutTypes.Contains(g.TypeKey);
@@ -173,7 +171,6 @@ namespace LightCalcs.Domain
         {
             Mode = Mode,
             Settings = (Settings ?? new AnalysisSettings()).Clone(),
-            GroupFilter = GroupFilter,
             LeftOutTypes = LuminaireGroups.Where(g => g.Mapping?.IsLeftOut == true).Select(g => g.TypeKey).ToList(),
             MaintenanceFactor = MaintenanceFactor,
             LastJobId = LastJobId,
@@ -413,7 +410,7 @@ namespace LightCalcs.Domain
 
             AnalysisSettings s = a.Settings ?? new AnalysisSettings();
             N(s.GridSpacingM); N(s.ReceiverHeightM); N(s.BoundaryOffsetM);
-            S(a.GroupFilter.ToString());
+            S("All");                                                               // was the choice of luminaire group; kept so that stored results stay current
 
             foreach (RoomPolygon r in a.BoundaryRooms ?? new List<RoomPolygon>())
             {

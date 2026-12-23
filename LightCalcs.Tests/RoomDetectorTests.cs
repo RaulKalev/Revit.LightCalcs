@@ -217,21 +217,6 @@ namespace LightCalcs.Tests
             Assert.All(pts, p => Assert.True((20 - p.Position.X - p.Position.Y) / Math.Sqrt(2) >= 0.5 - 1e-9, p.Position.ToString()));
         }
 
-        [Theory]
-        [InlineData("A", "A", true)]
-        [InlineData(" a ", "A", true)]
-        [InlineData("A-line", "A", true)]
-        [InlineData("Line B", "B", true)]
-        [InlineData("Group A", "A", true)]
-        [InlineData("group-b", "B", true)]
-        [InlineData("Group", "G", false)]
-        [InlineData("B", "A", false)]
-        [InlineData("AB", "A", false)]
-        [InlineData("Bar", "B", false)]
-        [InlineData("", "A", false)]
-        public void GroupValues(string value, string group, bool expected) =>
-            Assert.Equal(expected, JobInputBuilder.IsInGroup(value, group));
-
         [Fact]
         public void FreeStandingWallInsideARoom_DoesNotSplitIt()
         {
