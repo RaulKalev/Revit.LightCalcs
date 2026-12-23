@@ -71,8 +71,6 @@ namespace LightCalcs.Report
             Engine = et ? "Arvutusmootor" : "Calculation engine";
             Receivers = et ? "Arvutuspunkte" : "Calculation points";
             RoomsCount = et ? "Ruume" : "Rooms";
-            GroupFilter = et ? "Valgustite grupp" : "Luminaire group";
-            AllGroups = et ? "Kõik (A ja B)" : "All (A and B)";
             Outdated = et
                 ? "Tähelepanu: ala sisendeid on pärast arvutust muudetud. Tulemused ei pruugi kehtida — arvuta ala uuesti."
                 : "Note: this area's inputs changed after it was calculated. The results may be out of date; run the area again.";
@@ -311,7 +309,7 @@ namespace LightCalcs.Report
         public readonly string Summary, SummaryIntro, SummaryIntroOutdoors, Area, Room, FloorArea, Volume, Luminaires, Points, Mean, Min, Max, Spread,
             P10, P90, Result, Pass, Fail, NotAssessed, NoCriteria, AreaSummaryLine, AreaSummaryLineOne, AreaSummaryLineOutdoors;
         public readonly string AreaHeading, Level, Calculated, Engine, Receivers, RoomsCount,
-            GroupFilter, AllGroups, Outdated, NotCalculated, Notes, PlanCaption, IsolinesCaption;
+            Outdated, NotCalculated, Notes, PlanCaption, IsolinesCaption;
         public readonly string Inputs, GridSpacing, ReceiverHeight, BoundaryOffset;
         public readonly string Walls, LineStyle, WallType, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
         public readonly string LuminaireTypes, LuminairePositions, FamilyType, Count, Mounting, LightFile, MountingCeiling, MountingWall,

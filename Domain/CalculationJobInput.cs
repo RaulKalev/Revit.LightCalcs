@@ -64,7 +64,7 @@ namespace LightCalcs.Domain
         /// <summary>Elevation of the luminaire's level, metres.</summary>
         public double LevelElevationM { get; set; }
 
-        /// <summary>The luminaire's group (A/B) from the group parameter; empty when not set.</summary>
+        /// <summary>The luminaire's group from the group parameter; empty when not set.</summary>
         public string Group { get; set; } = "";
     }
 
@@ -120,9 +120,6 @@ namespace LightCalcs.Domain
         /// reports. Null in older files.
         /// </summary>
         public AnalysisSettings Settings { get; set; }
-
-        /// <summary>Which luminaire group (A, B or all) the run included.</summary>
-        public GroupFilterType GroupFilter { get; set; } = GroupFilterType.All;
 
         public List<ComputeSource> Sources { get; set; } = new List<ComputeSource>();
         public List<Polygon> Surfaces { get; set; } = new List<Polygon>();

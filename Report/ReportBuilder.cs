@@ -363,8 +363,6 @@ namespace LightCalcs.Report
             KV(t.Receivers, output.Results.Count.ToString(Inv));
             KV(t.Luminaires, input.Sources.Count.ToString(Inv));
             KV(t.RoomsCount, a.Rooms.Count.ToString(Inv));
-            KV(t.GroupFilter, input.GroupFilter == GroupFilterType.All ? t.AllGroups
-                : input.GroupFilter == GroupFilterType.GroupA ? "A" : "B");
             b.Add(kv);
             if (a.IsSynthetic)
                 b.Add(new ParagraphBlock { Text = t.SyntheticNotice, Style = ParagraphStyle.Warning });

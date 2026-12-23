@@ -73,7 +73,6 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   `Domain/RunPreflight.cs` (unit tested).
 - The Run and Grid pages have the same switch between emergency and normal lighting. Luminaires that are not in the shown
   calculation are not on the plan; in the 3D view, with the furniture on, they are grey and see-through in any light and in false colours.
-- The luminaire group filter (All groups / Group A / Group B) is a segmented control; the group comes from the instance parameter set on the Grid page.
 - Empty states say what to do: *No walls yet*, *No luminaires yet*, *No results yet* (with *Go to Run* and
   *Import latest*).
 - The results summary shows each quantity's min – max or average, as its registry entry says (`QuantityRegistry`); with

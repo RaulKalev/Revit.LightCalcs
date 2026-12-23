@@ -446,7 +446,6 @@ namespace LightCalcs.UI.ViewModels
             area.WallsDetected = _wallsDetected;
             foreach (LuminaireGroupViewModel g in LuminaireGroups) g.GetMapping();   // stamps the type key on the mapping
             area.LuminaireGroups = LuminaireGroups.Select(vm => vm.GetGroup()).ToList();
-            area.GroupFilter = _groupFilter;
             area.LuminaireLinks = LuminaireLinks.Select(l => l.Link.Clone()).ToList();
             area.LayoutProjectKey = _layoutProjectKey;
             area.LayoutProjectName = _layoutProjectName;
@@ -487,7 +486,6 @@ namespace LightCalcs.UI.ViewModels
                 BoundaryOffset = st.BoundaryOffsetM;
                 UseMinValueThreshold = st.UseMinValueThreshold;
                 MinValueThreshold = st.MinValueThreshold;
-                GroupFilter = a.GroupFilter;
 
                 _unsavedAims.Clear();
                 LuminaireGroups.Clear();
@@ -1878,39 +1876,6 @@ namespace LightCalcs.UI.ViewModels
 
         /// <summary>Run is possible when nothing is running and the checklist has no blocker (see <see cref="RunBlockedReason"/>).</summary>
         public bool CanRun => !_isRunning && !_isFindingLayout && _runBlockedReason == null;
-
-        private GroupFilterType _groupFilter = GroupFilterType.All;
-        public GroupFilterType GroupFilter
-        {
-            get => _groupFilter;
-            set
-            {
-                _groupFilter = value;
-                OnPropertyChanged(nameof(GroupFilter));
-                OnPropertyChanged(nameof(FilterAllGroups));
-                OnPropertyChanged(nameof(FilterGroupA));
-                OnPropertyChanged(nameof(FilterGroupB));
-                RefreshPreflight();
-            }
-        }
-
-        public bool FilterAllGroups
-        {
-            get => _groupFilter == GroupFilterType.All;
-            set { if (value) GroupFilter = GroupFilterType.All; }
-        }
-
-        public bool FilterGroupA
-        {
-            get => _groupFilter == GroupFilterType.GroupA;
-            set { if (value) GroupFilter = GroupFilterType.GroupA; }
-        }
-
-        public bool FilterGroupB
-        {
-            get => _groupFilter == GroupFilterType.GroupB;
-            set { if (value) GroupFilter = GroupFilterType.GroupB; }
-        }
 
         private double _progress;
         public double Progress

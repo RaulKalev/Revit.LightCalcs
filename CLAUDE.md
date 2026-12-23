@@ -22,7 +22,7 @@ Before changing a calculation, run the harness first to get a baseline. If you f
 - Keep new job-building logic in `Domain/JobInputBuilder.cs` and rendering decisions in `HeatmapMath` or `PlanPicture` so the harness exercises them. Report content decisions go in `Report/` (builder, figures, criteria), not in the painter or the dialog.
 - New per-area state must be written in `CaptureArea` and read in `ApplyArea` (and hashed in `AreaFingerprint` if it changes results). `AnalysisArea.Mode` and `AnalysisArea.Normal` (reflectances, ceiling and eye height, required values) live on the area itself (not in `Settings`, which `CaptureArea` rebuilds) and is deep-copied in `DeepCopy` and normalised in `LightCalcsProject.Normalise`.
 - An area holds two lightings at most of emergency, normal and outdoor (`AnalysisArea.SwitchTo`, `CanSwitchTo`, `LightingState`): the area's own properties are the shown lighting, `Other` the one waiting. State that belongs to one lighting must be added to `LightingState`, `Shown`, `SwitchTo` and `DiffersFrom`; what both share stays on the area only. `AnalysisArea.In(mode)` gives either one for reading.
-- Enums persisted as integers (`MountingType`, `GroupFilterType`, `ZoneKind`, `CalculationMode`, `ResultQuantity`, the `Photometry` enums) are append-only. `LightCalcsPage` member names are data (page titles, `RunPreflight.FixPage`, `ui.json` `LastPage`).
+- Enums persisted as integers (`MountingType`, `ZoneKind`, `CalculationMode`, `ResultQuantity`, the `Photometry` enums) are append-only. `LightCalcsPage` member names are data (page titles, `RunPreflight.FixPage`, `ui.json` `LastPage`).
 
 ## Rules for the lighting work
 
