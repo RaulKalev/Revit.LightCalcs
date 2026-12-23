@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using LightCalcs.IO;
 using LightCalcs.Rendering;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI
 {
@@ -36,17 +37,17 @@ namespace LightCalcs.UI
             var test = new CardTest { Host = $"{Process.GetCurrentProcess().MainModule?.FileVersionInfo.ProductName} {Process.GetCurrentProcess().MainModule?.FileVersionInfo.ProductVersion}, LightCalcs build {typeof(CardTest).Module.ModuleVersionId.ToString("N").Substring(0, 8)}" };
             try
             {
-                VerdictText.Text = "Reading the graphics card…";
+                VerdictText.Text = UiText.T("Reading the graphics card…");
                 await Task.Run(() =>
                 {
                     try { test.WindowsCards.AddRange(Direct3DView.Cards()); }
                     catch (Exception e) { test.WindowsCards.Add("could not be read: " + e.Message.Trim()); }
                     test.View3D = Direct3DView.CardInUse() + Speeds();
                 });
-                await test.Run(CyclesRunner.Find(), cts.Token, s => Dispatcher.BeginInvoke(new Action(() => { if (_work == cts && !cts.IsCancellationRequested) VerdictText.Text = s; })));
+                await test.Run(CyclesRunner.Find(), cts.Token, s => Dispatcher.BeginInvoke(new Action(() => { if (_work == cts && !cts.IsCancellationRequested) VerdictText.Text = UiText.T(s); })));
                 string text = test.Text(DateTime.Now);
                 _work = null;                                    // no late progress over the result
-                VerdictText.Text = test.Verdict();
+                VerdictText.Text = UiText.T(test.Verdict());
                 LogBox.Text = text;
                 CopyButton.IsEnabled = true;
                 FileLogger.Log("Graphics card test: " + test.Verdict());
@@ -54,14 +55,14 @@ namespace LightCalcs.UI
                 File.WriteAllText(file, text, new UTF8Encoding(true));
                 _file = file;
                 FolderButton.IsEnabled = true;
-                PlaceText.Text = "Saved in your Documents: " + Path.GetFileName(file) + ". The log does not name you or this computer.";
+                PlaceText.Text = UiText.T("Saved in your Documents: " + Path.GetFileName(file) + ". The log does not name you or this computer.");
             }
             catch (OperationCanceledException) { }               // the window was closed
             catch (Exception e)
             {
                 FileLogger.Log($"Graphics card test: {e}");
-                if (LogBox.Text.Length == 0) VerdictText.Text = "The test failed: " + e.Message;
-                else PlaceText.Text = "The log could not be saved (" + e.Message + "). Use Copy log.";
+                if (LogBox.Text.Length == 0) VerdictText.Text = UiText.T("The test failed: " + e.Message);
+                else PlaceText.Text = UiText.T("The log could not be saved (" + e.Message + "). Use Copy log.");
             }
             _work = null;
             cts.Dispose();
@@ -83,15 +84,15 @@ namespace LightCalcs.UI
 
         void Copy_Click(object sender, RoutedEventArgs e)
         {
-            try { Clipboard.SetText(LogBox.Text); PlaceText.Text = "The log is on the clipboard."; }
-            catch (System.Runtime.InteropServices.ExternalException) { PlaceText.Text = "Another program holds the clipboard. Try again."; }
+            try { Clipboard.SetText(LogBox.Text); PlaceText.Text = UiText.T("The log is on the clipboard."); }
+            catch (System.Runtime.InteropServices.ExternalException) { PlaceText.Text = UiText.T("Another program holds the clipboard. Try again."); }
         }
 
         void Folder_Click(object sender, RoutedEventArgs e)
         {
             if (_file == null) return;
             try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{_file}\"") { UseShellExecute = true }); }
-            catch (Exception ex) { PlaceText.Text = "The folder could not be opened: " + ex.Message; }
+            catch (Exception ex) { PlaceText.Text = UiText.T("The folder could not be opened: " + ex.Message); }
         }
     }
 }

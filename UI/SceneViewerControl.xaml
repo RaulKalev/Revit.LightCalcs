@@ -1,6 +1,7 @@
 <UserControl x:Class="LightCalcs.UI.SceneViewerControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:LightCalcs.UI.Language"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:ui="clr-namespace:LightCalcs.UI"
              xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
@@ -23,7 +24,7 @@
 
         <skia:SKElement x:Name="SkCanvas"
                         Grid.Row="1"
-                        AutomationProperties.Name="3D view"
+                        AutomationProperties.Name="{t:T '3D view'}"
                         PaintSurface="OnPaintSurface"
                         MouseWheel="Canvas_MouseWheel"
                         MouseDown="Canvas_MouseDown"
@@ -41,75 +42,75 @@
                 Style="{DynamicResource Floating}">
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="OverviewBtn"
-                        AutomationProperties.Name="Overview"
+                        AutomationProperties.Name="{t:T 'Overview'}"
                         Click="Overview_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Overview: all rooms from above, at an angle">
+                        ToolTip="{t:T 'Overview: all rooms from above, at an angle'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="CubeOutline" />
                 </Button>
                 <Button x:Name="TopBtn"
-                        AutomationProperties.Name="From above"
+                        AutomationProperties.Name="{t:T 'From above'}"
                         Click="Top_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Straight from above">
+                        ToolTip="{t:T 'Straight from above'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="ArrowCollapseDown" />
                 </Button>
                 <Button x:Name="InsideBtn"
-                        AutomationProperties.Name="Inside a room"
+                        AutomationProperties.Name="{t:T 'Inside a room'}"
                         Click="Inside_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Stand in a room, again for the next room. Or double-click a floor to stand there">
+                        ToolTip="{t:T 'Stand in a room, again for the next room. Or double-click a floor to stand there'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="Human" />
                 </Button>
                 <Button x:Name="ColoursBtn"
-                        AutomationProperties.Name="False colours"
+                        AutomationProperties.Name="{t:T 'False colours'}"
                         Click="Colours_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="False colours: the illuminance on every surface">
+                        ToolTip="{t:T 'False colours: the illuminance on every surface'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="PaletteOutline" />
                 </Button>
                 <Button x:Name="SurfaceBtn"
-                        AutomationProperties.Name="Calculation surface"
+                        AutomationProperties.Name="{t:T 'Calculation surface'}"
                         Click="Surface_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="The calculation surface with its isolines, in the false colours">
+                        ToolTip="{t:T 'The calculation surface with its isolines, in the false colours'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="LayersOutline" />
                 </Button>
                 <Button x:Name="FurnitureBtn"
-                        AutomationProperties.Name="Furniture from the model"
+                        AutomationProperties.Name="{t:T 'Furniture from the model'}"
                         Click="Furniture_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Furniture, doors and windows from the Revit model. They are only shown and do not change the calculation. Switch off and on to read them again">
+                        ToolTip="{t:T 'Furniture, doors and windows from the Revit model. They are only shown and do not change the calculation. Switch off and on to read them again'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="SofaOutline" />
                 </Button>
                 <Button x:Name="PhotoBtn"
-                        AutomationProperties.Name="Photorealistic picture"
+                        AutomationProperties.Name="{t:T 'Photorealistic picture'}"
                         Click="Photo_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Photorealistic picture from here, with the model's materials and furniture">
+                        ToolTip="{t:T 'Photorealistic picture from here, with the model\'s materials and furniture'}">
                     <materialDesign:PackIcon x:Name="PhotoIcon" Width="16" Height="16" Kind="CameraOutline" />
                 </Button>
                 <Button x:Name="SaveBtn"
-                        AutomationProperties.Name="Save this view as a picture"
+                        AutomationProperties.Name="{t:T 'Save this view as a picture'}"
                         Click="Save_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Save this view as a PNG file">
+                        ToolTip="{t:T 'Save this view as a PNG file'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="ContentSaveOutline" />
                 </Button>
                 <Button x:Name="PictureBtn"
-                        AutomationProperties.Name="Add this view to the report"
+                        AutomationProperties.Name="{t:T 'Add this view to the report'}"
                         Click="Picture_Click"
                         Cursor="Arrow"
                         Style="{DynamicResource ViewerTool}"
-                        ToolTip="Add this view to the report's pictures">
+                        ToolTip="{t:T 'Add this view to the report\'s pictures'}">
                     <materialDesign:PackIcon Width="16" Height="16" Kind="ImagePlusOutline" />
                 </Button>
             </StackPanel>

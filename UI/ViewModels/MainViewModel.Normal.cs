@@ -5,6 +5,7 @@ using System.Linq;
 using LightCalcs.Domain;
 using LightCalcs.IO;
 using LightCalcs.Report;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -205,7 +206,7 @@ namespace LightCalcs.UI.ViewModels
             foreach (List<Vec2> outline in outlines)
             {
                 while (TaskAreas.Any(t => string.Equals(t.TaskName, "Task area " + n, StringComparison.OrdinalIgnoreCase))) n++;
-                TaskAreas.Add(new TaskAreaViewModel(new TaskArea { Name = "Task area " + n, Outline = outline }));
+                TaskAreas.Add(new TaskAreaViewModel(new TaskArea { Name = UiText.T("Task area {0}", n), Outline = outline }));
             }
             SelectedTaskArea = TaskAreas.Last();
             StoreTaskAreas();
@@ -296,7 +297,7 @@ namespace LightCalcs.UI.ViewModels
             }
             bool outdated = !current || !IsNormalLighting || _lastOutput.MaintenanceFactor != _maintenanceFactor ||
                             _errors.ContainsKey(nameof(MaintenanceFactorText)) || _normalTexts.Count > 0;
-            var t = new ReportText(ReportLanguage.English);
+            var t = UiText.ReportWords;
             List<RoomAssessment> rooms = _roomStatistics.Select(r => En12464.Assess(r, _lastOutput, _normal, outdated, t)).ToList();
             // The height follows a change after the delayed save, so it is compared here as well
             List<TaskAreaAssessment> tasks = En12464.TaskAreas(_lastOutput, _normal, null, !outdated, t)

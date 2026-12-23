@@ -18,6 +18,8 @@ using LightCalcs.IO;
 using LightCalcs.Rendering;
 using LightCalcs.Report;
 using LightCalcs.Visualization;
+using LightCalcs.UI.Language;
+using LightCalcs.UI.Shortcuts;
 
 namespace LightCalcs.UI
 {
@@ -278,7 +280,7 @@ namespace LightCalcs.UI
 
         void Say(string text)
         {
-            MessageText.Text = text ?? "";
+            MessageText.Text = UiText.T(text ?? "");
             MessageText.Visibility = MessageText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowCard();
         }
@@ -414,19 +416,22 @@ namespace LightCalcs.UI
             Moved();
         }
 
+        /// <summary>The keys that turn and zoom the view, as the user set them; the main window gives its own.</summary>
+        internal static ShortcutMap Shortcuts { get; set; } = new ShortcutMap();
+
         void Viewer_KeyDown(object sender, KeyEventArgs e)
         {
-            if (_scene == null || Keyboard.Modifiers != ModifierKeys.None) return;
+            if (_scene == null) return;
             const double step = 5;
-            switch (e.Key)
+            switch (Shortcuts.ActionOn(ShortcutKeys.Of(e), inScene: true))
             {
-                case Key.Left: _camera.Turn(_camera.IsInside ? step : -step, 0); break;
-                case Key.Right: _camera.Turn(_camera.IsInside ? -step : step, 0); break;
-                case Key.Up: _camera.Turn(0, _camera.IsInside ? step : -step); break;
-                case Key.Down: _camera.Turn(0, _camera.IsInside ? -step : step); break;
-                case Key.Add: case Key.OemPlus: _camera.Zoom(0.85); break;
-                case Key.Subtract: case Key.OemMinus: _camera.Zoom(1 / 0.85); break;
-                case Key.Home: LookAtWhole(Overview); e.Handled = true; return;
+                case "SceneLeft": _camera.Turn(_camera.IsInside ? step : -step, 0); break;
+                case "SceneRight": _camera.Turn(_camera.IsInside ? -step : step, 0); break;
+                case "SceneUp": _camera.Turn(0, _camera.IsInside ? step : -step); break;
+                case "SceneDown": _camera.Turn(0, _camera.IsInside ? -step : step); break;
+                case "SceneCloser": _camera.Zoom(0.85); break;
+                case "SceneFurther": _camera.Zoom(1 / 0.85); break;
+                case "SceneWhole": LookAtWhole(Overview); e.Handled = true; return;
                 default: return;
             }
             Moved();
@@ -454,14 +459,14 @@ namespace LightCalcs.UI
             {
                 string room = hit.Piece.Room >= 0 && hit.Piece.Room < _scene.Rooms.Count ? PlanFigureBuilder.RoomDisplayName(_scene.Rooms[hit.Piece.Room].Name) : "";
                 bool luminance = _shading == SceneShading.FalseColours && ScaleBar.IsLuminance;
-                text = $"{NameOf(hit.Piece.Part)}: {FalseColourScale.ThreeDigits(luminance ? hit.Lux * hit.Piece.Reflectance / Math.PI : hit.Lux)} {(luminance ? "cd/m²" : "lx")}" + (room.Length > 0 ? " · " + room : "");
+                text = $"{UiText.T(NameOf(hit.Piece.Part))}: {FalseColourScale.ThreeDigits(luminance ? hit.Lux * hit.Piece.Reflectance / Math.PI : hit.Lux)} {(luminance ? "cd/m²" : "lx")}" + (room.Length > 0 ? " · " + room : "");
             }
             Reading(text);
         }
 
         void Reading(string text)
         {
-            ReadingText.Text = text ?? "";
+            ReadingText.Text = UiText.T(text ?? "");
             ReadingFrame.Visibility = ReadingText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -486,8 +491,8 @@ namespace LightCalcs.UI
             PhotoBtn?.SetResourceReference(StyleProperty, _photo != null || _photoWork != null ? "ViewerTool.Active" : "ViewerTool");
             if (PhotoIcon != null) PhotoIcon.Kind = _photoWork != null ? MaterialDesignThemes.Wpf.PackIconKind.Close : MaterialDesignThemes.Wpf.PackIconKind.CameraOutline;
             if (PhotoBtn != null)
-                PhotoBtn.ToolTip = _photoWork != null ? "Stop making the picture" : _photo != null ? "Back to the 3D view"
-                    : "Photorealistic picture from here, with the model's materials and furniture";
+                PhotoBtn.ToolTip = UiText.T(_photoWork != null ? "Stop making the picture" : _photo != null ? "Back to the 3D view"
+                    : "Photorealistic picture from here, with the model's materials and furniture");
             FurnitureBtn?.SetResourceReference(StyleProperty, _withFurniture ? "ViewerTool.Active" : "ViewerTool");
             bool colours = _shading == SceneShading.FalseColours, surface = colours && _plane != null && !ScaleBar.IsLuminance;
             ColoursBtn?.SetResourceReference(StyleProperty, colours ? "ViewerTool.Active" : "ViewerTool");
@@ -662,7 +667,7 @@ namespace LightCalcs.UI
             try
             {
                 (byte[] png, _) = await TakePicture();       // before the dialog, so it is the view that was there
-                var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "PNG picture|*.png", FileName = name + ".png", AddExtension = true };
+                var dialog = new Microsoft.Win32.SaveFileDialog { Filter = UiText.T("PNG picture") + "|*.png", FileName = name + ".png", AddExtension = true };
                 if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
                 System.IO.File.WriteAllBytes(dialog.FileName, png);
                 Reading("Saved: " + dialog.FileName);

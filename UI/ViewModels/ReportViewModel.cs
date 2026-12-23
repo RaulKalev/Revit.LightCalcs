@@ -11,6 +11,7 @@ using LightCalcs.Domain;
 using LightCalcs.IO;
 using LightCalcs.Report;
 using LightCalcs.Report.Pdf;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -91,9 +92,8 @@ namespace LightCalcs.UI.ViewModels
         }
 
         public ReportAreaData Data { get; private set; }
-        private static readonly ReportText English = new ReportText(ReportLanguage.English);
         public string Id => Data.AreaId;
-        public string Name => Data.Label(English);
+        public string Name => Data.Label(UiText.ReportWords);
         public bool HasResults => Data.HasResults;
         public bool IsOutdated => Data.HasResults && Data.Status == AreaResultStatus.Outdated;
         public bool IsCurrent => Data.HasResults && Data.Status == AreaResultStatus.Current;

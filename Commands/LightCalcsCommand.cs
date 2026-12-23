@@ -41,16 +41,7 @@ namespace LightCalcs.Commands
                     return Result.Succeeded;
                 }
 
-                UIApplication uiApp = commandData.Application;
-
-                _window = new UI.MainWindow(uiApp);
-                IntPtr owner = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
-                new System.Windows.Interop.WindowInteropHelper(_window) { Owner = owner };
-
-                _window.Closed += (s, e) => { _window = null; AppDomain.CurrentDomain.SetData(OpenWindowKey, false); };
-                _window.Show();
-                AppDomain.CurrentDomain.SetData(OpenWindowKey, true);
-
+                Open(commandData.Application);
                 return Result.Succeeded;
             }
             catch (Exception ex)
@@ -58,6 +49,26 @@ namespace LightCalcs.Commands
                 message = ex.Message;
                 return Result.Failed;
             }
+        }
+
+        /// <summary>Opens the window. Runs in Revit's API context, which the window's external event needs.</summary>
+        private static void Open(UIApplication uiApp)
+        {
+            UI.MainWindow window = _window = new UI.MainWindow(uiApp);
+            IntPtr owner = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+            new System.Windows.Interop.WindowInteropHelper(window) { Owner = owner };
+
+            window.Closed += (s, e) => { _window = null; AppDomain.CurrentDomain.SetData(OpenWindowKey, false); };
+            window.Reopen = () =>
+            {
+                window.Close();
+                Open(uiApp);
+                // Not from here: the settings are a dialog, which would keep Revit in this event until it closes
+                UI.MainWindow made = _window;
+                made.Dispatcher.BeginInvoke(new Action(made.ShowSettings), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            };
+            window.Show();
+            AppDomain.CurrentDomain.SetData(OpenWindowKey, true);
         }
     }
 }

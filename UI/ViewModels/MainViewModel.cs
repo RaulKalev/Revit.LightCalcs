@@ -12,6 +12,7 @@ using LightCalcs.Domain;
 using LightCalcs.IO;
 using LightCalcs.Revit;
 using LightCalcs.Visualization;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -106,6 +107,13 @@ namespace LightCalcs.UI.ViewModels
             _closed = true;
             _layoutCancel?.Cancel();
             _saveTimer.Stop();
+        }
+
+        /// <summary>Runs <paramref name="reopen"/> in Revit's API context, after what waits there already.</summary>
+        public void ReopenWindow(Action reopen)
+        {
+            StatusMessage = "The window opens again in the new language as soon as Revit is ready.";
+            _dispatcher.Enqueue(_ => reopen());
         }
 
         /// <summary>Writes a pending change now (the window is closing).</summary>
@@ -350,7 +358,7 @@ namespace LightCalcs.UI.ViewModels
             SaveSettingsCore();
             var area = new AnalysisArea
             {
-                Name = _project.NextAreaName(),
+                Name = _project.NextAreaName(UiText.T("Area")),
                 LinkSelection = SelectedLink != null ? (LinkSelection)SelectedLink.Clone() : new LinkSelection(),
                 Settings = BuildAreaSettings(),
                 Mode = _mode,
@@ -368,7 +376,7 @@ namespace LightCalcs.UI.ViewModels
             if (_project == null || !CanEditAreas) return;
             SaveSettingsCore();
             AnalysisArea source = _project.ActiveArea;
-            AnalysisArea copy = source.CloneAsNew(source.Name + " (copy)");
+            AnalysisArea copy = source.CloneAsNew(UiText.T("{0} (copy)", source.Name));
             _project.Areas.Insert(_project.Areas.IndexOf(source) + 1, copy);
             SwitchArea(copy.Id);
             StatusMessage = $"Area '{source.Name}' duplicated.";
@@ -1224,7 +1232,7 @@ namespace LightCalcs.UI.ViewModels
                 pickedRefs = _uiApp.ActiveUIDocument.Selection.PickObjects(
                     Autodesk.Revit.UI.Selection.ObjectType.Element,
                     new DetailLineSelectionFilter(),
-                    "Select detail lines representing walls. Press Finish when done.");
+                    UiText.T("Select detail lines representing walls. Press Finish when done."));
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
@@ -1566,11 +1574,11 @@ namespace LightCalcs.UI.ViewModels
                     ? _uiApp.ActiveUIDocument.Selection.PickObjects(
                         Autodesk.Revit.UI.Selection.ObjectType.LinkedElement,
                         new LinkedCategorySelectionFilter(doc, pickCat),
-                        "Click luminaires in the linked models. Press Finish when done.")
+                        UiText.T("Click luminaires in the linked models. Press Finish when done."))
                     : _uiApp.ActiveUIDocument.Selection.PickObjects(
                         Autodesk.Revit.UI.Selection.ObjectType.Element,
                         new CategorySelectionFilter(pickCat),
-                        "Select luminaire elements in the model. Press Finish when done.");
+                        UiText.T("Select luminaire elements in the model. Press Finish when done."));
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {

@@ -2,6 +2,7 @@
     x:Class="LightCalcs.UI.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:t="clr-namespace:LightCalcs.UI.Language"
     xmlns:conv="clr-namespace:LightCalcs.UI.Converters"
     xmlns:domain="clr-namespace:LightCalcs.Domain"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
@@ -192,159 +193,126 @@
                             FontSize="{StaticResource FontSize.Caption}"
                             Foreground="{DynamicResource Text.Tertiary}"
                             Style="{StaticResource SidebarLabel}"
-                            Text="Lighting calculation" />
+                            Text="{t:T 'Lighting calculation'}" />
                     </StackPanel>
                 </StackPanel>
 
-                <!--  Footer: graphics card test, appearance toggle  -->
-                <StackPanel Margin="0,0,0,12" DockPanel.Dock="Bottom">
-                    <Button
-                        Height="32"
-                        Margin="8,0"
-                        Padding="10,0"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Left"
-                        AutomationProperties.Name="Graphics card test"
-                        Click="CardTest_Click"
-                        Style="{StaticResource Button.Plain}"
-                        ToolTip="Graphics card test: which card this computer has and whether the pictures really use it, with a log to send on">
-                        <StackPanel Orientation="Horizontal">
-                            <materialDesign:PackIcon
-                                Width="16"
-                                Height="16"
-                                VerticalAlignment="Center"
-                                Foreground="{DynamicResource Text.Secondary}"
-                                Kind="ExpansionCardVariant" />
-                            <TextBlock
-                                Foreground="{DynamicResource Text.Secondary}"
-                                Style="{StaticResource SidebarLabel}"
-                                Text="Graphics card test" />
-                        </StackPanel>
-                    </Button>
-                    <Button
-                        x:Name="ThemeButton"
-                        Height="32"
-                        Margin="8,0"
-                        Padding="10,0"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Left"
-                        AutomationProperties.Name="Switch between dark and light appearance"
-                        Click="ToggleTheme_Click"
-                        Style="{StaticResource Button.Plain}"
-                        ToolTip="Switch between dark and light appearance">
-                        <StackPanel Orientation="Horizontal">
-                            <materialDesign:PackIcon
-                                x:Name="ThemeIcon"
-                                Width="16"
-                                Height="16"
-                                VerticalAlignment="Center"
-                                Foreground="{DynamicResource Text.Secondary}"
-                                Kind="WeatherNight" />
-                            <TextBlock
-                                x:Name="ThemeText"
-                                Foreground="{DynamicResource Text.Secondary}"
-                                Style="{StaticResource SidebarLabel}"
-                                Text="Dark appearance" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
+                <!--  Footer: the user's settings (language, appearance, shortcuts, graphics card test)  -->
+                <Button
+                    x:Name="SettingsButton"
+                    Height="32"
+                    Margin="8,0,8,12"
+                    Padding="10,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    AutomationProperties.Name="{t:T 'Settings'}"
+                    Click="Settings_Click"
+                    DockPanel.Dock="Bottom"
+                    Style="{StaticResource Button.Plain}">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="16"
+                            Height="16"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Text.Secondary}"
+                            Kind="CogOutline" />
+                        <TextBlock
+                            Foreground="{DynamicResource Text.Secondary}"
+                            Style="{StaticResource SidebarLabel}"
+                            Text="{t:T 'Settings'}" />
+                    </StackPanel>
+                </Button>
 
                 <!--  Navigation: the workflow in order  -->
                 <StackPanel
                     Margin="0,-10,0,0"
-                    AutomationProperties.Name="Pages"
+                    AutomationProperties.Name="{t:T 'Pages'}"
                     KeyboardNavigation.DirectionalNavigation="Cycle"
                     KeyboardNavigation.TabNavigation="Once">
-                    <TextBlock Style="{StaticResource SidebarGroup}" Text="Set up" />
+                    <TextBlock Style="{StaticResource SidebarGroup}" Text="{t:T 'Set up'}" />
                     <RadioButton
                         x:Name="NavModel"
-                        AutomationProperties.Name="Model"
+                        AutomationProperties.Name="{t:T 'Model'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         IsChecked="True"
-                        Style="{StaticResource SidebarItem}"
-                        ToolTip="Linked model, room boundary and walls (Ctrl+1)">
+                        Style="{StaticResource SidebarItem}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="FloorPlan" Style="{StaticResource SidebarIcon}" />
-                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Model" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Model'}" />
                         </StackPanel>
                     </RadioButton>
                     <RadioButton
                         x:Name="NavLuminaires"
-                        AutomationProperties.Name="Luminaires"
+                        AutomationProperties.Name="{t:T 'Luminaires'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
-                        Style="{StaticResource SidebarItem}"
-                        ToolTip="Picked luminaires and their type settings (Ctrl+2)">
+                        Style="{StaticResource SidebarItem}">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <Border
                                     Style="{StaticResource Badge}"
-                                    ToolTip="Luminaire types found"
+                                    ToolTip="{t:T 'Luminaire types found'}"
                                     Visibility="{Binding LuminaireGroups.Count, Converter={StaticResource CountToVis}}">
                                     <TextBlock Text="{Binding LuminaireGroups.Count}" />
                                 </Border>
                             </Grid>
                             <StackPanel Orientation="Horizontal">
                                 <materialDesign:PackIcon Kind="CeilingLight" Style="{StaticResource SidebarIcon}" />
-                                <TextBlock Style="{StaticResource SidebarLabel}" Text="Luminaires" />
+                                <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Luminaires'}" />
                             </StackPanel>
                         </DockPanel>
                     </RadioButton>
                     <RadioButton
                         x:Name="NavZones"
-                        AutomationProperties.Name="Zones"
+                        AutomationProperties.Name="{t:T 'Zones'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
-                        Style="{StaticResource SidebarItem}"
-                        ToolTip="Escape routes, open areas and task areas (Ctrl+3)">
+                        Style="{StaticResource SidebarItem}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="ExitRun" Style="{StaticResource SidebarIcon}" />
-                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Zones" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Zones'}" />
                         </StackPanel>
                     </RadioButton>
                     <RadioButton
                         x:Name="NavGrid"
-                        AutomationProperties.Name="Grid"
+                        AutomationProperties.Name="{t:T 'Grid'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
-                        Style="{StaticResource SidebarItem}"
-                        ToolTip="Calculation grid and display settings (Ctrl+4)">
+                        Style="{StaticResource SidebarItem}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="TuneVariant" Style="{StaticResource SidebarIcon}" />
-                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Grid" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Grid'}" />
                         </StackPanel>
                     </RadioButton>
-                    <TextBlock Style="{StaticResource SidebarGroup}" Text="Calculation" />
+                    <TextBlock Style="{StaticResource SidebarGroup}" Text="{t:T 'Calculation'}" />
                     <RadioButton
                         x:Name="NavLayout"
-                        AutomationProperties.Name="Layout"
+                        AutomationProperties.Name="{t:T 'Layout'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
-                        Style="{StaticResource SidebarItem}"
-                        ToolTip="Find how many luminaires a room needs and place them (Ctrl+5)">
+                        Style="{StaticResource SidebarItem}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="ViewGridPlusOutline" Style="{StaticResource SidebarIcon}" />
-                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Layout" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Layout'}" />
                         </StackPanel>
                     </RadioButton>
                     <RadioButton
                         x:Name="NavRun"
-                        AutomationProperties.Name="Run"
+                        AutomationProperties.Name="{t:T 'Run'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
-                        Style="{StaticResource SidebarItem}"
-                        ToolTip="Run the calculation (Ctrl+6)">
+                        Style="{StaticResource SidebarItem}">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <Border
                                     Style="{StaticResource Badge.Accent}"
-                                    ToolTip="A calculation is running"
+                                    ToolTip="{t:T 'A calculation is running'}"
                                     Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="{Binding ProgressPercent}" />
                                 </Border>
                                 <!--  Things to check before running (hidden while a run is in progress)  -->
-                                <Border ToolTip="Things to check before you run: see the Run page">
+                                <Border ToolTip="{t:T 'Things to check before you run: see the Run page'}">
                                     <Border.Style>
                                         <Style BasedOn="{StaticResource Badge.Warning}" TargetType="{x:Type Border}">
                                             <Setter Property="Visibility" Value="{Binding PreflightIssueCount, Converter={StaticResource CountToVis}}" />
@@ -360,20 +328,19 @@
                             </Grid>
                             <StackPanel Orientation="Horizontal">
                                 <materialDesign:PackIcon Kind="PlayCircleOutline" Style="{StaticResource SidebarIcon}" />
-                                <TextBlock Style="{StaticResource SidebarLabel}" Text="Run" />
+                                <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Run'}" />
                             </StackPanel>
                         </DockPanel>
                     </RadioButton>
                     <RadioButton
                         x:Name="NavResults"
-                        AutomationProperties.Name="Results"
+                        AutomationProperties.Name="{t:T 'Results'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
-                        Style="{StaticResource SidebarItem}"
-                        ToolTip="Heatmaps, figures and the Revit view (Ctrl+7)">
+                        Style="{StaticResource SidebarItem}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="ChartBoxOutline" Style="{StaticResource SidebarIcon}" />
-                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Results" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Results'}" />
                         </StackPanel>
                     </RadioButton>
                 </StackPanel>
@@ -395,18 +362,18 @@
                     DockPanel.Dock="Right"
                     Orientation="Horizontal">
                     <Button
-                        AutomationProperties.Name="Minimize"
+                        AutomationProperties.Name="{t:T 'Minimize'}"
                         Click="Minimize_Click"
                         Style="{StaticResource CaptionButton}"
-                        ToolTip="Minimize">
+                        ToolTip="{t:T 'Minimize'}">
                         <materialDesign:PackIcon Width="14" Height="14" Kind="WindowMinimize" />
                     </Button>
                     <Button
                         x:Name="MaximizeButton"
-                        AutomationProperties.Name="Maximize"
+                        AutomationProperties.Name="{t:T 'Maximize'}"
                         Click="Maximize_Click"
                         Style="{StaticResource CaptionButton}"
-                        ToolTip="Maximize">
+                        ToolTip="{t:T 'Maximize'}">
                         <materialDesign:PackIcon
                             x:Name="MaximizeIcon"
                             Width="14"
@@ -414,10 +381,10 @@
                             Kind="WindowMaximize" />
                     </Button>
                     <Button
-                        AutomationProperties.Name="Close"
+                        AutomationProperties.Name="{t:T 'Close'}"
                         Click="Close_Click"
                         Style="{StaticResource CaptionCloseButton}"
-                        ToolTip="Close">
+                        ToolTip="{t:T 'Close'}">
                         <materialDesign:PackIcon Width="14" Height="14" Kind="WindowClose" />
                     </Button>
                 </StackPanel>
@@ -430,13 +397,13 @@
                         x:Name="PageTitleText"
                         VerticalAlignment="Center"
                         Style="{StaticResource Type.Title}"
-                        Text="Model" />
+                        Text="{t:T 'Model'}" />
                     <TextBlock
                         x:Name="PageSubtitleText"
                         Margin="12,3,0,0"
                         VerticalAlignment="Center"
                         Style="{StaticResource Type.Secondary}"
-                        Text="Linked model, room boundary and walls"
+                        Text="{t:T 'Linked model, room boundary and walls'}"
                         TextTrimming="CharacterEllipsis"
                         TextWrapping="NoWrap" />
                 </StackPanel>
@@ -467,36 +434,36 @@
                             DockPanel.Dock="Right"
                             Orientation="Horizontal">
                             <Button
-                                AutomationProperties.Name="New area"
+                                AutomationProperties.Name="{t:T 'New area'}"
                                 Click="AddArea_Click"
                                 IsEnabled="{Binding CanEditAreas}"
                                 Style="{StaticResource Button.Icon}"
-                                ToolTip="New area: another room or floor of this project, with its own boundary, luminaires and results">
+                                ToolTip="{t:T 'New area: another room or floor of this project, with its own boundary, luminaires and results'}">
                                 <materialDesign:PackIcon Width="18" Height="18" Kind="Plus" />
                             </Button>
                             <Button
-                                AutomationProperties.Name="Duplicate area"
+                                AutomationProperties.Name="{t:T 'Duplicate area'}"
                                 Click="DuplicateArea_Click"
                                 IsEnabled="{Binding CanEditAreas}"
                                 Style="{StaticResource Button.Icon}"
-                                ToolTip="Duplicate this area (layout, luminaires and settings)">
+                                ToolTip="{t:T 'Duplicate this area (layout, luminaires and settings)'}">
                                 <materialDesign:PackIcon Width="16" Height="16" Kind="ContentCopy" />
                             </Button>
                             <Button
-                                AutomationProperties.Name="Rename area"
+                                AutomationProperties.Name="{t:T 'Rename area'}"
                                 Click="RenameArea_Click"
                                 IsEnabled="{Binding CanEditAreas}"
                                 Style="{StaticResource Button.Icon}"
-                                ToolTip="Rename this area">
+                                ToolTip="{t:T 'Rename this area'}">
                                 <materialDesign:PackIcon Width="16" Height="16" Kind="PencilOutline" />
                             </Button>
                             <Button
-                                AutomationProperties.Name="Delete area"
+                                AutomationProperties.Name="{t:T 'Delete area'}"
                                 Click="DeleteArea_Click"
                                 Foreground="{DynamicResource Status.Error}"
                                 IsEnabled="{Binding CanDeleteArea}"
                                 Style="{StaticResource Button.Icon}"
-                                ToolTip="Delete this area (Undo brings it back)">
+                                ToolTip="{t:T 'Delete this area (Undo brings it back)'}">
                                 <materialDesign:PackIcon Width="16" Height="16" Kind="TrashCanOutline" />
                             </Button>
                         </StackPanel>
@@ -505,16 +472,16 @@
                             VerticalAlignment="Center"
                             DockPanel.Dock="Left"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="Area" />
+                            Text="{t:T 'Area'}" />
                         <Grid>
                             <ComboBox
                                 x:Name="AreaCombo"
-                                AutomationProperties.Name="Area"
+                                AutomationProperties.Name="{t:T 'Area'}"
                                 IsEnabled="{Binding CanEditAreas}"
                                 ItemsSource="{Binding Areas}"
                                 SelectedItem="{Binding SelectedAreaItem}"
                                 Style="{StaticResource Input.Combo}"
-                                ToolTip="The area the pages edit and the plan shows">
+                                ToolTip="{t:T 'The area the pages edit and the plan shows'}">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
                                         <DockPanel>
@@ -538,7 +505,7 @@
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Center"
                                                 Style="{StaticResource Type.Caption}"
-                                                Text="{Binding StatusText}"
+                                                Text="{Binding StatusText, Converter={StaticResource Tr}}"
                                                 TextTrimming="CharacterEllipsis"
                                                 TextWrapping="NoWrap" />
                                         </DockPanel>
@@ -560,7 +527,7 @@
                             </ComboBox>
                             <TextBox
                                 x:Name="AreaNameBox"
-                                AutomationProperties.Name="Area name"
+                                AutomationProperties.Name="{t:T 'Area name'}"
                                 KeyDown="AreaNameBox_KeyDown"
                                 LostKeyboardFocus="AreaNameBox_LostKeyboardFocus"
                                 Style="{StaticResource Input.Text}"
@@ -579,34 +546,34 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="Choose the rooms to calculate. The plan on the right follows every change." />
+                            Text="{t:T 'Choose the rooms to calculate. The plan on the right follows every change.'}" />
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Linked model" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Linked model'}" />
                         <Border Padding="0,6" Style="{StaticResource Card}">
                             <StackPanel>
                                 <DockPanel Margin="14,0,8,4">
                                     <Button
                                         Height="28"
-                                        AutomationProperties.Name="Refresh linked models"
+                                        AutomationProperties.Name="{t:T 'Refresh linked models'}"
                                         Click="RefreshLinks_Click"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Button.Plain}"
-                                        ToolTip="Read the list of linked models again">
+                                        ToolTip="{t:T 'Read the list of linked models again'}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Refresh" />
+                                            <TextBlock Text="{t:T 'Refresh'}" />
                                         </StackPanel>
                                     </Button>
                                     <TextBlock
                                         VerticalAlignment="Center"
                                         Style="{StaticResource Type.Secondary}"
-                                        Text="Models linked into this project" />
+                                        Text="{t:T 'Models linked into this project'}" />
                                 </DockPanel>
                                 <ListBox
                                     x:Name="LinksListBox"
                                     MaxHeight="168"
                                     Margin="2,0"
-                                    AutomationProperties.Name="Linked models"
+                                    AutomationProperties.Name="{t:T 'Linked models'}"
                                     ItemsSource="{Binding AvailableLinks}"
                                     SelectedItem="{Binding SelectedLink}"
                                     Style="{StaticResource MasterList}">
@@ -622,9 +589,9 @@
                                                         BorderThickness="1"
                                                         CornerRadius="{StaticResource Radius.Small}"
                                                         DockPanel.Dock="Right"
-                                                        ToolTip="IFC link: walls are rebuilt from its shapes (experimental)"
+                                                        ToolTip="{t:T 'IFC link: walls are rebuilt from its shapes (experimental)'}"
                                                         Visibility="{Binding KindLabel, Converter={StaticResource NotEmptyToVis}}">
-                                                        <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding KindLabel}" />
+                                                        <TextBlock Style="{StaticResource Type.Caption}" Text="{Binding KindLabel, Converter={StaticResource Tr}}" />
                                                     </Border>
                                                     <TextBlock Text="{Binding LinkName}" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
@@ -642,61 +609,61 @@
                                 <TextBlock
                                     Margin="14,6,14,8"
                                     Style="{StaticResource Type.Caption}"
-                                    Text="No linked models found. Link the architectural model in Revit, then press Refresh."
+                                    Text="{t:T 'No linked models found. Link the architectural model in Revit, then press Refresh.'}"
                                     Visibility="{Binding AvailableLinks.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}" />
                                 <!--  IFC link (experimental): where the exact wall lines come from  -->
                                 <StackPanel Margin="14,6,8,8" Visibility="{Binding SelectedLinkIsIfc, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
                                         Style="{StaticResource Type.Secondary}"
-                                        Text="IFC link (experimental). Detect walls rebuilds its walls from their shapes, and reads the original .ifc for exact wall lines and thicknesses."
+                                        Text="{t:T 'IFC link (experimental). Detect walls rebuilds its walls from their shapes, and reads the original .ifc for exact wall lines and thicknesses.'}"
                                         TextWrapping="Wrap" />
                                     <DockPanel Margin="0,6,0,0">
                                         <Button
                                             Height="28"
                                             Margin="8,0,0,0"
-                                            AutomationProperties.Name="Use the IFC file next to the link"
+                                            AutomationProperties.Name="{t:T 'Use the IFC file next to the link'}"
                                             Click="ClearIfcFile_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain}"
-                                            ToolTip="Go back to the .ifc file next to the linked model"
+                                            ToolTip="{t:T 'Go back to the .ifc file next to the linked model'}"
                                             Visibility="{Binding IfcFileOverride, Converter={StaticResource NotEmptyToVis}}">
                                             Automatic
                                         </Button>
                                         <Button
                                             Height="28"
                                             Margin="8,0,0,0"
-                                            AutomationProperties.Name="Choose the original IFC file"
+                                            AutomationProperties.Name="{t:T 'Choose the original IFC file'}"
                                             Click="BrowseIfc_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain}"
-                                            ToolTip="Choose the .ifc file this link was made from">
+                                            ToolTip="{t:T 'Choose the .ifc file this link was made from'}">
                                             <StackPanel Orientation="Horizontal">
                                                 <materialDesign:PackIcon Kind="FolderOpenOutline" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Choose file" />
+                                                <TextBlock Text="{t:T 'Choose file'}" />
                                             </StackPanel>
                                         </Button>
                                         <TextBlock
                                             VerticalAlignment="Center"
                                             Style="{StaticResource Type.Caption}"
-                                            Text="{Binding IfcFileStatus}"
+                                            Text="{Binding IfcFileStatus, Converter={StaticResource Tr}}"
                                             TextWrapping="Wrap" />
                                     </DockPanel>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Room boundary" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Room boundary'}" />
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Type.Secondary}" Text="Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room. Each wall type or line style can be set below. After changing the model, press Refresh." />
+                                <TextBlock Style="{StaticResource Type.Secondary}" Text="{t:T 'Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room. Each wall type or line style can be set below. After changing the model, press Refresh.'}" />
                                 <DockPanel Margin="0,12,0,0">
                                     <Button
                                         Height="28"
-                                        AutomationProperties.Name="Clear walls"
+                                        AutomationProperties.Name="{t:T 'Clear walls'}"
                                         Click="ClearWalls_Click"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Button.Plain.Destructive}"
-                                        ToolTip="Remove the current wall selection so you can pick new lines">
+                                        ToolTip="{t:T 'Remove the current wall selection so you can pick new lines'}">
                                         Clear
                                     </Button>
                                     <WrapPanel>
@@ -705,42 +672,42 @@
                                             Click="ReadRooms_Click"
                                             IsEnabled="{Binding CanEditAreas}"
                                             Style="{StaticResource Button.Primary}"
-                                            ToolTip="List the Revit Rooms on the floor of the active plan">
+                                            ToolTip="{t:T 'List the Revit Rooms on the floor of the active plan'}">
                                             <StackPanel Orientation="Horizontal">
                                                 <materialDesign:PackIcon Kind="FloorPlan" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Read rooms" />
+                                                <TextBlock Text="{t:T 'Read rooms'}" />
                                             </StackPanel>
                                         </Button>
                                         <Button
                                             Margin="0,0,8,8"
                                             Click="SelectBoundary_Click"
                                             Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Pick the boundary lines in the Revit view (this window hides while you pick)">
+                                            ToolTip="{t:T 'Pick the boundary lines in the Revit view (this window hides while you pick)'}">
                                             <StackPanel Orientation="Horizontal">
                                                 <materialDesign:PackIcon Kind="CursorDefaultClickOutline" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Select boundary" />
+                                                <TextBlock Text="{t:T 'Select boundary'}" />
                                             </StackPanel>
                                         </Button>
                                         <Button
                                             Margin="0,0,8,8"
                                             Click="AutoDetectWalls_Click"
                                             Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Read the Revit walls of the host and linked model and estimate their types">
+                                            ToolTip="{t:T 'Read the Revit walls of the host and linked model and estimate their types'}">
                                             <StackPanel Orientation="Horizontal">
                                                 <materialDesign:PackIcon Kind="AutoFix" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Detect walls" />
+                                                <TextBlock Text="{t:T 'Detect walls'}" />
                                             </StackPanel>
                                         </Button>
                                         <Button
                                             Margin="0,0,0,8"
-                                            AutomationProperties.Name="Refresh boundary and walls from the model"
+                                            AutomationProperties.Name="{t:T 'Refresh boundary and walls from the model'}"
                                             Click="RefreshLayout_Click"
                                             IsEnabled="{Binding CanRefreshLayout}"
                                             Style="{StaticResource Button.Secondary}"
-                                            ToolTip="Read the same rooms or boundary lines and walls again after you change them in Revit. Wall types and heights are kept">
+                                            ToolTip="{t:T 'Read the same rooms or boundary lines and walls again after you change them in Revit. Wall types and heights are kept'}">
                                             <StackPanel Orientation="Horizontal">
                                                 <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
-                                                <TextBlock Text="Refresh" />
+                                                <TextBlock Text="{t:T 'Refresh'}" />
                                             </StackPanel>
                                         </Button>
                                     </WrapPanel>
@@ -751,11 +718,11 @@
                                         <Button
                                             Height="28"
                                             Margin="8,0,0,0"
-                                            AutomationProperties.Name="Tick or untick all listed rooms"
+                                            AutomationProperties.Name="{t:T 'Tick or untick all listed rooms'}"
                                             Click="UseAllRooms_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain}"
-                                            ToolTip="Tick every room in the list, or untick them when all are ticked">
+                                            ToolTip="{t:T 'Tick every room in the list, or untick them when all are ticked'}">
                                             All
                                         </Button>
                                         <TextBlock
@@ -763,22 +730,22 @@
                                             VerticalAlignment="Center"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Type.Secondary}"
-                                            Text="{Binding RoomsSummary}"
+                                            Text="{Binding RoomsSummary, Converter={StaticResource Tr}}"
                                             TextWrapping="NoWrap" />
                                         <TextBlock
                                             Margin="0,0,8,0"
                                             VerticalAlignment="Center"
                                             Style="{StaticResource Type.Secondary}"
-                                            Text="Find" />
+                                            Text="{t:T 'Find'}" />
                                         <TextBox
-                                            AutomationProperties.Name="Find a room by number or name"
+                                            AutomationProperties.Name="{t:T 'Find a room by number or name'}"
                                             Style="{StaticResource Input.Text}"
                                             Text="{Binding RoomFilter, UpdateSourceTrigger=PropertyChanged}"
-                                            ToolTip="Part of the room's number or name" />
+                                            ToolTip="{t:T 'Part of the room\'s number or name'}" />
                                     </DockPanel>
                                     <ListBox
                                         MaxHeight="240"
-                                        AutomationProperties.Name="Rooms"
+                                        AutomationProperties.Name="{t:T 'Rooms'}"
                                         ItemsSource="{Binding VisibleRooms}"
                                         Style="{StaticResource MasterList}">
                                         <ListBox.ItemTemplate>
@@ -810,14 +777,14 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Walls" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Walls'}" />
                         <Border
                             Height="280"
                             Padding="0,4"
                             Style="{StaticResource Surface}">
                             <Grid>
                                 <DataGrid
-                                    AutomationProperties.Name="Walls"
+                                    AutomationProperties.Name="{t:T 'Walls'}"
                                     ItemsSource="{Binding WallLineGroups}"
                                     Style="{StaticResource DataGrid.Edit}"
                                     Visibility="{Binding WallLineGroups.Count, Converter={StaticResource CountToVis}}">
@@ -826,19 +793,19 @@
                                             Width="150"
                                             Binding="{Binding LineStyleName}"
                                             ElementStyle="{StaticResource Grid.EditableText}"
-                                            Header="Line style"
+                                            Header="{t:T 'Line style'}"
                                             IsReadOnly="True" />
                                         <DataGridTextColumn
                                             Width="72"
                                             Binding="{Binding SegmentCount}"
                                             ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                            Header="Segments"
+                                            Header="{t:T 'Segments'}"
                                             IsReadOnly="True" />
                                         <DataGridTextColumn
                                             Width="70"
                                             Binding="{Binding TotalLength}"
                                             ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                            Header="Length"
+                                            Header="{t:T 'Length'}"
                                             IsReadOnly="True" />
                                         <DataGridTextColumn
                                             Width="80"
@@ -846,18 +813,23 @@
                                             EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                             ElementStyle="{StaticResource Grid.EditableText}">
                                             <DataGridTextColumn.Header>
-                                                <TextBlock Text="Height (m)" ToolTip="Wall height. 0 = full height (floor to ceiling). Use for screens and low partitions." />
+                                                <TextBlock Text="{t:T 'Height (m)'}" ToolTip="{t:T 'Wall height. 0 = full height (floor to ceiling). Use for screens and low partitions.'}" />
                                             </DataGridTextColumn.Header>
                                         </DataGridTextColumn>
-                                        <DataGridTemplateColumn Width="260" Header="Wall type">
+                                        <DataGridTemplateColumn Width="260" Header="{t:T 'Wall type'}">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <ComboBox
-                                                        AutomationProperties.Name="Wall type"
-                                                        DisplayMemberPath="DisplayName"
+                                                        AutomationProperties.Name="{t:T 'Wall type'}"
                                                         ItemsSource="{Binding AvailableWallTypes}"
                                                         SelectedItem="{Binding WallType, UpdateSourceTrigger=PropertyChanged}"
-                                                        Style="{StaticResource Input.Combo.Cell}" />
+                                                        Style="{StaticResource Input.Combo.Cell}">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding DisplayName, Converter={StaticResource Tr}}" />
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
@@ -873,17 +845,17 @@
                                     <TextBlock
                                         HorizontalAlignment="Center"
                                         Style="{StaticResource Type.Heading}"
-                                        Text="No walls yet" />
+                                        Text="{t:T 'No walls yet'}" />
                                     <TextBlock
                                         Margin="0,4,0,0"
                                         Style="{StaticResource Type.Secondary}"
-                                        Text="Tick a room, select its boundary, or detect the walls from the model."
+                                        Text="{t:T 'Tick a room, select its boundary, or detect the walls from the model.'}"
                                         TextAlignment="Center" />
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Areas in the Revit model" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Areas in the Revit model'}" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
                             <DockPanel Style="{StaticResource SettingRow}">
                                 <StackPanel
@@ -895,24 +867,24 @@
                                         Click="LoadAreasFromModel_Click"
                                         IsEnabled="{Binding CanEditAreas}"
                                         Style="{StaticResource Button.Plain}"
-                                        ToolTip="Replace this project's areas with the ones stored in the model (Undo brings these back)">
+                                        ToolTip="{t:T 'Replace this project\'s areas with the ones stored in the model (Undo brings these back)'}">
                                         Load from model
                                     </Button>
                                     <Button
                                         Click="StoreAreasInModel_Click"
                                         Style="{StaticResource Button.Secondary}"
-                                        ToolTip="Store a copy of every area and the report settings in the model">
+                                        ToolTip="{t:T 'Store a copy of every area and the report settings in the model'}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="DatabaseExportOutline" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Store in model" />
+                                            <TextBlock Text="{t:T 'Store in model'}" />
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Share the areas" />
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Share the areas'}" />
                                     <TextBlock
                                         Style="{StaticResource Type.RowHint}"
-                                        Text="Colleagues who open this model can load them. Results stay on each computer."
+                                        Text="{t:T 'Colleagues who open this model can load them. Results stay on each computer.'}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
@@ -936,11 +908,11 @@
                     <DockPanel Margin="0,0,0,12">
                         <Button
                             Height="28"
-                            AutomationProperties.Name="Clear luminaires"
+                            AutomationProperties.Name="{t:T 'Clear luminaires'}"
                             Click="ClearPickedLuminaires_Click"
                             DockPanel.Dock="Right"
                             Style="{StaticResource Button.Plain.Destructive}"
-                            ToolTip="Remove all luminaires from the list (you can undo this)">
+                            ToolTip="{t:T 'Remove all luminaires from the list (you can undo this)'}">
                             Clear
                         </Button>
                         <WrapPanel>
@@ -948,28 +920,28 @@
                                 Margin="0,0,8,0"
                                 Click="PickLuminaire_Click"
                                 Style="{StaticResource Button.Primary}"
-                                ToolTip="Pick luminaire families in the Revit view (this window hides while you pick)">
+                                ToolTip="{t:T 'Pick luminaire families in the Revit view (this window hides while you pick)'}">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="CursorDefaultClickOutline" Style="{StaticResource ButtonIconLabel}" />
-                                    <TextBlock Text="Pick luminaires" />
+                                    <TextBlock Text="{t:T 'Pick luminaires'}" />
                                 </StackPanel>
                             </Button>
                             <Button
                                 Margin="0,0,8,0"
                                 Click="PickLinkedLuminaire_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Click luminaires in linked Revit models one by one (this window hides while you pick). For the luminaires of whole rooms, tick the model below instead">
+                                ToolTip="{t:T 'Click luminaires in linked Revit models one by one (this window hides while you pick). For the luminaires of whole rooms, tick the model below instead'}">
                                 Pick in links
                             </Button>
                             <Button
-                                AutomationProperties.Name="Refresh luminaires from the model"
+                                AutomationProperties.Name="{t:T 'Refresh luminaires from the model'}"
                                 Click="RefreshLuminaires_Click"
                                 IsEnabled="{Binding CanRefreshLuminaires}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Read the luminaires again after you move or change them in Revit, with the ones placed in the ticked rooms since. Type settings and rotations are kept">
+                                ToolTip="{t:T 'Read the luminaires again after you move or change them in Revit, with the ones placed in the ticked rooms since. Type settings and rotations are kept'}">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
-                                    <TextBlock Text="Refresh" />
+                                    <TextBlock Text="{t:T 'Refresh'}" />
                                 </StackPanel>
                             </Button>
                         </WrapPanel>
@@ -986,16 +958,21 @@
                                     x:Name="CategoryCombo"
                                     Width="220"
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="Luminaire category"
-                                    DisplayMemberPath="Label"
+                                    AutomationProperties.Name="{t:T 'Luminaire category'}"
                                     DockPanel.Dock="Right"
                                     ItemsSource="{Binding LuminaireCategoryOptions}"
                                     SelectedValue="{Binding LuminaireCategoryName}"
                                     SelectedValuePath="Key"
-                                    Style="{StaticResource Input.Combo}" />
+                                    Style="{StaticResource Input.Combo}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Label, Converter={StaticResource Tr}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                                 <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Luminaire category" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding PickedLuminaireSummary}" />
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Luminaire category'}" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding PickedLuminaireSummary, Converter={StaticResource Tr}}" />
                                 </StackPanel>
                             </DockPanel>
 
@@ -1003,11 +980,11 @@
                             <StackPanel
                                 Margin="12,4,12,8"
                                 Visibility="{Binding HasLuminaireLinks, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Luminaires from linked models" />
-                                <TextBlock Style="{StaticResource Type.RowHint}" Text="Tick a model to add its luminaires in the rooms. A luminaire that is in both models would count twice" />
+                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Luminaires from linked models'}" />
+                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Tick a model to add its luminaires in the rooms. A luminaire that is in both models would count twice'}" />
                                 <ItemsControl
                                     Margin="0,4,0,0"
-                                    AutomationProperties.Name="Luminaires from linked models"
+                                    AutomationProperties.Name="{t:T 'Luminaires from linked models'}"
                                     Focusable="False"
                                     ItemsSource="{Binding LuminaireLinks}">
                                     <ItemsControl.ItemTemplate>
@@ -1018,7 +995,7 @@
                                                     VerticalAlignment="Center"
                                                     DockPanel.Dock="Right"
                                                     Style="{StaticResource Type.Secondary}"
-                                                    Text="{Binding CountText}"
+                                                    Text="{Binding CountText, Converter={StaticResource Tr}}"
                                                     TextWrapping="NoWrap" />
                                                 <CheckBox
                                                     AutomationProperties.Name="{Binding Name}"
@@ -1040,22 +1017,22 @@
                         Style="{StaticResource Surface}">
                         <Grid>
                             <DataGrid
-                                AutomationProperties.Name="Luminaires"
+                                AutomationProperties.Name="{t:T 'Luminaires'}"
                                 ItemsSource="{Binding LuminaireGroups}"
                                 SelectedItem="{Binding SelectedLuminaireGroup}"
                                 Style="{StaticResource DataGrid.Edit}"
                                 Visibility="{Binding LuminaireGroups.Count, Converter={StaticResource CountToVis}}">
                                 <DataGrid.Columns>
-                                    <DataGridTemplateColumn Width="48" Header="Use">
+                                    <DataGridTemplateColumn Width="48" Header="{t:T 'Use'}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <CheckBox
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Center"
-                                                    AutomationProperties.Name="Use this type in the calculation"
+                                                    AutomationProperties.Name="{t:T 'Use this type in the calculation'}"
                                                     IsChecked="{Binding IsUsed, UpdateSourceTrigger=PropertyChanged}"
                                                     Style="{StaticResource Input.Check}"
-                                                    ToolTip="Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting. Emergency and normal lighting (Grid page) each have their own ticks" />
+                                                    ToolTip="{t:T 'Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting. Emergency and normal lighting (Grid page) each have their own ticks'}" />
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
@@ -1063,23 +1040,23 @@
                                         Width="160"
                                         Binding="{Binding FamilyName}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
-                                        Header="Family"
+                                        Header="{t:T 'Family'}"
                                         IsReadOnly="True" />
                                     <DataGridTextColumn
                                         Width="130"
                                         Binding="{Binding TypeName}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                        Header="Type"
+                                        Header="{t:T 'Type'}"
                                         IsReadOnly="True" />
-                                    <DataGridTemplateColumn Width="200" Header="Light file (IES, LDT)">
+                                    <DataGridTemplateColumn Width="200" Header="{t:T 'Light file (IES, LDT)'}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Button
-                                                    AutomationProperties.Name="Light distribution file"
+                                                    AutomationProperties.Name="{t:T 'Light distribution file'}"
                                                     Click="ChoosePhotometry_Click"
                                                     HorizontalContentAlignment="Left"
                                                     Style="{StaticResource Button.Plain}"
-                                                    ToolTip="{Binding PhotometryToolTip}">
+                                                    ToolTip="{Binding PhotometryToolTip, Converter={StaticResource Tr}}">
                                                     <DockPanel>
                                                         <materialDesign:PackIcon
                                                             Width="16"
@@ -1092,7 +1069,7 @@
                                                             Visibility="{Binding PhotometryProblem, Converter={StaticResource NotEmptyToVis}}" />
                                                         <TextBlock
                                                             VerticalAlignment="Center"
-                                                            Text="{Binding PhotometryLabel}"
+                                                            Text="{Binding PhotometryLabel, Converter={StaticResource Tr}}"
                                                             TextTrimming="CharacterEllipsis" />
                                                     </DockPanel>
                                                 </Button>
@@ -1103,36 +1080,36 @@
                                         Width="56"
                                         Binding="{Binding Count}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                        Header="Count"
+                                        Header="{t:T 'Count'}"
                                         IsReadOnly="True" />
                                     <DataGridTextColumn
                                         Width="90"
                                         Binding="{Binding LevelName}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                        Header="Level"
+                                        Header="{t:T 'Level'}"
                                         IsReadOnly="True" />
-                                    <DataGridTemplateColumn Width="90" Header="Light turn">
+                                    <DataGridTemplateColumn Width="90" Header="{t:T 'Light turn'}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <ComboBox
-                                                    AutomationProperties.Name="Turn of the light distribution in degrees"
+                                                    AutomationProperties.Name="{t:T 'Turn of the light distribution in degrees'}"
                                                     ItemStringFormat="{}{0}°"
                                                     ItemsSource="{Binding AvailableTurns}"
                                                     SelectedItem="{Binding PhotometryTurnDeg, UpdateSourceTrigger=PropertyChanged}"
                                                     Style="{StaticResource Input.Combo.Cell}"
-                                                    ToolTip="Turns the light counter-clockwise. At 0°, C0 of an LDT file points to the family's right and the luminaire's length runs front to back." />
+                                                    ToolTip="{t:T 'Turns the light counter-clockwise. At 0°, C0 of an LDT file points to the family\'s right and the luminaire\'s length runs front to back.'}" />
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Width="140" Header="Mounting">
+                                    <DataGridTemplateColumn Width="140" Header="{t:T 'Mounting'}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <ComboBox
-                                                    AutomationProperties.Name="Mounting"
+                                                    AutomationProperties.Name="{t:T 'Mounting'}"
                                                     ItemsSource="{Binding AvailableMountings}"
                                                     SelectedItem="{Binding Mounting, UpdateSourceTrigger=PropertyChanged}"
                                                     Style="{StaticResource Input.Combo.Cell}"
-                                                    ToolTip="Ceiling: faces straight down. Wall: faces horizontally; drag in the plan viewer to rotate it.">
+                                                    ToolTip="{t:T 'Ceiling: faces straight down. Wall: faces horizontally; drag in the plan viewer to rotate it.'}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
                                                             <TextBlock VerticalAlignment="Center" Text="{Binding Converter={StaticResource MountingDisplayName}}" />
@@ -1154,11 +1131,11 @@
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     Style="{StaticResource Type.Heading}"
-                                    Text="No luminaires yet" />
+                                    Text="{t:T 'No luminaires yet'}" />
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="Tick the rooms on the Model page and their luminaires come here, or pick luminaires in the model. Luminaires of the same family and type share one row."
+                                    Text="{t:T 'Tick the rooms on the Model page and their luminaires come here, or pick luminaires in the model. Luminaires of the same family and type share one row.'}"
                                     TextAlignment="Center" />
                             </StackPanel>
                         </Grid>
@@ -1179,12 +1156,12 @@
                     <DockPanel Margin="0,0,0,12" Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
                         <Button
                             Height="28"
-                            AutomationProperties.Name="Remove the selected zone"
+                            AutomationProperties.Name="{t:T 'Remove the selected zone'}"
                             Click="DeleteZone_Click"
                             DockPanel.Dock="Right"
                             IsEnabled="{Binding HasSelectedZone}"
                             Style="{StaticResource Button.Plain.Destructive}"
-                            ToolTip="Remove the selected route or area (you can undo this)">
+                            ToolTip="{t:T 'Remove the selected route or area (you can undo this)'}">
                             Remove
                         </Button>
                         <WrapPanel>
@@ -1192,38 +1169,38 @@
                                 Margin="0,0,8,4"
                                 Click="AddEscapeRoute_Click"
                                 Style="{StaticResource Button.Primary}"
-                                ToolTip="Pick the detail lines along the middle of the route in the Revit view (this window hides while you pick)">
+                                ToolTip="{t:T 'Pick the detail lines along the middle of the route in the Revit view (this window hides while you pick)'}">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="ExitRun" Style="{StaticResource ButtonIconLabel}" />
-                                    <TextBlock Text="Pick route" />
+                                    <TextBlock Text="{t:T 'Pick route'}" />
                                 </StackPanel>
                             </Button>
                             <Button
                                 Margin="0,0,8,4"
                                 Click="AddOpenArea_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Judge the whole room, or each ticked room, as an open (anti-panic) area">
+                                ToolTip="{t:T 'Judge the whole room, or each ticked room, as an open (anti-panic) area'}">
                                 Room as open area
                             </Button>
                             <Button
                                 Margin="0,0,8,4"
                                 Click="AddOpenAreaLines_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Pick the detail lines around an open (anti-panic) area in the Revit view">
+                                ToolTip="{t:T 'Pick the detail lines around an open (anti-panic) area in the Revit view'}">
                                 Pick open area
                             </Button>
                             <Button
                                 Margin="0,0,8,4"
                                 Click="AddPlaces_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Click exits, stairs, turns and crossings in a Revit floor plan. Each needs a luminaire within 2 m and 1 lx on the floor (EN 1838, 4.2)">
+                                ToolTip="{t:T 'Click exits, stairs, turns and crossings in a Revit floor plan. Each needs a luminaire within 2 m and 1 lx on the floor (EN 1838, 4.2)'}">
                                 Pick exits and turns
                             </Button>
                             <Button
                                 Margin="0,0,0,4"
                                 Click="AddEquipment_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Click first aid, fire-fighting equipment or a call point in a Revit floor plan, then a point in front of it. It needs 5 lx on its vertical surface (EN 1838, 4.2)">
+                                ToolTip="{t:T 'Click first aid, fire-fighting equipment or a call point in a Revit floor plan, then a point in front of it. It needs 5 lx on its vertical surface (EN 1838, 4.2)'}">
                                 Pick equipment
                             </Button>
                         </WrapPanel>
@@ -1238,17 +1215,17 @@
                             <TextBox
                                 x:Name="MaintenanceFactorBox"
                                 VerticalAlignment="Center"
-                                AutomationProperties.Name="Maintenance factor"
+                                AutomationProperties.Name="{t:T 'Maintenance factor'}"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource Input.Number}"
                                 Text="{Binding MaintenanceFactorText, UpdateSourceTrigger=LostFocus}"
-                                ToolTip="Every calculated value is multiplied by it. Routes and areas are judged only when it is entered." />
+                                ToolTip="{t:T 'Every calculated value is multiplied by it. Routes and areas are judged only when it is entered.'}" />
                             <StackPanel Style="{StaticResource SettingText}">
-                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="Maintenance factor" />
+                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Maintenance factor'}" />
                                 <TextBlock
                                     ui:FieldHint.For="{Binding ElementName=MaintenanceFactorBox}"
                                     Style="{StaticResource Type.RowHint}"
-                                    Text="Light left with dirt, ageing and a battery at the end of its duration, 0 to 1" />
+                                    Text="{t:T 'Light left with dirt, ageing and a battery at the end of its duration, 0 to 1'}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -1259,7 +1236,7 @@
                         Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <DataGrid
-                                AutomationProperties.Name="Escape routes and open areas"
+                                AutomationProperties.Name="{t:T 'Escape routes and open areas'}"
                                 ItemsSource="{Binding Zones}"
                                 SelectedItem="{Binding SelectedZone}"
                                 Style="{StaticResource DataGrid.Edit}"
@@ -1270,14 +1247,14 @@
                                         Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
-                                        Header="Name" />
+                                        Header="{t:T 'Name'}" />
                                     <DataGridTextColumn
                                         Width="60"
                                         Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="Width" ToolTip="Width of the escape route in metres. Open areas have none." />
+                                            <TextBlock Text="{t:T 'Width'}" ToolTip="{t:T 'Width of the escape route in metres. Open areas have none.'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
@@ -1286,17 +1263,17 @@
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="Height" ToolTip="Height of equipment above the floor in metres. The others have none." />
+                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height of equipment above the floor in metres. The others have none.'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="100" Header="Result">
+                                    <DataGridTemplateColumn Width="100" Header="{t:T 'Result'}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">
+                                                <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail, Converter={StaticResource Tr}}">
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontWeight="SemiBold"
-                                                    Text="{Binding Verdict}">
+                                                    Text="{Binding Verdict, Converter={StaticResource Tr}}">
                                                     <TextBlock.Style>
                                                         <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
                                                             <Style.Triggers>
@@ -1318,13 +1295,13 @@
                                         Width="90"
                                         Binding="{Binding KindName, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                        Header="Type"
+                                        Header="{t:T 'Type'}"
                                         IsReadOnly="True" />
                                     <DataGridTextColumn
                                         Width="76"
                                         Binding="{Binding SizeText, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                        Header="Size"
+                                        Header="{t:T 'Size'}"
                                         IsReadOnly="True" />
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -1337,11 +1314,11 @@
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     Style="{StaticResource Type.Heading}"
-                                    Text="No escape routes or open areas yet" />
+                                    Text="{t:T 'No escape routes or open areas yet'}" />
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="Add what has to be judged by EN 1838. Draw a route's centre line as detail lines in Revit first."
+                                    Text="{t:T 'Add what has to be judged by EN 1838. Draw a route\'s centre line as detail lines in Revit first.'}"
                                     TextAlignment="Center" />
                             </StackPanel>
                         </Grid>
@@ -1351,22 +1328,22 @@
                     <DockPanel Margin="0,0,0,12" Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
                         <Button
                             Height="28"
-                            AutomationProperties.Name="Remove the selected task area"
+                            AutomationProperties.Name="{t:T 'Remove the selected task area'}"
                             Click="DeleteTaskArea_Click"
                             DockPanel.Dock="Right"
                             IsEnabled="{Binding HasSelectedTaskArea}"
                             Style="{StaticResource Button.Plain.Destructive}"
-                            ToolTip="Remove the selected task area (you can undo this)">
+                            ToolTip="{t:T 'Remove the selected task area (you can undo this)'}">
                             Remove
                         </Button>
                         <Button
                             HorizontalAlignment="Left"
                             Click="AddTaskAreas_Click"
                             Style="{StaticResource Button.Primary}"
-                            ToolTip="Pick the detail lines around desks or other places of work in the Revit view, several at once if you like (this window hides while you pick)">
+                            ToolTip="{t:T 'Pick the detail lines around desks or other places of work in the Revit view, several at once if you like (this window hides while you pick)'}">
                             <StackPanel Orientation="Horizontal">
                                 <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource ButtonIconLabel}" />
-                                <TextBlock Text="Pick task areas" />
+                                <TextBlock Text="{t:T 'Pick task areas'}" />
                             </StackPanel>
                         </Button>
                     </DockPanel>
@@ -1378,7 +1355,7 @@
                         Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
                         <TextBlock
                             Style="{StaticResource Type.Secondary}"
-                            Text="In a room with task areas the average and the uniformity are judged on them and on the 0.5 m around them, not over the whole room. Escape routes and open areas belong to emergency lighting (Grid page)."
+                            Text="{t:T 'In a room with task areas the average and the uniformity are judged on them and on the 0.5 m around them, not over the whole room. Escape routes and open areas belong to emergency lighting (Grid page).'}"
                             TextWrapping="Wrap" />
                     </Border>
                     <Border
@@ -1388,7 +1365,7 @@
                         Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <DataGrid
-                                AutomationProperties.Name="Task areas"
+                                AutomationProperties.Name="{t:T 'Task areas'}"
                                 ItemsSource="{Binding TaskAreas}"
                                 SelectedItem="{Binding SelectedTaskArea}"
                                 Style="{StaticResource DataGrid.Edit}"
@@ -1399,14 +1376,14 @@
                                         Binding="{Binding TaskName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
                                         ElementStyle="{StaticResource Grid.EditableText}"
-                                        Header="Name" />
+                                        Header="{t:T 'Name'}" />
                                     <DataGridTextColumn
                                         Width="64"
                                         Binding="{Binding TaskHeightText, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="Height" ToolTip="Height above the floor in metres. Empty = the height on the Grid page" />
+                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height above the floor in metres. Empty = the height on the Grid page'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
@@ -1415,7 +1392,7 @@
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="Needs lx" ToolTip="Average illuminance it needs in lux. Empty = as required on the Grid page" />
+                                            <TextBlock Text="{t:T 'Needs lx'}" ToolTip="{t:T 'Average illuminance it needs in lux. Empty = as required on the Grid page'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
@@ -1424,17 +1401,17 @@
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="Needs U0" ToolTip="Lowest value divided by the average it needs, 0 to 1. Empty = as required on the Grid page" />
+                                            <TextBlock Text="{t:T 'Needs U0'}" ToolTip="{t:T 'Lowest value divided by the average it needs, 0 to 1. Empty = as required on the Grid page'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
-                                    <DataGridTemplateColumn Width="100" Header="Result">
+                                    <DataGridTemplateColumn Width="100" Header="{t:T 'Result'}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail}">
+                                                <Border Background="Transparent" Padding="8,0" ToolTip="{Binding VerdictDetail, Converter={StaticResource Tr}}">
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontWeight="SemiBold"
-                                                    Text="{Binding Verdict}">
+                                                    Text="{Binding Verdict, Converter={StaticResource Tr}}">
                                                     <TextBlock.Style>
                                                         <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
                                                             <Style.Triggers>
@@ -1456,7 +1433,7 @@
                                         Width="76"
                                         Binding="{Binding SizeText, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                        Header="Size"
+                                        Header="{t:T 'Size'}"
                                         IsReadOnly="True" />
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -1469,11 +1446,11 @@
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     Style="{StaticResource Type.Heading}"
-                                    Text="No task areas yet" />
+                                    Text="{t:T 'No task areas yet'}" />
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="Without them the whole room is judged. Draw detail lines around the desks in Revit, then pick them."
+                                    Text="{t:T 'Without them the whole room is judged. Draw detail lines around the desks in Revit, then pick them.'}"
                                     TextAlignment="Center"
                                     TextWrapping="Wrap" />
                             </StackPanel>
@@ -1492,40 +1469,40 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="What is calculated, where the points are placed, and how results are shown." />
+                            Text="{t:T 'What is calculated, where the points are placed, and how results are shown.'}" />
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Lighting" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Lighting'}" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
                             <DockPanel Style="{StaticResource SettingRow}">
                                 <Border
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="Kind of lighting"
+                                    AutomationProperties.Name="{t:T 'Kind of lighting'}"
                                     IsEnabled="{Binding CanEditAreas}"
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource Segmented}">
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton
-                                            Content="Emergency"
+                                            Content="{t:T 'Emergency'}"
                                             GroupName="LightingMode"
                                             IsChecked="{Binding IsEmergencyLighting, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
-                                            ToolTip="Direct light only, with escape routes and open areas (EN 1838)" />
+                                            ToolTip="{t:T 'Direct light only, with escape routes and open areas (EN 1838)'}" />
                                         <RadioButton
-                                            Content="Normal"
+                                            Content="{t:T 'Normal'}"
                                             GroupName="LightingMode"
                                             IsChecked="{Binding IsNormalLighting, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
-                                            ToolTip="With reflected light: average, uniformity and UGR (EN 12464-1)" />
+                                            ToolTip="{t:T 'With reflected light: average, uniformity and UGR (EN 12464-1)'}" />
                                     </StackPanel>
                                 </Border>
                                 <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Calculate" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Each keeps its own luminaire types, grid, maintenance factor and results in this area" />
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Calculate'}" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Each keeps its own luminaire types, grid, maintenance factor and results in this area'}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Calculation grid" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Calculation grid'}" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
                             <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -1535,17 +1512,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="GridSpacingBox"
-                                            AutomationProperties.Name="Grid spacing in metres"
+                                            AutomationProperties.Name="{t:T 'Grid spacing in metres'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding GridSpacing, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Spacing" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Spacing'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=GridSpacingBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Distance between calculation points" />
+                                            Text="{t:T 'Distance between calculation points'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1556,17 +1533,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="ReceiverHeightBox"
-                                            AutomationProperties.Name="Calculation height in metres"
+                                            AutomationProperties.Name="{t:T 'Calculation height in metres'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding ReceiverHeight, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Calculation height" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Calculation height'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=ReceiverHeightBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Above the floor. 0 m = on the floor, as for escape routes; a desk is about 0.75 m" />
+                                            Text="{t:T 'Above the floor. 0 m = on the floor, as for escape routes; a desk is about 0.75 m'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1577,24 +1554,24 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="BoundaryOffsetBox"
-                                            AutomationProperties.Name="Boundary offset in metres"
+                                            AutomationProperties.Name="{t:T 'Boundary offset in metres'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding BoundaryOffset, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Boundary offset" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Boundary offset'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=BoundaryOffsetBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="No calculation points closer than this to the boundary" />
+                                            Text="{t:T 'No calculation points closer than this to the boundary'}" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
                         </Border>
 
                         <StackPanel Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Room surfaces and observer" />
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Room surfaces and observer'}" />
                             <Border Padding="0,2" Style="{StaticResource Card}">
                                 <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -1604,17 +1581,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="CeilingReflectanceBox"
-                                            AutomationProperties.Name="Ceiling reflectance in per cent"
+                                            AutomationProperties.Name="{t:T 'Ceiling reflectance in per cent'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding CeilingReflectanceText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Ceiling reflectance" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Ceiling reflectance'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=CeilingReflectanceBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Share of the light it reflects. 70 is a usual light ceiling" />
+                                            Text="{t:T 'Share of the light it reflects. 70 is a usual light ceiling'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1625,17 +1602,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="WallReflectanceBox"
-                                            AutomationProperties.Name="Wall reflectance in per cent"
+                                            AutomationProperties.Name="{t:T 'Wall reflectance in per cent'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding WallReflectanceText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Wall reflectance" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Wall reflectance'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=WallReflectanceBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Average of the walls. 50 is usual for light walls" />
+                                            Text="{t:T 'Average of the walls. 50 is usual for light walls'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1646,17 +1623,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="FloorReflectanceBox"
-                                            AutomationProperties.Name="Floor reflectance in per cent"
+                                            AutomationProperties.Name="{t:T 'Floor reflectance in per cent'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding FloorReflectanceText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Floor reflectance" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Floor reflectance'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=FloorReflectanceBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="20 is usual" />
+                                            Text="{t:T '20 is usual'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1667,17 +1644,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="CeilingHeightBox"
-                                            AutomationProperties.Name="Ceiling height in metres"
+                                            AutomationProperties.Name="{t:T 'Ceiling height in metres'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding CeilingHeightText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Ceiling height" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Ceiling height'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=CeilingHeightBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Above the floor. Empty = at the highest ceiling luminaire" />
+                                            Text="{t:T 'Above the floor. Empty = at the highest ceiling luminaire'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1688,40 +1665,45 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="EyeHeightBox"
-                                            AutomationProperties.Name="Eye height in metres"
+                                            AutomationProperties.Name="{t:T 'Eye height in metres'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding EyeHeightText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Eye height" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Eye height'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=EyeHeightBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="For UGR. 1.2 m sitting, 1.7 m standing" />
+                                            Text="{t:T 'For UGR. 1.2 m sitting, 1.7 m standing'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 </StackPanel>
                             </Border>
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Required values" />
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Required values'}" />
                             <Border Padding="0,2" Style="{StaticResource Card}">
                                 <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
                                     <ComboBox
                                         Width="220"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Room type"
-                                        DisplayMemberPath="Name"
+                                        AutomationProperties.Name="{t:T 'Room type'}"
                                         DockPanel.Dock="Right"
                                         ItemsSource="{Binding RoomProfileOptions}"
                                         SelectedItem="{Binding SelectedRoomProfile}"
                                         Style="{StaticResource Input.Combo}"
-                                        ToolTip="Fills in the values below. You can change them afterwards" />
+                                        ToolTip="{t:T 'Fills in the values below. You can change them afterwards'}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name, Converter={StaticResource Tr}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Room type" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Room type'}" />
                                         <TextBlock
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Fills in the basic values of EN 12464-1:2021. Demanding work or special use can need more"
+                                            Text="{t:T 'Fills in the basic values of EN 12464-1:2021. Demanding work or special use can need more'}"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
@@ -1733,17 +1715,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="RequiredAverageBox"
-                                            AutomationProperties.Name="Required average illuminance in lux"
+                                            AutomationProperties.Name="{t:T 'Required average illuminance in lux'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding RequiredAverageText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Average illuminance, at least" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Average illuminance, at least'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=RequiredAverageBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="From EN 12464-1 or the brief. Empty = not checked" />
+                                            Text="{t:T 'From EN 12464-1 or the brief. Empty = not checked'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1754,17 +1736,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="RequiredUniformityBox"
-                                            AutomationProperties.Name="Required uniformity"
+                                            AutomationProperties.Name="{t:T 'Required uniformity'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding RequiredUniformityText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Uniformity, at least" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Uniformity, at least'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=RequiredUniformityBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Lowest value divided by the average, 0 to 1. Empty = not checked" />
+                                            Text="{t:T 'Lowest value divided by the average, 0 to 1. Empty = not checked'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1775,17 +1757,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="HighestUgrBox"
-                                            AutomationProperties.Name="Highest UGR"
+                                            AutomationProperties.Name="{t:T 'Highest UGR'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding HighestUgrText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="UGR, at most" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'UGR, at most'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=HighestUgrBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Checked by the tabular method, rounded. Empty = not checked" />
+                                            Text="{t:T 'Checked by the tabular method, rounded. Empty = not checked'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1796,17 +1778,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="RequiredCylindricalBox"
-                                            AutomationProperties.Name="Required cylindrical illuminance in lux"
+                                            AutomationProperties.Name="{t:T 'Required cylindrical illuminance in lux'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding RequiredCylindricalText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Cylindrical illuminance, at least" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Cylindrical illuminance, at least'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=RequiredCylindricalBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Light on faces: average on upright planes at eye height. Empty = not checked" />
+                                            Text="{t:T 'Light on faces: average on upright planes at eye height. Empty = not checked'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1817,17 +1799,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="RequiredWallBox"
-                                            AutomationProperties.Name="Required average on the walls in lux"
+                                            AutomationProperties.Name="{t:T 'Required average on the walls in lux'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding RequiredWallText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Walls, at least" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Walls, at least'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=RequiredWallBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Average on all walls of a room. Empty = not checked" />
+                                            Text="{t:T 'Average on all walls of a room. Empty = not checked'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1838,17 +1820,17 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="RequiredCeilingBox"
-                                            AutomationProperties.Name="Required average on the ceiling in lux"
+                                            AutomationProperties.Name="{t:T 'Required average on the ceiling in lux'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding RequiredCeilingText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Ceiling, at least" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Ceiling, at least'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=RequiredCeilingBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Average on the ceiling. Empty = not checked" />
+                                            Text="{t:T 'Average on the ceiling. Empty = not checked'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1856,15 +1838,15 @@
                                     <TextBox
                                         Width="220"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Utilisation profile"
+                                        AutomationProperties.Name="{t:T 'Utilisation profile'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
                                         Text="{Binding UtilisationProfileText, UpdateSourceTrigger=LostFocus}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Utilisation profile" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Utilisation profile'}" />
                                         <TextBlock
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Where the required values come from, such as the table row. Printed in the report"
+                                            Text="{t:T 'Where the required values come from, such as the table row. Printed in the report'}"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
@@ -1876,24 +1858,24 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="NormalFactorBox"
-                                            AutomationProperties.Name="Maintenance factor of normal lighting"
+                                            AutomationProperties.Name="{t:T 'Maintenance factor of normal lighting'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding MaintenanceFactorText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Maintenance factor" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Maintenance factor'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=NormalFactorBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Light left with dirt and ageing, 0 to 1. Needed for the average" />
+                                            Text="{t:T 'Light left with dirt and ageing, 0 to 1. Needed for the average'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Display and luminaire groups" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Display and luminaire groups'}" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
                             <StackPanel>
                                 <DockPanel Style="{StaticResource SettingRow}">
@@ -1903,7 +1885,7 @@
                                         Orientation="Horizontal">
                                         <TextBox
                                             x:Name="MinValueBox"
-                                            AutomationProperties.Name="Minimum value in lux"
+                                            AutomationProperties.Name="{t:T 'Minimum value in lux'}"
                                             IsEnabled="{Binding UseMinValueThreshold}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding MinValueThreshold, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}" />
@@ -1911,14 +1893,14 @@
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <CheckBox
-                                            Content="Hide areas below"
+                                            Content="{t:T 'Hide areas below'}"
                                             IsChecked="{Binding UseMinValueThreshold, UpdateSourceTrigger=PropertyChanged}"
                                             Style="{StaticResource Input.Check}" />
                                         <TextBlock
                                             Margin="24,2,0,0"
                                             ui:FieldHint.For="{Binding ElementName=MinValueBox}"
                                             Style="{StaticResource Type.RowHint}"
-                                            Text="Areas below this value are left out of the Revit heatmap" />
+                                            Text="{t:T 'Areas below this value are left out of the Revit heatmap'}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -1926,15 +1908,15 @@
                                     <TextBox
                                         Width="148"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Group parameter"
+                                        AutomationProperties.Name="{t:T 'Group parameter'}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Input.Text}"
-                                        Tag="Parameter name"
+                                        Tag="{t:T 'Parameter name'}"
                                         Text="{Binding GroupParameterName, UpdateSourceTrigger=PropertyChanged}"
-                                        ToolTip="Name of the Revit instance parameter that holds the luminaire's group, A or B (e.g. an emergency circuit). Leave empty to turn off the group filter." />
+                                        ToolTip="{t:T 'Name of the Revit instance parameter that holds the luminaire\'s group, A or B (e.g. an emergency circuit). Leave empty to turn off the group filter.'}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Group parameter" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Instance parameter with the luminaire's group (A or B). Leave empty to turn off." />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Group parameter'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Instance parameter with the luminaire\'s group (A or B). Leave empty to turn off.'}" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
@@ -1943,12 +1925,12 @@
                         <!--  Changes save as they are made; the next step is the run  -->
                         <DockPanel Margin="4,16,0,0">
                             <Button
+                                x:Name="ContinueToRunButton"
                                 Click="GoToRun_Click"
                                 DockPanel.Dock="Right"
-                                Style="{StaticResource Button.Primary}"
-                                ToolTip="Check the setup and calculate (Ctrl+6)">
+                                Style="{StaticResource Button.Primary}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="Continue to Run" />
+                                    <TextBlock Text="{t:T 'Continue to Run'}" />
                                     <materialDesign:PackIcon
                                         Margin="6,0,0,0"
                                         Kind="ArrowRight"
@@ -1963,7 +1945,7 @@
                                     VerticalAlignment="Center"
                                     Foreground="{DynamicResource Text.Tertiary}"
                                     Kind="CheckCircleOutline" />
-                                <TextBlock Style="{StaticResource Type.Caption}" Text="Changes are saved automatically on this computer." />
+                                <TextBlock Style="{StaticResource Type.Caption}" Text="{t:T 'Changes are saved automatically on this computer.'}" />
                             </StackPanel>
                         </DockPanel>
                     </StackPanel>
@@ -1980,24 +1962,24 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="Finds the fewest luminaires, in even rows, that meet the values required of a room. Nothing goes into the model until you place the layout." />
+                            Text="{t:T 'Finds the fewest luminaires, in even rows, that meet the values required of a room. Nothing goes into the model until you place the layout.'}" />
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="What to place" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'What to place'}" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
                             <StackPanel IsEnabled="{Binding CanEditAreas}">
                                 <DockPanel Style="{StaticResource SettingRow}">
                                     <ComboBox
                                         Width="230"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Room of the layout"
+                                        AutomationProperties.Name="{t:T 'Room of the layout'}"
                                         DisplayMemberPath="Title"
                                         DockPanel.Dock="Right"
                                         ItemsSource="{Binding LayoutRooms}"
                                         SelectedItem="{Binding SelectedLayoutRoom}"
                                         Style="{StaticResource Input.Combo}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Room" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="A room of this area" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Room'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'A room of this area'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -2005,15 +1987,15 @@
                                     <ComboBox
                                         Width="230"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Luminaire type of the layout"
+                                        AutomationProperties.Name="{t:T 'Luminaire type of the layout'}"
                                         DisplayMemberPath="DisplayName"
                                         DockPanel.Dock="Right"
                                         ItemsSource="{Binding LayoutTypes}"
                                         SelectedItem="{Binding SelectedLayoutType}"
                                         Style="{StaticResource Input.Combo}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Luminaire" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Every type loaded in the model, also ones that are not placed yet" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Luminaire'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Every type loaded in the model, also ones that are not placed yet'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" Visibility="{Binding HasLayoutType, Converter={StaticResource BoolToVis}}" />
@@ -2021,17 +2003,17 @@
                                     <Button
                                         MaxWidth="230"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Light distribution file of the layout's luminaire"
+                                        AutomationProperties.Name="{t:T 'Light distribution file of the layout\'s luminaire'}"
                                         Click="ChoosePhotometry_Click"
                                         DataContext="{Binding SelectedLayoutType}"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Button.Secondary}"
-                                        ToolTip="{Binding PhotometryToolTip}">
-                                        <TextBlock Text="{Binding PhotometryLabel}" TextTrimming="CharacterEllipsis" />
+                                        ToolTip="{Binding PhotometryToolTip, Converter={StaticResource Tr}}">
+                                        <TextBlock Text="{Binding PhotometryLabel, Converter={StaticResource Tr}}" TextTrimming="CharacterEllipsis" />
                                     </Button>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Light file" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="IES or LDT file of this luminaire type" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Light file'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'IES or LDT file of this luminaire type'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -2041,41 +2023,41 @@
                                         DockPanel.Dock="Right"
                                         Orientation="Horizontal">
                                         <TextBox
-                                            AutomationProperties.Name="Mounting height in metres"
+                                            AutomationProperties.Name="{t:T 'Mounting height in metres'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding LayoutHeightText, UpdateSourceTrigger=LostFocus}" />
                                         <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Mounting height" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Height of the family's insertion point above the floor" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Mounting height'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Height of the family\'s insertion point above the floor'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
                                 <DockPanel Style="{StaticResource SettingRow}">
                                     <CheckBox
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Turn the luminaires a quarter"
+                                        AutomationProperties.Name="{t:T 'Turn the luminaires a quarter'}"
                                         DockPanel.Dock="Right"
                                         IsChecked="{Binding LayoutTurned}"
                                         Style="{StaticResource Input.Check}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Turn a quarter" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Turns every luminaire 90° in its place" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Turn a quarter'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Turns every luminaire 90° in its place'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" Visibility="{Binding CanReplaceInRoom, Converter={StaticResource BoolToVis}}" />
                                 <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding CanReplaceInRoom, Converter={StaticResource BoolToVis}}">
                                     <CheckBox
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Replace the luminaires in the room"
+                                        AutomationProperties.Name="{t:T 'Replace the luminaires in the room'}"
                                         DockPanel.Dock="Right"
                                         IsChecked="{Binding LayoutReplaces}"
                                         Style="{StaticResource Input.Check}" />
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Replace the luminaires in the room" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding LayoutInRoomText}" TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Ticked: they are left out of the calculation and removed from the model when you place the layout. Not ticked: they stay and their light counts." TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Replace the luminaires in the room'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding LayoutInRoomText, Converter={StaticResource Tr}}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Ticked: they are left out of the calculation and removed from the model when you place the layout. Not ticked: they stay and their light counts.'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}" />
@@ -2086,18 +2068,18 @@
                                         Click="PreflightFix_Click"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Button.Plain}"
-                                        Tag="Grid">
-                                        <TextBlock Text="Change" />
+                                        Tag="{t:T 'Grid'}">
+                                        <TextBlock Text="{t:T 'Change'}" />
                                     </Button>
                                     <StackPanel Style="{StaticResource SettingText}">
-                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Required values" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding LayoutRequiredText}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Required values'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding LayoutRequiredText, Converter={StaticResource Tr}}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Find a layout" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Find a layout'}" />
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <WrapPanel>
@@ -2106,20 +2088,20 @@
                                         Click="FindLayout_Click"
                                         IsEnabled="{Binding CanFindLayout}"
                                         Style="{StaticResource Button.Primary}"
-                                        ToolTip="Calculates layouts until the fewest luminaires that meet the required values are found">
+                                        ToolTip="{t:T 'Calculates layouts until the fewest luminaires that meet the required values are found'}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="Magnify" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Find the layout" />
+                                            <TextBlock Text="{t:T 'Find the layout'}" />
                                         </StackPanel>
                                     </Button>
                                     <Button
                                         Click="StopLayout_Click"
                                         Style="{StaticResource Button.Destructive}"
-                                        ToolTip="Stop and keep the layouts calculated so far"
+                                        ToolTip="{t:T 'Stop and keep the layouts calculated so far'}"
                                         Visibility="{Binding IsFindingLayout, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="StopCircleOutline" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Stop" />
+                                            <TextBlock Text="{t:T 'Stop'}" />
                                         </StackPanel>
                                     </Button>
                                 </WrapPanel>
@@ -2134,7 +2116,7 @@
                                         Style="{StaticResource Button.Plain}"
                                         Tag="{Binding LayoutFixPage}"
                                         Visibility="{Binding LayoutFixPage, Converter={StaticResource NotEmptyToVis}}">
-                                        <TextBlock Text="{Binding LayoutFixPage, StringFormat=Go to {0}}" />
+                                        <TextBlock Text="{Binding LayoutFixPage, Converter={StaticResource Tr}, ConverterParameter='Go to {0}'}" />
                                     </Button>
                                     <materialDesign:PackIcon
                                         Width="14"
@@ -2146,13 +2128,13 @@
                                         Kind="AlertCircle" />
                                     <TextBlock
                                         Style="{StaticResource Type.Caption}"
-                                        Text="{Binding LayoutBlockedReason}"
+                                        Text="{Binding LayoutBlockedReason, Converter={StaticResource Tr}}"
                                         TextWrapping="Wrap" />
                                 </DockPanel>
                                 <TextBlock
                                     Margin="0,12,0,0"
                                     Style="{StaticResource Type.Caption}"
-                                    Text="{Binding LayoutProgressText}"
+                                    Text="{Binding LayoutProgressText, Converter={StaticResource Tr}}"
                                     Visibility="{Binding IsFindingLayout, Converter={StaticResource BoolToVis}}" />
                                 <DockPanel Margin="0,14,0,0">
                                     <Button
@@ -2160,30 +2142,30 @@
                                         DockPanel.Dock="Right"
                                         IsEnabled="{Binding CanFindLayout}"
                                         Style="{StaticResource Button.Secondary}"
-                                        ToolTip="Calculates this one layout and adds it to the list">
-                                        <TextBlock Text="Calculate this one" />
+                                        ToolTip="{t:T 'Calculates this one layout and adds it to the list'}">
+                                        <TextBlock Text="{t:T 'Calculate this one'}" />
                                     </Button>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock
                                             Margin="0,0,10,0"
                                             VerticalAlignment="Center"
                                             Style="{StaticResource Type.RowLabel}"
-                                            Text="Or your own" />
+                                            Text="{t:T 'Or your own'}" />
                                         <TextBox
-                                            AutomationProperties.Name="Columns along the longest wall"
+                                            AutomationProperties.Name="{t:T 'Columns along the longest wall'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding LayoutColumnsText, UpdateSourceTrigger=LostFocus}"
-                                            ToolTip="Columns along the longest wall" />
+                                            ToolTip="{t:T 'Columns along the longest wall'}" />
                                         <TextBlock
                                             Margin="8,0"
                                             VerticalAlignment="Center"
                                             Style="{StaticResource Type.Secondary}"
                                             Text="×" />
                                         <TextBox
-                                            AutomationProperties.Name="Rows across the room"
+                                            AutomationProperties.Name="{t:T 'Rows across the room'}"
                                             Style="{StaticResource Input.Number}"
                                             Text="{Binding LayoutRowsText, UpdateSourceTrigger=LostFocus}"
-                                            ToolTip="Rows across the room" />
+                                            ToolTip="{t:T 'Rows across the room'}" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
@@ -2192,17 +2174,17 @@
                         <TextBlock
                             Margin="4,12,4,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="{Binding LayoutNote}"
+                            Text="{Binding LayoutNote, Converter={StaticResource Tr}}"
                             TextWrapping="Wrap"
                             Visibility="{Binding LayoutNote, Converter={StaticResource NotEmptyToVis}}" />
 
                         <StackPanel Visibility="{Binding Layouts.Count, Converter={StaticResource CountToVis}}">
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Layouts" />
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Layouts'}" />
                             <Border Padding="0,4" Style="{StaticResource Card}">
                                 <StackPanel>
                                     <ListBox
                                         Margin="2,0"
-                                        AutomationProperties.Name="Layouts"
+                                        AutomationProperties.Name="{t:T 'Layouts'}"
                                         ItemsSource="{Binding Layouts}"
                                         SelectedItem="{Binding SelectedLayout}"
                                         Style="{StaticResource MasterList}">
@@ -2214,7 +2196,7 @@
                                                         VerticalAlignment="Center"
                                                         DockPanel.Dock="Right"
                                                         FontWeight="SemiBold"
-                                                        Text="{Binding Verdict}">
+                                                        Text="{Binding Verdict, Converter={StaticResource Tr}}">
                                                         <TextBlock.Style>
                                                             <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
                                                                 <Style.Triggers>
@@ -2229,14 +2211,14 @@
                                                         </TextBlock.Style>
                                                     </TextBlock>
                                                     <StackPanel>
-                                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Title}" />
+                                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Title, Converter={StaticResource Tr}}" />
                                                         <TextBlock
                                                             Style="{StaticResource Type.RowHint}"
-                                                            Text="{Binding Detail}"
+                                                            Text="{Binding Detail, Converter={StaticResource Tr}}"
                                                             TextWrapping="Wrap" />
                                                         <TextBlock
                                                             Style="{StaticResource Type.RowHint}"
-                                                            Text="{Binding Spacing}"
+                                                            Text="{Binding Spacing, Converter={StaticResource Tr}}"
                                                             TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </DockPanel>
@@ -2249,10 +2231,10 @@
                                         Click="PlaceLayout_Click"
                                         IsEnabled="{Binding CanPlaceLayout}"
                                         Style="{StaticResource Button.Primary}"
-                                        ToolTip="Places the chosen layout's luminaires in the Revit model">
+                                        ToolTip="{t:T 'Places the chosen layout\'s luminaires in the Revit model'}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="CeilingLight" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Place in Revit" />
+                                            <TextBlock Text="{t:T 'Place in Revit'}" />
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
@@ -2272,7 +2254,7 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="Calculate the values on the calculation grid. The plan updates as results arrive." />
+                            Text="{t:T 'Calculate the values on the calculation grid. The plan updates as results arrive.'}" />
 
                         <!--  Shown while the calculation engine cannot run: the reason comes from the engine  -->
                         <Border
@@ -2289,56 +2271,56 @@
                                     Foreground="{DynamicResource Status.Warning}"
                                     Kind="AlertCircle" />
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding EngineUnavailableTitle}" />
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding EngineUnavailableTitle, Converter={StaticResource Tr}}" />
                                     <TextBlock
                                         Margin="0,2,0,0"
                                         Style="{StaticResource Type.RowHint}"
-                                        Text="{Binding EngineUnavailableNotice}"
+                                        Text="{Binding EngineUnavailableNotice, Converter={StaticResource Tr}}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Luminaires to include" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Luminaires to include'}" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
                             <DockPanel Style="{StaticResource SettingRow}">
                                 <Border
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="Luminaire group"
+                                    AutomationProperties.Name="{t:T 'Luminaire group'}"
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource Segmented}">
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton
-                                            Content="All groups"
+                                            Content="{t:T 'All groups'}"
                                             GroupName="GroupFilter"
                                             IsChecked="{Binding FilterAllGroups, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
-                                            ToolTip="Calculate with all luminaires (groups A and B)" />
+                                            ToolTip="{t:T 'Calculate with all luminaires (groups A and B)'}" />
                                         <RadioButton
-                                            Content="Group A"
+                                            Content="{t:T 'Group A'}"
                                             GroupName="GroupFilter"
                                             IsChecked="{Binding FilterGroupA, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
-                                            ToolTip="Calculate with group A luminaires only" />
+                                            ToolTip="{t:T 'Calculate with group A luminaires only'}" />
                                         <RadioButton
-                                            Content="Group B"
+                                            Content="{t:T 'Group B'}"
                                             GroupName="GroupFilter"
                                             IsChecked="{Binding FilterGroupB, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
-                                            ToolTip="Calculate with group B luminaires only" />
+                                            ToolTip="{t:T 'Calculate with group B luminaires only'}" />
                                     </StackPanel>
                                 </Border>
                                 <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="Group" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="Uses the group parameter set on the Grid page" />
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Group'}" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Uses the group parameter set on the Grid page'}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
 
                         <!--  Checklist: what the run will use, and anything that looks wrong, with the way to fix it  -->
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Before you run" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Before you run'}" />
                         <Border Padding="0,4" Style="{StaticResource Card}">
-                            <ItemsControl AutomationProperties.Name="Checklist" ItemsSource="{Binding PreflightItems}">
+                            <ItemsControl AutomationProperties.Name="{t:T 'Checklist'}" ItemsSource="{Binding PreflightItems}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <DockPanel Margin="14,8,8,8">
@@ -2351,7 +2333,7 @@
                                                 Style="{StaticResource Button.Plain}"
                                                 Tag="{Binding FixPage}"
                                                 Visibility="{Binding FixPage, Converter={StaticResource NotEmptyToVis}}">
-                                                <TextBlock Text="{Binding FixPage, StringFormat=Go to {0}}" />
+                                                <TextBlock Text="{Binding FixPage, Converter={StaticResource Tr}, ConverterParameter='Go to {0}'}" />
                                             </Button>
                                             <materialDesign:PackIcon
                                                 x:Name="Glyph"
@@ -2363,11 +2345,11 @@
                                                 Foreground="{DynamicResource Status.Ok}"
                                                 Kind="CheckCircle" />
                                             <StackPanel>
-                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Title}" />
+                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Title, Converter={StaticResource Tr}}" />
                                                 <TextBlock
                                                     Margin="0,2,0,0"
                                                     Style="{StaticResource Type.RowHint}"
-                                                    Text="{Binding Detail}"
+                                                    Text="{Binding Detail, Converter={StaticResource Tr}}"
                                                     TextWrapping="Wrap" />
                                             </StackPanel>
                                         </DockPanel>
@@ -2386,7 +2368,7 @@
                             </ItemsControl>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Calculate" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Calculate'}" />
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <WrapPanel ToolTipService.ShowOnDisabled="True">
@@ -2395,10 +2377,10 @@
                                         Click="StartFull_Click"
                                         IsEnabled="{Binding CanRun}"
                                         Style="{StaticResource Button.Primary}"
-                                        ToolTip="Calculate this area on its grid">
+                                        ToolTip="{t:T 'Calculate this area on its grid'}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="PlayCircleOutline" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Run calculation" />
+                                            <TextBlock Text="{t:T 'Run calculation'}" />
                                         </StackPanel>
                                     </Button>
                                     <Button
@@ -2406,22 +2388,22 @@
                                         Click="RunAllAreas_Click"
                                         IsEnabled="{Binding CanRunAll}"
                                         Style="{StaticResource Button.Secondary}"
-                                        ToolTip="{Binding RunAllToolTip}"
+                                        ToolTip="{Binding RunAllToolTip, Converter={StaticResource Tr}}"
                                         ToolTipService.ShowOnDisabled="True"
                                         Visibility="{Binding HasSeveralRuns, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="PlaylistPlay" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Run all areas" />
+                                            <TextBlock Text="{t:T 'Run all areas'}" />
                                         </StackPanel>
                                     </Button>
                                     <Button
                                         Click="CancelJob_Click"
                                         Style="{StaticResource Button.Destructive}"
-                                        ToolTip="Stop the running calculation"
+                                        ToolTip="{t:T 'Stop the running calculation'}"
                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="StopCircleOutline" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Stop" />
+                                            <TextBlock Text="{t:T 'Stop'}" />
                                         </StackPanel>
                                     </Button>
                                 </WrapPanel>
@@ -2438,14 +2420,14 @@
                                     <TextBlock
                                         Foreground="{DynamicResource Status.Error}"
                                         Style="{StaticResource Type.Caption}"
-                                        Text="{Binding RunBlockedReason}"
+                                        Text="{Binding RunBlockedReason, Converter={StaticResource Tr}}"
                                         TextWrapping="Wrap" />
                                 </DockPanel>
                                 <TextBlock
                                     Margin="0,6,0,0"
                                     Foreground="{DynamicResource Accent.Text}"
                                     Style="{StaticResource Type.Caption}"
-                                    Text="{Binding RunAllProgress}"
+                                    Text="{Binding RunAllProgress, Converter={StaticResource Tr}}"
                                     Visibility="{Binding IsRunningAll, Converter={StaticResource BoolToVis}}" />
 
                                 <DockPanel Margin="0,16,0,0">
@@ -2459,7 +2441,7 @@
                                         TextAlignment="Right" />
                                     <ProgressBar
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="Calculation progress"
+                                        AutomationProperties.Name="{t:T 'Calculation progress'}"
                                         Maximum="1"
                                         Minimum="0"
                                         Style="{StaticResource Progress.Bar}"
@@ -2468,16 +2450,16 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Last run" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Last run'}" />
                         <Border Style="{StaticResource Card}">
                             <Grid>
                                 <TextBlock
                                     Style="{StaticResource Type.Body}"
-                                    Text="{Binding LastRunSummary}"
+                                    Text="{Binding LastRunSummary, Converter={StaticResource Tr}}"
                                     Visibility="{Binding LastRunSummary, Converter={StaticResource NotEmptyToVis}}" />
                                 <TextBlock
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="No calculation has run in this session yet."
+                                    Text="{t:T 'No calculation has run in this session yet.'}"
                                     Visibility="{Binding LastRunSummary, Converter={StaticResource NotEmptyToVis}, ConverterParameter=Invert}" />
                             </Grid>
                         </Border>
@@ -2503,35 +2485,36 @@
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     Style="{StaticResource Type.Heading}"
-                                    Text="No results yet" />
+                                    Text="{t:T 'No results yet'}" />
                                 <TextBlock
                                     Margin="0,4,0,14"
                                     Style="{StaticResource Type.Secondary}"
                                     MaxWidth="300"
-                                    Text="{Binding ResultsEmptyHint}"
+                                    Text="{Binding ResultsEmptyHint, Converter={StaticResource Tr}}"
                                     TextWrapping="Wrap"
                                     TextAlignment="Center" />
                                 <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
                                     <Button
                                         Margin="0,0,8,0"
-                                        Click="GoToRun_Click"
+                                        x:Name="ContinueToRunButton"
+                                Click="GoToRun_Click"
                                         Style="{StaticResource Button.Primary}">
                                         Go to Run
                                     </Button>
                                     <Button
                                         Click="ImportResults_Click"
                                         Style="{StaticResource Button.Secondary}"
-                                        ToolTip="Load the most recent results file">
+                                        ToolTip="{t:T 'Load the most recent results file'}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="TrayArrowDown" Style="{StaticResource ButtonIconLabel}" />
-                                            <TextBlock Text="Import latest" />
+                                            <TextBlock Text="{t:T 'Import latest'}" />
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Report" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Report'}" />
                         <Border Padding="0,2" Style="{StaticResource Card}">
                             <DockPanel Style="{StaticResource SettingRow}">
                                 <Button
@@ -2540,17 +2523,17 @@
                                     DockPanel.Dock="Right"
                                     IsEnabled="{Binding CanEditAreas}"
                                     Style="{StaticResource Button.Secondary}"
-                                    ToolTip="Choose areas and rooms, criteria and contents, preview and save the PDF">
+                                    ToolTip="{t:T 'Choose areas and rooms, criteria and contents, preview and save the PDF'}">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon Kind="FilePdfBox" Style="{StaticResource ButtonIconLabel}" />
-                                        <TextBlock Text="Create report…" />
+                                        <TextBlock Text="{t:T 'Create report…'}" />
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Style="{StaticResource SettingText}">
-                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="PDF report" />
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'PDF report'}" />
                                     <TextBlock
                                         Style="{StaticResource Type.RowHint}"
-                                        Text="Every calculated area: plans, room results, criteria and value charts"
+                                        Text="{t:T 'Every calculated area: plans, room results, criteria and value charts'}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
@@ -2560,14 +2543,14 @@
                             <TextBlock
                                 Margin="4,12,0,0"
                                 Style="{StaticResource Type.Secondary}"
-                                Text="{Binding ActiveAreaStatus}" />
+                                Text="{Binding ActiveAreaStatus, Converter={StaticResource Tr}}" />
                             <TextBlock
                                 Margin="4,2,0,0"
                                 Style="{StaticResource Type.Secondary}"
-                                Text="{Binding LastRunSummary}" />
+                                Text="{Binding LastRunSummary, Converter={StaticResource Tr}}" />
 
                             <StackPanel Visibility="{Binding RoomResults.Count, Converter={StaticResource CountToVis}}">
-                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Rooms (EN 12464-1)" />
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Rooms (EN 12464-1)'}" />
                                 <Border Padding="0,2" Style="{StaticResource Card}">
                                     <StackPanel>
                                     <ItemsControl Focusable="False" ItemsSource="{Binding RoomResults}">
@@ -2578,7 +2561,7 @@
                                                     DockPanel.Dock="Right"
                                                     VerticalAlignment="Center"
                                                     FontWeight="SemiBold"
-                                                    Text="{Binding Verdict}">
+                                                    Text="{Binding Verdict, Converter={StaticResource Tr}}">
                                                     <TextBlock.Style>
                                                         <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
                                                             <Style.Triggers>
@@ -2596,7 +2579,7 @@
                                                     <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding RoomName}" />
                                                     <TextBlock
                                                         Style="{StaticResource Type.RowHint}"
-                                                        Text="{Binding Detail}"
+                                                        Text="{Binding Detail, Converter={StaticResource Tr}}"
                                                         TextWrapping="Wrap" />
                                                 </StackPanel>
                                                 </DockPanel>
@@ -2606,7 +2589,7 @@
                                     <TextBlock
                                         Margin="14,4,14,10"
                                         Style="{StaticResource Type.RowHint}"
-                                        Text="{Binding RoomResultsNote}"
+                                        Text="{Binding RoomResultsNote, Converter={StaticResource Tr}}"
                                         TextWrapping="Wrap"
                                         Visibility="{Binding RoomResultsNote, Converter={StaticResource NotEmptyToVis}}" />
                                     </StackPanel>
@@ -2614,7 +2597,7 @@
                             </StackPanel>
 
                             <StackPanel Visibility="{Binding ShowZoneResults, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Escape routes and open areas (EN 1838:2024)" />
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Escape routes and open areas (EN 1838:2024)'}" />
                                 <Border Padding="0,2" Style="{StaticResource Card}">
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Zones}">
                                         <ItemsControl.ItemTemplate>
@@ -2624,7 +2607,7 @@
                                                     DockPanel.Dock="Right"
                                                     VerticalAlignment="Center"
                                                     FontWeight="SemiBold"
-                                                    Text="{Binding Verdict}">
+                                                    Text="{Binding Verdict, Converter={StaticResource Tr}}">
                                                     <TextBlock.Style>
                                                         <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
                                                             <Style.Triggers>
@@ -2642,7 +2625,7 @@
                                                     <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding ZoneName, Mode=OneWay}" />
                                                     <TextBlock
                                                         Style="{StaticResource Type.RowHint}"
-                                                        Text="{Binding VerdictDetail, Mode=OneWay}"
+                                                        Text="{Binding VerdictDetail, Mode=OneWay, Converter={StaticResource Tr}}"
                                                         TextWrapping="Wrap" />
                                                 </StackPanel>
                                                 </DockPanel>
@@ -2652,14 +2635,14 @@
                                 </Border>
                             </StackPanel>
 
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Heatmap" />
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Heatmap'}" />
                             <Border Padding="0,2" Style="{StaticResource Card}">
                                 <StackPanel>
                                     <DockPanel Style="{StaticResource SettingRow}">
                                         <ComboBox
                                             Width="220"
                                             VerticalAlignment="Center"
-                                            AutomationProperties.Name="Heatmap quantity"
+                                            AutomationProperties.Name="{t:T 'Heatmap quantity'}"
                                             DockPanel.Dock="Right"
                                             ItemsSource="{Binding AvailableVisualizationModes}"
                                             SelectedItem="{Binding SelectedVisualizationMode}"
@@ -2671,8 +2654,8 @@
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                         <StackPanel Style="{StaticResource SettingText}">
-                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="Show" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="The plan and the Revit view use this quantity" />
+                                            <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Show'}" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'The plan and the Revit view use this quantity'}" />
                                         </StackPanel>
                                     </DockPanel>
                                     <Rectangle Style="{StaticResource Hairline}" />
@@ -2682,7 +2665,7 @@
                                             Click="ClearVisualization_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain.Destructive}"
-                                            ToolTip="Delete what LightCalcs drew in the active Revit view">
+                                            ToolTip="{t:T 'Delete what LightCalcs drew in the active Revit view'}">
                                             Remove from view
                                         </Button>
                                         <WrapPanel>
@@ -2691,21 +2674,21 @@
                                                 Click="Visualize_Click"
                                                 IsEnabled="{Binding HasResults}"
                                                 Style="{StaticResource Button.Primary}"
-                                                ToolTip="Draw the heatmap, with the zones and their verdicts on top, in the active plan view">
+                                                ToolTip="{t:T 'Draw the heatmap, with the zones and their verdicts on top, in the active plan view'}">
                                                 Draw in Revit view
                                             </Button>
                                             <Button
                                                 Margin="0,0,8,0"
                                                 Click="VisualizeZones_Click"
                                                 Style="{StaticResource Button.Plain}"
-                                                ToolTip="Draw the zones and their verdicts without the heatmap in the active plan view"
+                                                ToolTip="{t:T 'Draw the zones and their verdicts without the heatmap in the active plan view'}"
                                                 Visibility="{Binding CanDrawZones, Converter={StaticResource BoolToVis}}">
                                                 Draw zones only
                                             </Button>
                                             <Button
                                                 Click="ImportResults_Click"
                                                 Style="{StaticResource Button.Plain}"
-                                                ToolTip="Load the most recent results file">
+                                                ToolTip="{t:T 'Load the most recent results file'}">
                                                 Import latest
                                             </Button>
                                         </WrapPanel>
@@ -2713,12 +2696,12 @@
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Summary" />
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Summary'}" />
                             <Border Padding="0,2" Style="{StaticResource Card}">
                                 <StackPanel>
                                     <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastOutput.ReceiverCount}" />
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Calculation points" />
+                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="{t:T 'Calculation points'}" />
                                     </DockPanel>
                                     <Rectangle Style="{StaticResource Hairline}" />
                                     <ItemsControl Focusable="False" ItemsSource="{Binding ResultSummaryRows}">
@@ -2728,9 +2711,9 @@
                                                     <DockPanel
                                                         MinHeight="40"
                                                         Style="{StaticResource SettingRow}"
-                                                        ToolTip="{Binding ToolTip}">
+                                                        ToolTip="{Binding ToolTip, Converter={StaticResource Tr}}">
                                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding Value}" />
-                                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="{Binding Label}" />
+                                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="{Binding Label, Converter={StaticResource Tr}}" />
                                                     </DockPanel>
                                                     <Rectangle Style="{StaticResource Hairline}" />
                                                 </StackPanel>
@@ -2739,12 +2722,12 @@
                                     </ItemsControl>
                                     <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastRunTime}" />
-                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="Compute time" />
+                                        <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="{t:T 'Compute time'}" />
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Colours in the Revit view" />
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Colours in the Revit view'}" />
                             <Border Style="{StaticResource Card}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -2752,7 +2735,7 @@
                                         <ColumnDefinition Width="20" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <ItemsControl AutomationProperties.Name="Legend" ItemsSource="{Binding LegendItems}">
+                                    <ItemsControl AutomationProperties.Name="{t:T 'Legend'}" ItemsSource="{Binding LegendItems}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel Margin="0,2" Orientation="Horizontal">
@@ -2770,7 +2753,7 @@
                                                     <TextBlock
                                                         VerticalAlignment="Center"
                                                         FontSize="{StaticResource FontSize.Secondary}"
-                                                        Text="{Binding Label}" />
+                                                        Text="{Binding Label, Converter={StaticResource Tr}}" />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -2779,9 +2762,9 @@
                                         <TextBlock
                                             Margin="0,0,0,6"
                                             Style="{StaticResource Type.Heading}"
-                                            Text="{Binding VisualizationModeTitle}"
+                                            Text="{Binding VisualizationModeTitle, Converter={StaticResource Tr}}"
                                             TextWrapping="Wrap" />
-                                        <TextBlock Style="{StaticResource Type.Secondary}" Text="{Binding VisualizationModeDescription}" />
+                                        <TextBlock Style="{StaticResource Type.Secondary}" Text="{Binding VisualizationModeDescription, Converter={StaticResource Tr}}" />
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -2796,7 +2779,7 @@
                     Width="12"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
-                    AutomationProperties.Name="Resize the page and the plan"
+                    AutomationProperties.Name="{t:T 'Resize the page and the plan'}"
                     Cursor="SizeWE"
                     DragCompleted="Splitter_DragCompleted"
                     ResizeBehavior="PreviousAndNext"
@@ -2837,7 +2820,7 @@
                             IsHitTestVisible="False"
                             Style="{StaticResource Surface}"
                             Visibility="{Binding IsLayoutPreview, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Style="{StaticResource Type.Caption}" Text="Proposed layout, not in the model" />
+                            <TextBlock Style="{StaticResource Type.Caption}" Text="{t:T 'Proposed layout, not in the model'}" />
                         </Border>
                         <ui:SceneViewerControl
                             x:Name="SceneViewer"
@@ -2858,13 +2841,13 @@
                             Margin="10"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Top"
-                            AutomationProperties.Name="Plan or 3D view"
+                            AutomationProperties.Name="{t:T 'Plan or 3D view'}"
                             Style="{StaticResource Segmented}">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton
                                     x:Name="PlanTab"
                                     Checked="ViewTab_Checked"
-                                    Content="Plan"
+                                    Content="{t:T 'Plan'}"
                                     GroupName="Viewer"
                                     IsChecked="True"
                                     Style="{StaticResource Segment}" />
@@ -2874,7 +2857,7 @@
                                     Content="3D"
                                     GroupName="Viewer"
                                     Style="{StaticResource Segment}"
-                                    ToolTip="The rooms in 3D with the calculated light on every surface" />
+                                    ToolTip="{t:T 'The rooms in 3D with the calculated light on every surface'}" />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -2888,7 +2871,7 @@
                 MinHeight="34"
                 Margin="24,6,24,6"
                 AutomationProperties.LiveSetting="Polite"
-                AutomationProperties.Name="Status">
+                AutomationProperties.Name="{t:T 'Status'}">
                 <StackPanel
                     Margin="0,0,14,0"
                     VerticalAlignment="Center"
@@ -2921,22 +2904,22 @@
                     <TextBlock
                         VerticalAlignment="Center"
                         Foreground="{DynamicResource Text.Secondary}"
-                        Text="{Binding StatusMessage}"
+                        Text="{Binding StatusMessage, Converter={StaticResource Tr}}"
                         TextTrimming="CharacterEllipsis"
-                        ToolTip="{Binding StatusMessage}" />
+                        ToolTip="{Binding StatusMessage, Converter={StaticResource Tr}}" />
                     <!--  Forgiveness instead of confirmation: destructive actions happen at once and can be undone here  -->
                     <Button
+                        x:Name="UndoButton"
                         Height="26"
                         Margin="10,0,0,0"
                         Padding="10,0"
                         VerticalAlignment="Center"
                         Click="Undo_Click"
                         Style="{StaticResource Button.Plain}"
-                        ToolTip="Undo the last action (Ctrl+Z)"
                         Visibility="{Binding CanUndo, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="Undo" Style="{StaticResource ButtonIconLabel}" />
-                            <TextBlock Foreground="{DynamicResource Accent.Text}" Text="{Binding UndoLabel}" />
+                            <TextBlock Foreground="{DynamicResource Accent.Text}" Text="{Binding UndoLabel, Converter={StaticResource Tr}}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

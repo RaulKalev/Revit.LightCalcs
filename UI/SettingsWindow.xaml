@@ -1,0 +1,133 @@
+<Window
+    x:Class="LightCalcs.UI.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:t="clr-namespace:LightCalcs.UI.Language"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    Title="{t:T 'Settings'}"
+    Width="600"
+    Height="720"
+    MinWidth="480"
+    MinHeight="420"
+    Background="{DynamicResource Window.Background}"
+    ShowInTaskbar="False"
+    TextOptions.TextFormattingMode="Display"
+    UseLayoutRounding="True"
+    WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!--  Palette + materials are inserted at runtime by ThemeManager; styles use DynamicResource  -->
+                <ResourceDictionary Source="pack://application:,,,/LightCalcs;component/UI/Themes/DarkTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/LightCalcs;component/UI/Themes/LightCalcsStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <DockPanel
+        Margin="24,16,12,16"
+        TextElement.FontFamily="{StaticResource Font.Text}"
+        TextElement.FontSize="{StaticResource FontSize.Body}"
+        TextElement.Foreground="{DynamicResource Text.Primary}">
+        <TextBlock
+            Margin="0,0,0,4"
+            DockPanel.Dock="Top"
+            Style="{StaticResource Type.Title}"
+            Text="{t:T 'Settings'}" />
+
+        <DockPanel Margin="0,12,12,0" DockPanel.Dock="Bottom">
+            <Button
+                Content="{t:T 'Close'}"
+                DockPanel.Dock="Right"
+                IsCancel="True"
+                Style="{StaticResource Button.Secondary}" />
+            <TextBlock Style="{StaticResource Type.Caption}" Text="{t:T 'Changes are saved at once, for this Windows user.'}" VerticalAlignment="Center" />
+        </DockPanel>
+
+        <ScrollViewer
+            Focusable="False"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,12,0">
+                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'General'}" />
+                <Border Padding="0,2" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <DockPanel Style="{StaticResource SettingRow}">
+                            <ComboBox
+                                x:Name="LanguageCombo"
+                                Width="180"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="{t:T 'Language'}"
+                                DockPanel.Dock="Right"
+                                SelectionChanged="Language_Changed"
+                                Style="{StaticResource Input.Combo}">
+                                <ComboBoxItem Content="English" Tag="en" />
+                                <ComboBoxItem Content="Eesti" Tag="et" />
+                            </ComboBox>
+                            <StackPanel Style="{StaticResource SettingText}">
+                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Language'}" />
+                                <TextBlock
+                                    x:Name="LanguageHint"
+                                    AutomationProperties.LiveSetting="Polite"
+                                    Style="{StaticResource Type.RowHint}"
+                                    Text="{t:T 'The window opens again in the new language. The report has its own language choice.'}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DockPanel Style="{StaticResource SettingRow}">
+                            <ComboBox
+                                x:Name="ThemeCombo"
+                                Width="180"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="{t:T 'Appearance'}"
+                                DockPanel.Dock="Right"
+                                SelectionChanged="Theme_Changed"
+                                Style="{StaticResource Input.Combo}">
+                                <ComboBoxItem Content="{t:T 'Dark appearance'}" />
+                                <ComboBoxItem Content="{t:T 'Light appearance'}" />
+                            </ComboBox>
+                            <StackPanel Style="{StaticResource SettingText}">
+                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Appearance'}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DockPanel Style="{StaticResource SettingRow}">
+                            <Button
+                                VerticalAlignment="Center"
+                                Click="CardTest_Click"
+                                Content="{t:T 'Open the test'}"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource Button.Secondary}" />
+                            <StackPanel Style="{StaticResource SettingText}">
+                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Graphics card test'}" />
+                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Which card this computer has and whether the pictures really use it, with a log to send on'}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <DockPanel>
+                    <Button
+                        x:Name="ResetAllButton"
+                        VerticalAlignment="Bottom"
+                        Click="ResetAll_Click"
+                        Content="{t:T 'Restore all'}"
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Button.Plain}"
+                        ToolTip="{t:T 'Back to the standard keys everywhere'}" />
+                    <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Keyboard shortcuts'}" />
+                </DockPanel>
+                <TextBlock
+                    x:Name="ShortcutHint"
+                    Margin="4,0,0,8"
+                    AutomationProperties.LiveSetting="Polite"
+                    Style="{StaticResource Type.RowHint}" />
+                <Border Padding="0,2" Style="{StaticResource Card}">
+                    <StackPanel x:Name="WindowRows" />
+                </Border>
+                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Keyboard shortcuts of the 3D view'}" />
+                <Border Padding="0,2" Style="{StaticResource Card}">
+                    <StackPanel x:Name="SceneRows" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

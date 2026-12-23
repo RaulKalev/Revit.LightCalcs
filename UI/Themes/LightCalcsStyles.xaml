@@ -3,6 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:conv="clr-namespace:LightCalcs.UI.Converters"
+    xmlns:lang="clr-namespace:LightCalcs.UI.Language"
     xmlns:ui="clr-namespace:LightCalcs.UI">
 
     <!--
@@ -21,6 +22,8 @@
     <conv:NotEmptyToVisibilityConverter x:Key="NotEmptyToVis" />
     <conv:CountToVisibilityConverter x:Key="CountToVis" />
     <conv:InverseBoolConverter x:Key="Not" />
+    <!--  A text the code wrote in English, in the window's language  -->
+    <lang:TranslateConverter x:Key="Tr" />
 
     <!--  ============================== Focus ==============================  -->
     <!--  Keyboard-only focus ring (WPF shows FocusVisualStyle for keyboard navigation, not for mouse clicks)  -->
@@ -509,7 +512,7 @@
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Status.Error}" />
                             <Setter TargetName="FocusBd" Property="BorderBrush" Value="{DynamicResource Status.Error}" />
                             <Setter TargetName="ErrorGlyph" Property="Visibility" Value="Visible" />
-                            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(Validation.Errors)[0].ErrorContent}" />
+                            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(Validation.Errors)[0].ErrorContent, Converter={StaticResource Tr}}" />
                         </Trigger>
                         <Trigger Property="IsReadOnly" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="Transparent" />

@@ -1,0 +1,73 @@
+using System;
+using System.Linq;
+using LightCalcs.Domain;
+using LightCalcs.UI.Language;
+using Xunit;
+
+namespace LightCalcs.Tests
+{
+    public sealed class UiTextTests : IDisposable
+    {
+        public UiTextTests() { UiText.Language = UiLanguage.Estonian; }
+        public void Dispose() { UiText.Language = UiLanguage.English; }
+
+        [Theory]
+        [InlineData("Read rooms", null)]                                                        // whatever it says, it is not English
+        [InlineData("average ≥ 500 lx, uniformity ≥ 0.6", "keskmine ≥ 500 lx, ühtlus ≥ 0.6")]    // part by part
+        [InlineData("Area 'Office. Model' deleted.", "Ala 'Office. Model' on kustutatud.")]       // a user's name stays
+        [InlineData("Area 'Wall' restored.", "Ala 'Wall' on taastatud.")]
+        [InlineData("The areas could not be stored: no access.", "Alasid ei saanud salvestada: no access.")]     // Windows' own words stay
+        [InlineData("line 7: 'x' is not a number (tilt angle).", "rida 7: 'x' pole arv (kaldenurk).")]
+        [InlineData("6 luminaires", "6 valgustit")]
+        [InlineData("1 luminaire", "1 valgusti")]
+        [InlineData("These keys are already used: Save now.", "Need klahvid on juba kasutusel: Salvesta kohe.")]
+        [InlineData("Something nobody translated", "Something nobody translated")]
+        [InlineData("", "")]
+        [InlineData("12.5 lx", "12.5 lx")]
+        public void TranslatesWholeTextsPatternsAndParts(string text, string expected)
+        {
+            if (expected == null) Assert.NotEqual(text, UiText.T(text));
+            else Assert.Equal(expected, UiText.T(text));
+        }
+
+        [Fact]
+        public void EnglishStaysAsItIs()
+        {
+            UiText.Language = UiLanguage.English;
+            Assert.Equal("Read rooms", UiText.T("Read rooms"));
+            Assert.Equal("Go to Model", UiText.T("Go to {0}", "Model"));
+        }
+
+        [Fact]
+        public void PatternWithValuesTranslatesTheValues() => Assert.Contains("Mudel", UiText.T("Go to {0}", "Model"));
+
+        [Fact]
+        public void PlaceLeftOutOfATranslationHoldsOnlyAnEnding() => Assert.Contains("12 m²", UiText.T("6 luminaires · 12 m²"));
+
+        [Fact]
+        public void RoomTypesHaveTheirOwnNames()
+        {
+            foreach (RoomProfile p in RoomProfiles.All) Assert.False(string.IsNullOrWhiteSpace(UiText.T(p.Name)));
+            RoomProfile some = RoomProfiles.All.First(p => p.Name != p.NameEt);
+            Assert.NotEqual(some.Name, UiText.T(some.Name));
+        }
+
+        [Fact]
+        public void EveryTranslationCanBeFormatted()
+        {
+            foreach (var e in EstonianTexts.All)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(e.Value), e.Key);
+                string.Format(e.Value.Replace("{{", "").Replace("}}", ""), Enumerable.Repeat((object)"x", 12).ToArray());
+            }
+        }
+
+        [Fact]
+        public void LanguageCodes()
+        {
+            Assert.Equal(UiLanguage.Estonian, UiText.FromCode(UiText.Code(UiLanguage.Estonian)));
+            Assert.Equal(UiLanguage.English, UiText.FromCode(null));
+            Assert.Equal(UiLanguage.English, UiText.FromCode("xx"));
+        }
+    }
+}
