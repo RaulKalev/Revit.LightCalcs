@@ -443,6 +443,10 @@ namespace LightCalcs.Domain
                     if (i.ModelHandDeg is double hand) { sb.Append('h'); N(hand); }
                     double drop = JobInputBuilder.PendantDropM(i, m);
                     if (drop > 0) { sb.Append('d'); N(drop); }
+                    // The surfaces matter when the light is beside the insertion point or its parts are placed on them
+                    List<LuminousFace> faces = LuminousFaces.Of(i, m);
+                    if (faces != null && (Photometry.LightFileParts.IsSeveral(m.PhotometricFilePath) || LuminousFaces.Middle(faces).Length > 0))
+                        foreach (LuminousFace f in faces) { sb.Append('f'); P(f.Offset); P(f.Along); N(f.WidthM); }
                 }
             }
             S(a.Mode.ToString());

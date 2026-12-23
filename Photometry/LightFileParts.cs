@@ -59,9 +59,16 @@ namespace LightCalcs.Photometry
             return d != null && d.Metadata.TryGetValue("LUMINAIRE", out string name) ? name.Trim() : "";
         }
 
+        static bool IsSameLight(PhotometricData a, PhotometricData b) =>
+            ReferenceEquals(a, b) ||
+            a.GammaAnglesDeg.SequenceEqual(b.GammaAnglesDeg) && a.IntensityScale == b.IntensityScale && a.Unit == b.Unit &&
+            a.RatedLumensPerLamp * a.LampCount == b.RatedLumensPerLamp * b.LampCount &&
+            a.LuminousLengthM == b.LuminousLengthM && a.LuminousWidthM == b.LuminousWidthM &&
+            a.Intensities.Count == b.Intensities.Count && a.Intensities.Zip(b.Intensities, (x, y) => x.SequenceEqual(y)).All(same => same);
+
         /// <summary>
-        /// The light of all parts as one distribution, in candela, as if they shone from one place. Null with a
-        /// <paramref name="problem"/> when the files do not go together.
+        /// The light of all parts as one distribution, in candela, as if they shone from one place; the engine puts equal parts
+        /// where they are (<see cref="PhotometricData.EqualParts"/>). Null with a <paramref name="problem"/> when the files do not go together.
         /// </summary>
         internal static PhotometricData Combine(IReadOnlyList<PhotometricData> parts, out string problem)
         {
@@ -92,6 +99,7 @@ namespace LightCalcs.Photometry
                 C0Orientation = first.C0Orientation, LuminousShape = first.LuminousShape,
                 LuminousWidthM = parts.Max(p => p.LuminousWidthM), LuminousLengthM = parts.Max(p => p.LuminousLengthM), LuminousHeightM = parts.Max(p => p.LuminousHeightM),
                 HousingLengthM = parts.Max(p => p.HousingLengthM), HousingWidthM = parts.Max(p => p.HousingWidthM), HousingHeightM = parts.Max(p => p.HousingHeightM),
+                EqualParts = alike && parts.All(p => IsSameLight(p, first)) ? parts.Count : 1,
                 Metadata = new Dictionary<string, string>(first.Metadata), Warnings = parts.SelectMany(p => p.Warnings).Distinct().ToList()
             };
             if (first.LampSets.Count > 0)

@@ -49,6 +49,13 @@ namespace LightCalcs.Domain
         public double? BodyAlongM { get; set; }
 
         /// <summary>
+        /// The surfaces of the family that give light, seen in plan. Null for luminaires read before this was recorded, and when
+        /// the family's underside is not flat.
+        /// </summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public System.Collections.Generic.List<LuminousFace> LuminousFaces { get; set; }
+
+        /// <summary>
         /// Forward-facing direction (normalized). Defaults to -Z (downward).
         /// </summary>
         public Vec3 FacingDirection { get; set; } = new Vec3(0, 0, -1);

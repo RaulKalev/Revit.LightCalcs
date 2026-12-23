@@ -163,5 +163,126 @@ namespace LightCalcs.Tests
             Assert.Empty(LightFileParts.NotChosenBeside(file));
             Assert.Empty(LightFileParts.NotChosenBeside(""));
         }
+
+        // ------------------------------------------------------------------ where the light is
+
+        static DownwardFace Face(double x0, double y0, double x1, double y1, double height = 0, params (double X0, double Y0, double X1, double Y1)[] holes)
+        {
+            List<Vec2> R(double a, double b, double c, double d) => new List<Vec2> { new Vec2(a, b), new Vec2(c, b), new Vec2(c, d), new Vec2(a, d) };
+            return new DownwardFace { HeightM = height, Outline = R(x0, y0, x1, y1), Holes = holes.Select(h => R(h.X0, h.Y0, h.X1, h.Y1)).ToList() };
+        }
+
+        static void At(double x, double y, Vec2 p) => Assert.True(Math.Abs(p.X - x) < 1e-9 && Math.Abs(p.Y - y) < 1e-9, $"({p.X}, {p.Y}) is not ({x}, {y})");
+
+        [Fact]
+        public void TheLowestFace_IsTheLuminousSurface()
+        {
+            LuminousFace plain = Assert.Single(LuminousFaces.Find(new[] { Face(0, 0, 1.5, 0.1), Face(-1, -1, 3, 1, 0.05) }, 0));
+            At(0.75, 0.05, plain.Offset);
+            At(1.5, 0, plain.Along);
+            Assert.Equal(0.1, plain.WidthM, 9);
+
+            // What a frame leaves open, whether the panel in it is level with it or deeper; a screw hole is none
+            var frame = Face(-0.3, -0.3, 0.3, 0.3, 0, (-0.25, -0.28, 0.25, 0.28), (0.28, 0.28, 0.29, 0.29));
+            foreach (double panel in new[] { 0, 0.005 })
+                Assert.Equal(0.5, Assert.Single(LuminousFaces.Find(new[] { frame, Face(-0.24, -0.27, 0.24, 0.27, panel) }, 0)).WidthM, 9);
+            Assert.Equal(0.6, Assert.Single(LuminousFaces.Find(new[] { Face(-0.3, -0.3, 0.3, 0.3, 0, (0, 0, 0.01, 0.01)) }, 0)).WidthM, 9);
+
+            Assert.Equal(new[] { -0.5, 0.5 }, LuminousFaces.Find(new[] { Face(0.35, 0, 0.65, 0.04), Face(-0.65, 0, -0.35, 0.04) }, 0).Select(f => Math.Round(f.Offset.X, 9)));
+            Assert.Empty(LuminousFaces.Find(new[] { Face(0, 0, 1, 1, 0.1) }, 0));     // a dome below it
+            Assert.Empty(LuminousFaces.Find(new DownwardFace[0], 0));
+        }
+
+        [Fact]
+        public void EqualParts_AreOnTheirSurfaces_ElseSideBySideAlongTheLongOne()
+        {
+            var line = new[] { new LuminousFace { Offset = new Vec2(0.1, 0), Along = new Vec2(0, 1.5), WidthM = 0.1 } };
+            var ends = new[] { -0.5, 0.5 }.Select(x => new LuminousFace { Offset = new Vec2(x, 0), Along = new Vec2(0.3, 0), WidthM = 0.04 }).ToArray();
+            var square = new[] { new LuminousFace { Offset = new Vec2(0.002, 0), Along = new Vec2(0.6, 0), WidthM = 0.6 } };
+
+            At(0.1, 0, Assert.Single(LuminousFaces.Places(line, 1, null)));
+            List<Vec2> halves = LuminousFaces.Places(line, 2, new Vec2(1, 0));
+            At(0.1, -0.375, halves[0]);
+            At(0.1, 0.375, halves[1]);
+            At(-0.5, 0, LuminousFaces.Places(ends, 2, null)[0]);
+            At(0, 0, LuminousFaces.Places(ends, 3, null)[1]);
+            At(0, 0, Assert.Single(LuminousFaces.Places(ends, 1, null)));
+            At(0, 0, Assert.Single(LuminousFaces.Places(square, 2, new Vec2(1, 0))));  // no long side; 2 mm off is on the point
+            At(0.25, 0, LuminousFaces.Places(null, 2, new Vec2(1, 0))[1]);
+            At(0, 0, Assert.Single(LuminousFaces.Places(null, 2, null)));
+        }
+
+        static double[] Lux(string file, IEnumerable<Vec2> lamps, List<LuminousFace> faces, Action<LuminaireTypeMapping> set = null)
+        {
+            var mapping = new LuminaireTypeMapping { TypeKey = "F : T", PhotometricFilePath = file };
+            set?.Invoke(mapping);
+            var input = new CalculationJobInput
+            {
+                Sources = lamps.Select(p => JobInputBuilder.BuildSource(new LuminaireInstance
+                {
+                    TypeKey = "F : T", Position = new Vec3(p.X, p.Y, 3), FacingDirection = new Vec3(0, 1, 0), ModelAimDeg = 90, LuminousFaces = faces
+                }, mapping, "F : T")).ToList(),
+                Receivers = new[] { 0.0, 0.5, 1, 2 }.Select((y, i) => new ReceiverPoint(new Vec3(0, y, 0), i)).ToList()
+            };
+            CalculationJobOutput o = LightCalcs.Compute.JobRunner.Compute(input, System.Threading.CancellationToken.None, null);
+            Assert.Null(o.Error);
+            return o.Results.Select(r => r.Values[0]).ToArray();
+        }
+
+        static void Same(double[] a, double[] b) { for (int i = 0; i < a.Length; i++) Assert.Equal(a[i], b[i], 9); }
+
+        [Fact]
+        public void EqualPartsInOneLuminaire_LightAsLuminairesInTheirPlaces()
+        {
+            string file = Ldt("L.ldt", 300, 40), copy = Ldt("L (2).ldt", 300, 40), up = Ldt("U.ldt", 300, 40, up: true);
+            string two = LightFileParts.Join(new[] { file, copy });
+            var ends = new[] { -0.5, 0.5 }.Select(y => new LuminousFace { Offset = new Vec2(0, y), Along = new Vec2(0, 0.3), WidthM = 0.04 }).ToList();
+            var middle = new[] { new Vec2(0, 0) };
+            Same(Lux(file, new[] { new Vec2(0, -0.5), new Vec2(0, 0.5) }, null), Lux(two, middle, ends));
+            Same(Lux(file, new[] { new Vec2(0, -0.075), new Vec2(0, 0.075) }, null), Lux(two, middle, null));  // the file's body, 300 mm
+
+            // Parts that differ, such as one up and one down, stay together, and one part is in the middle of the surface
+            Same(Lux(file, middle, null), Lux(LightFileParts.Join(new[] { file, up }), middle, ends));
+            var beside = new List<LuminousFace> { new LuminousFace { Offset = new Vec2(0, 0.4), Along = new Vec2(0, 1), WidthM = 0.1 } };
+            Same(Lux(file, new[] { new Vec2(0, 0.4) }, null), Lux(file, middle, beside));
+            // On a mast, or tilted, the underside says nothing
+            Same(Lux(file, middle, null, m => m.LightAboveM = 1), Lux(file, middle, beside, m => m.LightAboveM = 1));
+        }
+
+        [Fact]
+        public void EqualParts_HaveAnOpeningEach()
+        {
+            string file = Ldt("L.ldt"), up = Ldt("U.ldt", up: true);
+            PhotometricData Of(params string[] files) => PhotometryLibrary.Load(LightFileParts.Join(files)).Result.Data;
+            Assert.Equal(1, Of(file).EqualParts);
+            Assert.Equal(2, Of(file, Ldt("L (2).ldt")).EqualParts);
+            Assert.Equal(1, Of(file, up).EqualParts);
+            Assert.Equal(1, Of(file, Ldt("half.ldt", lm: 500)).EqualParts);
+
+            // Twice the light from twice the area: glare and background both double, so UGR stays
+            double Ugr(string path) => LightCalcs.Compute.GlareTable.For(PhotometryLibrary.Load(path)).Ugr(4, 8, 0.7, 0.5, 0.2, true);
+            Assert.Equal(Ugr(file), Ugr(LightFileParts.Join(new[] { file, file })), 6);
+        }
+
+        [Fact]
+        public void Surfaces_OutdateAResultOnlyWhenTheyMoveTheLight()
+        {
+            string file = Ldt("L.ldt");
+            string Of(string path, double y, bool known = true) => AreaFingerprint.Compute(new AnalysisArea
+            {
+                LuminaireGroups =
+                {
+                    new LuminaireTypeGroup
+                    {
+                        TypeKey = "F : T", Mapping = new LuminaireTypeMapping { TypeKey = "F : T", PhotometricFilePath = path },
+                        Instances = { new LuminaireInstance { TypeKey = "F : T", LuminousFaces = known ? new List<LuminousFace> { new LuminousFace { Offset = new Vec2(0, y), Along = new Vec2(0, 1), WidthM = 0.1 } } : null } }
+                    }
+                }
+            });
+            Assert.Equal(Of(file, 0, false), Of(file, 0.001));
+            Assert.NotEqual(Of(file, 0, false), Of(file, 0.2));
+            string two = LightFileParts.Join(new[] { file, file });
+            Assert.NotEqual(Of(two, 0, false), Of(two, 0));
+        }
     }
 }
