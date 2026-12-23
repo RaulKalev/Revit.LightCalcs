@@ -1295,8 +1295,10 @@ namespace LightCalcs.UI.ViewModels
             SaveSettingsCore();
             RefreshPreflight();
             RoomPolygon boundary = DetectedRooms[0];
-            StatusMessage = $"Boundary selected: {boundary.Area:F0} m², {WallLineGroups.Count} line style(s), " +
-                $"{groups.Sum(g => g.SegmentCount)} segments.";
+            StatusMessage = IsExteriorLighting
+                ? $"Outdoor area selected: {boundary.Area:F0} m². Its lines let light through; give a height to the ones that are a wall or a fence."
+                : $"Boundary selected: {boundary.Area:F0} m², {WallLineGroups.Count} line style(s), " +
+                  $"{groups.Sum(g => g.SegmentCount)} segments.";
         }
 
         /// <summary>

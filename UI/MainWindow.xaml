@@ -765,7 +765,7 @@
                                             EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                             ElementStyle="{StaticResource Grid.EditableText}">
                                             <ui:WallHeightColumn.Header>
-                                                <TextBlock Text="{t:T 'Height (m)'}" ToolTip="{t:T 'Wall height. Full height = floor to ceiling. Type a height only for screens and low partitions; 0 makes the wall full height again.'}" />
+                                                <TextBlock Text="{t:T 'Height (m)'}" ToolTip="{t:T 'Wall height. Full height = floor to ceiling. Type a height only for screens and low partitions; 0 makes the wall full height again. Outdoors, the selected outline is a wall only with a height.'}" />
                                             </ui:WallHeightColumn.Header>
                                         </ui:WallHeightColumn>
                                         <DataGridTemplateColumn Width="240" Header="{t:T 'Wall type'}">
