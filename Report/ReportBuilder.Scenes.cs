@@ -37,17 +37,18 @@ namespace LightCalcs.Report
             SceneCamera above = SceneCamera.Overview(shown, aspect);
             // Emergency lighting is mostly dark from within; its rooms are shown from above
             SceneCamera within = room >= 0 && scene.HasReflections ? SceneCamera.Inside(scene, room) : null;
-            string light = scene.HasReflections ? t.SceneLightNote : t.SceneDirectNote;
+            bool outdoors = En12464Part2.Applies(output);
+            string light = outdoors ? t.SceneOutdoorNote : scene.HasReflections ? t.SceneLightNote : t.SceneDirectNote;
             b.Add(new SceneBlock
             {
                 Scene = within != null ? scene : shown, Camera = within ?? above, Aspect = aspect, Style = new SceneStyle { Shading = SceneShading.Light },
-                Caption = (within != null ? t.SceneInside : t.SceneAbove) + " " + light
+                Caption = (outdoors ? t.SceneOutdoors : within != null ? t.SceneInside : t.SceneAbove) + " " + light
             });
             PlanPicture picture = PlanPicture.Of(output, ResultQuantity.Illuminance, null, room >= 0 ? room : (int?)null);
             b.Add(new SceneBlock
             {
                 Scene = shown, Camera = above, Aspect = aspect, Style = new SceneStyle { Shading = SceneShading.FalseColours, Plane = ScenePlane.Of(shown, picture) },
-                Caption = t.SceneColours, LegendTitle = ReportText.ModeShort(ResultQuantity.Illuminance), Legend = FalseColourScale.Standard.Legend(shown.Values().Concat(picture.Surfaces.SelectMany(s => new[] { s.Min, s.Max })))
+                Caption = outdoors ? t.SceneOutdoorColours : t.SceneColours, LegendTitle = ReportText.ModeShort(ResultQuantity.Illuminance), Legend = FalseColourScale.Standard.Legend(shown.Values().Concat(picture.Surfaces.SelectMany(s => new[] { s.Min, s.Max })))
             });
         }
     }

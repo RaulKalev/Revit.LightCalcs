@@ -60,7 +60,8 @@ namespace LightCalcs.Tests
             Assert.Equal(0, (int)ResultQuantity.Illuminance);
             Assert.Equal(900, (int)ResultQuantity.SyntheticTest);
             Assert.Equal(1, (int)ResultQuantity.Ugr);
-            Assert.Equal(new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr, ResultQuantity.SyntheticTest },
+            Assert.Equal(2, (int)ResultQuantity.OutdoorGlare);
+            Assert.Equal(new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr, ResultQuantity.OutdoorGlare, ResultQuantity.SyntheticTest },
                 Enum.GetValues(typeof(ResultQuantity)).Cast<ResultQuantity>().ToArray());
             // The migration's temporary acoustic numbers (1000+) are not reused and no longer known
             Assert.False(QuantityRegistry.IsRegistered((ResultQuantity)1000));
@@ -540,7 +541,7 @@ namespace LightCalcs.Tests
                 .Where(t => typeof(ICalculationEngine).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract &&
                             t.Namespace != null && t.Namespace.StartsWith("LightCalcs.Compute", StringComparison.Ordinal))
                 .ToArray();
-            Assert.Equal(new[] { typeof(DirectIlluminanceEngine), typeof(LightingEngine), typeof(RoomLightingEngine), typeof(UnavailableEngine) }, engines.OrderBy(t => t.Name));
+            Assert.Equal(new[] { typeof(DirectIlluminanceEngine), typeof(ExteriorLightingEngine), typeof(LightingEngine), typeof(RoomLightingEngine), typeof(UnavailableEngine) }, engines.OrderBy(t => t.Name));
             Assert.Empty(new UnavailableEngine().Compute(SmallJob(), CancellationToken.None, null).Quantities);
 
             // 2. No plugin source writes a real quantity into a job's Quantities (only the registry and the enum
@@ -567,7 +568,8 @@ namespace LightCalcs.Tests
             }
             Assert.Equal(new[]
             {
-                "DirectIlluminanceEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Ugr",
+                "DirectIlluminanceEngine.cs: ResultQuantity.Illuminance", "ExteriorLightingEngine.cs: ResultQuantity.Illuminance", "ExteriorLightingEngine.cs: ResultQuantity.OutdoorGlare",
+                "RoomLightingEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Ugr",
                 // Adds up what the engine calculated for each luminaire group, and nothing without it (LightSceneTests compares it with a calculation)
                 "SceneMixer.cs: ResultQuantity.Illuminance", "SceneMixer.cs: ResultQuantity.Ugr"
             }, writers.OrderBy(w => w, StringComparer.Ordinal));

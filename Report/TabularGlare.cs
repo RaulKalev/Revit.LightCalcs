@@ -11,10 +11,22 @@ namespace LightCalcs.Report
     /// </summary>
     public static class TabularGlare
     {
-        /// <summary>The job's luminaires that stand in the room.</summary>
+        /// <summary>
+        /// The job's luminaires that stand in the room. Outdoors poles and facades beside an area belong to it too, so every
+        /// luminaire is of the area nearest to it.
+        /// </summary>
         public static List<int> SourcesIn(CalculationJobInput input, RoomPolygon room) =>
             room == null || input?.Sources == null ? new List<int>()
+                : input.Mode == CalculationMode.Exterior ? Enumerable.Range(0, input.Sources.Count).Where(i => IsNearest(input.Rooms, room, input.Sources[i].Position)).ToList()
                 : Enumerable.Range(0, input.Sources.Count).Where(i => room.ContainsLuminairePosition(input.Sources[i].Position)).ToList();
+
+        static bool IsNearest(List<RoomPolygon> areas, RoomPolygon area, Vec3 at)
+        {
+            if (areas == null || areas.Count < 2) return true;
+            double From(RoomPolygon r) => r.Vertices.Count >= 3 && r.ContainsPoint(new Vec2(at.X, at.Y)) ? 0 : RunPreflight.DistanceToOutline(r.Vertices, new Vec2(at.X, at.Y));
+            RoomPolygon nearest = areas.OrderBy(From).First();
+            return ReferenceEquals(nearest, area) || nearest.Vertices.SequenceEqual(area.Vertices);
+        }
 
         /// <summary>
         /// UGR of the room; null when it has no luminaire of its own, or when one of them cannot be rated: it is wall-mounted, not above

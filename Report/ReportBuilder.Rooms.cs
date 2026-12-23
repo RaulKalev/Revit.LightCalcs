@@ -57,9 +57,9 @@ namespace LightCalcs.Report
             if (o.IncludeLuminaireList && all.Count > 0)
             {
                 b.Heading(1, t.LuminaireList, true);
-                AddLuminaireList(b, report, all, a => a.StandardGlare(), t.ListGlareNote);
+                AddLuminaireList(b, report, all, IndoorGlare(areas), t.ListGlareNote);
             }
-            if (o.IncludeDataSheets && all.Count > 0) AddDataSheets(b, report, all);
+            if (o.IncludeDataSheets && all.Count > 0) AddDataSheets(b, report, all, areas.Any(a => !a.IsExterior));
 
             foreach (IGrouping<string, AreaAnalysis> storey in areas.GroupBy(a => FirstNonEmpty(a.Area.LevelName, LevelOf(a.Area))))
             {
@@ -195,7 +195,7 @@ namespace LightCalcs.Report
             return items;
         }
 
-        static void AddDataSheets(Blocks b, RoomReport report, List<ComputeSource> sources)
+        static void AddDataSheets(Blocks b, RoomReport report, List<ComputeSource> sources, bool indoors)
         {
             ReportText t = report.Text;
             bool first = true;
@@ -205,13 +205,16 @@ namespace LightCalcs.Report
                 b.Heading(2, a.Name, !first);
                 first = false;
                 b.Add(new LuminaireBlock { ImagePath = a.ImagePath, Items = ArticleItems(a, t, true), Polar = a.Polar(), IsLarge = true });
-                if (a.IsWallMounted) continue;
+                if (a.IsWallMounted || !indoors) continue;
                 if (a.Glare == null) { b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.NoGlareTable }); continue; }
                 b.Heading(4, t.GlareTableHeading, false);
                 b.Add(GlareTableBlock(a.Glare, t));
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.GlareTableNote });
             }
         }
+
+        /// <summary>The UGR of a luminaire in a standard room; none where every area is outdoors, because UGR is for rooms.</summary>
+        static Func<LuminaireArticle, double?> IndoorGlare(List<AreaAnalysis> areas) => areas.All(a => a.IsExterior) ? _ => null : (Func<LuminaireArticle, double?>)(a => a.StandardGlare());
 
         static TableBlock GlareTableBlock(GlareTable glare, ReportText t)
         {
@@ -247,7 +250,7 @@ namespace LightCalcs.Report
             if (o.IncludeLuminaireList && sources.Count > 0 && areas.GroupBy(a => a.Area.LayoutId).Sum(g => g.Max(a => a.Rooms.Count)) > 1)
             {
                 b.Heading(2, t.LuminaireList, false);
-                AddLuminaireList(b, report, sources, a => a.StandardGlare(), t.ListGlareNote);
+                AddLuminaireList(b, report, sources, IndoorGlare(areas), t.ListGlareNote);
                 fresh = false;
             }
 
@@ -258,7 +261,7 @@ namespace LightCalcs.Report
                 fresh = false;
                 b.LevelShift = 1;
                 AddAreaResults(b, a, o, t, a.Rooms.Count != 1 || a.Zones.Count > 0);
-                if (o.IncludeInputs) AddInputs(b, a.Area.Input, a.IsNormal, HeatmapMath.ViewerGridSpacing(a.Area.Output.Results), t);
+                if (o.IncludeInputs) AddInputs(b, a, HeatmapMath.ViewerGridSpacing(a.Area.Output.Results), t);
                 if (o.IncludeWalls) AddWalls(b, a.Area, t);
                 string problem = "";
                 SurfaceScene scene = o.IncludeScenes ? SceneOf(a, t, token, out problem) : null;
@@ -291,7 +294,7 @@ namespace LightCalcs.Report
             List<int> own = SourcesIn(a, r);
             ResultQuantity main = output.Quantities[0];
             var ranges = output.Quantities.Where(QuantityRegistry.IsRegistered).ToDictionary(q => q, q => RoomRange(output, r, q));
-            string plane = "WP" + (++report.Planes).ToString(Inv), glare = output.Has(ResultQuantity.Ugr) ? "CG" + (++report.GlareObjects).ToString(Inv) : "";
+            string plane = "WP" + (++report.Planes).ToString(Inv), glare = output.Has(ResultQuantity.Ugr) || output.Has(ResultQuantity.OutdoorGlare) ? "CG" + (++report.GlareObjects).ToString(Inv) : "";
 
             b.Heading(2, name, true, storey, where);
             bool first = true;
@@ -348,7 +351,7 @@ namespace LightCalcs.Report
                 PlanFigure f = Lines(false);
                 f.Origin = OriginOf(room);
                 f.LegendTitle = "";
-                b.Add(new FigureBlock { Figure = f, Caption = t.LayoutCaption, MaxHeightFraction = 0.42f });
+                b.Add(new FigureBlock { Figure = f, Caption = a.IsExterior ? t.OutdoorLayoutCaption : t.LayoutCaption, MaxHeightFraction = 0.42f });
                 AddLayout(b, report, input, own, room);
             }
 
@@ -384,13 +387,14 @@ namespace LightCalcs.Report
 
             if (!planes) return;
             Section(PlaneName(a, t) + " (" + plane + ")");
-            double height = input.Settings?.ReceiverHeightM ?? 0, eyes = input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM;
+            double height = input.Settings?.ReceiverHeightM ?? 0, eyes = input.Exterior?.EyeHeightM ?? input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM;
             foreach (ResultQuantity q in output.Quantities.Where(QuantityRegistry.IsRegistered))
             {
                 if (o.IncludeFalseColours && ReportOptions.WithGlare(o.PlanModes).Contains(q))
                 {
                     PlanFigure f = Plan(q, o.ShowIsolines);
-                    string caption = q == ResultQuantity.Ugr ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(q), eyes) : string.Format(Inv, t.PlanCaption, t.ModeName(q), height);
+                    string caption = q == ResultQuantity.Ugr ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(q), eyes)
+                        : q == ResultQuantity.OutdoorGlare ? string.Format(Inv, t.PlanCaptionOutdoorGlare, t.ModeName(q), eyes) : string.Format(Inv, t.PlanCaption, t.ModeName(q), height);
                     if (f.Isolines.Count > 0) caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", f.Isolines.Select(l => l.Label)));
                     if (f.Zones.Count > 0) caption += " " + t.TaskAreasCaption;
                     b.Add(new FigureBlock { Figure = f, Caption = caption, MaxHeightFraction = 0.39f });
@@ -444,7 +448,7 @@ namespace LightCalcs.Report
 
         static Vec2? OriginOf(RoomPolygon room) => room == null ? (Vec2?)null : room.BoundsMin;
 
-        static string PlaneName(AreaAnalysis a, ReportText t) => a.IsNormal ? t.WorkingPlaneName : t.FloorPlane;
+        static string PlaneName(AreaAnalysis a, ReportText t) => a.IsNormal ? t.WorkingPlaneName : a.IsExterior && !(a.Area.Input.Settings?.ReceiverHeightM > 0.005) ? t.GroundName : t.FloorPlane;
 
         static string Metres3(double m) => m.ToString("0.000", Inv) + " m";
 
@@ -454,13 +458,13 @@ namespace LightCalcs.Report
             var kv = new KeyValueBlock();
             void KV(string k, string v) => kv.Items.Add(new KeyValuePair<string, string>(k, v));
             KV(t.GroundArea, r.AreaM2.ToString("0.00", Inv) + " m²");
-            KV(t.ClearanceHeight, Metres3(r.CeilingHeightM));
+            if (!a.IsExterior) KV(t.ClearanceHeight, Metres3(r.CeilingHeightM));
             if (a.IsNormal)
             {
                 NormalLighting n = input.Normal ?? new NormalLighting();
                 KV(t.Reflectances, string.Format(Inv, "{0:0.#} / {1:0.#} / {2:0.#} %", n.CeilingReflectance * 100, n.WallReflectance * 100, n.FloorReflectance * 100));
             }
-            else KV(t.LightingMode, t.LightingEmergency);
+            else KV(t.LightingMode, a.IsExterior ? t.LightingExterior : t.LightingEmergency);
             if (own.Count > 0)
             {
                 double floor = room?.FloorElevationM ?? 0;
@@ -512,9 +516,9 @@ namespace LightCalcs.Report
             string surface = PlaneName(a, t);
             if (e != null && e.Count > 0)
             {
-                if (a.IsNormal)
+                if (a.IsNormal || a.IsExterior)
                 {
-                    double? em = a.HasTaskAreas(r) ? null : need.RequiredAverageLx, u0 = a.HasTaskAreas(r) ? null : need.RequiredUniformity;
+                    double? em = a.HasTaskAreas(r) ? null : a.RequiredLx, u0 = a.HasTaskAreas(r) ? null : a.RequiredUniformity;
                     Row(surface, "Ē", En12464.Lux(e.Mean, em) + " lx", Limit("≥", em, " lx"), Judged(t.CritEm), plane);
                     Row("", "Uo (g1)", En12464.Uniformity(e.UniformityMinToMean()), Limit("≥", u0), Judged(t.CritU0), plane);
                 }
@@ -546,6 +550,14 @@ namespace LightCalcs.Report
             ModeStatistics g = r[ResultQuantity.Ugr];
             if (g != null && g.Count > 0)
                 Row(t.GlareAtPoints + Note(t.GlarePointsNote), "UGR max", En12464.Glare(g.Max), mark: glareIndex);
+            if (a.IsExterior)
+            {
+                ExteriorLighting x = a.RequiredOutdoors;
+                ModeStatistics rg = r[ResultQuantity.OutdoorGlare];
+                Row(t.CritRg, "RG max", rg == null || rg.Count == 0 ? "–" : En12464Part2.Glare(rg.Max, x.HighestGlare), Limit("≤", x.HighestGlare), Judged(t.CritRg), glareIndex);
+                if (output.UpwardShare is double up)
+                    Row(t.CritRul, "RUL", En12464Part2.Upward(up), Limit("≤", x.Zone is EnvironmentalZone zone ? En12464Part2.HighestUpward(zone) : (double?)null, " %"), Judged(t.CritRul));
+            }
             void Level(string name, string symbol, LightLevel level, double? limit)
             {
                 if (level == null) return;
@@ -556,7 +568,7 @@ namespace LightCalcs.Report
             Level(t.CritCylindrical, "Ēz", r.Light?.Cylindrical, need.RequiredCylindricalLx);
             Level(t.CritWalls, "Ē", r.Light?.Walls, need.RequiredWallLx);
             Level(t.CritCeiling, "Ē", r.Light?.Ceiling, need.RequiredCeilingLx);
-            var shown = new HashSet<string> { t.CritEm, t.CritU0, t.CritUgr, t.CritCylindrical, t.CritWalls, t.CritCeiling };
+            var shown = new HashSet<string> { t.CritEm, t.CritU0, t.CritUgr, t.CritRg, t.CritRul, t.CritCylindrical, t.CritWalls, t.CritCeiling };
             foreach (TaskAreaAssessment x in a.TaskAreas) shown.UnionWith(x.Results.Select(c => c.Name));      // in a table of their own
             foreach (CriterionResult c in ra.Results.Where(c => !shown.Contains(c.Name)))
                 Row(c.Name, "", c.Value, c.Target, c.Passed);
@@ -570,19 +582,20 @@ namespace LightCalcs.Report
             {
                 if (report.Options.AnnualOperatingHours is double hours && a.IsNormal && energy == null)
                     Row(t.Energy + Note(t.EnergyNote, hours), "", (power.Value * hours / 1000).ToString("0", Inv) + " " + t.PerYear);
-                Row(t.Space, t.PowerDensity, (power.Value / r.AreaM2).ToString("0.00", Inv) + " W/m²" +
-                    (a.IsNormal && e?.Mean > 0 ? " = " + (power.Value / r.AreaM2 / e.Mean * 100).ToString("0.00", Inv) + " W/m²/100 lx" : ""));
+                Row(a.IsExterior ? t.OutdoorPart : t.Space, t.PowerDensity, (power.Value / r.AreaM2).ToString("0.00", Inv) + " W/m²" +
+                    ((a.IsNormal || a.IsExterior) && e?.Mean > 0 ? " = " + (power.Value / r.AreaM2 / e.Mean * 100).ToString("0.00", Inv) + " W/m²/100 lx" : ""));
             }
             b.Add(table);
             foreach (string n in notes) b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = n });
             if (a.IsNormal && !string.IsNullOrWhiteSpace(need.UtilisationProfile))
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.UtilisationProfile + ": " + RoomProfiles.Describe(need, t.Language == ReportLanguage.Estonian) });
+            if (a.IsExterior) AddOutdoorNotes(b, a, t);
             if (ra.Reason != RoomNotAssessedReason.None)
-                b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.RoomNotAssessedText(ra.Reason) });
+                b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = a.IsExterior ? t.OutdoorNotAssessedText(ra.Reason) : t.RoomNotAssessedText(ra.Reason) });
             if (!a.HasTaskAreas(r)) return;
             b.Heading(4, t.TaskAreasHeading, false);
             b.Add(TaskAreaTable(a, a.TaskAreas.Where(x => x.Result.RoomIndex == r.RoomIndex), t, false));
-            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.TaskAreasNote });
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = a.IsExterior ? t.OutdoorTaskAreasNote : t.TaskAreasNote });
         }
 
         // ------------------------------------------------------------------ layout plan
@@ -615,16 +628,23 @@ namespace LightCalcs.Report
                         new TableColumn(t.MountingHeight, 1.3f, CellAlign.Right), new TableColumn(t.Angle, 0.9f, CellAlign.Right)
                     }
                 };
+                double? tilt = input.Sources[type.First()].Mapping?.TiltDeg;
+                if (tilt != null) table.Columns.Add(new TableColumn(t.Tilt, 0.8f, CellAlign.Right));
                 foreach (int i in members)
                 {
                     ComputeSource s = input.Sources[i];
-                    double? angle = a.IsWallMounted ? LuminaireAim.HorizontalAngleDeg(s.FacingDirection) : s.RotationDeg;
-                    table.AddRow(PlanFigureBuilder.LuminaireLabel(i), Metres3(s.Position.X - origin.X), Metres3(s.Position.Y - origin.Y), Metres3(s.Position.Z - floor),
-                        angle is double d ? ((d % 360 + 360) % 360).ToString("0", Inv) + "°" : "–");
+                    double? angle = a.IsWallMounted && tilt == null ? LuminaireAim.HorizontalAngleDeg(s.FacingDirection) : s.RotationDeg;
+                    var cells = new List<string>
+                    {
+                        PlanFigureBuilder.LuminaireLabel(i), Metres3(s.Position.X - origin.X), Metres3(s.Position.Y - origin.Y), Metres3(s.Position.Z - floor),
+                        angle is double d ? ((d % 360 + 360) % 360).ToString("0", Inv) + "°" : "–"
+                    };
+                    if (tilt is double up) cells.Add(up.ToString("0.#", Inv) + "°");
+                    table.AddRow(cells.ToArray());
                 }
                 b.Add(table);
             }
-            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.LayoutNote });
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = input.Mode == CalculationMode.Exterior ? t.OutdoorLayoutNote : t.LayoutNote });
         }
 
         // ------------------------------------------------------------------ calculation objects
@@ -635,7 +655,6 @@ namespace LightCalcs.Report
             RoomAssessment ra = a.Assessments[index];
             CalculationJobInput input = a.Area.Input;
             CalculationJobOutput output = a.Area.Output;
-            NormalLighting need = a.IsNormal ? a.Required : new NormalLighting();
             ResultQuantity main = output.Quantities[0];
             ModeStatistics e = r[main];
             if (e != null && e.Count > 0)
@@ -653,9 +672,9 @@ namespace LightCalcs.Report
                     }
                 };
                 // In a room with task areas these are judged there
-                double? least = a.HasTaskAreas(r) ? null : need.RequiredAverageLx, even = a.HasTaskAreas(r) ? null : need.RequiredUniformity;
+                double? least = a.HasTaskAreas(r) ? null : a.RequiredLx, even = a.HasTaskAreas(r) ? null : a.RequiredUniformity;
                 TableRow row = table.AddRow(PlaneName(a, t),
-                    With((a.IsNormal ? En12464.Lux(e.Mean, least) : ReportText.Format(main, e.Mean)) + unit, least, " lx"),
+                    With((a.IsNormal || a.IsExterior ? En12464.Lux(e.Mean, least) : ReportText.Format(main, e.Mean)) + unit, least, " lx"),
                     ReportText.Format(main, e.Min) + unit, ReportText.Format(main, e.Max) + unit,
                     With(En12464.Uniformity(e.UniformityMinToMean()), even, ""), En12464.Uniformity(e.Max > 0 ? e.Min / e.Max : double.NaN), plane);
                 row.Status = new[] { CellStatus.None, Of(t.CritEm), CellStatus.None, CellStatus.None, Of(t.CritU0), CellStatus.None, CellStatus.None };
@@ -664,22 +683,23 @@ namespace LightCalcs.Report
                     HeatmapMath.ViewerGridSpacing(output.Results), r.ReceiverCount) });
             }
 
-            ModeStatistics g = r[ResultQuantity.Ugr];
+            ResultQuantity glaring = a.IsExterior ? ResultQuantity.OutdoorGlare : ResultQuantity.Ugr;
+            ModeStatistics g = r[glaring];
             if (g == null || g.Count == 0) return;
             var ugr = new TableBlock
             {
                 TextScale = 0.86f,
                 Columns =
                 {
-                    new TableColumn(t.Properties, 1.7f), new TableColumn(t.HighestGlare, 1.4f, CellAlign.Right), new TableColumn(t.Index, 0.7f)
+                    new TableColumn(t.Properties, 1.7f), new TableColumn(a.IsExterior ? t.HighestRg : t.HighestGlare, 1.4f, CellAlign.Right), new TableColumn(t.Index, 0.7f)
                 }
             };
-            ugr.AddRow(t.GlarePlane, En12464.Glare(g.Max), glare);
+            ugr.AddRow(a.IsExterior ? t.RgPlane : t.GlarePlane, a.IsExterior ? En12464Part2.Glare(g.Max, a.RequiredOutdoors.HighestGlare) : En12464.Glare(g.Max), glare);
             b.Add(ugr);
-            int k = output.IndexOf(ResultQuantity.Ugr);
+            int k = output.IndexOf(glaring);
             ReceiverResult worst = r.ResultIndices.Select(i => output.Results[i]).Where(x => !double.IsNaN(x.ValueAt(k))).OrderByDescending(x => x.ValueAt(k)).First();
             Vec2 origin = OriginOf(room) ?? Vec2.Zero;
-            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, t.GlareObjectNote, input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM,
+            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, a.IsExterior ? t.RgObjectNote : t.GlareObjectNote, input.Exterior?.EyeHeightM ?? input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM,
                 worst.Position.X - origin.X, worst.Position.Y - origin.Y) });
         }
     }

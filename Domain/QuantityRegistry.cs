@@ -264,6 +264,32 @@ namespace LightCalcs.Domain
                 ContourLabelFormat = "0.#"
             });
 
+            Add(new QuantityInfo
+            {
+                Quantity = ResultQuantity.OutdoorGlare,
+                Key = "RG",
+                Name = "Glare rating RG",
+                NameEt = "Räigustegur RG",
+                ShortName = "RG",
+                Unit = "",
+                Decimals = 1,
+                DisplayName = "Glare rating (RG)",
+                Title = "RG — Glare rating outdoors",
+                Description = "Glare of the luminaires for an observer at each point who looks slightly downwards; the highest " +
+                              "of eight directions. Lower is better: low values are drawn green, high values red. 10 means 10 or less.",
+                RenderLabel = "RG",
+                SummaryStyle = QuantitySummaryStyle.Range,
+                SummaryLabel = "RG",
+                ShowInProbe = true,
+                MinSpan = 5.0,
+                HalfSpanWhenFlat = 2.5,
+                MinValue = 0.0,
+                HigherIsBetter = false,
+                LegendTitle = "RG",
+                FixedContourLevels = new[] { 30.0, 35.0, 40.0, 45.0, 50.0, 55.0 },
+                ContourLabelFormat = "0.#"
+            });
+
             // ── Test data ─────────────────────────────────────────────────────
             // Never produced by the plugin; filled in only by the harness and the unit tests to exercise the pipeline.
             Add(new QuantityInfo

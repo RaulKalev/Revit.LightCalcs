@@ -231,13 +231,14 @@ namespace LightCalcs.Compute
 
                 PhotometricData data = photometry.Result.Data;
                 bool turns = data.Symmetry != PhotometricSymmetry.Rotational;
-                if (turns && type.Any(s => PlanAngle(s) == null))
+                // Turned up from straight down, even an even light has a direction
+                if ((turns || type.First().Mapping.TiltDeg > 0) && type.Any(s => PlanAngle(s) == null))
                 {
                     problems.Add($"{name}: its rotation in plan is not known. Refresh the luminaires from the model.");
                     continue;
                 }
                 if (turns && data.Symmetry != PhotometricSymmetry.AboutBothPlanes) directed.Add(name);
-                if (type.First().Mapping.Mounting == MountingType.WallMounted) onWalls.Add(name);
+                if (type.First().Mapping.Mounting == MountingType.WallMounted && type.First().Mapping.TiltDeg == null) onWalls.Add(name);
                 notes.AddRange(data.Warnings.Select(w => $"{name}: {w}"));
                 emitters.AddRange(type.Select(s => BuildEmitter(s, data, photometry.Distribution, walls)));
             }
@@ -256,7 +257,7 @@ namespace LightCalcs.Compute
 
         /// <summary>The direction of the luminaire's front in plan, degrees; null when not known.</summary>
         static double? PlanAngle(ComputeSource s) =>
-            s.Mapping?.Mounting == MountingType.WallMounted ? LuminaireAim.HorizontalAngleDeg(s.FacingDirection) : s.RotationDeg;
+            s.Mapping?.Mounting == MountingType.WallMounted && s.Mapping.TiltDeg == null ? LuminaireAim.HorizontalAngleDeg(s.FacingDirection) : s.RotationDeg;
 
         internal static Emitter BuildEmitter(ComputeSource s, PhotometricData data, LightDistribution light, List<ComputeWall> walls)
         {
@@ -290,13 +291,19 @@ namespace LightCalcs.Compute
             // Mounted on a wall, the insertion point may lie on or just behind the wall's line
             if (s.Mapping.Mounting == MountingType.WallMounted)
             {
-                e.ShadowOffset = axis * BehindWall(s.Position, axis, walls);
+                Vec3 front = s.Mapping.TiltDeg == null ? axis : Horizontal(PlanAngle(s) ?? 0);
+                // Turned, the opening reaches back past its middle, and light from that part must not start behind the wall
+                double back = s.Mapping.TiltDeg == null ? 0 : (Math.Abs(Vec3.Dot(e.C0, front)) * e.AlongC0 + Math.Abs(Vec3.Dot(e.C90, front)) * e.AlongC90) / 2;
+                e.ShadowOffset = front * BehindWall(s.Position, front, walls, back);
             }
             return e;
         }
 
-        /// <summary>How far something mounted on a wall and facing <paramref name="axis"/> has to move to be in front of its line, metres.</summary>
-        static double BehindWall(Vec3 position, Vec3 axis, List<ComputeWall> walls)
+        /// <summary>
+        /// How far something mounted on a wall and facing <paramref name="axis"/> has to move to be in front of its line, metres,
+        /// when it reaches <paramref name="back"/> metres behind its position.
+        /// </summary>
+        static double BehindWall(Vec3 position, Vec3 axis, List<ComputeWall> walls, double back = 0)
         {
             double push = 0;
             foreach (ComputeWall w in walls)
@@ -310,8 +317,9 @@ namespace LightCalcs.Compute
                 double facing = Vec2.Cross(line, new Vec2(axis.X, axis.Y)) / len;          // how squarely it faces away
                 if (Math.Abs(facing) < 0.1) continue;
                 double inFront = Vec2.Cross(line, p) / len * Math.Sign(facing);
-                if (inFront < 0.001 && inFront > -(w.HalfThicknessM + OnWallToleranceM))
-                    push = Math.Max(push, (0.001 - inFront) / Math.Abs(facing));
+                double reach = back * Math.Abs(facing);
+                if (inFront < 0.001 + reach && inFront > -(w.HalfThicknessM + OnWallToleranceM))
+                    push = Math.Max(push, (0.001 + reach - inFront) / Math.Abs(facing));
             }
             return push;
         }

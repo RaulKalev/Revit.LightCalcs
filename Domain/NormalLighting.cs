@@ -112,13 +112,13 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Largest distance between calculation points in a room this size (EN 12464-1): 0.2 * 5^log10(d) metres, where d is the longer
-        /// side, or the shorter one when the room is at least twice as long as it is wide; never over 10 m.
+        /// side, or the shorter one when the room is at least twice as long as it is wide; never over <paramref name="most"/> metres (10 indoors, 5 outdoors).
         /// </summary>
-        public static double LargestGridSpacingM(double lengthM, double widthM)
+        public static double LargestGridSpacingM(double lengthM, double widthM, double most = 10)
         {
             double longer = System.Math.Max(lengthM, widthM), shorter = System.Math.Min(lengthM, widthM);
             double d = longer >= 2 * shorter - 1e-9 ? shorter : longer;
-            return d > 0 ? System.Math.Min(10, 0.2 * System.Math.Pow(5, System.Math.Log10(d))) : 10;
+            return d > 0 ? System.Math.Min(most, 0.2 * System.Math.Pow(5, System.Math.Log10(d))) : most;
         }
 
         static bool IsReflectance(double v) => v >= 0 && v <= MaxReflectance;

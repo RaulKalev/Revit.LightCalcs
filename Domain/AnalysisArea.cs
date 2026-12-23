@@ -38,13 +38,16 @@ namespace LightCalcs.Domain
         public List<LuminaireLink> LuminaireLinks { get; set; } = new List<LuminaireLink>();
 
         /// <summary>
-        /// What the area is calculated for: emergency lighting (direct light, zones, EN 1838) or normal lighting
-        /// (reflected light, <see cref="Normal"/>, EN 12464-1).
+        /// What the area is calculated for: emergency lighting (direct light, zones, EN 1838), normal lighting
+        /// (reflected light, <see cref="Normal"/>, EN 12464-1) or the lighting of an outdoor area (<see cref="Exterior"/>, EN 12464-2).
         /// </summary>
         public CalculationMode Mode { get; set; } = CalculationMode.Emergency;
 
-        /// <summary>Reflectances and required values for normal lighting; kept, but not used, in emergency mode.</summary>
+        /// <summary>Reflectances and required values for normal lighting; kept, but not used, in the other modes.</summary>
         public NormalLighting Normal { get; set; } = new NormalLighting();
+
+        /// <summary>Observers, ground and required values of an outdoor area; kept, but not used, in the other modes.</summary>
+        public ExteriorLighting Exterior { get; set; } = new ExteriorLighting();
 
         /// <summary>
         /// Calculation zones of the area (escape routes, open areas, high-risk task areas), edited on the Zones page; empty by default.
@@ -72,33 +75,62 @@ namespace LightCalcs.Domain
         public string ResultFingerprint { get; set; } = "";
 
         /// <summary>
-        /// The other lighting of this area (normal while <see cref="Mode"/> is emergency, and the other way round); null when
-        /// only the shown one is set up.
+        /// The other lighting of this area (such as normal while <see cref="Mode"/> is emergency); null when only the shown one is
+        /// set up. An area holds two at most: outdoors there is no room, so one that needs all three is better made in two areas.
         /// </summary>
         public LightingState Other { get; set; }
 
         /// <summary>The lightings the area is set up for, emergency first.</summary>
         [Newtonsoft.Json.JsonIgnore]
         public List<CalculationMode> Lightings =>
-            Other == null ? new List<CalculationMode> { Mode } : new List<CalculationMode> { CalculationMode.Emergency, CalculationMode.Normal };
+            Other == null ? new List<CalculationMode> { Mode } : new[] { Mode, Other.Mode }.OrderBy(m => (int)m).ToList();
+
+        /// <summary>Whether a lighting is judged on the floor or the ground, so its calculation height starts at 0.</summary>
+        internal static bool StartsOnFloor(CalculationMode mode) => mode != CalculationMode.Normal;
+
+        /// <summary>
+        /// Whether <see cref="SwitchTo"/> can show a lighting: not when the area already has two others that are set up.
+        /// </summary>
+        public bool CanSwitchTo(CalculationMode mode)
+        {
+            if (Mode == mode || Other == null || Other.Mode == mode) return true;
+            LightingState shown = Shown();
+            return !IsSetUp(shown, First(mode, shown), shown.LeftOutTypes.Count > 0);
+        }
+
+        /// <summary>A lighting seen for the first time (<see cref="SwitchTo"/>).</summary>
+        private LightingState First(CalculationMode mode, LightingState shown)
+        {
+            var next = new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter, LeftOutTypes = StartsWithout(shown) };
+            // Emergency and outdoor lighting are judged on the floor, so they do not start at the desk height of the normal one
+            if (StartsOnFloor(mode)) next.Settings.ReceiverHeightM = 0;
+            return next;
+        }
+
+        /// <summary>Whether the user set anything up for the shown lighting that <paramref name="next"/> does not have as well.</summary>
+        private bool IsSetUp(LightingState shown, LightingState next, bool ownTypes)
+        {
+            bool own = shown.Mode == CalculationMode.Normal ? (Normal ?? new NormalLighting()).IsChanged
+                : shown.Mode == CalculationMode.Exterior ? (Exterior ?? new ExteriorLighting()).IsChanged : Zones?.Count > 0;
+            return own || ownTypes || shown.DiffersFrom(next);
+        }
 
         /// <summary>
         /// Shows the area's other lighting: its luminaire types, grid, maintenance factor and results change places with the
         /// shown ones. A lighting seen for the first time starts with the luminaire types the shown one leaves out (every type
-        /// when it leaves none out), no factor and the shown one's grid (emergency lighting on the floor).
-        /// One in which nothing was set up is not kept, so looking at it does not add a calculation.
+        /// when it leaves none out), no factor and the shown one's grid (emergency and outdoor lighting on the floor).
+        /// One in which nothing was set up is not kept, so looking at it does not add a calculation. Nothing changes when the
+        /// area has no place for a third lighting (<see cref="CanSwitchTo"/>).
         /// </summary>
         public void SwitchTo(CalculationMode mode) => SwitchTo(mode, false);
 
         private void SwitchTo(CalculationMode mode, bool keepShown)
         {
-            if (Mode == mode) return;
+            if (Mode == mode || (!keepShown && !CanSwitchTo(mode))) return;
             LightingState shown = Shown();
-            LightingState next = Other != null && Other.Mode == mode ? Other
-                : new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter, LeftOutTypes = StartsWithout(shown) };
+            LightingState next = Other != null && Other.Mode == mode ? Other : First(mode, shown);
+            LightingState third = Other != null && Other.Mode != mode ? Other : null;
             bool ownTypes = next == Other ? !new HashSet<string>(shown.LeftOutTypes).SetEquals(StartsWithout(next)) : shown.LeftOutTypes.Count > 0;
-            // Emergency lighting is judged on the floor, so it does not start at the desk height of the normal one
-            if (next != Other && mode == CalculationMode.Emergency) next.Settings.ReceiverHeightM = 0;
 
             Mode = mode;
             // Where luminaires are picked from is the area's
@@ -120,8 +152,7 @@ namespace LightCalcs.Domain
             LastRunQuality = next.LastRunQuality;
             ResultFingerprint = next.ResultFingerprint;
 
-            bool own = shown.Mode == CalculationMode.Normal ? (Normal ?? new NormalLighting()).IsChanged : Zones?.Count > 0;
-            Other = keepShown || own || ownTypes || shown.DiffersFrom(next) ? shown : null;
+            Other = keepShown || IsSetUp(shown, next, ownTypes) ? shown : third;
         }
 
         /// <summary>
@@ -136,7 +167,7 @@ namespace LightCalcs.Domain
 
         /// <summary>Whether a type takes no part in one of the lightings, or would not when the area is first shown with it.</summary>
         internal bool LeavesOut(LuminaireTypeGroup type, CalculationMode mode) =>
-            mode == Mode ? type.Mapping?.IsLeftOut == true : (Other?.LeftOutTypes ?? StartsWithout(Shown())).Contains(type.TypeKey);
+            mode == Mode ? type.Mapping?.IsLeftOut == true : (Other?.Mode == mode ? Other.LeftOutTypes : StartsWithout(Shown())).Contains(type.TypeKey);
 
         private LightingState Shown() => new LightingState
         {
@@ -161,12 +192,21 @@ namespace LightCalcs.Domain
         }
 
         /// <summary>
-        /// The id of one of the area's calculations in the report's options. The area's id, but for the normal lighting of an
-        /// area that has both.
+        /// The id of one of the area's calculations in the report's options. The area's id, but for the normal or outdoor lighting
+        /// of an area that has another one too.
         /// </summary>
-        public string KeyOf(CalculationMode mode) => Other != null && mode == CalculationMode.Normal ? Id + NormalKeySuffix : Id;
+        public string KeyOf(CalculationMode mode) => Other == null || mode == CalculationMode.Emergency ? Id
+            : Id + (mode == CalculationMode.Normal ? NormalKeySuffix : ExteriorKeySuffix);
 
-        public const string NormalKeySuffix = "/normal";
+        public const string NormalKeySuffix = "/normal", ExteriorKeySuffix = "/exterior";
+
+        /// <summary>The area's id in what <see cref="KeyOf"/> gave.</summary>
+        public static string IdOf(string key)
+        {
+            foreach (string suffix in new[] { NormalKeySuffix, ExteriorKeySuffix })
+                if (key != null && key.EndsWith(suffix, StringComparison.Ordinal)) return key.Substring(0, key.Length - suffix.Length);
+            return key;
+        }
 
         /// <summary>
         /// Notes a completed calculation of one of the area's lightings. <paramref name="fingerprint"/> is that of the inputs
@@ -223,6 +263,7 @@ namespace LightCalcs.Domain
             c.LuminaireGroups = (LuminaireGroups ?? new List<LuminaireTypeGroup>()).Select(g => g.Clone()).ToList();
             c.LuminaireLinks = (LuminaireLinks ?? new List<LuminaireLink>()).Select(l => l.Clone()).ToList();
             c.Normal = Normal == null ? new NormalLighting() : Normal.Clone();
+            c.Exterior = Exterior == null ? new ExteriorLighting() : Exterior.Clone();
             c.Zones = (Zones ?? new List<CalculationZone>()).Select(z => z.Clone()).ToList();
             c.Other = Other?.Clone();
             return c;
@@ -327,11 +368,13 @@ namespace LightCalcs.Domain
                 if (a.LuminaireGroups == null) a.LuminaireGroups = new List<LuminaireTypeGroup>();
                 a.LuminaireLinks = (a.LuminaireLinks ?? new List<LuminaireLink>()).Where(l => !string.IsNullOrEmpty(l?.Id)).ToList();
                 foreach (LuminaireTypeGroup g in a.LuminaireGroups)
-                    if (g.Mapping != null && g.Mapping.PhotometricFilePath == null) g.Mapping.PhotometricFilePath = "";
+                    g.Mapping?.Normalise();
                 a.Zones = (a.Zones ?? new List<CalculationZone>()).Where(z => z != null).ToList();
                 foreach (CalculationZone z in a.Zones) z.Normalise();
                 if (a.Normal == null) a.Normal = new NormalLighting();
                 a.Normal.Normalise();
+                if (a.Exterior == null) a.Exterior = new ExteriorLighting();
+                a.Exterior.Normalise();
                 if (a.Other?.Mode == a.Mode) a.Other = null;
                 a.Other?.Normalise();
                 if (!(a.MaintenanceFactor > 0 && a.MaintenanceFactor <= 1)) a.MaintenanceFactor = null;
@@ -392,11 +435,13 @@ namespace LightCalcs.Domain
                 S(m.Mounting.ToString()); S(m.PhotometricFilePath);
                 if (!string.IsNullOrWhiteSpace(m.PhotometricFilePath)) S(Photometry.PhotometricFileStamp.Of(m.PhotometricFilePath));
                 if (m.PhotometryTurnDeg != 0) { sb.Append('t'); N(m.PhotometryTurnDeg); }
+                if (m.TiltDeg is double tilt) { sb.Append('k'); N(tilt); }
+                if (m.LightAboveM is double above) { sb.Append('a'); N(above); }
                 foreach (LuminaireInstance i in g.Instances)
                 {
                     sb.Append(i.Key).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.Group);
                     if (i.ModelHandDeg is double hand) { sb.Append('h'); N(hand); }
-                    double drop = JobInputBuilder.PendantDropM(i, m.Mounting);
+                    double drop = JobInputBuilder.PendantDropM(i, m);
                     if (drop > 0) { sb.Append('d'); N(drop); }
                 }
             }
@@ -407,7 +452,17 @@ namespace LightCalcs.Domain
                 NormalLighting n = a.Normal ?? new NormalLighting();
                 sb.Append("N:"); N(n.CeilingReflectance); N(n.WallReflectance); N(n.FloorReflectance); N(n.EyeHeightM);
                 if (n.CeilingHeightM is double height) { sb.Append('h'); N(height); }
-                foreach (TaskArea t in n.TaskAreas ?? new List<TaskArea>())
+                Tasks(n.TaskAreas);
+            }
+            if (a.Mode == CalculationMode.Exterior)
+            {
+                ExteriorLighting e = a.Exterior ?? new ExteriorLighting();
+                sb.Append("X:"); N(e.EyeHeightM); N(e.GroundReflectance);
+                Tasks(e.TaskAreas);
+            }
+            void Tasks(List<TaskArea> areas)
+            {
+                foreach (TaskArea t in areas ?? new List<TaskArea>())
                 {
                     sb.Append("T:"); S(t.Id);
                     if (t.HeightM is double at) { sb.Append('h'); N(at); }
@@ -415,8 +470,8 @@ namespace LightCalcs.Domain
                 }
             }
             if (a.MaintenanceFactor is double mf) { sb.Append("M:"); N(mf); }
-            // Normal lighting does not calculate the zones
-            foreach (CalculationZone z in a.Mode == CalculationMode.Normal ? new List<CalculationZone>() : a.Zones ?? new List<CalculationZone>())
+            // Only emergency lighting calculates the zones
+            foreach (CalculationZone z in a.Mode != CalculationMode.Emergency ? new List<CalculationZone>() : a.Zones ?? new List<CalculationZone>())
             {
                 if (z == null) continue;
                 sb.Append("Z:"); S(z.Kind.ToString()); N(z.WidthM);

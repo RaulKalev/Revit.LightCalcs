@@ -76,6 +76,7 @@ namespace LightCalcs.UI.ViewModels
             InRange(nameof(MinValueThreshold), MinValueThreshold, 0, 100000, "lx");
             InRange(nameof(MaintenanceFactorText), _maintenanceFactor ?? 1, 0.01, 1, "");
             ValidateNormal();
+            ValidateExterior();
         }
 
         // ========================= AUTOSAVE =========================
@@ -89,7 +90,8 @@ namespace LightCalcs.UI.ViewModels
             nameof(LuminaireCategoryName), nameof(UseMinValueThreshold), nameof(MinValueThreshold), nameof(GroupParameterName),
             nameof(MaintenanceFactorText), nameof(IsNormalLighting), nameof(CeilingReflectanceText), nameof(WallReflectanceText), nameof(FloorReflectanceText),
             nameof(CeilingHeightText), nameof(EyeHeightText), nameof(RequiredAverageText), nameof(RequiredUniformityText), nameof(HighestUgrText),
-            nameof(RequiredCylindricalText), nameof(RequiredWallText), nameof(RequiredCeilingText), nameof(UtilisationProfileText)
+            nameof(RequiredCylindricalText), nameof(RequiredWallText), nameof(RequiredCeilingText), nameof(UtilisationProfileText),
+            nameof(OutdoorEyeHeightText), nameof(GroundReflectanceText), nameof(OutdoorAverageText), nameof(OutdoorUniformityText), nameof(HighestRgText), nameof(SelectedEnvironmentalZone), nameof(OutdoorProfileText)
         };
 
         private void ScheduleSave()
@@ -145,7 +147,8 @@ namespace LightCalcs.UI.ViewModels
             ScheduleSave();
             if (sender is LuminaireGroupViewModel type && (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.PhotometryTurnDeg)))
                 ShareLightFile(type);
-            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.IsUsed)) RefreshPreflight();
+            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.IsUsed) ||
+                e.PropertyName == nameof(LuminaireGroupViewModel.Mounting) || LuminaireGroupViewModel.IsNumberField(e.PropertyName)) RefreshPreflight();
             if (sender is ZoneViewModel || sender is TaskAreaViewModel)
             {
                 RefreshZones();
@@ -374,7 +377,8 @@ namespace LightCalcs.UI.ViewModels
                 Settings = BuildAreaSettings(),
                 Mode = _mode,
                 Normal = _normal.Clone(),
-                MaintenanceFactor = IsNormalLighting ? _maintenanceFactor : null     // on the Grid page only then
+                Exterior = _exterior.Clone(),
+                MaintenanceFactor = !IsEmergencyLighting ? _maintenanceFactor : null     // on the Grid page only then
             };
             _project.Areas.Add(area);
             SwitchArea(area.Id);
@@ -452,6 +456,7 @@ namespace LightCalcs.UI.ViewModels
             area.MaintenanceFactor = _maintenanceFactor;
             area.Mode = _mode;
             area.Normal = _normal.Clone();
+            area.Exterior = _exterior.Clone();
         }
 
         /// <summary>What the pages show now, as an area of its own; the stored area is not touched.</summary>
@@ -514,6 +519,7 @@ namespace LightCalcs.UI.ViewModels
                 _wallsDetected = a.WallsDetected;
                 ApplyNormal(a);
                 ApplyZones(a);
+                OnPropertyChanged(nameof(ShowTilt));
 
                 // The area's last results, if their files are still there
                 var (_, output) = JobSerializer.TryLoad(area.LastJobId);
@@ -657,7 +663,7 @@ namespace LightCalcs.UI.ViewModels
 
         /// <summary>The area's name, with the shown lighting when it has both.</summary>
         private static string RunName(AnalysisArea a) =>
-            a.Other == null ? a.Name : a.Name + (a.Mode == CalculationMode.Normal ? ", normal lighting" : ", emergency lighting");
+            a.Other == null ? a.Name : a.Name + (a.Mode == CalculationMode.Normal ? ", normal lighting" : a.Mode == CalculationMode.Exterior ? ", outdoor lighting" : ", emergency lighting");
 
         /// <summary>The project's areas as the report sees them, with what the window shows now.</summary>
         public List<Report.ReportAreaData> BuildReportAreas()
@@ -1289,8 +1295,10 @@ namespace LightCalcs.UI.ViewModels
             SaveSettingsCore();
             RefreshPreflight();
             RoomPolygon boundary = DetectedRooms[0];
-            StatusMessage = $"Boundary selected: {boundary.Area:F0} m², {WallLineGroups.Count} line style(s), " +
-                $"{groups.Sum(g => g.SegmentCount)} segments.";
+            StatusMessage = IsExteriorLighting
+                ? $"Outdoor area selected: {boundary.Area:F0} m². Its lines let light through; give a height to the ones that are a wall or a fence."
+                : $"Boundary selected: {boundary.Area:F0} m², {WallLineGroups.Count} line style(s), " +
+                  $"{groups.Sum(g => g.SegmentCount)} segments.";
         }
 
         /// <summary>

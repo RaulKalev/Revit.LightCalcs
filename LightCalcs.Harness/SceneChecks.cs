@@ -36,7 +36,7 @@ namespace LightCalcs.Harness
                 var style = new SceneStyle { Shading = shading, Plane = plane, IsSeamless = name == "seamless", Background = new Rgba(255, 0, 255) };
                 SceneImage img = SceneRenderer.Render(scene, camera, w, h, style);
                 double empty = Share(img, (r, g, b) => r > 250 && g < 5 && b > 250);
-                bool closed = run.Input.Walls.All(x => !x.IsOpening);
+                bool closed = run.Input.Mode != CalculationMode.Exterior && run.Input.Walls.All(x => !x.IsOpening);   // outdoors there is sky
                 if (camera == inside && closed) ctx.Assert($"3D {name}: a closed room has no gaps", empty == 0, $"{empty:P2} of the picture is empty");
                 if (camera != inside)
                 {
@@ -95,7 +95,7 @@ namespace LightCalcs.Harness
             settings.ReceiverHeightM = 0;
             var floor = new CalculationJobInput
             {
-                JobId = "floor", Settings = settings, Sources = i.Sources, Rooms = i.Rooms, Walls = i.Walls, Receivers = points, Mode = i.Mode, Normal = i.Normal, MaintenanceFactor = i.MaintenanceFactor
+                JobId = "floor", Settings = settings, Sources = i.Sources, Rooms = i.Rooms, Walls = i.Walls, Receivers = points, Mode = i.Mode, Normal = i.Normal, Exterior = i.Exterior, MaintenanceFactor = i.MaintenanceFactor
             };
             CalculationJobOutput output = new LightingEngine().Compute(floor, CancellationToken.None, null);
             double highest = output.Results.Max(r => r.Values[0]);

@@ -31,7 +31,9 @@ namespace LightCalcs.Domain
         /// <summary>Emergency lighting (escape routes, open areas, high-risk task areas).</summary>
         Emergency = 0,
         /// <summary>Normal (general) lighting.</summary>
-        Normal = 1
+        Normal = 1,
+        /// <summary>Lighting of an outdoor area: work places and car parks (EN 12464-2).</summary>
+        Exterior = 2
     }
 
     /// <summary>

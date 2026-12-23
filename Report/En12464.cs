@@ -70,23 +70,28 @@ namespace LightCalcs.Report
         public static double SurroundingLx(double taskLx) => taskLx >= 750 ? 500 : taskLx >= 500 ? 300 : taskLx >= 300 ? 200 : taskLx >= 200 ? 150 : Math.Min(taskLx, 150);
 
         /// <summary>The task areas of a room (of all rooms when <paramref name="room"/> is null) that the results hold, judged when <paramref name="canJudge"/>.</summary>
-        public static List<TaskAreaAssessment> TaskAreas(CalculationJobOutput output, NormalLighting required, int? room, bool canJudge, ReportText t)
+        public static List<TaskAreaAssessment> TaskAreas(CalculationJobOutput output, NormalLighting required, int? room, bool canJudge, ReportText t) =>
+            TaskAreas(output, required?.TaskAreas, required?.RequiredAverageLx, required?.RequiredUniformity, lx => SurroundingLx(lx), SurroundingUniformity, t.SurroundingNamed, room, canJudge, t);
+
+        /// <summary>The same with what is required of the room and of the surroundings, which differ outdoors (<see cref="En12464Part2"/>).</summary>
+        internal static List<TaskAreaAssessment> TaskAreas(CalculationJobOutput output, List<TaskArea> areas, double? averageLx, double? uniformity,
+            Func<double, double?> surroundingLx, double surroundingUniformity, string surroundingName, int? room, bool canJudge, ReportText t)
         {
             var list = new List<TaskAreaAssessment>();
-            foreach (TaskArea area in required?.TaskAreas ?? new List<TaskArea>())
+            foreach (TaskArea area in areas ?? new List<TaskArea>())
             {
                 TaskAreaResult r = output?.TaskAreas?.FirstOrDefault(x => x.TaskAreaId == area.Id);
                 if (r?.Task == null || (room != null && r.RoomIndex != room)) continue;
                 var a = new TaskAreaAssessment
                 {
-                    Area = area, Result = r, RequiredLx = area.RequiredAverageLx ?? required.RequiredAverageLx, RequiredUniformity = area.RequiredUniformity ?? required.RequiredUniformity
+                    Area = area, Result = r, RequiredLx = area.RequiredAverageLx ?? averageLx, RequiredUniformity = area.RequiredUniformity ?? uniformity
                 };
-                if (a.RequiredLx is double lx) a.SurroundingLx = SurroundingLx(lx);
-                if (a.RequiredUniformity != null) a.SurroundingUniformity = SurroundingUniformity;
+                if (a.RequiredLx is double lx) a.SurroundingLx = surroundingLx(lx);
+                if (a.RequiredUniformity != null) a.SurroundingUniformity = surroundingUniformity;
                 list.Add(a);
                 if (!canJudge || (a.RequiredLx != null && output.MaintenanceFactor == null)) continue;
                 Judge(a.Results, string.Format(Inv, t.TaskAreaNamed, area.Name), r.Task, a.RequiredLx, a.RequiredUniformity);
-                Judge(a.Results, string.Format(Inv, t.SurroundingNamed, area.Name), r.Surrounding, a.SurroundingLx, a.SurroundingUniformity);
+                Judge(a.Results, string.Format(Inv, surroundingName, area.Name), r.Surrounding, a.SurroundingLx, a.SurroundingUniformity);
             }
             return list;
         }

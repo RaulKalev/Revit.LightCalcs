@@ -15,6 +15,9 @@ namespace LightCalcs.Domain
         /// <summary>Unified Glare Rating of the luminaires for an observer at the point (normal lighting only).</summary>
         Ugr = 1,
 
+        /// <summary>Glare rating RG of the luminaires for an observer at the point (outdoor lighting only).</summary>
+        OutdoorGlare = 2,
+
         /// <summary>
         /// Made-up values for testing the pipeline (harness and unit tests only). The plugin never produces it, and
         /// everything that shows it says it is synthetic test data.

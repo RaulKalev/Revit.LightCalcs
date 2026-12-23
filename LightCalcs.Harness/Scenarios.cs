@@ -68,6 +68,7 @@ namespace LightCalcs.Harness
                 NormalScenarios.JoinedRooms(),
                 NormalScenarios.TaskAreas(),
                 NormalScenarios.LightScenes(),
+                ExteriorScenarios.CarPark(),
                 TwoRooms(),
                 AimedElements(),
                 WallTypes(),

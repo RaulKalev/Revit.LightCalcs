@@ -358,6 +358,7 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>What keeps a layout from being calculated, and the page to put it right on.</summary>
         private (string Why, string FixPage) LayoutProblem(AnalysisArea area)
         {
+            if (IsExteriorLighting) return ("A layout is found for the rooms of normal lighting. Place outdoor luminaires in Revit.", null);
             if (!IsNormalLighting) return ("A layout is found for normal lighting. Emergency lighting is judged on escape routes and open areas, so choose Normal on the Grid page first.", nameof(LightCalcsPage.Grid));
             if (HasErrors) return ("Some values are not valid. Correct the marked fields first.", nameof(LightCalcsPage.Grid));
             if (LayoutRooms.Count == 0) return ("There is no room yet. Read the rooms and tick the ones to calculate.", nameof(LightCalcsPage.Model));

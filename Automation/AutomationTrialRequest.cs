@@ -92,6 +92,8 @@ namespace LightCalcs.Automation
             if (!(json["layouts"] is JArray layouts) || layouts.Count == 0 || layouts.Count > MaxLayouts)
                 throw new AutomationRefusedException($"Give 'layouts': a list of 1 to {MaxLayouts} layouts such as {{\"columns\": 3, \"rows\": 2}}.");
 
+            if (AutomationRunRequest.ModeOf(json) == CalculationMode.Exterior)
+                throw new AutomationRefusedException("Trial layouts are for Normal lighting. Outdoor luminaires are placed in Revit.");
             if (AutomationRunRequest.ModeOf(json) == CalculationMode.Emergency)
                 throw new AutomationRefusedException("Trial layouts are for Normal lighting: emergency lighting is judged on zones, which a trial does not have.");
             // There is only one mode to choose, so a missing one is not asked for

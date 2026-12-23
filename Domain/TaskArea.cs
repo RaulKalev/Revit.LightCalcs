@@ -6,7 +6,8 @@ namespace LightCalcs.Domain
 {
     /// <summary>
     /// A part of a room where the work is done, such as a desk (EN 12464-1): the average and the uniformity are judged there and
-    /// on the strip around it instead of over the whole room. Belongs to normal lighting only (<see cref="NormalLighting.TaskAreas"/>);
+    /// on the strip around it instead of over the whole room. Belongs to normal lighting (<see cref="NormalLighting.TaskAreas"/>) or
+    /// to an outdoor area (<see cref="ExteriorLighting.TaskAreas"/>);
     /// escape routes and open areas are <see cref="CalculationZone"/>s.
     /// </summary>
     public class TaskArea
@@ -68,7 +69,10 @@ namespace LightCalcs.Domain
         /// Points in the middle of equal cells along the area's longest side. What belongs to one of <paramref name="all"/> is no
         /// surroundings of another, and light behind a wall is none either: both parts keep to the area's room.
         /// </summary>
-        public static TaskAreaPoints Points(TaskArea area, IEnumerable<TaskArea> all, IList<RoomPolygon> rooms)
+        public static TaskAreaPoints Points(TaskArea area, IEnumerable<TaskArea> all, IList<RoomPolygon> rooms) => Points(area, all, rooms, SurroundingM, SpacingM);
+
+        /// <summary>The same with a strip of <paramref name="stripM"/> and points at most <paramref name="spacingM"/> apart, as outdoors.</summary>
+        public static TaskAreaPoints Points(TaskArea area, IEnumerable<TaskArea> all, IList<RoomPolygon> rooms, double stripM, double spacingM)
         {
             var set = new TaskAreaPoints();
             if (!(AreaM2(area) > 1e-4)) return set;
@@ -76,10 +80,10 @@ namespace LightCalcs.Domain
             List<RoomPolygon> others = (all ?? new List<TaskArea>()).Where(o => o != null && o.Id != area.Id && AreaM2(o) > 1e-4)
                 .Select(o => new RoomPolygon { Vertices = o.Outline }).ToList();
             var inRoom = new List<(Vec2 At, int Room, bool Task)>();
-            foreach (Vec2 p in Grid(area.Outline, SurroundingM))
+            foreach (Vec2 p in Grid(area.Outline, stripM, spacingM))
             {
                 bool task = self.ContainsPoint(p);
-                if (!task && (Distance(area.Outline, p) > SurroundingM + 1e-9 || others.Any(o => o.ContainsPoint(p)))) continue;
+                if (!task && (Distance(area.Outline, p) > stripM + 1e-9 || others.Any(o => o.ContainsPoint(p)))) continue;
                 int room = -1;
                 for (int r = 0; rooms != null && r < rooms.Count && room < 0; r++) if (rooms[r].ContainsPoint(p)) room = r;
                 inRoom.Add((p, room, task));
@@ -97,16 +101,16 @@ namespace LightCalcs.Domain
         public static List<Vec2> Cells(List<Vec2> outline)
         {
             var area = new TaskArea { Outline = outline };
-            return AreaM2(area) > 1e-4 ? Grid(area.Outline, 0).Where(new RoomPolygon { Vertices = outline }.ContainsPoint).ToList() : new List<Vec2>();
+            return AreaM2(area) > 1e-4 ? Grid(area.Outline, 0, SpacingM).Where(new RoomPolygon { Vertices = outline }.ContainsPoint).ToList() : new List<Vec2>();
         }
 
         /// <summary>The middles of equal cells along the longest side of an outline's bounding rectangle, and of the strip around it.</summary>
-        static IEnumerable<Vec2> Grid(List<Vec2> outline, double stripM)
+        static IEnumerable<Vec2> Grid(List<Vec2> outline, double stripM, double spacingM)
         {
             Vec2 u = LongestSide(outline), v = new Vec2(-u.Y, u.X);
             double u0 = outline.Min(p => Vec2.Dot(p, u)), v0 = outline.Min(p => Vec2.Dot(p, v));
             double lu = outline.Max(p => Vec2.Dot(p, u)) - u0, lv = outline.Max(p => Vec2.Dot(p, v)) - v0;
-            double spacing = Math.Min(SpacingM, NormalLighting.LargestGridSpacingM(lu, lv));
+            double spacing = Math.Min(spacingM, NormalLighting.LargestGridSpacingM(lu, lv));
             int nu = Math.Max(2, (int)Math.Ceiling(lu / spacing - 1e-6)), nv = Math.Max(2, (int)Math.Ceiling(lv / spacing - 1e-6));
             // The strip is divided on its own, so that whole cells fill it
             List<double> us = Middles(lu, nu, spacing, stripM), vs = Middles(lv, nv, spacing, stripM);

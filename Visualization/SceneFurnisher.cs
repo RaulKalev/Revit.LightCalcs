@@ -27,19 +27,21 @@ namespace LightCalcs.Visualization
         static readonly Vec3[] Axes = { new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 1, 0), new Vec3(0, -1, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1) };
 
         /// <summary>The part of the model a scene needs, metres.</summary>
-        public static (Vec3 Min, Vec3 Max) BoxOf(List<RoomPolygon> rooms, NormalLighting normal)
+        public static (Vec3 Min, Vec3 Max) BoxOf(CalculationJobInput input)
         {
+            List<RoomPolygon> rooms = input.Rooms;
             List<int> used = Enumerable.Range(0, rooms.Count).Where(i => rooms[i].Vertices.Count >= 3).ToList();
             if (used.Count == 0) throw new InvalidOperationException("The calculation has no rooms to show.");
-            double[] heights = RoomLightingEngine.Heights(rooms, normal ?? new NormalLighting());
+            double[] heights = RoomLightingEngine.Heights(input);
             return (new Vec3(used.Min(i => rooms[i].BoundsMin.X) - WallM, used.Min(i => rooms[i].BoundsMin.Y) - WallM, used.Min(i => rooms[i].FloorElevationM) - 0.2),
                     new Vec3(used.Max(i => rooms[i].BoundsMax.X) + WallM, used.Max(i => rooms[i].BoundsMax.Y) + WallM, used.Max(i => rooms[i].FloorElevationM + heights[i]) + AboveM));
         }
 
         /// <summary>Whether something between two corners can be in or at one of the rooms.</summary>
-        public static Func<Vec3, Vec3, bool> Wanted(List<RoomPolygon> rooms, NormalLighting normal)
+        public static Func<Vec3, Vec3, bool> Wanted(CalculationJobInput input)
         {
-            double[] heights = RoomLightingEngine.Heights(rooms, normal ?? new NormalLighting());
+            List<RoomPolygon> rooms = input.Rooms;
+            double[] heights = RoomLightingEngine.Heights(input);
             var boxes = Enumerable.Range(0, rooms.Count).Where(i => rooms[i].Vertices.Count >= 3)
                 .Select(i => (Lo: rooms[i].BoundsMin, Hi: rooms[i].BoundsMax, Z: rooms[i].FloorElevationM, H: heights[i])).ToList();
             return (min, max) => boxes.Any(b => max.X > b.Lo.X - WallM && min.X < b.Hi.X + WallM && max.Y > b.Lo.Y - WallM && min.Y < b.Hi.Y + WallM && max.Z > b.Z - 0.1 && min.Z < b.Z + b.H + 0.1);

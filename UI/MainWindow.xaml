@@ -501,7 +501,7 @@
                         <TextBlock
                             Margin="4,0,0,0"
                             Style="{StaticResource Type.Secondary}"
-                            Text="{t:T 'Choose the rooms to calculate. The plan on the right follows every change.'}" />
+                            Text="{t:T 'Choose the rooms or the outdoor area to calculate. The plan on the right follows every change.'}" />
 
                         <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Linked model'}" />
                         <Border Padding="0,6" Style="{StaticResource Card}">
@@ -606,10 +606,10 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Room boundary'}" />
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Boundary'}" />
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Type.Secondary}" Text="{t:T 'Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room. Each wall type or line style can be set below. After changing the model, press Refresh.'}" />
+                                <TextBlock Style="{StaticResource Type.Secondary}" Text="{t:T 'Read the Rooms of the open floor plan, from this model and its links, and tick the ones to calculate. Without Rooms, select the detail lines that outline the room or the outdoor area; walls inside an outdoor area are buildings. Each wall type or line style can be set below. After changing the model, press Refresh.'}" />
                                 <DockPanel Margin="0,12,0,0">
                                     <Button
                                         Height="28"
@@ -765,7 +765,7 @@
                                             EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                             ElementStyle="{StaticResource Grid.EditableText}">
                                             <ui:WallHeightColumn.Header>
-                                                <TextBlock Text="{t:T 'Height (m)'}" ToolTip="{t:T 'Wall height. Full height = floor to ceiling. Type a height only for screens and low partitions; 0 makes the wall full height again.'}" />
+                                                <TextBlock Text="{t:T 'Height (m)'}" ToolTip="{t:T 'Wall height. Full height = floor to ceiling. Type a height only for screens and low partitions; 0 makes the wall full height again. Outdoors, the selected outline is a wall only with a height.'}" />
                                             </ui:WallHeightColumn.Header>
                                         </ui:WallHeightColumn>
                                         <DataGridTemplateColumn Width="240" Header="{t:T 'Wall type'}">
@@ -1108,6 +1108,26 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
+                                    <DataGridTextColumn
+                                        x:Name="TiltColumn"
+                                        Width="84"
+                                        Binding="{Binding TiltText, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                        <DataGridTextColumn.Header>
+                                            <TextBlock Text="{t:T 'Tilt °'}" ToolTip="{t:T 'How far up from straight down the light is aimed towards the front of the luminaire, 0 to 90 degrees. Empty = as mounted'}" />
+                                        </DataGridTextColumn.Header>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn
+                                        x:Name="LightAboveColumn"
+                                        Width="84"
+                                        Binding="{Binding LightAboveText, UpdateSourceTrigger=LostFocus}"
+                                        EditingElementStyle="{StaticResource Grid.EditBox.Number}"
+                                        ElementStyle="{StaticResource Grid.EditableText}">
+                                        <DataGridTextColumn.Header>
+                                            <TextBlock Text="{t:T 'Light at, m'}" ToolTip="{t:T 'Height of the light above the insertion point, for a lamp post inserted at its foot. Empty = at the insertion point'}" />
+                                        </DataGridTextColumn.Header>
+                                    </DataGridTextColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <!--  Empty state  -->
@@ -1325,8 +1345,8 @@
                         </Grid>
                     </Border>
 
-                    <!--  Normal lighting: task areas instead  -->
-                    <DockPanel Margin="0,0,0,12" Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
+                    <!--  Normal and outdoor lighting: task areas instead  -->
+                    <DockPanel Margin="0,0,0,12" Visibility="{Binding HasTaskAreas, Converter={StaticResource BoolToVis}}">
                         <Button
                             Height="28"
                             AutomationProperties.Name="{t:T 'Remove the selected task area'}"
@@ -1359,10 +1379,21 @@
                             TextWrapping="Wrap" />
                     </Border>
                     <Border
+                        Grid.Row="1"
+                        Margin="0,0,0,12"
+                        Padding="14,10"
+                        Style="{StaticResource Card}"
+                        Visibility="{Binding IsExteriorLighting, Converter={StaticResource BoolToVis}}">
+                        <TextBlock
+                            Style="{StaticResource Type.Secondary}"
+                            Text="{t:T 'In an outdoor area with task areas the average and the uniformity are judged on them and on the 2 m around them, not over the whole area. Escape routes and open areas belong to emergency lighting (Grid page).'}"
+                            TextWrapping="Wrap" />
+                    </Border>
+                    <Border
                         Grid.Row="2"
                         Padding="0,4"
                         Style="{StaticResource Surface}"
-                        Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
+                        Visibility="{Binding HasTaskAreas, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <DataGrid
                                 AutomationProperties.Name="{t:T 'Task areas'}"
@@ -1493,6 +1524,12 @@
                                             IsChecked="{Binding IsNormalLighting, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
                                             ToolTip="{t:T 'With reflected light: average, uniformity and UGR (EN 12464-1)'}" />
+                                        <RadioButton
+                                            Content="{t:T 'Outdoor'}"
+                                            GroupName="LightingMode"
+                                            IsChecked="{Binding IsExteriorLighting, Mode=TwoWay}"
+                                            Style="{StaticResource Segment}"
+                                            ToolTip="{t:T 'Outdoor work places and car parks: average, uniformity, glare RG and light upwards (EN 12464-2)'}" />
                                     </StackPanel>
                                 </Border>
                                 <StackPanel Style="{StaticResource SettingText}">
@@ -1867,6 +1904,209 @@
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Maintenance factor'}" />
                                         <TextBlock
                                             ui:FieldHint.For="{Binding ElementName=NormalFactorBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'Light left with dirt and ageing, 0 to 1. Needed for the average'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsExteriorLighting, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Observer and ground'}" />
+                            <Border Padding="0,2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="OutdoorEyeHeightBox"
+                                            AutomationProperties.Name="{t:T 'Eye height in metres'}"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding OutdoorEyeHeightText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Eye height'}" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=OutdoorEyeHeightBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'For the glare rating RG. 1.5 m is usual outdoors'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="GroundReflectanceBox"
+                                            AutomationProperties.Name="{t:T 'Ground reflectance in per cent'}"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding GroundReflectanceText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Ground reflectance'}" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=GroundReflectanceBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'Only for the glare rating RG. 15 where it is not known (EN 12464-2)'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Required values'}" />
+                            <Border Padding="0,2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Type of area'}"
+                                        DockPanel.Dock="Right"
+                                        ItemsSource="{Binding ExteriorProfileOptions}"
+                                        SelectedItem="{Binding SelectedExteriorProfile}"
+                                        Style="{StaticResource Input.Combo}"
+                                        ToolTip="{t:T 'Fills in the values below. You can change them afterwards'}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name, Converter={StaticResource Tr}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Type of area'}" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'Fills in the basic values of EN 12464-2:2025. Demanding work can need more'}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="OutdoorAverageBox"
+                                            AutomationProperties.Name="{t:T 'Required average illuminance in lux'}"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding OutdoorAverageText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Average illuminance, at least'}" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=OutdoorAverageBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'From EN 12464-2 or the brief. Empty = not checked'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="OutdoorUniformityBox"
+                                            AutomationProperties.Name="{t:T 'Required uniformity'}"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding OutdoorUniformityText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Uniformity, at least'}" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=OutdoorUniformityBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'Lowest value divided by the average, 0 to 1. Empty = not checked'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="HighestRgBox"
+                                            AutomationProperties.Name="{t:T 'Highest glare rating RG'}"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding HighestRgText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Glare rating RG, at most'}" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=HighestRgBox}"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'The highest at the grid points in eight directions. Empty = not checked'}" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Environmental zone'}"
+                                        DockPanel.Dock="Right"
+                                        ItemsSource="{Binding EnvironmentalZoneOptions}"
+                                        SelectedItem="{Binding SelectedEnvironmentalZone}"
+                                        Style="{StaticResource Input.Combo}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Label, Converter={StaticResource Tr}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Environmental zone'}" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'How dark the surroundings are. It limits the light that goes upwards (RUL)'}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <TextBox
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{t:T 'Utilisation profile'}"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Input.Text}"
+                                        Text="{Binding OutdoorProfileText, UpdateSourceTrigger=LostFocus}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Utilisation profile'}" />
+                                        <TextBlock
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{t:T 'Where the required values come from, such as the table row. Printed in the report'}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            x:Name="OutdoorFactorBox"
+                                            AutomationProperties.Name="{t:T 'Maintenance factor'}"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding MaintenanceFactorText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Maintenance factor'}" />
+                                        <TextBlock
+                                            ui:FieldHint.For="{Binding ElementName=OutdoorFactorBox}"
                                             Style="{StaticResource Type.RowHint}"
                                             Text="{t:T 'Light left with dirt and ageing, 0 to 1. Needed for the average'}" />
                                     </StackPanel>
@@ -2303,6 +2543,12 @@
                                             IsChecked="{Binding IsNormalLighting, Mode=TwoWay}"
                                             Style="{StaticResource Segment}"
                                             ToolTip="{t:T 'With reflected light: average, uniformity and UGR (EN 12464-1)'}" />
+                                        <RadioButton
+                                            Content="{t:T 'Outdoor'}"
+                                            GroupName="RunLightingMode"
+                                            IsChecked="{Binding IsExteriorLighting, Mode=TwoWay}"
+                                            Style="{StaticResource Segment}"
+                                            ToolTip="{t:T 'Outdoor work places and car parks: average, uniformity, glare RG and light upwards (EN 12464-2)'}" />
                                     </StackPanel>
                                 </Border>
                                 <StackPanel Style="{StaticResource SettingText}">
@@ -2579,7 +2825,7 @@
                                 Text="{Binding LastRunSummary, Converter={StaticResource Tr}}" />
 
                             <StackPanel Visibility="{Binding RoomResults.Count, Converter={StaticResource CountToVis}}">
-                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Rooms (EN 12464-1)'}" />
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{Binding RoomResultsTitle, Converter={StaticResource Tr}}" />
                                 <Border Padding="0,2" Style="{StaticResource Card}">
                                     <StackPanel>
                                     <ItemsControl Focusable="False" ItemsSource="{Binding RoomResults}">
@@ -2811,12 +3057,12 @@
                             Text="{t:T 'Which luminaires are dimmed together, and how much light they give in each scene. The plan and the 3D view show the chosen scene while this page is open.'}"
                             TextWrapping="Wrap" />
 
-                        <!--  Emergency lighting has no scenes  -->
+                        <!--  Emergency and outdoor lighting have no scenes  -->
                         <Border
                             Margin="0,12,0,0"
                             Padding="0,2"
                             Style="{StaticResource Card}"
-                            Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
+                            Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}">
                             <DockPanel Style="{StaticResource SettingRow}">
                                 <Button
                                     VerticalAlignment="Center"
@@ -2826,7 +3072,7 @@
                                     Style="{StaticResource Button.Secondary}" />
                                 <StackPanel Style="{StaticResource SettingText}">
                                     <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Scenes belong to normal lighting'}" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'This area shows its emergency lighting now. Choose Normal on the Grid page.'}" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'This area shows another lighting now. Choose Normal on the Grid page.'}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -3147,12 +3393,12 @@
                             Text="{t:T 'The energy the area’s lighting uses in a year, after EN 15193-1. What you leave empty saves nothing.'}"
                             TextWrapping="Wrap" />
 
-                        <!--  Emergency lighting only adds the charging of its batteries  -->
+                        <!--  Emergency lighting only adds the charging of its batteries; outdoor lighting has no LENI  -->
                         <Border
                             Margin="0,12,0,0"
                             Padding="0,2"
                             Style="{StaticResource Card}"
-                            Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
+                            Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}">
                             <DockPanel Style="{StaticResource SettingRow}">
                                 <Button
                                     VerticalAlignment="Center"
@@ -3162,7 +3408,7 @@
                                     Style="{StaticResource Button.Secondary}" />
                                 <StackPanel Style="{StaticResource SettingText}">
                                     <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'The energy belongs to normal lighting'}" />
-                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'This area shows its emergency lighting now. Choose Normal on the Grid page.'}" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'This area shows another lighting now. Choose Normal on the Grid page.'}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -3555,6 +3801,7 @@
                             Mode="{Binding SelectedVisualizationMode}"
                             LuminaireGroupsSource="{Binding PlanLuminaireGroups}"
                             WallGroupsSource="{Binding WallLineGroups}"
+                            BoundarySource="{Binding PlanBoundary}"
                             Zones="{Binding PlanZones}">
                             <ui:PlanViewerControl.Clip>
                                 <RectangleGeometry RadiusX="9" RadiusY="9">

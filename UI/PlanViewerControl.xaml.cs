@@ -124,6 +124,8 @@ namespace LightCalcs.UI
         // Luminaires whose horizontal aim affects the calculation (wall-mounted only):
         // only these show an aim line and can be rotated by dragging.
         readonly HashSet<LuminaireInstance> _aimableLuminaires = new HashSet<LuminaireInstance>();
+        // Tilted ones: the plan shows which way they lean
+        readonly HashSet<LuminaireInstance> _tilted = new HashSet<LuminaireInstance>();
         readonly List<LuminaireGroupViewModel> _luminaireGroupSubscriptions = new List<LuminaireGroupViewModel>();
 
         // Outline of each luminaire from its light file, metres; made in the background
@@ -213,7 +215,27 @@ namespace LightCalcs.UI
                 typeof(PlanViewerControl),
                 new PropertyMetadata(null, (d, _) => ((PlanViewerControl)d).Refresh()));
 
+        public static readonly DependencyProperty BoundarySourceProperty =
+            DependencyProperty.Register(nameof(BoundarySource), typeof(IEnumerable),
+                typeof(PlanViewerControl),
+                new PropertyMetadata(null, (d, e) =>
+                {
+                    var c = (PlanViewerControl)d;
+                    if (e.OldValue is INotifyCollectionChanged oldCol)
+                        oldCol.CollectionChanged -= c.OnSourceCollectionChanged;
+                    if (e.NewValue is INotifyCollectionChanged newCol)
+                        newCol.CollectionChanged += c.OnSourceCollectionChanged;
+                    c._fitPending = true;
+                    c.Refresh();
+                }));
+
         // CLR wrappers
+        /// <summary>The edge of an outdoor area (<see cref="RoomPolygon"/>s), where no wall shows it; null indoors.</summary>
+        public IEnumerable BoundarySource
+        {
+            get => (IEnumerable)GetValue(BoundarySourceProperty);
+            set => SetValue(BoundarySourceProperty, value);
+        }
         /// <summary>Escape routes and open areas with their verdicts.</summary>
         public List<Report.FigureZone> Zones
         {
@@ -283,6 +305,7 @@ namespace LightCalcs.UI
             _wallOwners.Clear();
             _luminaires.Clear();
             _aimableLuminaires.Clear();
+            _tilted.Clear();
             foreach (var svm in _luminaireGroupSubscriptions)
                 svm.PropertyChanged -= OnLuminaireGroupPropertyChanged;
             _luminaireGroupSubscriptions.Clear();
@@ -302,6 +325,7 @@ namespace LightCalcs.UI
                     _luminaireGroupSubscriptions.Add(svm);
                     if (!svm.IsUsed) continue;
                     _luminaires.AddRange(svm.GetGroup().Instances);
+                    if (svm.GetGroup().Mapping?.TiltDeg > 0) _tilted.UnionWith(svm.GetGroup().Instances);
                     if (JobInputBuilder.IsAimAdjustable(svm.Mounting))
                         foreach (var inst in svm.GetGroup().Instances)
                             _aimableLuminaires.Add(inst);
@@ -325,8 +349,8 @@ namespace LightCalcs.UI
         // the light file gives the outline
         void OnLuminaireGroupPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.PhotometryTurnDeg)) MakeOutlines();
-            if (e.PropertyName != nameof(LuminaireGroupViewModel.Mounting) && e.PropertyName != nameof(LuminaireGroupViewModel.IsUsed)) return;
+            if (e.PropertyName == nameof(LuminaireGroupViewModel.PhotometricFilePath) || e.PropertyName == nameof(LuminaireGroupViewModel.PhotometryTurnDeg) || LuminaireGroupViewModel.IsNumberField(e.PropertyName)) MakeOutlines();
+            if (e.PropertyName != nameof(LuminaireGroupViewModel.Mounting) && e.PropertyName != nameof(LuminaireGroupViewModel.TiltText) && e.PropertyName != nameof(LuminaireGroupViewModel.IsUsed)) return;
             RebuildGeometry();
             Refresh();
         }
@@ -495,6 +519,9 @@ namespace LightCalcs.UI
             foreach (var s in _luminaires)
                 pts.Add(((float)s.Position.X, (float)s.Position.Y));
 
+            foreach (RoomPolygon b in Boundary)
+                pts.AddRange(b.Vertices.Select(v => ((float)v.X, (float)v.Y)));
+
             if (JobOutput != null)
                 foreach (var r in JobOutput.Results)
                     pts.Add(((float)r.Position.X, (float)r.Position.Y));
@@ -600,7 +627,7 @@ namespace LightCalcs.UI
             _canvasW = w;
             _canvasH = h;
 
-            bool hasContent = _walls.Count > 0 || _luminaires.Count > 0 ||
+            bool hasContent = _walls.Count > 0 || Boundary.Any() || _luminaires.Count > 0 ||
                               (JobOutput != null && JobOutput.Results.Count > 0);
 
             if (_isWhole && (w != _wholeW || h != _wholeH)) _fitPending = true;
@@ -640,6 +667,7 @@ namespace LightCalcs.UI
             canvas.Translate(_panX, _panY);
             canvas.Scale(_zoom, -_zoom);
 
+            DrawBoundary(canvas);
             DrawSelectedWall(canvas);
             DrawZones(canvas);
             DrawAims(canvas);
@@ -662,6 +690,25 @@ namespace LightCalcs.UI
             if (_painter == null || !QuantityRegistry.Get(_painter.Picture.Quantity).IsSyntheticTestData) return;
             using var text = new SKPaint { Color = NoticeColor, TextSize = 12f * PixelScale, IsAntialias = true, Typeface = _bold, TextAlign = SKTextAlign.Center };
             canvas.DrawText(QuantityRegistry.Get(_painter.Picture.Quantity).LegendTitle, width / 2, 64f * PixelScale, text);
+        }
+
+        // ── The edge of an outdoor area ────────────────────────────────────
+        IEnumerable<RoomPolygon> Boundary => BoundarySource?.OfType<RoomPolygon>().Where(b => b.Vertices.Count >= 3) ?? Enumerable.Empty<RoomPolygon>();
+
+        void DrawBoundary(SKCanvas canvas)
+        {
+            float px = PixelScale / _zoom;
+            using var line = new SKPaint
+            {
+                Color = AccentColor, StrokeWidth = 1.5f * px, Style = SKPaintStyle.Stroke, IsAntialias = true,
+                PathEffect = SKPathEffect.CreateDash(new[] { 8f * px, 4f * px }, 0)
+            };
+            foreach (RoomPolygon b in Boundary)
+            {
+                using var path = new SKPath();
+                path.AddPoly(b.Vertices.Select(v => new SKPoint((float)v.X, (float)v.Y)).ToArray(), true);
+                canvas.DrawPath(path, line);
+            }
         }
 
         // ── The wall of the info card ──────────────────────────────────────
@@ -779,7 +826,7 @@ namespace LightCalcs.UI
                 float sx = (float)s.Position.X, sy = (float)s.Position.Y;
                 float dx = (float)s.FacingDirection.X, dy = (float)s.FacingDirection.Y;
                 float hLen = (float)Math.Sqrt(dx * dx + dy * dy);
-                if (hLen > 0.15f && _aimableLuminaires.Contains(s))
+                if (hLen > 0.15f && (_aimableLuminaires.Contains(s) || _tilted.Contains(s)))
                     canvas.DrawLine(sx, sy, sx + dx * radius * 2.5f / hLen, sy + dy * radius * 2.5f / hLen, dir);
 
                 // Aimable luminaire under the cursor or being dragged: a ring says it can be grabbed

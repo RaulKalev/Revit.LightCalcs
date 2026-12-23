@@ -55,6 +55,30 @@ namespace LightCalcs.Domain
         public int PhotometryTurnDeg { get; set; }
 
         /// <summary>
+        /// How far the light is turned up from straight down towards the luminaire's front, degrees (0 = down, 90 = level), as for
+        /// a floodlight on a pole or on a facade. Null = as the mounting says: down from a ceiling, level from a wall.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public double? TiltDeg { get; set; }
+
+        /// <summary>
+        /// Height of the light above the family's insertion point, metres, as for a lamp post that is inserted at its foot. Null =
+        /// at the insertion point, or at the lower edge of a pendant.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public double? LightAboveM { get; set; }
+
+        /// <summary>Limits of what is accepted for <see cref="TiltDeg"/> (no light is aimed over the horizon) and <see cref="LightAboveM"/>.</summary>
+        public const double MaxTiltDeg = 90, MaxLightAboveM = 60;
+
+        internal void Normalise()
+        {
+            PhotometricFilePath = PhotometricFilePath ?? "";
+            if (!(TiltDeg >= 0 && TiltDeg <= MaxTiltDeg)) TiltDeg = null;
+            if (!(LightAboveM > 0 && LightAboveM <= MaxLightAboveM)) LightAboveM = null;
+        }
+
+        /// <summary>
         /// True when luminaires of this type take no part in the calculation (such as the normal luminaires of a room when
         /// its emergency lighting is calculated). They stay in the list.
         /// </summary>
@@ -81,7 +105,7 @@ namespace LightCalcs.Domain
                     m = m.Clone();
                     m.ProjectKey = null;
                     m.IsLeftOut = false;                                  // the library does not know the lighting
-                    if (!own) { m.PhotometricFilePath = ""; m.PhotometryTurnDeg = 0; }
+                    if (!own) { m.PhotometricFilePath = ""; m.PhotometryTurnDeg = 0; m.TiltDeg = null; m.LightAboveM = null; }
                     return m;
                 }).ToList();
 

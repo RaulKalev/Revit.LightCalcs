@@ -20,10 +20,17 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Facing direction sent to the calculation engine. Wall-mounted elements aim
-        /// horizontally along their per-instance drag line; ceiling elements always aim straight down.
+        /// horizontally along their per-instance drag line; ceiling elements always aim straight down. With a tilt
+        /// (<see cref="LuminaireTypeMapping.TiltDeg"/>) both aim that far up from straight down, towards their front.
         /// </summary>
-        public static Vec3 ResolveFacing(MountingType mounting, Vec3 instanceFacing)
+        public static Vec3 ResolveFacing(MountingType mounting, Vec3 instanceFacing, double? tiltDeg = null, double? frontDeg = null)
         {
+            if (tiltDeg is double tilt)
+            {
+                double front = (IsAimAdjustable(mounting) ? LuminaireAim.HorizontalAngleDeg(instanceFacing) : frontDeg ?? LuminaireAim.HorizontalAngleDeg(instanceFacing)) ?? 0;
+                double a = front * Math.PI / 180, up = tilt * Math.PI / 180;
+                return new Vec3(Math.Cos(a) * Math.Sin(up), Math.Sin(a) * Math.Sin(up), -Math.Cos(up));
+            }
             if (IsAimAdjustable(mounting))
             {
                 double hx = instanceFacing.X;
@@ -46,10 +53,15 @@ namespace LightCalcs.Domain
         public static double PendantDropM(LuminaireInstance instance, MountingType mounting) =>
             mounting != MountingType.WallMounted && instance.BodyBelowM is double below && below > PendantFromM ? below : 0;
 
+        /// <summary>The same with the type's settings: the light of a type with a height above its insertion point does not hang.</summary>
+        public static double PendantDropM(LuminaireInstance instance, LuminaireTypeMapping mapping) =>
+            mapping?.LightAboveM != null ? 0 : PendantDropM(instance, mapping?.Mounting ?? MountingType.Ceiling);
+
         /// <summary>Where the light of a luminaire comes from.</summary>
-        public static Vec3 LightPosition(LuminaireInstance instance, MountingType mounting)
+        public static Vec3 LightPosition(LuminaireInstance instance, LuminaireTypeMapping mapping)
         {
-            double drop = PendantDropM(instance, mounting);
+            if (mapping?.LightAboveM is double above) return instance.Position + Vec3.UnitZ * above;
+            double drop = PendantDropM(instance, mapping);
             return drop > 0 ? instance.Position - Vec3.UnitZ * drop : instance.Position;
         }
 
@@ -61,13 +73,14 @@ namespace LightCalcs.Domain
         public static ComputeSource BuildSource(LuminaireInstance instance, LuminaireTypeMapping mapping, string typeName)
         {
             mapping = mapping ?? new LuminaireTypeMapping();
+            // A family that faces straight down has no front in plan: its right-hand side is a quarter turn before it
+            double? front = LuminaireAim.HorizontalAngleDeg(instance.FacingDirection)
+                            ?? (instance.ModelHandDeg is double hand ? LuminaireAim.Normalize(hand + 90) : (double?)null);
             return new ComputeSource
             {
-                Position = LightPosition(instance, mapping.Mounting),
-                FacingDirection = ResolveFacing(mapping.Mounting, instance.FacingDirection),
-                // A family that faces straight down has no front in plan: its right-hand side is a quarter turn before it
-                RotationDeg = LuminaireAim.HorizontalAngleDeg(instance.FacingDirection)
-                              ?? (instance.ModelHandDeg is double hand ? LuminaireAim.Normalize(hand + 90) : (double?)null),
+                Position = LightPosition(instance, mapping),
+                FacingDirection = ResolveFacing(mapping.Mounting, instance.FacingDirection, mapping.TiltDeg, front),
+                RotationDeg = front,
                 Mapping = mapping,
                 ElementId = instance.ElementId,
                 LinkId = instance.LinkId,
@@ -100,11 +113,15 @@ namespace LightCalcs.Domain
             List<WallSegment2D> enclosing = area.WallGroups.Where(IsEnclosing).SelectMany(g => g.Segments).ToList();
 
             // Split the boundary into the rooms its walls form (plus the open remainder); the points cover the boundary.
-            var built = BuildRoomsAndReceivers(area.BoundaryRooms, enclosing, area.Settings);
+            // Outdoors the walls are those of buildings, which are cut out of the area.
+            bool outdoors = area.Mode == CalculationMode.Exterior;
+            var built = outdoors ? BuildRoomsAndReceivers(WithoutBuildings(area.BoundaryRooms, enclosing), null, area.Settings)
+                : BuildRoomsAndReceivers(area.BoundaryRooms, enclosing, area.Settings);
             RoomDetector.ComputeEnclosureRatios(built.Rooms, enclosing);
             // Ceiling height per room from the tallest ceiling-mounted element in it
-            ApplyCeilingHeights(built.Rooms, area.LuminaireGroups
+            if (!outdoors) ApplyCeilingHeights(built.Rooms, area.LuminaireGroups
                 .Where(g => IsUsed(g) && g.Mapping?.Mounting != MountingType.WallMounted).SelectMany(g => g.Instances));
+            if (outdoors) NameOutdoorArea(built.Rooms, area.Name);
             foreach (RoomPolygon room in built.Rooms)
                 FileLogger.Log($"'{room.Name}': {built.Receivers.Count(r => built.Rooms.IndexOf(room) == r.RoomIndex)} grid pts, " +
                     $"area={room.EffectiveAreaM2:F1}m², ceiling={room.CeilingHeightM:F2}m, enclosure={room.EnclosureRatio:F2}");
@@ -115,6 +132,7 @@ namespace LightCalcs.Domain
                 FileLogger.Log($"  WallGroup '{g.LineStyleName}': {g.SegmentCount} segs, type='{g.WallType?.DisplayName}', kind={g.WallType?.Kind}");
                 foreach (WallSegment2D seg in g.Segments)
                 {
+                    if (IsAreaOutline(area, g, seg)) continue;
                     ComputeWall w = ToComputeWall(seg, g.WallType, g.HeightM);
                     w.IsObstacle = g.IsObstacle;
                     walls.Add(w);
@@ -167,6 +185,13 @@ namespace LightCalcs.Domain
             input.MaintenanceFactor = area?.MaintenanceFactor;
             input.Zones = (area?.Zones ?? new List<CalculationZone>()).Where(z => z != null).Select(z => z.Clone()).ToList();
             input.Normal = null;
+            input.Exterior = null;
+            if (input.Mode == CalculationMode.Exterior)
+            {
+                input.ZonePoints = new List<ZonePointSet>();
+                input.Exterior = (area.Exterior ?? new ExteriorLighting()).Clone();
+                return;
+            }
             if (input.Mode == CalculationMode.Normal)
             {
                 // Zones are for EN 1838, which counts direct light only: no points, so no values and no verdict
@@ -389,6 +414,50 @@ namespace LightCalcs.Domain
 
             return (rooms, receivers);
         }
+
+        /// <summary>
+        /// The closed wall outlines inside an outdoor area: the rooms of the buildings that stand in it. Empty when they
+        /// leave nothing of the area, because then the walls are its own (a yard with a fence).
+        /// </summary>
+        public static List<RoomPolygon> BuildingsIn(RoomPolygon boundary, List<WallSegment2D> enclosingSegments)
+        {
+            if (boundary.IsModelRoom || enclosingSegments == null || enclosingSegments.Count < 3) return new List<RoomPolygon>();
+            List<RoomPolygon> inside = RoomDetector.DetectRooms(enclosingSegments, boundary.FloorElevationM)
+                .Where(r => r.Area >= 1.0 && r.Area <= 0.9 * boundary.Area && boundary.ContainsPoint(VertexCentroid(r))).ToList();
+            return inside.Sum(r => r.Area) > boundary.Area - 1.0 ? new List<RoomPolygon>() : inside;
+        }
+
+        /// <summary>
+        /// Whether a line only says where an outdoor area ends: it was selected as the area's outline and has no height, so there
+        /// is no wall or fence, and the luminaires outside it light the area. Walls read from the model are always walls.
+        /// </summary>
+        public static bool IsAreaOutline(AnalysisArea area, WallLineGroup group, WallSegment2D segment)
+        {
+            if (area.Mode != CalculationMode.Exterior || area.WallsDetected || group.HeightM > 0) return false;
+            Vec2 middle = (segment.Start + segment.End) * 0.5;
+            return area.BoundaryRooms.Any(b => !b.IsModelRoom && b.Vertices.Count >= 3 && Enumerable.Range(0, b.Vertices.Count).Any(i =>
+                new[] { segment.Start, middle, segment.End }.All(p => PointSegmentDistance(p, b.Vertices[i], b.Vertices[(i + 1) % b.Vertices.Count]) < OutlineToleranceM)));
+        }
+
+        private const double OutlineToleranceM = 0.05;
+
+        /// <summary>An outdoor area has no rooms to name: the part that is calculated is called as the area is now.</summary>
+        public static void NameOutdoorArea(IList<RoomPolygon> parts, string areaName)
+        {
+            for (int i = 0; parts != null && i < parts.Count; i++)
+                if (!parts[i].IsModelRoom) parts[i].Name = parts.Count == 1 ? areaName ?? "" : areaName + " " + (i + 1);
+        }
+
+        /// <summary>The outdoor areas with the buildings that stand in them cut out.</summary>
+        private static List<RoomPolygon> WithoutBuildings(IList<RoomPolygon> boundaries, List<WallSegment2D> enclosingSegments) =>
+            boundaries.Select(b =>
+            {
+                List<RoomPolygon> buildings = BuildingsIn(b, enclosingSegments);
+                if (buildings.Count == 0) return b;
+                RoomPolygon c = b.Clone();
+                c.Holes.AddRange(buildings.Select(r => r.Vertices.ToList()));
+                return c;
+            }).ToList();
 
         /// <summary>Index in <paramref name="group"/> of the room containing p, else the nearest one.</summary>
         private static int RoomOf(Vec2 p, List<RoomPolygon> group)

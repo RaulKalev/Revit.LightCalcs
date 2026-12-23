@@ -51,7 +51,7 @@ namespace LightCalcs.Report
         /// <summary>Luminaires whose position lies in this room.</summary>
         public int LuminaireCount { get; set; }
 
-        /// <summary>UGR by the tabular method (<see cref="TabularGlare"/>), not rounded; null for emergency lighting and when it cannot be calculated.</summary>
+        /// <summary>UGR by the tabular method (<see cref="TabularGlare"/>), not rounded; null for emergency and outdoor lighting and when it cannot be calculated.</summary>
         public double? TabularUgr { get; set; }
 
         /// <summary>Cylindrical illuminance and the light on walls and ceiling; null for emergency lighting and in older results.</summary>
@@ -125,7 +125,7 @@ namespace LightCalcs.Report
                     ResultIndices = idx
                 };
                 if (room != null && input?.Sources != null)
-                    s.LuminaireCount = input.Sources.Count(src => room.ContainsLuminairePosition(src.Position));
+                    s.LuminaireCount = TabularGlare.SourcesIn(input, room).Count;
                 if (En12464.Applies(output)) s.TabularUgr = TabularGlare.OfRoom(input, room);
                 s.Light = output?.RoomLights?.FirstOrDefault(l => l.RoomIndex == ri);
 

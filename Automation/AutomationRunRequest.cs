@@ -105,6 +105,7 @@ namespace LightCalcs.Automation
             if (r.Area.Length > 0 && (r.AreaName.Length > 0 || r.Level.Length > 0 || Text(json, "category").Length > 0))
                 throw new AutomationRefusedException("'areaName', 'level' and 'category' belong to a new area; an existing one keeps its own.");
             var normal = NormalOnly.Where(n => IsGiven(json, n)).ToList();
+            if (r.Mode == CalculationMode.Exterior && normal.Count > 0) throw new AutomationRefusedException(OutdoorsInWindow);
             if (r.Mode == CalculationMode.Emergency && normal.Count > 0)
                 throw new AutomationRefusedException($"Only Normal lighting uses {string.Join(", ", normal)}.");
             return r;
@@ -115,10 +116,17 @@ namespace LightCalcs.Automation
         {
             string text = Text(json, "mode");
             if (text.Length == 0) return null;
-            foreach (CalculationMode m in new[] { CalculationMode.Emergency, CalculationMode.Normal })
+            foreach (CalculationMode m in new[] { CalculationMode.Emergency, CalculationMode.Normal, CalculationMode.Exterior })
                 if (string.Equals(text, m.ToString(), StringComparison.OrdinalIgnoreCase)) return m;
-            throw new AutomationRefusedException($"Unknown mode '{text}'. Modes: Emergency, Normal.");
+            throw new AutomationRefusedException($"Unknown mode '{text}'. Modes: Emergency, Normal, Exterior.");
         }
+
+        /// <summary>Whether the request has anything only normal lighting uses.</summary>
+        private bool HasNormalSettings => Profile != null || TaskAreas != null || (RequiredCylindricalLx ?? RequiredWallLx ?? RequiredCeilingLx ?? RequiredAverageLx ?? RequiredUniformity ??
+                                                      HighestUgr ?? CeilingReflectance ?? WallReflectance ?? FloorReflectance ?? CeilingHeightM ?? EyeHeightM) != null;
+
+        private const string OutdoorsInWindow = "The required values, task areas and other settings of outdoor lighting (EN 12464-2) are entered in the LightCalcs window; " +
+                                                "a run takes them as they are and changes only the grid, border, maintenance factor and luminaire types.";
 
         /// <summary>The "luminaireLinks" of a request; null when it is missing.</summary>
         public static List<string> LinkNames(JObject json) => IsGiven(json, "luminaireLinks") ? Texts(json, "luminaireLinks") : null;
@@ -150,12 +158,16 @@ namespace LightCalcs.Automation
             }
             CalculationMode mode = Mode ?? area.Mode;
             bool isNewLighting = isNewArea || !area.Lightings.Contains(mode);
+            if (mode == CalculationMode.Exterior && isNewLighting)
+                throw new AutomationRefusedException("Outdoor lighting (EN 12464-2) is set up in the LightCalcs window: Outdoor on the Grid page. Then it can be calculated here with 'area'.");
+            if (!isNewArea && !area.CanSwitchTo(mode))
+                throw new AutomationRefusedException($"The area '{area.Name}' has {string.Join(" and ", area.Lightings)} lighting, and an area holds two. Make another area for {mode}.");
             if (isNewArea) area.Mode = mode;
             else area.SwitchTo(mode);
-            if (mode == CalculationMode.Emergency && (Profile != null || TaskAreas != null || (RequiredCylindricalLx ?? RequiredWallLx ?? RequiredCeilingLx ?? RequiredAverageLx ?? RequiredUniformity ?? HighestUgr ?? CeilingReflectance ?? WallReflectance ??
-                                                      FloorReflectance ?? CeilingHeightM ?? EyeHeightM) != null))
+            if (mode == CalculationMode.Exterior && HasNormalSettings) throw new AutomationRefusedException(OutdoorsInWindow);
+            if (mode == CalculationMode.Emergency && HasNormalSettings)
                 throw new AutomationRefusedException("The area has Emergency lighting; reflectances, ceiling and eye height required values and task areas belong to Normal lighting. Give mode Normal to calculate that.");
-            if (mode == CalculationMode.Normal && Zones?.Changes == true)
+            if (mode != CalculationMode.Emergency && Zones?.Changes == true)
                 throw new AutomationRefusedException("Escape routes and open areas are judged for Emergency lighting only. Give mode Emergency, or leave 'zones' out.");
 
             // Another lighting's grid is no choice for this one: emergency light is calculated on the floor
@@ -252,6 +264,18 @@ namespace LightCalcs.Automation
                 ["mode"] = area.Mode.ToString(), ["gridSpacingM"] = area.Settings.GridSpacingM, ["heightM"] = area.Settings.ReceiverHeightM,
                 ["borderM"] = area.Settings.BoundaryOffsetM, ["maintenanceFactor"] = area.MaintenanceFactor
             };
+            if (area.Mode == CalculationMode.Exterior)
+            {
+                ExteriorLighting x = area.Exterior ?? new ExteriorLighting();
+                row["eyeHeightM"] = x.EyeHeightM;
+                row["groundReflectance"] = x.GroundReflectance;
+                row["requiredAverageLx"] = x.RequiredAverageLx;
+                row["requiredUniformity"] = x.RequiredUniformity;
+                row["highestRg"] = x.HighestGlare;
+                row["environmentalZone"] = x.Zone?.ToString();
+                row["utilisationProfile"] = x.UtilisationProfile;
+                row["taskAreas"] = AutomationTaskAreas.Rows(x.TaskAreas);
+            }
             if (area.Mode != CalculationMode.Normal) return row;
             NormalLighting n = area.Normal;
             row["ceilingReflectance"] = n.CeilingReflectance;
@@ -304,7 +328,7 @@ namespace LightCalcs.Automation
             AnalysisArea area = Find(project, idOrName);
             var calculated = area.Lightings.Where(m => (mode == null || m == mode) && area.In(m).HasResults).ToList();
             if (calculated.Count == 0) throw new AutomationRefusedException($"The area '{area.Name}' has no {(mode == null ? "" : mode + " ")}results. Calculate it first.");
-            if (calculated.Count > 1) throw new AutomationRefusedException($"The area '{area.Name}' has Emergency and Normal results. Give 'mode'.");
+            if (calculated.Count > 1) throw new AutomationRefusedException($"The area '{area.Name}' has {string.Join(" and ", calculated)} results. Give 'mode'.");
             return area.In(calculated[0]);
         }
 

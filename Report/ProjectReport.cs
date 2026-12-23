@@ -29,6 +29,11 @@ namespace LightCalcs.Report
                     foreach (CalculationZone old in input?.Zones?.Where(x => x.Id == z.Id) ?? new CalculationZone[0]) old.Name = z.Name;
                     foreach (ZoneResult r in output?.ZoneResults?.Where(x => x.ZoneId == z.Id) ?? new ZoneResult[0]) r.Name = z.Name;
                 }
+                if (a.Mode == CalculationMode.Exterior)
+                {
+                    JobInputBuilder.NameOutdoorArea(input?.Rooms, a.Name);
+                    JobInputBuilder.NameOutdoorArea(output?.Rooms, a.Name);
+                }
                 list.Add(new ReportAreaData
                 {
                     AreaId = a.KeyOf(a.Mode),
@@ -42,6 +47,7 @@ namespace LightCalcs.Report
                     WallGroups = a.WallGroups,
                     LuminaireGroups = a.LuminaireGroups,
                     Required = a.Normal,
+                    RequiredOutdoors = a.Exterior,
                     Status = input == null || output == null ? AreaResultStatus.NotCalculated : a.ResultStatus
                 });
             }

@@ -161,7 +161,14 @@ namespace LightCalcs.Domain
         /// </summary>
         public List<RoomLight> RoomLights { get; set; } = new List<RoomLight>();
 
-        /// <summary>One result per task area with points in a room; normal lighting only.</summary>
+        /// <summary>
+        /// Share of the luminaires' light that goes above the horizontal as they are mounted, 0..1; outdoor lighting only, null
+        /// for the others.
+        /// </summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public double? UpwardShare { get; set; }
+
+        /// <summary>One result per task area with points in a room; empty for emergency lighting.</summary>
         public List<TaskAreaResult> TaskAreas { get; set; } = new List<TaskAreaResult>();
 
         /// <summary>The light of each luminaire group alone, for the light scenes; empty without groups (<see cref="NormalLighting.LightGroups"/>).</summary>

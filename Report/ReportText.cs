@@ -35,6 +35,9 @@ namespace LightCalcs.Report
             SummaryIntro = et
                 ? "Ruumide põhitulemused. Keskmine on punktide väärtuste aritmeetiline keskmine arvutuskõrgusel."
                 : "Main results per room. Means are arithmetic means of the grid values at the calculation height.";
+            SummaryIntroOutdoors = et
+                ? "Alade põhitulemused. Keskmine on punktide väärtuste aritmeetiline keskmine arvutuskõrgusel."
+                : "Main results per area. Means are arithmetic means of the grid values at the calculation height.";
             Area = et ? "Ala" : "Area";
             Room = et ? "Ruum" : "Room";
             FloorArea = et ? "Pind m²" : "Area m²";
@@ -58,6 +61,9 @@ namespace LightCalcs.Report
             AreaSummaryLineOne = et
                 ? "1 ruum: {1} vastab, {2} ei vasta, {3} hindamata."
                 : "1 room: {1} pass, {2} fail, {3} not assessed.";
+            AreaSummaryLineOutdoors = et
+                ? "Välisalasid {0}: {1} vastab, {2} ei vasta, {3} hindamata."
+                : "Outdoor areas {0}: {1} pass, {2} fail, {3} not assessed.";
 
             AreaHeading = et ? "Ala: {0}" : "Area: {0}";
             Level = et ? "Korrus" : "Level";
@@ -302,8 +308,8 @@ namespace LightCalcs.Report
 
         public readonly string ReportTitle, ReportSubtitle, Contents, PageOf, Project, ProjectNumber, Client, Company, Author,
             CheckedBy, Revision, Date, Description, Model, AreasInReport, CoverNote;
-        public readonly string Summary, SummaryIntro, Area, Room, FloorArea, Volume, Luminaires, Points, Mean, Min, Max, Spread,
-            P10, P90, Result, Pass, Fail, NotAssessed, NoCriteria, AreaSummaryLine, AreaSummaryLineOne;
+        public readonly string Summary, SummaryIntro, SummaryIntroOutdoors, Area, Room, FloorArea, Volume, Luminaires, Points, Mean, Min, Max, Spread,
+            P10, P90, Result, Pass, Fail, NotAssessed, NoCriteria, AreaSummaryLine, AreaSummaryLineOne, AreaSummaryLineOutdoors;
         public readonly string AreaHeading, Level, Calculated, Engine, Receivers, RoomsCount,
             GroupFilter, AllGroups, Outdated, NotCalculated, Notes, PlanCaption, IsolinesCaption;
         public readonly string Inputs, GridSpacing, ReceiverHeight, BoundaryOffset;
@@ -329,7 +335,7 @@ namespace LightCalcs.Report
         public readonly string[] ZoneMethodParagraphs;
 
         /// <summary>The lighting's name after an area's or a room's name.</summary>
-        public string LightingName(CalculationMode mode) => mode == CalculationMode.Normal
+        public string LightingName(CalculationMode mode) => mode == CalculationMode.Exterior ? L("outdoor lighting", "välisvalgustus") : mode == CalculationMode.Normal
             ? Language == ReportLanguage.Estonian ? "tavavalgustus" : "normal lighting"
             : Language == ReportLanguage.Estonian ? "avariivalgustus" : "emergency lighting";
 

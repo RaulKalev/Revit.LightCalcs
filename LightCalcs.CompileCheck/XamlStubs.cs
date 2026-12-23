@@ -35,6 +35,7 @@ namespace LightCalcs.UI
         internal ComboBox CategoryCombo = null, AreaCombo = null;
         internal TextBox AreaNameBox = null;
         internal Grid RootGrid = null, LuminairesPage = null, ZonesPage = null;
+        internal System.Windows.Controls.DataGridTextColumn TiltColumn = null, LightAboveColumn = null;
         internal ColumnDefinition SidebarColumn = null, PageColumn = null;
         internal TextBlock DocumentTitleText = null, PageTitleText = null, PageSubtitleText = null;
         internal PackIcon MaximizeIcon = null;
