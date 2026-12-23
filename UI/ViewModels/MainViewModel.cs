@@ -104,6 +104,7 @@ namespace LightCalcs.UI.ViewModels
         public void StopSaving()
         {
             _closed = true;
+            _layoutCancel?.Cancel();
             _saveTimer.Stop();
         }
 
@@ -183,7 +184,7 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>Areas can be switched, added and deleted while nothing is being calculated.</summary>
-        public bool CanEditAreas => !_isRunning && _runQueue == null;
+        public bool CanEditAreas => !_isRunning && _runQueue == null && !_isFindingLayout;
 
         public bool CanDeleteArea => CanEditAreas && Areas.Count > 1;
 
@@ -856,6 +857,7 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(PreflightIssueCount));
             OnPropertyChanged(nameof(CanRefreshLuminaires));
             OnPropertyChanged(nameof(CanRefreshLayout));
+            RefreshLayoutPage();
         }
 
         // ========================= UNDO =========================
@@ -1524,7 +1526,7 @@ namespace LightCalcs.UI.ViewModels
         public ObservableCollection<LuminaireGroupViewModel> LuminaireGroups
         {
             get => _luminaireGroups;
-            set { _luminaireGroups = value; OnPropertyChanged(nameof(LuminaireGroups)); }
+            set { _luminaireGroups = value; OnPropertyChanged(nameof(LuminaireGroups)); OnPropertyChanged(nameof(PlanLuminaireGroups)); }
         }
 
         private List<LuminaireTypeMapping> _savedMappings = new List<LuminaireTypeMapping>();
@@ -1827,11 +1829,13 @@ namespace LightCalcs.UI.ViewModels
                 OnPropertyChanged(nameof(CanEditAreas));
                 OnPropertyChanged(nameof(CanRunAll));
                 OnPropertyChanged(nameof(CanDeleteArea));
+                OnPropertyChanged(nameof(CanFindLayout));
+                OnPropertyChanged(nameof(CanPlaceLayout));
             }
         }
 
         /// <summary>Run is possible when nothing is running and the checklist has no blocker (see <see cref="RunBlockedReason"/>).</summary>
-        public bool CanRun => !_isRunning && _runBlockedReason == null;
+        public bool CanRun => !_isRunning && !_isFindingLayout && _runBlockedReason == null;
 
         private GroupFilterType _groupFilter = GroupFilterType.All;
         public GroupFilterType GroupFilter
@@ -1905,6 +1909,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 _lastOutput = value;
                 OnPropertyChanged(nameof(LastOutput));
+                OnPropertyChanged(nameof(PlanOutput));
                 OnPropertyChanged(nameof(LastRunTime));
                 OnPropertyChanged(nameof(HasResults));
                 OnPropertyChanged(nameof(AvailableVisualizationModes));

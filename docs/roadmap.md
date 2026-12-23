@@ -145,6 +145,15 @@ Still to do, in this order:
 
 Daylight is out of scope unless decided otherwise.
 
+## Finding a layout (done in the window and through the automation)
+
+The Layout page finds the fewest luminaires of one type, in even rows along the longest wall, that meet a room's required average (in the room or its task areas), uniformity, cylindrical, wall and ceiling values. Every layout is calculated with the same engine as a run (`Compute/LayoutSearch.cs`), so its values are the ones a run gives after placing. Things to know:
+
+- UGR is shown and judged but does not steer the search: adding luminaires does not lower it.
+- One type, one height and one grid per room; no mix of types and no search for the type.
+- Emergency lighting is not searched: its luminaires follow routes, exits and equipment, not a grid.
+- `Revit/LuminairePlacer.cs` places level-based, work-plane-based (on the ceiling, also a linked one) and ceiling-hosted families. Others are refused with the reason, and the layout is still calculated.
+
 ## Known gaps and follow-ups from the migration
 
 - **A Revit session is needed** to verify: loading in Revit 2024 and 2026 with `deploy/LightCalcs.addin`, the ribbon button, the window, element picking, areas stored in the model, luminaire rotation storage, filled-region drawing, and running next to SoundCalcs. See [migration.md](migration.md).

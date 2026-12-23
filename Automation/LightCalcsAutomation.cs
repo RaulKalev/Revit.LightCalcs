@@ -399,7 +399,7 @@ namespace LightCalcs.Automation
             var cases = new List<TrialCase>();
             foreach (TrialLayout layout in wanted.Layouts)
             {
-                TrialPlaces places = layout.In(outline);
+                LayoutPlaces places = layout.In(outline);
                 AnalysisArea trial = wanted.Place(area, type, drop, room.LevelName, places);
                 PreflightInput check = RunPreflight.InputFor(trial, key);
                 check.EngineAvailable = engine.IsAvailable;

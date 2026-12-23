@@ -39,8 +39,8 @@ namespace LightCalcs.UI
         internal TextBlock DocumentTitleText = null, ThemeText = null, PageTitleText = null, PageSubtitleText = null;
         internal PackIcon ThemeIcon = null, MaximizeIcon = null;
         internal Button ThemeButton = null, MaximizeButton = null;
-        internal RadioButton NavModel = null, NavLuminaires = null, NavZones = null, NavGrid = null, NavRun = null, NavResults = null;
-        internal ScrollViewer ModelPage = null, GridPage = null, RunPage = null, ResultsPage = null;
+        internal RadioButton NavModel = null, NavLuminaires = null, NavZones = null, NavGrid = null, NavLayout = null, NavRun = null, NavResults = null;
+        internal ScrollViewer ModelPage = null, GridPage = null, LayoutPage = null, RunPage = null, ResultsPage = null;
         internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null;
         internal DockPanel TitleArea = null, StatusLine = null;
         public void InitializeComponent() { }

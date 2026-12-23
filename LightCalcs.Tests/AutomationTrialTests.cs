@@ -42,7 +42,7 @@ namespace LightCalcs.Tests
 
         static TrialCase Case(AutomationTrialRequest wanted, AnalysisArea area, TrialLayout layout)
         {
-            TrialPlaces places = layout.In(area.BoundaryRooms[0]);
+            LayoutPlaces places = layout.In(area.BoundaryRooms[0]);
             AnalysisArea trial = wanted.Place(area, Type(), 0, "02", places);
             return new TrialCase
             {
@@ -111,19 +111,19 @@ namespace LightCalcs.Tests
         [Fact]
         public void ColumnsRunAlongTheLongestWall_HalfAStepFromTheWalls()
         {
-            TrialPlaces p = Parse().Layouts[0].In(Room6x4().ToPolygon());
+            LayoutPlaces p = Parse().Layouts[0].In(Room6x4().ToPolygon());
             Assert.Equal(new[] { (11.0, 1.0), (13.0, 1.0), (15.0, 1.0), (11.0, 3.0), (13.0, 3.0), (15.0, 3.0) }, p.At.Select(a => (Math.Round(a.X, 6), Math.Round(a.Y, 6))));
             Assert.Equal((2.0, 2.0, 0.0), (Math.Round(p.ColumnStepM, 6), Math.Round(p.RowStepM, 6), Math.Round(p.DirectionDeg!.Value, 6)));
 
             // The same room turned by 30 degrees: the same places turned
             double c = Math.Cos(Math.PI / 6), s = Math.Sin(Math.PI / 6);
             Vec2 Turn(Vec2 v) => new Vec2(v.X * c - v.Y * s, v.X * s + v.Y * c);
-            TrialPlaces t = Parse().Layouts[0].In(Room(new[] { new Vec2(10, 0), new Vec2(16, 0), new Vec2(16, 4), new Vec2(10, 4) }.Select(Turn).ToArray()).ToPolygon());
+            LayoutPlaces t = Parse().Layouts[0].In(Room(new[] { new Vec2(10, 0), new Vec2(16, 0), new Vec2(16, 4), new Vec2(10, 4) }.Select(Turn).ToArray()).ToPolygon());
             Assert.Equal(30, t.DirectionDeg!.Value, 6);
             foreach (Vec2 q in p.At) Assert.Contains(t.At, a => Vec2.Distance(a, Turn(q)) < 1e-6);
 
             // The longest wall runs north, whichever way round it is drawn
-            TrialPlaces north = Parse().Layouts[0].In(Room(new Vec2(0, 0), new Vec2(4, 0), new Vec2(4, 6), new Vec2(0, 6)).ToPolygon());
+            LayoutPlaces north = Parse().Layouts[0].In(Room(new Vec2(0, 0), new Vec2(4, 0), new Vec2(4, 6), new Vec2(0, 6)).ToPolygon());
             Assert.Equal((90.0, 2.0), (Math.Round(north.DirectionDeg!.Value, 6), Math.Round(north.ColumnStepM, 6)));
         }
 
@@ -131,7 +131,7 @@ namespace LightCalcs.Tests
         public void PlacesOutsideTheRoom_AreLeftOut_AndPointsOutsideRefused()
         {
             RoomPolygon l = Room(new Vec2(0, 0), new Vec2(6, 0), new Vec2(6, 2), new Vec2(2, 2), new Vec2(2, 4), new Vec2(0, 4)).ToPolygon();
-            TrialPlaces p = Parse().Layouts[0].In(l);
+            LayoutPlaces p = Parse().Layouts[0].In(l);
             Assert.Equal((4, 2), (p.At.Count, p.LeftOut));
             Assert.Single(Parse("", "[{'points':[{'x':1,'y':3}]}]").Layouts[0].In(l).At);
             Assert.Contains("1 of the points", Refused(() => Parse("", "[{'points':[{'x':1,'y':3},{'x':5,'y':3}]}]").Layouts[0].In(l)).Message);
@@ -180,7 +180,7 @@ namespace LightCalcs.Tests
         [Fact]
         public void Placing_FollowsWhatTheFamilyStandsOn()
         {
-            var at = new TrialPlaces { At = { new Vec2(1.5, -2) } };
+            var at = new LayoutPlaces { At = { new Vec2(1.5, -2) } };
             JObject On(string type) => new TrialPlacing { TypeId = 7, PlacementType = type, LevelName = "02", LevelElevationM = 3 }.Row(at, 5.8, 90);
             string Point(JObject r) => r["placements"]![0]!.ToString(Newtonsoft.Json.Formatting.None);
             JObject level = On("OneLevelBased"), face = On("WorkPlaneBased"), other = On("OneLevelBasedHosted");

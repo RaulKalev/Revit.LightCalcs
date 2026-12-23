@@ -42,56 +42,18 @@ namespace LightCalcs.Automation
         /// Where the luminaires come in the room. Columns and rows stand evenly over the room's extent along and across its
         /// longest wall, with half a step to the walls; places outside the room (an L-shape, a shaft) are left out.
         /// </summary>
-        public TrialPlaces In(RoomPolygon room)
+        public LayoutPlaces In(RoomPolygon room)
         {
             if (Points != null)
             {
                 int outside = Points.Count(p => !room.ContainsPoint(p));
                 if (outside > 0) throw new AutomationRefusedException($"{outside} of the points given are outside the room '{room.Name}'. Points are in metres, in the model's internal coordinates.");
-                return new TrialPlaces { At = Points };
+                return new LayoutPlaces { At = Points };
             }
-            Vec2 along = LongestWall(room), across = new Vec2(-along.Y, along.X);
-            double u0 = room.Vertices.Min(v => Vec2.Dot(v, along)), u1 = room.Vertices.Max(v => Vec2.Dot(v, along));
-            double v0 = room.Vertices.Min(v => Vec2.Dot(v, across)), v1 = room.Vertices.Max(v => Vec2.Dot(v, across));
-            var places = new TrialPlaces { ColumnStepM = (u1 - u0) / Columns, RowStepM = (v1 - v0) / Rows, DirectionDeg = LuminaireAim.HorizontalAngleDeg(new Vec3(along.X, along.Y, 0)) };
-            for (int r = 0; r < Rows; r++)
-                for (int c = 0; c < Columns; c++)
-                {
-                    Vec2 p = along * (u0 + (c + 0.5) * places.ColumnStepM) + across * (v0 + (r + 0.5) * places.RowStepM);
-                    if (room.ContainsPoint(p)) places.At.Add(p);
-                    else places.LeftOut++;
-                }
+            LayoutPlaces places = RoomLayout.Grid(room, Columns, Rows);
             if (places.At.Count == 0) throw new AutomationRefusedException($"No luminaire of the layout {Columns} x {Rows} is inside the room '{room.Name}'. Give 'points'.");
             return places;
         }
-
-        /// <summary>Direction of the longest wall, turned to point right (or up): 90 is up, never down.</summary>
-        private static Vec2 LongestWall(RoomPolygon room)
-        {
-            var v = room.Vertices;
-            Vec2 best = new Vec2(1, 0);
-            double length = 0;
-            for (int i = 0; i < v.Count; i++)
-            {
-                Vec2 d = v[(i + 1) % v.Count] - v[i];
-                // The first of equally long walls, whatever the last digits say
-                if (d.Length > length + 1e-3) { length = d.Length; best = d * (1.0 / d.Length); }
-            }
-            if (Math.Abs(best.Y) <= 1e-9) return new Vec2(1, 0);
-            return best.X < -1e-9 || Math.Abs(best.X) <= 1e-9 && best.Y < 0 ? best * -1.0 : best;
-        }
-    }
-
-    /// <summary>The luminaires' places of a layout in a room.</summary>
-    public class TrialPlaces
-    {
-        public List<Vec2> At { get; set; } = new List<Vec2>();
-        public int LeftOut { get; set; }
-        public double ColumnStepM { get; set; }
-        public double RowStepM { get; set; }
-
-        /// <summary>Direction of the columns' step in plan (0 = East, counter-clockwise); null for given points.</summary>
-        public double? DirectionDeg { get; set; }
     }
 
     /// <summary>
@@ -180,21 +142,8 @@ namespace LightCalcs.Automation
         /// </summary>
         /// <param name="type">The type to place, without instances.</param>
         /// <param name="bodyBelowM">How far a luminaire of the type reaches below its insertion point; null when none was placed yet.</param>
-        public AnalysisArea Place(AnalysisArea area, LuminaireTypeGroup type, double? bodyBelowM, string levelName, TrialPlaces places)
-        {
-            AnalysisArea trial = area.DeepCopy();
-            RoomPolygon room = trial.BoundaryRooms.Single();
-            LuminaireTypeGroup group = trial.LuminaireGroups.FirstOrDefault(g => g.TypeKey == type.TypeKey);
-            if (group == null) trial.LuminaireGroups.Add(group = type.Clone());
-            double levelM = room.LevelElevationM ?? room.FloorElevationM, z = room.FloorElevationM + MountingHeightM.Value;
-            group.Instances.AddRange(places.At.Select((p, i) => new LuminaireInstance
-            {
-                // No element has these ids
-                ElementId = -1 - i, TypeKey = type.TypeKey, Position = new Vec3(p.X, p.Y, z), BodyBelowM = bodyBelowM,
-                ModelHandDeg = LuminaireAim.Normalize(RotationDeg), LevelName = levelName ?? "", LevelElevationM = levelM, ElevationFromLevelM = z - levelM
-            }));
-            return trial;
-        }
+        public AnalysisArea Place(AnalysisArea area, LuminaireTypeGroup type, double? bodyBelowM, string levelName, LayoutPlaces places) =>
+            RoomLayout.Place(area, area.BoundaryRooms.Single(), type, MountingHeightM.Value, RotationDeg, bodyBelowM, levelName, places.At);
     }
 
     /// <summary>How the caller places the luminaires of a trial in the model: the type and what its family is placed on.</summary>
@@ -213,7 +162,7 @@ namespace LightCalcs.Automation
         public double LevelElevationM { get; set; }
 
         /// <summary>The places in mm: heights above the level for a family placed on one, else in the model's coordinates.</summary>
-        public JObject Row(TrialPlaces places, double elevationM, double rotationDeg)
+        public JObject Row(LayoutPlaces places, double elevationM, double rotationDeg)
         {
             bool onFace = PlacementType == "WorkPlaneBased", onLevel = PlacementType == "OneLevelBased";
             double z = onLevel ? elevationM - LevelElevationM : onFace ? elevationM - BelowCeilingM : elevationM;

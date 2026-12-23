@@ -17,7 +17,7 @@ namespace LightCalcs.Automation
     public class TrialCase
     {
         public TrialLayout Layout { get; set; }
-        public TrialPlaces Places { get; set; }
+        public LayoutPlaces Places { get; set; }
 
         /// <summary>The area with the layout's luminaires; it is stored nowhere.</summary>
         public AnalysisArea Area { get; set; }

@@ -12,7 +12,7 @@ using LightCalcs.UI.ViewModels;
 namespace LightCalcs.UI
 {
     /// <summary>The window's pages, in sidebar order.</summary>
-    public enum LightCalcsPage { Model, Luminaires, Zones, Grid, Run, Results }
+    public enum LightCalcsPage { Model, Luminaires, Zones, Grid, Layout, Run, Results }
 
     /// <summary>
     /// Modeless LightCalcs window. Code-behind handles chrome only: theme, pages, compact sidebar, caption buttons
@@ -58,7 +58,9 @@ namespace LightCalcs.UI
 
             // Wire luminaire rotation: viewer drag → ViewModel → Revit ExtensibleStorage
             PlanViewer.OnLuminaireRotated = (luminaireKey, angleDeg) =>
-                _vm.SetLuminaireAimAngle(luminaireKey, angleDeg);
+            {
+                if (!_vm.IsLayoutPreview) _vm.SetLuminaireAimAngle(luminaireKey, angleDeg);     // a proposed layout has no elements
+            };
 
             SceneViewer.OnPicture = _vm.AddReportPicture;
             SceneViewer.OnReadModel = _vm.ReadModelForPicture;
@@ -113,12 +115,14 @@ namespace LightCalcs.UI
             LuminairesPage.Visibility = page == LightCalcsPage.Luminaires ? Visibility.Visible : Visibility.Collapsed;
             ZonesPage.Visibility = page == LightCalcsPage.Zones ? Visibility.Visible : Visibility.Collapsed;
             GridPage.Visibility = page == LightCalcsPage.Grid ? Visibility.Visible : Visibility.Collapsed;
+            LayoutPage.Visibility = page == LightCalcsPage.Layout ? Visibility.Visible : Visibility.Collapsed;
             RunPage.Visibility = page == LightCalcsPage.Run ? Visibility.Visible : Visibility.Collapsed;
             ResultsPage.Visibility = page == LightCalcsPage.Results ? Visibility.Visible : Visibility.Collapsed;
 
             NavButton(page).IsChecked = true;
             PageTitleText.Text = page.ToString();
             PageSubtitleText.Text = PageSubtitle(page);
+            _vm?.ShowLayoutPage(page == LightCalcsPage.Layout);
         }
 
         private static string PageSubtitle(LightCalcsPage page)
@@ -129,6 +133,7 @@ namespace LightCalcs.UI
                 case LightCalcsPage.Luminaires: return "Picked luminaires and their type settings";
                 case LightCalcsPage.Zones: return "Escape routes, open areas and task areas";
                 case LightCalcsPage.Grid: return "What is calculated, the grid and the display";
+                case LightCalcsPage.Layout: return "Find and place the luminaires of a room";
                 case LightCalcsPage.Run: return "Run the calculation";
                 default: return "Heatmaps, figures and the Revit view";
             }
@@ -142,6 +147,7 @@ namespace LightCalcs.UI
                 case LightCalcsPage.Luminaires: return LuminairesPage;
                 case LightCalcsPage.Zones: return ZonesPage;
                 case LightCalcsPage.Grid: return GridPage;
+                case LightCalcsPage.Layout: return LayoutPage;
                 case LightCalcsPage.Run: return RunPage;
                 default: return ResultsPage;
             }
@@ -155,6 +161,7 @@ namespace LightCalcs.UI
                 case LightCalcsPage.Luminaires: return NavLuminaires;
                 case LightCalcsPage.Zones: return NavZones;
                 case LightCalcsPage.Grid: return NavGrid;
+                case LightCalcsPage.Layout: return NavLayout;
                 case LightCalcsPage.Run: return NavRun;
                 default: return NavResults;
             }
@@ -168,6 +175,7 @@ namespace LightCalcs.UI
             else if (sender == NavLuminaires) ShowPage(LightCalcsPage.Luminaires);
             else if (sender == NavZones) ShowPage(LightCalcsPage.Zones);
             else if (sender == NavGrid) ShowPage(LightCalcsPage.Grid);
+            else if (sender == NavLayout) ShowPage(LightCalcsPage.Layout);
             else if (sender == NavRun) ShowPage(LightCalcsPage.Run);
             else if (sender == NavResults) ShowPage(LightCalcsPage.Results);
         }
@@ -202,7 +210,7 @@ namespace LightCalcs.UI
             _textScale = ThemeManager.TextScaleFactor;
             if (_textScale <= 1.01) return;
             var scale = new System.Windows.Media.ScaleTransform(_textScale, _textScale);
-            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, LuminairesPage, ZonesPage, GridPage, RunPage, ResultsPage, StatusLine })
+            foreach (FrameworkElement el in new FrameworkElement[] { SidebarBorder, TitleArea, AreaBar, ModelPage, LuminairesPage, ZonesPage, GridPage, LayoutPage, RunPage, ResultsPage, StatusLine })
                 el.LayoutTransform = scale;
             PageColumn.MinWidth *= _textScale;
             UpdateLayoutMode();
@@ -267,8 +275,9 @@ namespace LightCalcs.UI
                 case Key.D2: case Key.NumPad2: ShowPage(LightCalcsPage.Luminaires); e.Handled = true; break;
                 case Key.D3: case Key.NumPad3: ShowPage(LightCalcsPage.Zones); e.Handled = true; break;
                 case Key.D4: case Key.NumPad4: ShowPage(LightCalcsPage.Grid); e.Handled = true; break;
-                case Key.D5: case Key.NumPad5: ShowPage(LightCalcsPage.Run); e.Handled = true; break;
-                case Key.D6: case Key.NumPad6: ShowPage(LightCalcsPage.Results); e.Handled = true; break;
+                case Key.D5: case Key.NumPad5: ShowPage(LightCalcsPage.Layout); e.Handled = true; break;
+                case Key.D6: case Key.NumPad6: ShowPage(LightCalcsPage.Run); e.Handled = true; break;
+                case Key.D7: case Key.NumPad7: ShowPage(LightCalcsPage.Results); e.Handled = true; break;
                 case Key.S: CommitNumberField(); _vm.SaveSettings(); e.Handled = true; break;
             }
         }
@@ -283,7 +292,7 @@ namespace LightCalcs.UI
             BindingExpression binding = box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty);
             string path = binding?.ParentBinding.Path?.Path;
             if (binding?.ParentBinding.Converter is NumberFieldConverter ||
-                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || TaskAreaViewModel.IsEdit(path) || MainViewModel.IsNormalField(path)) binding.UpdateSource();
+                path == nameof(MainViewModel.MaintenanceFactorText) || path == nameof(MainViewModel.UtilisationProfileText) || TaskAreaViewModel.IsEdit(path) || MainViewModel.IsNormalField(path) || MainViewModel.IsLayoutField(path)) binding.UpdateSource();
         }
 
         // ------------------------------------------------------------------ chrome
@@ -317,6 +326,13 @@ namespace LightCalcs.UI
             }
             SceneViewer.Close();                                 // while its window is still there
         }
+
+        // ============ Layout page ============
+
+        private void FindLayout_Click(object sender, RoutedEventArgs e) => _vm.FindLayout();
+        private void StopLayout_Click(object sender, RoutedEventArgs e) => _vm.StopLayout();
+        private void CalculateOwnLayout_Click(object sender, RoutedEventArgs e) => _vm.CalculateOwnLayout();
+        private void PlaceLayout_Click(object sender, RoutedEventArgs e) => _vm.PlaceLayout();
 
         // ============ Luminaires page ============
 
