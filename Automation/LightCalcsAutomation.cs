@@ -194,6 +194,7 @@ namespace LightCalcs.Automation
                 rooms = Read(reader, own.Select(r => r.ModelRoomKey).ToList(), k => own.First(r => r.ModelRoomKey == k).Name);
             }
 
+            var lightings = area.Lightings;
             List<MissingSetting> missing = run.ApplyTo(area, isNew);
             List<RoomPolygon> before = area.BoundaryRooms.Where(r => r.IsModelRoom).ToList();
             if (rooms.Count > 0) AutomationAreas.TakeRooms(area, rooms);
@@ -225,6 +226,10 @@ namespace LightCalcs.Automation
             run.LeaveOut(area, isNew);
             if (leftOutElsewhere.Count > 0)
                 notes.Add($"These types take no part in another area but do in this one: {string.Join("; ", leftOutElsewhere)}. Give 'leaveOutTypes' to leave them out.");
+            var ofOther = !isNew && !lightings.Contains(area.Mode) && run.LeaveOutTypes == null
+                ? area.LuminaireGroups.Where(g => g.Mapping?.IsLeftOut == true).Select(g => g.TypeKey).ToList() : new List<string>();
+            if (ofOther.Count > 0)
+                notes.Add($"These types belong to the area's other lighting and take no part: {string.Join("; ", ofOther)}. Give 'leaveOutTypes' to choose.");
             AutomationRunRequest.RefuseIncomplete(missing, area);
 
             PreflightInput check = RunPreflight.InputFor(area, key);

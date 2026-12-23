@@ -441,7 +441,7 @@ float4 ColourPS(Corner c) : SV_TARGET
                 c.InputAssembler.SetIndexBuffer(m.Triangles, Format.R32_UInt, 0);
                 c.PixelShader.SetShaderResource(0, m.Colours);
                 c.DrawIndexed(m.Count, 0, 0);
-                if (!m.IsModel) continue;
+                if (!m.IsModel || !m.IsTwoSided) continue;
                 c.Rasterizer.State = _modelBack[m.Order % SceneRenderer.NearerSteps];
                 c.DrawIndexed(m.Count, 0, 0);
             }

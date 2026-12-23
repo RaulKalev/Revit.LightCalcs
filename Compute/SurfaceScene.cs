@@ -108,6 +108,8 @@ namespace LightCalcs.Compute
         public double[] Colour { get; internal set; }
         /// <summary>0 = solid, 1 = not there.</summary>
         public double Transparency { get; internal set; }
+        /// <summary>A luminaire of the area that is not in this calculation, such as one of the other lighting: drawn grey and see-through.</summary>
+        public bool IsFaint { get; internal set; }
         /// <summary>Doors and windows: the walls they are in, as a point and the direction into the room. Seen when one of them is; empty = always.</summary>
         public List<(Vec3 At, Vec3 Normal)> Walls { get; internal set; } = new List<(Vec3, Vec3)>();
 

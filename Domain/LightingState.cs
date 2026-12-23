@@ -51,9 +51,9 @@ namespace LightCalcs.Domain
             if (!(MaintenanceFactor > 0 && MaintenanceFactor <= 1)) MaintenanceFactor = null;
         }
 
-        /// <summary>Whether the user set anything up here that the other lighting does not have as well; emergency lighting starts on the floor.</summary>
+        /// <summary>Whether the user set anything up here, apart from the luminaire types, that the other lighting does not have as well; emergency lighting starts on the floor.</summary>
         internal bool DiffersFrom(LightingState other) =>
-            !string.IsNullOrEmpty(LastJobId) || LeftOutTypes.Count > 0 || MaintenanceFactor != null || GroupFilter != other.GroupFilter ||
+            !string.IsNullOrEmpty(LastJobId) || MaintenanceFactor != null || GroupFilter != other.GroupFilter ||
             Settings.GridSpacingM != other.Settings.GridSpacingM || Settings.ReceiverHeightM != (Mode == CalculationMode.Emergency ? 0 : other.Settings.ReceiverHeightM) ||
             Settings.BoundaryOffsetM != other.Settings.BoundaryOffsetM || Settings.UseMinValueThreshold != other.Settings.UseMinValueThreshold ||
             Settings.MinValueThreshold != other.Settings.MinValueThreshold;

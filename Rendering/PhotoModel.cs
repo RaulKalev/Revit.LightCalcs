@@ -30,7 +30,7 @@ namespace LightCalcs.Rendering
         Other,
         /// <summary>A wall, floor or ceiling: without a look of its own it gets the area's reflectance.</summary>
         RoomSurface,
-        /// <summary>The body of a luminaire of the calculation: seen, but it does not stand in the way of its light.</summary>
+        /// <summary>The body of a luminaire of the calculation: seen, but it does not stand in the way of its light. For the 3D view also one of the area that is not calculated.</summary>
         Luminaire
     }
 
