@@ -20,10 +20,13 @@ namespace LightCalcs.Domain
         public double? WallLx { get; }
         public double? CeilingLx { get; }
 
-        internal RoomProfile(string key, string name, string nameEt, double average, double uniformity, double ugr, double? cylindrical, double? wall, double? ceiling)
+        /// <summary>The average and uniformity count on the floor, not at desk height; the area's calculation height is the user's to set.</summary>
+        public bool OnFloor { get; }
+
+        internal RoomProfile(string key, string name, string nameEt, double average, double uniformity, double ugr, double? cylindrical, double? wall, double? ceiling, bool onFloor = false)
         {
             Key = key; Name = name; NameEt = nameEt; AverageLx = average; Uniformity = uniformity; HighestUgr = ugr;
-            CylindricalLx = cylindrical; WallLx = wall; CeilingLx = ceiling;
+            CylindricalLx = cylindrical; WallLx = wall; CeilingLx = ceiling; OnFloor = onFloor;
         }
 
         /// <summary>As stored in <see cref="NormalLighting.UtilisationProfile"/> and shown in the list.</summary>
@@ -50,9 +53,8 @@ namespace LightCalcs.Domain
 
     /// <summary>
     /// The required values of common rooms. They are the basic values, not the higher ones for demanding work, and nothing is
-    /// filled in unless the user picks a row. Read on 2026-12-22 from public copies of the tables (docs/roadmap.md, section 8, names them): the
-    /// offices agree in two sources, the others have one. The user checks them against the standard. The names are
-    /// LightCalcs' own; the standard's text is not in the repository.
+    /// filled in unless the user picks a row. All rows were checked on 2026-12-23 against EVS-EN 12464-1:2021 (docs/roadmap.md,
+    /// section 8). The names are LightCalcs' own; the standard's text is not in the repository.
     /// </summary>
     public static class RoomProfiles
     {
@@ -72,16 +74,16 @@ namespace LightCalcs.Domain
             new RoomProfile("44.11", "School: computer room", "Kool: arvutiklass", 300, 0.6, 19, 100, 100, 75),
             new RoomProfile("44.14", "School: laboratory", "Kool: labor ja praktikaruum", 500, 0.6, 19, 150, 150, 100),
             new RoomProfile("44.18", "School: entrance hall", "Kool: fuajee", 200, 0.4, 22, 75, 75, 50),
-            new RoomProfile("44.19", "School: corridor", "Kool: koridor", 100, 0.4, 25, 50, 50, 30),
-            new RoomProfile("44.20", "School: stairs", "Kool: trepp", 150, 0.4, 25, 50, 50, 30),
+            new RoomProfile("44.19", "School: corridor", "Kool: koridor", 100, 0.4, 25, 50, 50, 30, onFloor: true),
+            new RoomProfile("44.20", "School: stairs", "Kool: trepp", 150, 0.4, 25, 50, 50, 30, onFloor: true),
             new RoomProfile("44.21", "School: common room, assembly hall", "Kool: puhkeruum ja aula", 200, 0.4, 22, 75, 75, 50),
             new RoomProfile("44.22", "School: teachers' room", "Kool: õpetajate tuba", 300, 0.6, 19, 100, 100, 50),
             new RoomProfile("44.24", "School: library, reading", "Kool: raamatukogu lugemisala", 500, 0.6, 19, 100, 100, 50),
             new RoomProfile("44.26", "School: sports hall", "Kool: võimla", 300, 0.6, 22, 100, 75, 30),
             new RoomProfile("43.1", "Nursery: play room", "Lasteaed: mänguruum", 300, 0.4, 22, 100, 100, 75),
-            new RoomProfile("9.1", "Corridor", "Koridor", 100, 0.4, 28, 50, 50, 30),
-            new RoomProfile("9.2", "Stairs", "Trepp", 100, 0.4, 25, 50, 50, 30),
-            new RoomProfile("9.4", "In front of lifts", "Liftiesine", 200, 0.4, 25, 75, 75, 50),
+            new RoomProfile("9.1", "Corridor", "Koridor", 100, 0.4, 28, 50, 50, 30, onFloor: true),
+            new RoomProfile("9.2", "Stairs", "Trepp", 100, 0.4, 25, 50, 50, 30, onFloor: true),
+            new RoomProfile("9.4", "In front of lifts", "Liftiesine", 200, 0.4, 25, 75, 75, 50, onFloor: true),
             new RoomProfile("10.1", "Canteen, break room", "Söökla, kohvinurk", 200, 0.4, 22, 75, 75, 50),
             new RoomProfile("10.2", "Rest room", "Puhkeruum", 100, 0.4, 22, 50, 50, 30),
             new RoomProfile("10.4", "Cloakroom, washroom, toilet", "Garderoob, pesuruum, WC", 200, 0.4, 25, 75, 75, 50),

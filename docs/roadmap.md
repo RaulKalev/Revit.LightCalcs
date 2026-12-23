@@ -122,7 +122,7 @@ Tried in Revit 2026 with one room (T4): entering the values, the checklist, calc
 
 Choices to confirm: the starting reflectances 70 / 50 / 20 %; UGR is given for new luminaires, without the maintenance factor, and 10 stands for everything below; zones (EN 1838) are left out of a normal lighting area.
 
-**Room types** (`Domain/RoomProfiles.cs`): 28 rows with Em, U0, UGR and the cylindrical, wall and ceiling values, filled in only when the user picks one. The standard itself was not at hand; the values were read on 2026-12-22 from public copies of the tables of the 2021 edition, and the user is told to check them:
+**Room types** (`Domain/RoomProfiles.cs`): 28 rows with Em, U0, UGR and the cylindrical, wall and ceiling values, filled in only when the user picks one. All 28 rows were checked on 2026-12-23 against EVS-EN 12464-1:2021 and agree, and so do the steps and uniformity of the surroundings and the uniformities of 0.1. Corridors, stairs and lift lobbies (`RoomProfile.OnFloor`) count on the floor; the window says so when the height is not 0. The cylindrical illuminance is taken at 1.2 m sitting or 1.6 m standing, while the one eye height field also serves UGR (1.7 m standing). First read on 2026-12-22 from public copies:
 
 - [Aura Title, tables of EN 12464-1:2021](https://www.aurataitle.com/wp-content/uploads/2023/05/Normative-interne-1.pdf): all rows.
 - [Performance in Lighting](https://performanceinlighting.com/ww/en/en-12464-1): the office rows agree. The other rows have one source.
@@ -136,7 +136,6 @@ Boards, bookshelves and loading ramps are left out, because their values are not
 
 Still to do, in this order:
 
-- Try in Revit: picking task areas, the room types, and drawing them in a view.
 - The background area around the surroundings.
 - Try in Revit: rooms read from Revit Rooms and several rooms in one normal lighting area, and saving the PDF.
 - Compare with DIALux in a normal office: large luminaires, higher light levels (the comparison below used one small emergency luminaire).

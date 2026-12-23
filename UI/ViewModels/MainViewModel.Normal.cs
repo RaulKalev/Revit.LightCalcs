@@ -111,7 +111,8 @@ namespace LightCalcs.UI.ViewModels
                 ShowNormal();
                 RefreshZones();
                 RefreshPreflight();
-                StatusMessage = $"{value.Name}: required values filled in from public summaries of {RoomProfiles.Edition}, row {value.Key}. Check them against the standard.";
+                StatusMessage = $"{value.Name}: required values filled in from {RoomProfiles.Edition}, row {value.Key}." +
+                    (value.OnFloor && ReceiverHeight != 0 ? " They count on the floor: set the calculation height to 0 m." : "");
             }
         }
 
