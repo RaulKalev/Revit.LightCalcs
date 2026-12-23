@@ -78,7 +78,8 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Shows the area's other lighting: its luminaire types, grid, maintenance factor and results change places with the
-        /// shown ones. A lighting seen for the first time starts with every luminaire type, no factor and the shown one's grid.
+        /// shown ones. A lighting seen for the first time starts with every luminaire type, no factor and the shown one's grid
+        /// (emergency lighting on the floor).
         /// One in which nothing was set up is not kept, so looking at it does not add a calculation.
         /// </summary>
         public void SwitchTo(CalculationMode mode) => SwitchTo(mode, false);
@@ -89,6 +90,8 @@ namespace LightCalcs.Domain
             LightingState shown = Shown();
             LightingState next = Other != null && Other.Mode == mode ? Other
                 : new LightingState { Mode = mode, Settings = shown.Settings.Clone(), GroupFilter = shown.GroupFilter };
+            // Emergency lighting is judged on the floor, so it does not start at the desk height of the normal one
+            if (next != Other && mode == CalculationMode.Emergency) next.Settings.ReceiverHeightM = 0;
 
             Mode = mode;
             // Where luminaires are picked from is the area's
