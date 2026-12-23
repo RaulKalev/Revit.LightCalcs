@@ -132,7 +132,7 @@ namespace LightCalcs.Revit
                     .Select(i => _doc.GetElement(i)).OfType<FamilyInstance>().FirstOrDefault(f => f.GetTypeId() == there.GetTypeId()) ?? throw new PlacingRefusedException("Revit did not copy the luminaire.");
                 _doc.Regenerate();
                 double floors = room.FloorM - comparison.Sent.Rooms[like.Room].FloorM;
-                MoveTo(copy, like, light - like.Light + new Vec3(0, 0, floors), c.Now.TurnDeg == null ? 0 : LuminaireAim.Normalize(c.Now.TurnDeg.Value - like.TurnDeg));
+                MoveTo(copy, like, new Vec3(light.X - like.Light.X, light.Y - like.Light.Y, DialuxComparison.HeightDifference(c.Now, like) + floors), c.Now.TurnDeg == null ? 0 : LuminaireAim.Normalize(c.Now.TurnDeg.Value - like.TurnDeg));
                 return copy.Id;
             }
 

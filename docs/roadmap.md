@@ -278,4 +278,7 @@ The DIALux window (`UI/DialuxWindow`) saves the shown area as an STF file, which
 - A luminaire is known by the id DIALux gave it once it was compared, before that by its place (1 cm), and else by its order in the project, which DIALux keeps.
 - **Into Revit** (`Revit/LuminairePlacer.Dialux.cs`): the ticked changes in one transaction, one Undo. The light is moved and turned by what it moved in DIALux, not to an absolute place, so a wrong height of the family's light does not add up. One that Revit does not allow is left as it was, with the reason in the list. Luminaires in linked models and changed walls are only listed.
 - Doors and windows do not come over in any form of STF that was tried (evo 13.2). DIAL sends the STF description on request.
-- Not tried yet: the way through Revit, tilted luminaires, several storeys, projects of DIALux evo 14, a project of the free DIALux with many edits.
+- A real product's light is not as deep in its body as the stand-in's: up to 5 cm of height is taken as the product, not as a move, so the luminaire stays on its ceiling in Revit (`DialuxComparison.HeightDifference`).
+- Sending reads the luminaires from Revit first. The five states before changes were made are kept (`DialuxExport.Before`), so after an Undo in Revit the same project gives the same changes again.
+- Tried in Revit 2026 with DIALux evo 13.2 on the test model, one room with four luminaires: moved, turned, removed, copied and replaced ones came back to the right places, and one Undo took them back.
+- Not tried yet: several rooms, linked models and columns from Revit, tilted luminaires, several storeys, the C0 direction of IES files, furniture boxes, projects of DIALux evo 14, Revit 2024.

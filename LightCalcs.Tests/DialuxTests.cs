@@ -201,6 +201,14 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void Comparison_TakesASmallHeightDifferenceOfARealProductAsItsShape()
+        {
+            // The product's light is 2 cm lower in its body; 20 cm is a move, and so is 2 cm of a stand-in
+            DialuxComparison c = DialuxComparison.Of(Sent(), With((2, 2.5, 2.68, 0, New), (4, 2.5, 2.68, 90, P2), (8.2, 2.5, 2.3, 0, New)));
+            Assert.Equal(new[] { "Lowered 0.02 m", "Lowered 0.20 m" }, c.Changes.Select(x => x.Text));
+        }
+
+        [Fact]
         public void Comparison_FindsAddedRemovedTurnedAndOtherLuminaires()
         {
             // The first is gone, the second turned, a new one of a known product and one of a new product come in the second room

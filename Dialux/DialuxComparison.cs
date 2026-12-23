@@ -75,6 +75,12 @@ namespace LightCalcs.Dialux
         /// <summary>A luminaire this near to where it was, or this little turned, has not been touched.</summary>
         public const double SamePlaceM = 0.01, SameTurnDeg = 0.5;
 
+        /// <summary>
+        /// A real product's light is not as deep in its body as the stand-in's, so it is a little higher or lower once DIALux has put the product
+        /// on the ceiling. Up to this it is the product and not a move: the luminaire stays on its ceiling in Revit.
+        /// </summary>
+        public const double SameHeightOfProductM = 0.05;
+
         public DialuxExport Sent { get; private set; }
         public EvoProject Project { get; private set; }
         public List<DialuxProduct> Products { get; } = new List<DialuxProduct>();
@@ -102,11 +108,17 @@ namespace LightCalcs.Dialux
         /// <summary>From where the luminaire was sent to where it is, and the turn; zero for what is within the tolerances.</summary>
         static (Vec3 Move, double Turn) Difference(EvoLuminaire now, SentLuminaire sent, Vec2 shift)
         {
-            double x = now.Light.X + shift.X - sent.Light.X, y = now.Light.Y + shift.Y - sent.Light.Y, z = now.Light.Z - sent.Light.Z;
+            double x = now.Light.X + shift.X - sent.Light.X, y = now.Light.Y + shift.Y - sent.Light.Y, z = HeightDifference(now, sent);
             if (Math.Sqrt(x * x + y * y) <= SamePlaceM) x = y = 0;
-            if (Math.Abs(z) <= SamePlaceM) z = 0;
             double turn = now.TurnDeg == null ? 0 : LuminaireAim.Normalize(now.TurnDeg.Value - sent.TurnDeg);
             return (new Vec3(x, y, z), Math.Abs(turn) <= SameTurnDeg ? 0 : turn);
+        }
+
+        /// <summary>How much higher the light is than where <paramref name="sent"/> had it, metres; zero for what is within the tolerance.</summary>
+        public static double HeightDifference(EvoLuminaire now, SentLuminaire sent)
+        {
+            double z = now.Light.Z - sent.Light.Z;
+            return Math.Abs(z) <= (now.Product.Placeholder > 0 ? SamePlaceM : SameHeightOfProductM) ? 0 : z;
         }
 
         static bool IsAt(EvoLuminaire now, SentLuminaire sent, Vec2 shift)
