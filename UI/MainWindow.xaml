@@ -317,12 +317,24 @@
                     </RadioButton>
                     <TextBlock Style="{StaticResource SidebarGroup}" Text="Calculation" />
                     <RadioButton
+                        x:Name="NavLayout"
+                        AutomationProperties.Name="Layout"
+                        Checked="Nav_Checked"
+                        GroupName="Nav"
+                        Style="{StaticResource SidebarItem}"
+                        ToolTip="Find how many luminaires a room needs and place them (Ctrl+5)">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="ViewGridPlusOutline" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Layout" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton
                         x:Name="NavRun"
                         AutomationProperties.Name="Run"
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Run the calculation (Ctrl+5)">
+                        ToolTip="Run the calculation (Ctrl+6)">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <Border
@@ -358,7 +370,7 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Heatmaps, figures and the Revit view (Ctrl+6)">
+                        ToolTip="Heatmaps, figures and the Revit view (Ctrl+7)">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="ChartBoxOutline" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Results" />
@@ -1934,7 +1946,7 @@
                                 Click="GoToRun_Click"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource Button.Primary}"
-                                ToolTip="Check the setup and calculate (Ctrl+5)">
+                                ToolTip="Check the setup and calculate (Ctrl+6)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="Continue to Run" />
                                     <materialDesign:PackIcon
@@ -1954,6 +1966,298 @@
                                 <TextBlock Style="{StaticResource Type.Caption}" Text="Changes are saved automatically on this computer." />
                             </StackPanel>
                         </DockPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!--  ================= LAYOUT =================  -->
+                <ScrollViewer
+                    x:Name="LayoutPage"
+                    Grid.Row="1"
+                    ui:Motion.Reveal="True"
+                    Style="{StaticResource PageScroll}"
+                    Visibility="Collapsed">
+                    <StackPanel Margin="0,0,0,16">
+                        <TextBlock
+                            Margin="4,0,0,0"
+                            Style="{StaticResource Type.Secondary}"
+                            Text="Finds the fewest luminaires, in even rows, that meet the values required of a room. Nothing goes into the model until you place the layout." />
+
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="What to place" />
+                        <Border Padding="0,2" Style="{StaticResource Card}">
+                            <StackPanel IsEnabled="{Binding CanEditAreas}">
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        Width="230"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Room of the layout"
+                                        DisplayMemberPath="Title"
+                                        DockPanel.Dock="Right"
+                                        ItemsSource="{Binding LayoutRooms}"
+                                        SelectedItem="{Binding SelectedLayoutRoom}"
+                                        Style="{StaticResource Input.Combo}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Room" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="A room of this area" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <ComboBox
+                                        Width="230"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Luminaire type of the layout"
+                                        DisplayMemberPath="DisplayName"
+                                        DockPanel.Dock="Right"
+                                        ItemsSource="{Binding LayoutTypes}"
+                                        SelectedItem="{Binding SelectedLayoutType}"
+                                        Style="{StaticResource Input.Combo}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Luminaire" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Every type loaded in the model, also ones that are not placed yet" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" Visibility="{Binding HasLayoutType, Converter={StaticResource BoolToVis}}" />
+                                <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding HasLayoutType, Converter={StaticResource BoolToVis}}">
+                                    <Button
+                                        MaxWidth="230"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Light distribution file of the layout's luminaire"
+                                        Click="ChoosePhotometry_Click"
+                                        DataContext="{Binding SelectedLayoutType}"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Button.Secondary}"
+                                        ToolTip="{Binding PhotometryToolTip}">
+                                        <TextBlock Text="{Binding PhotometryLabel}" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Light file" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="IES or LDT file of this luminaire type" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <StackPanel
+                                        VerticalAlignment="Center"
+                                        DockPanel.Dock="Right"
+                                        Orientation="Horizontal">
+                                        <TextBox
+                                            AutomationProperties.Name="Mounting height in metres"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding LayoutHeightText, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Style="{StaticResource Type.Unit}" Text="m" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Mounting height" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Height of the luminaire above the floor. A pendant hangs from here" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" />
+                                <DockPanel Style="{StaticResource SettingRow}">
+                                    <CheckBox
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Turn the luminaires a quarter"
+                                        DockPanel.Dock="Right"
+                                        IsChecked="{Binding LayoutTurned}"
+                                        Style="{StaticResource Input.Check}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Turn a quarter" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Turns every luminaire 90° in its place" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" Visibility="{Binding CanReplaceInRoom, Converter={StaticResource BoolToVis}}" />
+                                <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding CanReplaceInRoom, Converter={StaticResource BoolToVis}}">
+                                    <CheckBox
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Replace the luminaires in the room"
+                                        DockPanel.Dock="Right"
+                                        IsChecked="{Binding LayoutReplaces}"
+                                        Style="{StaticResource Input.Check}" />
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Replace the luminaires in the room" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding LayoutInRoomText}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="Ticked: they are left out of the calculation and removed from the model when you place the layout. Not ticked: they stay and their light counts." TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Rectangle Style="{StaticResource Hairline}" Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}" />
+                                <DockPanel Style="{StaticResource SettingRow}" Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
+                                    <Button
+                                        Height="28"
+                                        VerticalAlignment="Center"
+                                        Click="PreflightFix_Click"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Button.Plain}"
+                                        Tag="Grid">
+                                        <TextBlock Text="Change" />
+                                    </Button>
+                                    <StackPanel Style="{StaticResource SettingText}">
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="Required values" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding LayoutRequiredText}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Find a layout" />
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <WrapPanel>
+                                    <Button
+                                        Margin="0,0,8,0"
+                                        Click="FindLayout_Click"
+                                        IsEnabled="{Binding CanFindLayout}"
+                                        Style="{StaticResource Button.Primary}"
+                                        ToolTip="Calculates layouts until the fewest luminaires that meet the required values are found">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="Magnify" Style="{StaticResource ButtonIconLabel}" />
+                                            <TextBlock Text="Find the layout" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        Click="StopLayout_Click"
+                                        Style="{StaticResource Button.Destructive}"
+                                        ToolTip="Stop and keep the layouts calculated so far"
+                                        Visibility="{Binding IsFindingLayout, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="StopCircleOutline" Style="{StaticResource ButtonIconLabel}" />
+                                            <TextBlock Text="Stop" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                                <!--  What is missing, with the way to the page that has it  -->
+                                <DockPanel Margin="0,10,0,0" Visibility="{Binding LayoutBlockedReason, Converter={StaticResource NotEmptyToVis}}">
+                                    <Button
+                                        Height="28"
+                                        Margin="12,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Click="PreflightFix_Click"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource Button.Plain}"
+                                        Tag="{Binding LayoutFixPage}"
+                                        Visibility="{Binding LayoutFixPage, Converter={StaticResource NotEmptyToVis}}">
+                                        <TextBlock Text="{Binding LayoutFixPage, StringFormat=Go to {0}}" />
+                                    </Button>
+                                    <materialDesign:PackIcon
+                                        Width="14"
+                                        Height="14"
+                                        Margin="0,1,6,0"
+                                        VerticalAlignment="Top"
+                                        DockPanel.Dock="Left"
+                                        Foreground="{DynamicResource Status.Warning}"
+                                        Kind="AlertCircle" />
+                                    <TextBlock
+                                        Style="{StaticResource Type.Caption}"
+                                        Text="{Binding LayoutBlockedReason}"
+                                        TextWrapping="Wrap" />
+                                </DockPanel>
+                                <TextBlock
+                                    Margin="0,12,0,0"
+                                    Style="{StaticResource Type.Caption}"
+                                    Text="{Binding LayoutProgressText}"
+                                    Visibility="{Binding IsFindingLayout, Converter={StaticResource BoolToVis}}" />
+                                <DockPanel Margin="0,14,0,0">
+                                    <Button
+                                        Click="CalculateOwnLayout_Click"
+                                        DockPanel.Dock="Right"
+                                        IsEnabled="{Binding CanFindLayout}"
+                                        Style="{StaticResource Button.Secondary}"
+                                        ToolTip="Calculates this one layout and adds it to the list">
+                                        <TextBlock Text="Calculate this one" />
+                                    </Button>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock
+                                            Margin="0,0,10,0"
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource Type.RowLabel}"
+                                            Text="Or your own" />
+                                        <TextBox
+                                            AutomationProperties.Name="Columns along the longest wall"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding LayoutColumnsText, UpdateSourceTrigger=LostFocus}"
+                                            ToolTip="Columns along the longest wall" />
+                                        <TextBlock
+                                            Margin="8,0"
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource Type.Secondary}"
+                                            Text="×" />
+                                        <TextBox
+                                            AutomationProperties.Name="Rows across the room"
+                                            Style="{StaticResource Input.Number}"
+                                            Text="{Binding LayoutRowsText, UpdateSourceTrigger=LostFocus}"
+                                            ToolTip="Rows across the room" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock
+                            Margin="4,12,4,0"
+                            Style="{StaticResource Type.Secondary}"
+                            Text="{Binding LayoutNote}"
+                            TextWrapping="Wrap"
+                            Visibility="{Binding LayoutNote, Converter={StaticResource NotEmptyToVis}}" />
+
+                        <StackPanel Visibility="{Binding Layouts.Count, Converter={StaticResource CountToVis}}">
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="Layouts" />
+                            <Border Padding="0,4" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <ListBox
+                                        Margin="2,0"
+                                        AutomationProperties.Name="Layouts"
+                                        ItemsSource="{Binding Layouts}"
+                                        SelectedItem="{Binding SelectedLayout}"
+                                        Style="{StaticResource MasterList}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel>
+                                                    <TextBlock
+                                                        Margin="12,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        DockPanel.Dock="Right"
+                                                        FontWeight="SemiBold"
+                                                        Text="{Binding Verdict}">
+                                                        <TextBlock.Style>
+                                                            <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsPassed}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <StackPanel>
+                                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding Title}" />
+                                                        <TextBlock
+                                                            Style="{StaticResource Type.RowHint}"
+                                                            Text="{Binding Detail}"
+                                                            TextWrapping="Wrap" />
+                                                        <TextBlock
+                                                            Style="{StaticResource Type.RowHint}"
+                                                            Text="{Binding Spacing}"
+                                                            TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <Button
+                                        Margin="14,8,14,10"
+                                        HorizontalAlignment="Left"
+                                        Click="PlaceLayout_Click"
+                                        IsEnabled="{Binding CanPlaceLayout}"
+                                        Style="{StaticResource Button.Primary}"
+                                        ToolTip="Places the chosen layout's luminaires in the Revit model">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="CeilingLight" Style="{StaticResource ButtonIconLabel}" />
+                                            <TextBlock Text="Place in Revit" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -2508,9 +2812,9 @@
                         <ui:PlanViewerControl
                             x:Name="PlanViewer"
                             GridSpacing="{Binding GridSpacing}"
-                            JobOutput="{Binding LastOutput}"
+                            JobOutput="{Binding PlanOutput}"
                             Mode="{Binding SelectedVisualizationMode}"
-                            LuminaireGroupsSource="{Binding LuminaireGroups}"
+                            LuminaireGroupsSource="{Binding PlanLuminaireGroups}"
                             WallGroupsSource="{Binding WallLineGroups}"
                             Zones="{Binding PlanZones}">
                             <ui:PlanViewerControl.Clip>
@@ -2524,6 +2828,17 @@
                                 </RectangleGeometry>
                             </ui:PlanViewerControl.Clip>
                         </ui:PlanViewerControl>
+                        <!--  The plan shows a layout that is not placed; the 3D view, which does not, covers this  -->
+                        <Border
+                            Margin="10"
+                            Padding="10,4"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            IsHitTestVisible="False"
+                            Style="{StaticResource Surface}"
+                            Visibility="{Binding IsLayoutPreview, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Type.Caption}" Text="Proposed layout, not in the model" />
+                        </Border>
                         <ui:SceneViewerControl
                             x:Name="SceneViewer"
                             JobOutput="{Binding LastOutput}"

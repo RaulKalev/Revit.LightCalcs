@@ -170,6 +170,41 @@ namespace LightCalcs.Tests
             Assert.NotEmpty(r.Options);
         }
 
+        [Fact]
+        public void LuminairesInTheRoom_CanBeLeftOutForTheNewOnes()
+        {
+            AnalysisArea area = Area(Lux(10), Room(4, 3), Room(4, 3, 6, "2"));
+            LuminaireTypeGroup old = Type(name: "Old"), unticked = Type(name: "Emergency");
+            LuminaireInstance At(int id, double x, string link = "", double level = 3) => new LuminaireInstance
+                { ElementId = id, LinkId = link, TypeKey = "F : Old", Position = new Vec3(x, 1.5, level + 2.8), LevelName = "01", LevelElevationM = level };
+            old.Instances.AddRange(new[] { At(1, 1), At(2, 3), At(3, 8), At(1, 2, "L"), At(4, 2, "", 7) });
+            unticked.Instances.Add(At(5, 2));
+            unticked.Mapping.IsLeftOut = true;
+            area.LuminaireGroups.AddRange(new[] { old, unticked });
+
+            RoomPolygon room = LayoutSearch.RoomsOf(area)[0];
+            List<LuminaireInstance> used = RoomLayout.UsedIn(area, room);
+            // Not the other room's, the storey's above, or the type that is not ticked
+            Assert.Equal(new[] { "1", "2", "L:1" }.OrderBy(k => k), used.Select(l => l.LinkId.Length > 0 ? l.LinkId + ":" + l.ElementId : l.ElementId.ToString()).OrderBy(k => k));
+
+            AnalysisArea rest = RoomLayout.Without(area, used.Where(l => l.LinkId.Length == 0).Select(l => l.Key).ToList());
+            Assert.Equal(3, rest.LuminaireGroups[0].Count);
+            Assert.Equal(5, area.LuminaireGroups[0].Count);
+            Assert.Contains(rest.LuminaireGroups[0].Instances, l => l.LinkId == "L" && l.ElementId == 1);
+        }
+
+        [Fact]
+        public void PlacedType_IsCalculatedAlsoWhenItWasNotTicked()
+        {
+            AnalysisArea area = Area(Lux(1), Room(4, 3));
+            LuminaireTypeGroup type = Type();
+            type.Mapping.IsLeftOut = true;
+            area.LuminaireGroups.Add(type);
+            LayoutOption o = new LayoutSearch(Request(area, Type())).Calculate(1, 1, CancellationToken.None);
+            Assert.True(o.Meets);
+            Assert.True(area.LuminaireGroups[0].Mapping.IsLeftOut);
+        }
+
         class Counter : IProgress<int>
         {
             public Action<int> Do = _ => { };

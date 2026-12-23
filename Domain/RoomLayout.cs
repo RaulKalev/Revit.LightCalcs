@@ -76,6 +76,22 @@ namespace LightCalcs.Domain
         }
 
         /// <summary>
+        /// The luminaires in <paramref name="room"/> that take part in the calculation. Not the ones of types that are not ticked: they
+        /// belong to the other lighting.
+        /// </summary>
+        public static List<LuminaireInstance> UsedIn(AnalysisArea area, RoomPolygon room) =>
+            area.LuminaireGroups.Where(JobInputBuilder.IsUsed).SelectMany(g => g.Instances)
+                .Where(l => RoomLuminaires.IsOver(room, l.Position) && (string.IsNullOrEmpty(l.LevelName) || room.IsOfLevel(l.LevelElevationM))).ToList();
+
+        /// <summary>A copy of the area without these luminaires (<see cref="LuminaireInstance.Key"/>).</summary>
+        public static AnalysisArea Without(AnalysisArea area, ICollection<string> keys)
+        {
+            AnalysisArea rest = area.DeepCopy();
+            foreach (LuminaireTypeGroup g in rest.LuminaireGroups) g.Instances.RemoveAll(l => keys.Contains(l.Key));
+            return rest;
+        }
+
+        /// <summary>
         /// A copy of the area with luminaires at the places in <paramref name="room"/>, as they would be read from the model once
         /// placed there.
         /// </summary>
@@ -89,6 +105,8 @@ namespace LightCalcs.Domain
             AnalysisArea trial = area.DeepCopy();
             LuminaireTypeGroup group = trial.LuminaireGroups.FirstOrDefault(g => g.TypeKey == type.TypeKey);
             if (group == null) trial.LuminaireGroups.Add(group = type.Clone());
+            // One that is in the list but not ticked is calculated once it is chosen
+            if (group.Mapping != null) group.Mapping.IsLeftOut = false;
             double levelM = room.LevelElevationM ?? room.FloorElevationM, z = room.FloorElevationM + heightM;
             group.Instances.AddRange(places.Select((p, i) => new LuminaireInstance
             {

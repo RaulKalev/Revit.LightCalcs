@@ -51,6 +51,9 @@ namespace LightCalcs.Compute
         /// <summary>Whether everything the layout can change is met: all but the tabular UGR, which depends on the luminaire and the room only.</summary>
         public bool Meets { get; internal set; }
 
+        /// <summary>The room's tabular UGR is over the limit.</summary>
+        public bool GlareTooHigh => Input.Normal.HighestUgr is double limit && Room.TabularUgr is double ugr && En12464.Whole(ugr) > limit + 1e-9;
+
         /// <summary>The averages that are required, as value : required; the lowest tells how much light is missing.</summary>
         internal List<double> Shares = new List<double>();
         internal double LowestShare => Shares.Count == 0 ? 0 : Shares.Min();
@@ -215,9 +218,6 @@ namespace LightCalcs.Compute
             return input;
         }
 
-        static bool GlareFails(LayoutOption o) =>
-            o.Input.Normal.HighestUgr is double limit && o.Room.TabularUgr is double ugr && En12464.Whole(ugr) > limit + 1e-9;
-
         /// <summary>Finds the layouts. <paramref name="progress"/> gets the number of layouts calculated so far.</summary>
         public LayoutSearchResult Find(CancellationToken token, IProgress<int> progress = null)
         {
@@ -233,7 +233,7 @@ namespace LightCalcs.Compute
                 meet = done.Values.OrderByDescending(o => Math.Min(1, o.LowestShare)).ThenByDescending(Evenness).Take(MaxOptions).OrderBy(o => o.Count).ToList();
             result.Options.AddRange(meet.Take(MaxOptions));
             result.Calculated = done.Count;
-            result.GlareTooHigh = done.Values.Any(GlareFails);
+            result.GlareTooHigh = done.Values.Any(o => o.GlareTooHigh);
             return result;
         }
 

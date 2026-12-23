@@ -23,7 +23,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 
 ## Layout
 
-- **Sidebar** in workflow order: *Set up* (Model, Luminaires, Zones, Grid) then *Calculation* (Run, Results). Ctrl+1…6 switch
+- **Sidebar** in workflow order: *Set up* (Model, Luminaires, Zones, Grid) then *Calculation* (Layout, Run, Results). Ctrl+1…7 switch
   pages. The Luminaires item counts the luminaire types; Run shows the progress while an analysis runs. Below 1240 px
   the sidebar is icon-only. The appearance toggle sits at the bottom.
 - **Title area** shows the page name and a one-line description, with the standard Windows caption buttons.
@@ -41,7 +41,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
 ## Pages
 
 - Each page has one primary (filled) button for its next step: *Read rooms*, *Pick luminaires*,
-  *Continue to Run*, *Run calculation*, *Draw in Revit view*. Other actions are secondary; destructive ones (*Clear*,
+  *Continue to Run*, *Find the layout*, *Run calculation*, *Draw in Revit view*. Other actions are secondary; destructive ones (*Clear*,
   *Remove from view*) are red plain buttons set apart on the right.
 - There is no Save button: every change is written to `settings.json` 0.6 s after it is made (and on close).
 - Settings are grouped cards with the label (and a short hint) on the left and the value on the right. Numbers are
@@ -58,6 +58,7 @@ Apple-style clarity and hierarchy, built from native WPF so it behaves like a Wi
   maintenance factor above the table starts empty; without it nothing is judged. A verdict disappears when
   any input of the area changes (luminaires, walls, zones, the factor), until the next run. The plan outlines each zone's evaluated part in the verdict's colour and marks its lowest value. Dots show where a route goes dark if one luminaire fails, and a ring marks a luminaire over the glare limit. *Pick exits and turns* takes clicks in a floor plan until Esc; *Pick equipment* takes two (the equipment and a point in front of it), and its height is entered in the table, empty until then. Near a wall it always faces squarely away from it; the second click only chooses the side. Both are a square on the plan.
 - *Draw in Revit view* puts the zones on top of the heatmap, with a white edge under their lines; *Draw zones only* leaves the heatmap out. Labels give the name, the lowest value and the verdict in words, in the report's language. *Remove from view* deletes both. The lines drawn cannot be picked as walls or routes.
+- The Layout page asks for a room, a luminaire type and a mounting height, says what is missing with a *Go to …* button, and lists the layouts found with their values and verdict. The plan shows the chosen one, labelled *Proposed layout, not in the model*, only while this page is open. Any change to what the layouts were calculated from clears the list. *Place in Revit* is the only step that changes the model; Undo on the status line removes the new luminaires. When old ones were replaced, Revit's own Undo brings them back.
 - The Run page opens with **Before you run**. While the calculation engine is unavailable (the case in this version) it
   starts with a notice, *Calculation not available*, with the reason, and Run stays disabled. It then shows: the boundary and luminaires the run will use, and warnings when they
   do not belong together (luminaires outside the boundary, on another level, or picked in another project; boundary
