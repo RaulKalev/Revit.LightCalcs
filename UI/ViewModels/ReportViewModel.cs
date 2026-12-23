@@ -385,6 +385,10 @@ namespace LightCalcs.UI.ViewModels
         {
             OnPropertyChanged(nameof(LanguageEnglish));
             OnPropertyChanged(nameof(LanguageEstonian));
+            PhotoStore.TranslateCaptions(_project);
+            List<ReportPictureRow> rows = Pictures.ToList();
+            Pictures.Clear();                                       // the rows show their captions anew
+            foreach (ReportPictureRow row in rows) Pictures.Add(row);
             RefreshAssessments();
             OnOptionChanged();
         }

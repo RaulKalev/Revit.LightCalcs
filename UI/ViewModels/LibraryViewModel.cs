@@ -175,7 +175,7 @@ namespace LightCalcs.UI.ViewModels
                 _offers = new List<LightFileOffer>();
                 string names = NamesOf(files.Select(Path.GetFileNameWithoutExtension));
                 Say(r.Added.Count > 1 ? $"{r.Added.Count} light files added to the library" : r.Added.Count == 1 ? "Light file added to the library"
-                    : r.Present.Count > 0 ? "Already in the library" : "Nothing was added", problems.Count > 0 ? problems[0] : names);
+                    : r.Present.Count > 0 ? "Already in the library" : "Nothing was added", problems.Count > 0 ? UiText.T(problems[0]) : names);
                 if (files.Count > 0) Read(files[0]);
             }
             catch (Exception ex)
@@ -194,6 +194,7 @@ namespace LightCalcs.UI.ViewModels
 
         /// <summary>What came from the web, or what became of it; empty when there is nothing to say.</summary>
         public string NewsTitle { get; private set; } = "";
+        /// <summary>As it is shown: names of files are never translated.</summary>
         public string NewsText { get; private set; } = "";
         public bool HasOffers => _offers.Count > 0;
 

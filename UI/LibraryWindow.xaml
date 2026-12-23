@@ -149,10 +149,10 @@
                             Text="{Binding NewsTitle, Converter={StaticResource Tr}}" />
                         <TextBlock
                             Style="{StaticResource Type.RowHint}"
-                            Text="{Binding NewsText, Converter={StaticResource Tr}}"
+                            Text="{Binding NewsText}"
                             TextTrimming="CharacterEllipsis"
                             TextWrapping="NoWrap"
-                            ToolTip="{Binding NewsText, Converter={StaticResource Tr}}" />
+                            ToolTip="{Binding NewsText}" />
                     </StackPanel>
                 </DockPanel>
             </Border>

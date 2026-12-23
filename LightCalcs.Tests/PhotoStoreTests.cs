@@ -95,6 +95,15 @@ namespace LightCalcs.Tests
             Assert.True(p.ReportOptions.IncludeImages);
             Assert.True(PhotoStore.IsInReport(p, photo));
 
+            p.Photos.Add(photo);
+            p.ReportOptions.Language = ReportLanguage.English;
+            PhotoStore.TranslateCaptions(p);
+            Assert.Contains("photorealistic picture of the normal lighting", image.Caption);
+            image.Caption = "Saal õhtul";
+            p.ReportOptions.Language = ReportLanguage.Estonian;
+            PhotoStore.TranslateCaptions(p);
+            Assert.Equal("Saal õhtul", image.Caption);                // the user's own words stay
+
             PhotoStore.SetCover(p, photo, true);
             Assert.True(PhotoStore.IsCover(p, photo));
             PhotoStore.SetCover(p, Saved(3), false);                  // not the cover: the cover stays

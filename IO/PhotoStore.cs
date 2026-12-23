@@ -60,6 +60,15 @@ namespace LightCalcs.IO
             project.ReportOptions.IncludeImages = true;
         }
 
+        /// <summary>Gives the captions the plugin wrote in the report's present language; one the user changed stays.</summary>
+        public static void TranslateCaptions(LightCalcsProject project)
+        {
+            foreach (PhotoRecord photo in project.Photos)
+                foreach (ReportImage image in project.ProjectInfo.Images.Where(i => Same(i.Path, photo.Path)))
+                    if (Enum.GetValues(typeof(ReportLanguage)).Cast<ReportLanguage>().Any(l => Caption(photo, l) == image.Caption))
+                        image.Caption = Caption(photo, project.ReportOptions.Language);
+        }
+
         public static bool IsCover(LightCalcsProject project, PhotoRecord photo) => Same(project.ProjectInfo.CoverImagePath, photo.Path);
 
         public static void SetCover(LightCalcsProject project, PhotoRecord photo, bool isCover)
