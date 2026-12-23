@@ -156,6 +156,31 @@
                     </StackPanel>
                 </Button>
 
+                <!--  Rooms and luminaires to DIALux and back  -->
+                <Button
+                    x:Name="DialuxButton"
+                    Height="32"
+                    Margin="8,0,8,2"
+                    Padding="12,0"
+                    HorizontalAlignment="Left"
+                    AutomationProperties.Name="{t:T 'DIALux'}"
+                    Click="Dialux_Click"
+                    DockPanel.Dock="Bottom"
+                    Style="{StaticResource Button.Plain}">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="16"
+                            Height="16"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Text.Secondary}"
+                            Kind="SwapHorizontal" />
+                        <TextBlock
+                            Foreground="{DynamicResource Text.Secondary}"
+                            Style="{StaticResource SidebarLabel}"
+                            Text="{t:T 'DIALux'}" />
+                    </StackPanel>
+                </Button>
+
                 <!--  Navigation: the workflow in order  -->
                 <StackPanel
                     Margin="0,-10,0,0"

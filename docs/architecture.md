@@ -6,7 +6,7 @@ How LightCalcs is put together today, and where each planned capability plugs in
 
 | Folder / namespace | Content | Revit-free | WPF-free |
 |---|---|---|---|
-| `Revit/` | `RevitApiDispatcher`, `RevitDataCollector`, `RevitRoomReader`, `AreaModelReader` (an area's rooms and luminaires, for callers with or without the window), `LuminairePlacer` (places a chosen layout in the model), `ProjectModelStorage`, `LuminaireRotationStorage`, `RevitCompat`, `UnitConversion` | no | yes |
+| `Revit/` | `RevitApiDispatcher`, `RevitDataCollector`, `RevitRoomReader`, `AreaModelReader` (an area's rooms and luminaires, for callers with or without the window), `LuminairePlacer` (places a chosen layout in the model, and makes the changes that came from DIALux), `ProjectModelStorage`, `LuminaireRotationStorage`, `RevitCompat`, `UnitConversion` | no | yes |
 | `Commands/` | `LightCalcsCommand` (opens the window) | no | no |
 | `Automation/` | `LightCalcsAutomation` (requests from the revit_mcp connector, no window), `AutomationProtocol`, `AutomationRunRequest`, `AutomationJob`, `AutomationResults`, `AutomationLightFile`, `AutomationTrial`, `AutomationReport`, `AutomationDrawing`, `AutomationZones` (its JSON, runs, results, light files, trial layouts, the PDF, the drawing in a view, escape routes and open areas), see [ai-automation-api.md](ai-automation-api.md) | all but `LightCalcsAutomation` | yes |
 | `App.cs` | ribbon button, native Skia preload | no | yes |
@@ -21,15 +21,16 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `Visualization/ZoneDrawing.cs` | how zones, their labels and verdicts are drawn in a Revit plan: lines, markers, label places at the view's scale | yes | yes |
 | `Visualization/FilledRegionRenderer.cs`, `ZoneRenderer.cs` | draw the strips as filled regions and the zones as detail lines, regions and text notes in a plan view | no | yes |
 | `Report/` | `ReportBuilder` (two layouts: room by room, by area), `LuminaireArticle`, `RoomStatistics`, `CriteriaEvaluator`, `PlanFigureBuilder`, `ReportSettings`, `ReportText` (EN/ET), `ReportDocument` | yes | yes |
+| `Dialux/` | the way to DIALux evo and back: `DialuxExport` (what was sent, kept with the project), `StfWriter`, `DialuxBoxes` (columns, furniture), `EvoProject` (reads a saved project, never writes one), `DialuxComparison` (what was changed there) | yes | yes |
 | `Report/Pdf/` | `SkiaReportPainter`, `PdfReportWriter` (SkiaSharp) | yes (needs Skia) | yes |
 | `IO/` | `ProjectStore`, `SettingsStore`, `JobSerializer`, `FileLogger` | yes | yes |
-| `UI/` | `MainWindow`, `MainViewModel`, `PlanViewerControl`, `SceneViewerControl` with `Direct3DView` (Direct3D 11), `ColourScaleBar` under both, `ReportWindow`, `LibraryWindow` (light files of a linked folder), themes, converters | no | no |
+| `UI/` | `MainWindow`, `MainViewModel`, `DialuxWindow`, `PlanViewerControl`, `SceneViewerControl` with `Direct3DView` (Direct3D 11), `ColourScaleBar` under both, `ReportWindow`, `LibraryWindow` (light files of a linked folder), themes, converters | no | no |
 
 Side projects, not part of the plugin DLL (the main `LightCalcs.csproj` removes their folders):
 
 | Project | What it compiles from the plugin | Purpose |
 |---|---|---|
-| `LightCalcs.Tests` (xunit) | `Domain/`, `Photometry/`, `Compute/`, `Visualization/HeatmapMath.cs`, `FalseColourScale.cs`, `PlanPicture.cs`, `StrokeFont.cs` and `Scene*.cs`, `Report/*.cs` (not `Report/Pdf`), `Automation/AutomationProtocol.cs`, and from `IO/` only `FileLogger`, `SettingsStore`, `ProjectStore`, `JobSerializer` | unit tests |
+| `LightCalcs.Tests` (xunit) | `Domain/`, `Photometry/`, `Compute/`, `Visualization/HeatmapMath.cs`, `FalseColourScale.cs`, `PlanPicture.cs`, `StrokeFont.cs` and `Scene*.cs`, `Dialux/`, `Report/*.cs` (not `Report/Pdf`), `Automation/AutomationProtocol.cs`, and from `IO/` only `FileLogger`, `SettingsStore`, `ProjectStore`, `JobSerializer` | unit tests |
 | `LightCalcs.Harness` | `Domain/`, `Photometry/`, `Compute/`, `HeatmapMath`, `Scene*.cs`, `Report/*.cs`, `Report/Pdf/*.cs`, `IO/FileLogger`, `IO/JobSerializer` | scenarios, PNGs, PDF reports, plus its own `SyntheticFieldEngine` |
 | `LightCalcs.CompileCheck` | every plugin `.cs` (all of the above plus `Revit/`, `UI/`, `Commands/`, `App.cs`) against NuGet reference assemblies, with `XamlStubs.cs` and generated `XamlIcons.g.cs` | proves the Revit and WPF code compiles for net48 and net8.0-windows without Revit |
 | `scripts/` | `selftest.sh` runs all layers (the harness in English and with the Estonian report); `xamlcheck.py` checks XAML | |
@@ -81,6 +82,7 @@ Every box that draws a value takes its unit, number format, colour range, legend
 | What | Where | Code |
 |---|---|---|
 | Areas of a project (boundary, walls, luminaires, grid settings, mode, zones, last result path and fingerprint) and report options | `%AppData%\RK Tools\LightCalcs\projects\<project>.json` | `IO/ProjectStore.cs`, `LightCalcsProject` in `Domain/AnalysisArea.cs` |
+| What was sent to DIALux: rooms, luminaires and where they were (the last five of each area) | in the project's file above, `LightCalcsProject.DialuxExports`; loading a copy from the model that has none keeps them | `Dialux/DialuxExport.cs` |
 | Copy of the areas inside the Revit model | DataStorage element, schema `LightCalcsProjectAreas` (GUID in `Revit/ProjectModelStorage.cs`) | `Store in model` / `Load from model` buttons |
 | Luminaire rotation correction | per-element Extensible Storage, schema `LightCalcsLuminaireRotation` | `Revit/LuminaireRotationStorage.cs` |
 | Light file, turn and product data of a luminaire type | shared type parameters `LightCalcs_…` in the model (GUIDs in `Report/TypeParameters.cs`, never change) | `Revit/TypeParameterStorage.cs`, `Domain/TypeLightFile.cs` |

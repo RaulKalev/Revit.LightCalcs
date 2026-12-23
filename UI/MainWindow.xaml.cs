@@ -290,6 +290,21 @@ namespace LightCalcs.UI
             settings.ShowDialog();
         }
 
+        private DialuxWindow _dialux;
+
+        /// <summary>The DIALux window stays beside this one, because Revit works for it.</summary>
+        private void Dialux_Click(object sender, RoutedEventArgs e)
+        {
+            CommitNumberField();
+            if (_dialux == null)
+            {
+                _dialux = new DialuxWindow(_vm) { Owner = this };
+                _dialux.Closed += (s, a) => _dialux = null;
+                _dialux.Show();
+            }
+            _dialux.Activate();
+        }
+
         /// <summary>The texts are read as the window is made, so another language needs a new window. Returns why not, or null.</summary>
         private string ChangeLanguage(UiLanguage language)
         {
@@ -314,6 +329,7 @@ namespace LightCalcs.UI
             foreach (LightCalcsPage page in Enum.GetValues(typeof(LightCalcsPage))) NavButton(page).ToolTip = Tip(PageSubtitle(page), "Page" + page);
             ContinueToRunButton.ToolTip = Tip("Check the setup and calculate", "PageRun");
             UndoButton.ToolTip = Tip("Undo the last action", "Undo");
+            DialuxButton.ToolTip = UiText.T("Take the rooms and luminaires to DIALux and bring changes back");
             SettingsButton.ToolTip = Tip("Language, appearance, keyboard shortcuts and the graphics card test", "Settings");
         }
 

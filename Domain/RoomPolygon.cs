@@ -119,7 +119,7 @@ namespace LightCalcs.Domain
             }
         }
 
-        private static double SignedAreaOf(List<Vec2> pts)
+        internal static double SignedAreaOf(List<Vec2> pts)
         {
             double area = 0;
             for (int i = 0; i < pts.Count; i++) area += Vec2.Cross(pts[i], pts[(i + 1) % pts.Count]);

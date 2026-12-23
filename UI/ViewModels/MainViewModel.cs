@@ -757,6 +757,7 @@ namespace LightCalcs.UI.ViewModels
         private void ReplaceProject(LightCalcsProject project)
         {
             project.KeepPhotosOf(_project);
+            if (_project != null && project.DialuxExports.Count == 0) project.DialuxExports = _project.DialuxExports;
             _project = project;
             PhotosChanged?.Invoke();
             ApplyArea(_project.ActiveArea);
