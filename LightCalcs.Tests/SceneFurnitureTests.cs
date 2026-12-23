@@ -123,6 +123,9 @@ namespace LightCalcs.Tests
         [InlineData(0, 0, 0, 6, 4, 3.8)]                    // the room as a body
         [InlineData(5.9875, 0, 0, 6, 4, 3)]                 // a sheet of plasterboard over the whole wall
         [InlineData(-3, 1, -0.06, 9, 1.02, -0.04)]          // a pipe in the slab
+        [InlineData(-1.3, -0.49, -0.1, 0, 0, 3.8)]          // a wall that goes on past the corner
+        [InlineData(-0.1, -0.49, -1.2, 6.1, 0, 0)]          // a foundation along the wall
+        [InlineData(1.5, -0.165, -0.13, 4.5, 0.015, 0)]     // the slab in a doorway, 15 mm into the room
         public void PartsOfTheBuilding_AreNotShownAsThings(double x0, double y0, double z0, double x1, double y1, double z1) =>
             Assert.Empty(SceneFurnisher.Furnish(Room(), Model(Box(new Vec3(x0, y0, z0), new Vec3(x1, y1, z1)))).Objects);
 
@@ -132,9 +135,40 @@ namespace LightCalcs.Tests
         [InlineData(2, 2, 3, 2.6, 2.6, 3.2)]                // a grille flush with the ceiling
         [InlineData(0, 0, 0, 0.6, 4, 3)]                    // a cupboard along the whole wall
         [InlineData(1, 1, 0, 3, 2.5, 0.01)]                 // a mat
+        [InlineData(2, 2, 3, 2.6, 2.6, 3.3)]                // the grille with its box above
         [InlineData(-1, 2, 2.6, 7, 2.2, 2.8)]               // a duct through the room
         public void ThingsAtTheSurfaces_AreShown(double x0, double y0, double z0, double x1, double y1, double z1) =>
             Assert.NotEmpty(SceneFurnisher.Furnish(Room(), Model(Box(new Vec3(x0, y0, z0), new Vec3(x1, y1, z1)))).Objects);
+
+        [Fact]
+        public void AGrilleWithALargeBoxAboveTheCeiling_IsShownWhole_WhenItsCategorySaysWhatItIs()
+        {
+            PhotoMesh grille = Box(new Vec3(2, 2, 2.995), new Vec3(2.6, 2.6, 3.45));
+            for (int i = 0; i < 10; i++)                                                    // its ducts and flanges
+            {
+                PhotoMesh more = Box(new Vec3(2.1, 2.1, 3.2), new Vec3(2.5, 2.5, 3.4));
+                int first = grille.Points.Count;
+                grille.Points.AddRange(more.Points); grille.Triangles.AddRange(more.Triangles.Select(t => t + first));
+            }
+            Assert.Empty(SceneFurnisher.Furnish(Room(), Model(grille)).Objects);
+            grille.IsThing = true;
+            SceneObject o = Assert.Single(SceneFurnisher.Furnish(Room(), Model(grille)).Objects);
+            Assert.Equal(grille.Triangles.Count, o.Triangles.Length);
+        }
+
+        [Theory]
+        [InlineData(PhotoRole.Object, -2, 8, 6 * 0.8 + 2 * 0.04)]                            // a duct from wall to wall
+        [InlineData(PhotoRole.Wall, 3, 8, 3 * 0.8 + 0.04)]                                   // a wall that begins in the room; its end in the wall's face is not seen
+        public void WhatGoesOnToOtherRooms_IsCutStraightAtTheWall(PhotoRole role, double from, double to, double area)
+        {
+            PhotoMesh m = Box(new Vec3(from, 2, 1), new Vec3(to, 2.2, 1.2), role);
+            m.IsThing = role == PhotoRole.Object;
+            SurfaceScene s = SceneFurnisher.Furnish(Room(), Model(m));
+            float[] x = s.Objects.SelectMany(o => o.Points.Where((_, i) => i % 3 == 0)).ToArray();
+            Assert.Equal(Math.Max(0, from), x.Min(), 4);
+            Assert.Equal(6, x.Max(), 4);
+            Assert.Equal(area - (role == PhotoRole.Object ? 2 * 0.04 : 0), Area(s.Objects), 3);
+        }
 
         [Fact]
         public void AGlassWallInAnIfcOpening_IsSeenThroughTheWall_AndHiddenWithIt()

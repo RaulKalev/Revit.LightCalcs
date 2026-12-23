@@ -80,6 +80,7 @@ namespace LightCalcs.Revit
             readonly Stack<(PhotoPartKind Kind, string Id, PhotoRole Role, int Opening, int Element, int Number)> _what =
                 new Stack<(PhotoPartKind, string, PhotoRole, int, int, int)>(new[] { (PhotoPartKind.Other, "", PhotoRole.Object, 0, 0, 0) });
             readonly Dictionary<(string, int), PhotoMesh> _meshes = new Dictionary<(string, int), PhotoMesh>();
+            readonly HashSet<int> _things = new HashSet<int>();
             int _openings;
             string _material = "";
 
@@ -119,6 +120,7 @@ namespace LightCalcs.Revit
                     if (IsIfc(element, "IfcOpening")) { Voids++; if (_wanted == null) return RenderNodeAction.Skip; role = PhotoRole.Void; }
                 }
                 int number = ++Elements;
+                if (Things.Contains(kind)) _things.Add(number);
                 var within = _what.Peek();
                 string luminaire = _links.Peek() == null ? "" : LuminaireKeys.Of(_links.Peek(), value);
                 // Inside a luminaire of the calculation its nested parts belong to it
@@ -172,6 +174,17 @@ namespace LightCalcs.Revit
                 { (int)BuiltInCategory.OST_Doors, PhotoRole.Opening }, { (int)BuiltInCategory.OST_Windows, PhotoRole.Opening },
                 { (int)BuiltInCategory.OST_CurtainWallPanels, PhotoRole.Opening }, { (int)BuiltInCategory.OST_CurtainWallMullions, PhotoRole.Opening }
             };
+
+            // Never a part of the building, however it lies at a wall or a ceiling
+            static readonly HashSet<int> Things = new HashSet<int>(new[]
+            {
+                BuiltInCategory.OST_Furniture, BuiltInCategory.OST_FurnitureSystems, BuiltInCategory.OST_Casework, BuiltInCategory.OST_PlumbingFixtures, BuiltInCategory.OST_Sprinklers,
+                BuiltInCategory.OST_LightingFixtures, BuiltInCategory.OST_LightingDevices, BuiltInCategory.OST_ElectricalFixtures, BuiltInCategory.OST_ElectricalEquipment, BuiltInCategory.OST_DataDevices,
+                BuiltInCategory.OST_FireAlarmDevices, BuiltInCategory.OST_SecurityDevices, BuiltInCategory.OST_CommunicationDevices, BuiltInCategory.OST_NurseCallDevices, BuiltInCategory.OST_TelephoneDevices,
+                BuiltInCategory.OST_MechanicalEquipment, BuiltInCategory.OST_DuctTerminal, BuiltInCategory.OST_DuctCurves, BuiltInCategory.OST_DuctFitting, BuiltInCategory.OST_DuctAccessory, BuiltInCategory.OST_FlexDuctCurves,
+                BuiltInCategory.OST_PipeCurves, BuiltInCategory.OST_PipeFitting, BuiltInCategory.OST_PipeAccessory, BuiltInCategory.OST_FlexPipeCurves,
+                BuiltInCategory.OST_CableTray, BuiltInCategory.OST_CableTrayFitting, BuiltInCategory.OST_Conduit, BuiltInCategory.OST_ConduitFitting
+            }.Select(c => (int)c));
 
             // Revit does not say whether this comes for a skipped element, which is not on the stack
             public void OnElementEnd(ElementId id) { if (_what.Count > 1 && _what.Peek().Element == RevitCompat.GetIdValue(id)) _what.Pop(); }
@@ -259,7 +272,7 @@ namespace LightCalcs.Revit
                 var key = (_material, number);
                 if (!_meshes.TryGetValue(key, out PhotoMesh m))
                 {
-                    _meshes[key] = m = new PhotoMesh { Material = _material, Kind = kind, LuminaireKey = id, Role = role, Opening = opening, Element = number };
+                    _meshes[key] = m = new PhotoMesh { Material = _material, Kind = kind, LuminaireKey = id, Role = role, Opening = opening, Element = number, IsThing = _things.Contains(number) };
                     Model.Meshes.Add(m);
                 }
                 int first = m.Points.Count;

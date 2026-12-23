@@ -61,6 +61,8 @@ namespace LightCalcs.Rendering
         public PhotoRole Role { get; set; }
         /// <summary>A number of its own for each <see cref="PhotoRole.Opening"/>, otherwise 0.</summary>
         public int Opening { get; set; }
+        /// <summary>Its category says that it is furniture, a fitting or equipment and no part of the building.</summary>
+        public bool IsThing { get; set; }
         /// <summary>A number of its own for each element of the model; 0 = not known.</summary>
         public int Element { get; set; }
 

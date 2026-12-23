@@ -23,8 +23,10 @@ namespace LightCalcs.Visualization
         public bool IsLines { get; internal set; }
         /// <summary>Seen from behind too (the model's things; a room's surface is not).</summary>
         public bool IsTwoSided { get; internal set; }
-        /// <summary>A thing of the model: where it lies in a calculated surface it is the one that is seen (<see cref="SceneRenderer.InFront"/>).</summary>
+        /// <summary>A thing of the model: where it lies in a calculated surface it is the one that is seen (<see cref="SceneRenderer.Nearer"/>).</summary>
         public bool IsModel { get; internal set; }
+        /// <summary><see cref="SceneObject.Order"/>.</summary>
+        public int Order { get; internal set; }
         /// <summary>Set for doors and windows, which are hidden with their walls (<see cref="SceneObject.IsSeenFrom"/>).</summary>
         public SceneObject Object { get; internal set; }
     }
@@ -77,7 +79,7 @@ namespace LightCalcs.Visualization
                 meshes.Add(new SceneMesh
                 {
                     Points = o.Points, Triangles = o.Triangles, Place = o.Light.Select(v => (float)shader.PlaceOf(o, v)).ToArray(), Object = o.Walls.Count > 0 ? o : null,
-                    Colours = Row(q => shader.ObjectColour(o, q), 1 - o.Transparency), IsTransparent = o.Transparency > 0, IsTwoSided = true, IsModel = true
+                    Colours = Row(q => shader.ObjectColour(o, q), 1 - o.Transparency), IsTransparent = o.Transparency > 0, IsTwoSided = true, IsModel = true, Order = o.Order
                 });
             return meshes.Where(m => m.Triangles.Length > 0).OrderBy(m => m.IsTransparent).ToList();
         }
@@ -179,7 +181,8 @@ namespace LightCalcs.Visualization
             return n;
         }
 
-        static List<Vec2[]> Cells(ScenePiece p, int n)
+        /// <summary>A piece as parts without inner corners, n by n for its light, counter-clockwise in shares of its sides.</summary>
+        internal static List<Vec2[]> Cells(ScenePiece p, int n)
         {
             var cells = new List<Vec2[]>();
             Vec2[][] rings = p.IsRound ? new[] { Enumerable.Range(0, 40).Select(i => new Vec2(0.5 + 0.5 * Math.Cos(Math.PI * i / 20), 0.5 + 0.5 * Math.Sin(Math.PI * i / 20))).ToArray() } : p.Rings;

@@ -165,7 +165,7 @@ namespace LightCalcs.Harness
                                 double b = ((X - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (Y - y[0])) / area, g = ((x[1] - x[0]) * (Y - y[0]) - (X - x[0]) * (y[1] - y[0])) / area, a = 1 - b - g;
                                 if (a < 0 || b < 0 || g < 0) continue;
                                 double far = 1 / (a * z[0] + b * z[1] + g * z[2]);
-                                if (m.IsModel) far *= 1 - SceneRenderer.InFront;
+                                if (m.IsModel) far *= 1 - SceneRenderer.Nearer(m.Order, area < 0);
                                 int at = py * w + px;
                                 if (far >= depth[at]) continue;
                                 double q = far * (a * z[0] * v[0].Q + b * z[1] * v[1].Q + g * z[2] * v[2].Q);

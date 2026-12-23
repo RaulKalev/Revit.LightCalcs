@@ -138,10 +138,12 @@ namespace LightCalcs.Visualization
         const int Model = int.MinValue;
 
         /// <summary>
-        /// The share of the distance by which the model's things are drawn nearer. A thing that lies exactly in a wall, floor or ceiling (a
-        /// flush grille, a mat) would else show in patches: rounding would decide at each pixel. 1 mm at 8 m, so nothing really behind comes forward.
+        /// The share of the distance by which the model's things are drawn nearer: up to 1.2 mm at 10 m. What lies in exactly one place would else
+        /// show in patches, because rounding would decide at each pixel. A thing comes before the calculated surface it lies in (a flush grille,
+        /// a mat), the side of it that faces the eye before one that faces away (a panel without thickness), and the first thing before the next.
         /// </summary>
-        public const double InFront = 1.2e-4;
+        public static double Nearer(int order, bool isFront) => (isFront ? 1.2e-4 : 0.6e-4) - order % NearerSteps * 1e-6;
+        public const int NearerSteps = 50;
 
         /// <summary>A triangle in the picture: 1 / distance, and the light divided by it, are straight across the pixels.</summary>
         sealed class Thing
@@ -221,7 +223,7 @@ namespace LightCalcs.Visualization
                 if (Math.Abs(area) < 1e-9) continue;
                 int y0 = (int)Math.Max(first, Math.Ceiling(y.Min() - 0.5)), y1 = (int)Math.Min(first + rows - 1, Math.Floor(y.Max() - 0.5));
                 int x0 = (int)Math.Max(0, Math.Ceiling(x.Min() - 0.5)), x1 = (int)Math.Min(w - 1, Math.Floor(x.Max() - 0.5));
-                double clear = t.Object?.Transparency ?? 0;
+                double clear = t.Object?.Transparency ?? 0, nearer = t.Object == null ? 0 : Nearer(t.Object.Order, area < 0);     // y points down
                 for (int j = y0; j <= y1; j++)
                     for (int i = x0; i <= x1; i++)
                     {
@@ -230,7 +232,7 @@ namespace LightCalcs.Visualization
                         if (a < -1e-9 || b < -1e-9 || c < -1e-9) continue;
                         double far = 1 / (a * t.Near[0] + b * t.Near[1] + c * t.Near[2]);
                         int at = (j - first) * w + i, to = j * w + i;
-                        double shown = t.Object == null ? far : far * (1 - InFront);
+                        double shown = far * (1 - nearer);
                         if (shown >= depth[at]) continue;
                         double[] colour = t.Ink ?? colours.ObjectColour(t.Object, far * (a * t.Light[0] + b * t.Light[1] + c * t.Light[2]));
                         for (int k = 0; k < 3; k++) pixels[to * 3 + k] = clear > 0 ? Mix(pixels[to * 3 + k], colour[k], clear) : (float)colour[k];
@@ -297,7 +299,7 @@ namespace LightCalcs.Visualization
                 nearest = far;
                 best = new SceneHit { Piece = p, Point = at, Lux = p.LuxAt(s, t) };
             }
-            if (best != null) best.IsHidden = ToThing(scene, camera.Eye, ray) * (1 - InFront) < nearest;
+            if (best != null) best.IsHidden = ToThing(scene, camera.Eye, ray) * (1 - Nearer(0, true)) < nearest;
             return best;
         }
 
