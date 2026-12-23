@@ -199,6 +199,33 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void WhatTheModelHasTwiceInOnePlace_IsInThePictureOnce()
+        {
+            // An IFC ceiling often has its sheet twice in one element: the two kept the light from each other and the ceiling had stripes
+            var model = new PhotoModel();
+            PhotoMesh slab = Box(new Vec3(-1, -1, -0.3), new Vec3(7, 6, 0), "slab"), thing = Box(new Vec3(3, 0.5, 0), new Vec3(3.5, 1, 1), "thing");
+            slab.Role = PhotoRole.Slab;
+            foreach (PhotoMesh m in new[] { slab, thing })
+            {
+                m.Triangles.AddRange(m.Triangles.ToList());
+                m.Triangles.AddRange(m.Triangles.Take(3).Reverse().ToList());       // and once more, the other way round
+            }
+            PhotoMesh carpet = Box(new Vec3(1, 1, 0), new Vec3(2, 2, 0.003), "carpet"), pane = Box(new Vec3(4, 0.5, 0), new Vec3(5, 1.5, 0.006), "pane");
+            pane.Role = PhotoRole.Slab;
+            model.Materials["pane"] = new PhotoMaterial { Transparency = 0.7 };
+            model.Meshes.AddRange(new[] { slab, thing, carpet, pane });
+            List<PicturePart> parts = Parts(model);
+            Assert.Equal(12, parts.Single(p => p.Mesh.Material == "thing").Mesh.Triangles.Count / 3);
+            double Area(string material) => parts.Where(p => p.Nearer > 5e-5 && p.Nearer < 1.9e-4 && (material == null ? p.Paint == PicturePaint.Floor : p.Mesh.Material == material && p.Paint == PicturePaint.Material))
+                .SelectMany(p => Enumerable.Range(0, p.Mesh.Triangles.Count / 3).Select(i => p.Mesh.Triangles.Skip(3 * i).Take(3).Select(k => p.Mesh.Points[k]).ToArray()))
+                .Where(t => t.All(q => Math.Abs(q.Z) < 1e-6)).Sum(t => Vec3.Cross(t[1] - t[0], t[2] - t[0]).Length / 2);
+            double carpetArea = Area("carpet");
+            Assert.True(carpetArea == 0 || Math.Abs(carpetArea - 1) < 1e-4);        // a thing on the floor, or a coat of it
+            Assert.Equal(1, Area("pane"), 4);
+            Assert.Equal(Area(null) - carpetArea, Area("slab"), 3);                  // the floor behind the pane is there, everything else once
+        }
+
+        [Fact]
         public void ASecondWallWithoutTheWindow_DoesNotCoverIt()
         {
             var model = new PhotoModel();

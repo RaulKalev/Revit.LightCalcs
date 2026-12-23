@@ -77,7 +77,7 @@ namespace LightCalcs.Visualization
             {
                 shown.Add(t.Mesh);
                 PicturePaint paint = PaintOf(t.Mesh);
-                AddThing(new PicturePart { Mesh = t.Part, Paint = paint, IsUnseen = Unseen(t.Walls) },
+                AddThing(new PicturePart { Mesh = Once(t.Part), Paint = paint, IsUnseen = Unseen(t.Walls) },
                          (paint == PicturePaint.LuminaireOff ? "off" : t.Mesh.Material) + "|" + (t.Walls == null ? "" : string.Join(",", t.Walls.Select(f => f.Id))));
             }
             foreach (KeyValuePair<int, List<Face>> o in openings)
@@ -98,9 +98,10 @@ namespace LightCalcs.Visualization
                 if (IsRoom(scene, element)) foreach (PhotoMesh m in element) how[m] = Shown.Twice;
 
             // The rooms' surfaces
+            bool SeenThrough(PhotoMesh m) => model.Materials.TryGetValue(m.Material ?? "", out PhotoMaterial look) && PhotoMaterials.Plain(look).Transparency > 0.05;
             List<Coat> coats = Coats(model, how);
             foreach (IGrouping<(int, int), ScenePiece> face in pieces.Pieces.Where(p => p.Lux != null && rooms.Contains(p.Room)).GroupBy(p => (p.Room, p.Face)))
-                parts.AddRange(Surface(face.ToList(), coats, isOutside, bareRooms));
+                parts.AddRange(Surface(face.ToList(), coats, SeenThrough, isOutside, bareRooms));
 
             if (isOutside) return parts;
             List<(Vec3 Normal, double Distance)[]> cells = Cells(scene);
@@ -113,7 +114,7 @@ namespace LightCalcs.Visualization
                 // What is shown cut at the room goes on behind its wall
                 if (shown.Contains(m) && !(how.TryGetValue(m, out Shown h) && h == Shown.CutToRoom)) continue;
                 if (how.TryGetValue(m, out Shown twice) && twice == Shown.Twice) continue;
-                PhotoMesh outside = Outside(m, cells, isOutdoors);
+                PhotoMesh outside = Outside(Once(m), cells, isOutdoors);
                 if (outside.Triangles.Count > 0) parts.Add(new PicturePart { Mesh = outside, Paint = PaintOf(m), Nearer = around++ % 25 * AroundNearer });
             }
             return parts;
@@ -189,8 +190,11 @@ namespace LightCalcs.Visualization
             return coats;
         }
 
-        /// <summary>One flat calculated surface: plain in the area's reflectance, and on it what the model has there, the foremost last.</summary>
-        static IEnumerable<PicturePart> Surface(List<ScenePiece> face, List<Coat> coats, bool isOutside, ISet<string> bareRooms)
+        /// <summary>
+        /// One flat calculated surface: plain in the area's reflectance, and on it what the model has there. Each place gets the foremost material
+        /// only, once: a model may have the same triangle twice in one element, and two in one place keep the light from each other.
+        /// </summary>
+        static IEnumerable<PicturePart> Surface(List<ScenePiece> face, List<Coat> coats, Func<PhotoMesh, bool> isSeenThrough, bool isOutside, ISet<string> bareRooms)
         {
             ScenePiece first = face[0];
             Vec3 at = first.At, normal = first.Normal, a = Direction(first.U), b = Vec3.Cross(normal, a);
@@ -198,14 +202,14 @@ namespace LightCalcs.Visualization
             yield return new PicturePart { Mesh = MeshOf(face), Paint = paint, IsOneSided = isOutside, Nearer = SurfaceNearer };
 
             Vec2 Flat(Vec3 p) => new Vec2(Vec3.Dot(p - at, a), Vec3.Dot(p - at, b));
-            var cells = new List<(ScenePiece Piece, Vec2[] P, Vec2 Lo, Vec2 Hi)>();
+            var cells = new List<(ScenePiece Piece, List<Vec2[]> Bare, Vec2 Lo, Vec2 Hi)>();
             double whole = 0, covered = 0;
             foreach (ScenePiece p in face)
                 foreach (Vec2[] cell in SceneGeometry.Cells(p, 1))
                 {
                     Vec2[] q = Turned(cell.Select(c => Flat(p.At + p.U * c.X + p.V * c.Y)).ToArray());
                     whole += AreaOf(q);
-                    cells.Add((p, q, new Vec2(q.Min(c => c.X), q.Min(c => c.Y)), new Vec2(q.Max(c => c.X), q.Max(c => c.Y))));
+                    cells.Add((p, new List<Vec2[]> { q }, new Vec2(q.Min(c => c.X), q.Min(c => c.Y)), new Vec2(q.Max(c => c.X), q.Max(c => c.Y))));
                 }
             // A generic model counts only where it faces the room.
             // Which element is in front, to 2 mm; of two in one place a wall or a slab before a generic model, then the first one read
@@ -213,9 +217,11 @@ namespace LightCalcs.Visualization
                 .Select(c => (Coat: c, D: c.P.Select(p => Vec3.Dot(p - at, normal)).ToArray())).Where(c => c.D.Min() > -BehindM && c.D.Max() < FrontM)
                 .GroupBy(c => (Depth: (int)Math.Round(c.D.Average() / 0.002), c.Coat.Number))
                 .OrderBy(g => g.Key.Depth).ThenBy(g => g.First().Coat.Mesh.Role == PhotoRole.Object ? 0 : 1).ThenByDescending(g => g.Key.Number).ToList();
-            for (int i = 0; i < layers.Count; i++)
+            for (int i = layers.Count - 1; i >= 0; i--)
             {
                 PhotoMesh from = layers[i].First().Coat.Mesh;
+                // What is behind a pane stays; in the pane itself each place counts once too
+                List<List<Vec2[]>> behind = isSeenThrough(from) ? cells.Select(c => c.Bare.ToList()).ToList() : null;
                 var mesh = new PhotoMesh { Material = from.Material, Kind = from.Kind, Role = from.Role };
                 bool hasUv = from.Uv.Count == from.Points.Count;
                 foreach (Coat c in layers[i].Select(l => l.Coat))
@@ -235,14 +241,22 @@ namespace LightCalcs.Visualization
                     foreach (var cell in cells)
                     {
                         if (cell.Lo.X >= hi.X || cell.Lo.Y >= hi.Y || cell.Hi.X <= lo.X || cell.Hi.Y <= lo.Y) continue;
-                        List<Vec2> left = Common(t, cell.P);
-                        if (left.Count < 3) continue;
-                        double size = AreaOf(left);
-                        if (size < 1e-8) continue;
-                        covered += size;
-                        AddCell(mesh, cell.Piece, left.Select(q => at + a * q.X + b * q.Y).ToList(), hasUv ? Uv : (Func<Vec3, Vec2>)null);
+                        for (int k = cell.Bare.Count - 1; k >= 0; k--)
+                        {
+                            Vec2[] bare = cell.Bare[k];
+                            if (bare.All(q => q.X <= lo.X) || bare.All(q => q.X >= hi.X) || bare.All(q => q.Y <= lo.Y) || bare.All(q => q.Y >= hi.Y)) continue;
+                            List<Vec2> part = Common(bare, t);
+                            double size = part.Count < 3 ? 0 : AreaOf(part);
+                            if (size < 1e-8) continue;
+                            covered += size;
+                            AddCell(mesh, cell.Piece, part.Select(q => at + a * q.X + b * q.Y).ToList(), hasUv ? Uv : (Func<Vec3, Vec2>)null);
+                            if (cell.Bare.Count > MostBare) continue;
+                            cell.Bare.RemoveAt(k);
+                            cell.Bare.AddRange(Without(bare, t));
+                        }
                     }
                 }
+                if (behind != null) for (int k = 0; k < cells.Count; k++) { cells[k].Bare.Clear(); cells[k].Bare.AddRange(behind[k]); }
                 // With very many layers the hindmost share a place
                 if (mesh.Triangles.Count > 0) yield return new PicturePart { Mesh = mesh, Paint = PicturePaint.Material, IsOneSided = isOutside, Nearer = SurfaceNearer + Math.Max(1, Layers - layers.Count + i + 1) * LayerNearer };
             }
@@ -252,25 +266,67 @@ namespace LightCalcs.Visualization
         static double AreaOf(IList<Vec2> p) => Enumerable.Range(0, p.Count).Sum(i => Vec2.Cross(p[i], p[(i + 1) % p.Count])) / 2;
         static Vec2[] Turned(Vec2[] p) => AreaOf(p) < 0 ? p.Reverse().ToArray() : p;
 
+        /// <summary>In how many bare parts a cell is kept at most: a perforated sheet has thousands, and none of them lies on another.</summary>
+        const int MostBare = 400;
+
+        /// <summary>What of a convex outline is not in another, as convex parts; both counter-clockwise. Splinters under 1 mm² are left out.</summary>
+        static IEnumerable<Vec2[]> Without(Vec2[] p, Vec2[] other)
+        {
+            List<Vec2> inside = p.ToList();
+            for (int k = 0; k < other.Length && inside.Count >= 3; k++)
+            {
+                Vec2 a = other[k], b = other[(k + 1) % other.Length];
+                if ((b - a).LengthSquared < 1e-16) continue;
+                List<Vec2> beyond = Side(inside, b, a);
+                if (beyond.Count >= 3 && AreaOf(beyond) > 1e-6) yield return beyond.ToArray();
+                inside = Side(inside, a, b);
+            }
+        }
+
+        /// <summary>The mesh without triangles it has twice in one place, whichever way they face: neither would get light. The mesh itself when it has none.</summary>
+        internal static PhotoMesh Once(PhotoMesh mesh)
+        {
+            (long, long, long) Key(Vec3 p) => ((long)Math.Round(p.X * 1e5), (long)Math.Round(p.Y * 1e5), (long)Math.Round(p.Z * 1e5));
+            var place = new Dictionary<(long, long, long), int>();
+            int[] at = mesh.Points.Select(p => { var key = Key(p); if (!place.TryGetValue(key, out int n)) place[key] = n = place.Count; return n; }).ToArray();
+            var known = new HashSet<(int, int, int)>();
+            var kept = new List<int>(mesh.Triangles.Count);
+            for (int t = 0; t + 2 < mesh.Triangles.Count; t += 3)
+            {
+                int a = at[mesh.Triangles[t]], b = at[mesh.Triangles[t + 1]], c = at[mesh.Triangles[t + 2]];
+                int least = Math.Min(a, Math.Min(b, c)), most = Math.Max(a, Math.Max(b, c));
+                if (a != b && b != c && a != c && known.Add((least, a + b + c - least - most, most))) kept.AddRange(new[] { mesh.Triangles[t], mesh.Triangles[t + 1], mesh.Triangles[t + 2] });
+            }
+            if (kept.Count == mesh.Triangles.Count) return mesh;
+            var result = new PhotoMesh { Material = mesh.Material, Kind = mesh.Kind, Role = mesh.Role, Element = mesh.Element, LuminaireKey = mesh.LuminaireKey, Opening = mesh.Opening, IsThing = mesh.IsThing };
+            result.Points.AddRange(mesh.Points);
+            result.Uv.AddRange(mesh.Uv);
+            result.Triangles.AddRange(kept);
+            return result;
+        }
+
         /// <summary>What two convex outlines have in common, both counter-clockwise.</summary>
         static List<Vec2> Common(Vec2[] p, Vec2[] with)
         {
-            var part = p.ToList();
-            for (int k = 0; k < with.Length && part.Count >= 3; k++)
-            {
-                Vec2 a = with[k], d = with[(k + 1) % with.Length] - a;
-                if (d.LengthSquared < 1e-16) continue;
-                var cut = new List<Vec2>();
-                for (int i = 0; i < part.Count; i++)
-                {
-                    Vec2 q = part[i], r = part[(i + 1) % part.Count];
-                    double dq = Vec2.Cross(d, q - a), dr = Vec2.Cross(d, r - a);
-                    if (dq >= 0) cut.Add(q);
-                    if ((dq >= 0) != (dr >= 0)) cut.Add(q + (r - q) * (dq / (dq - dr)));
-                }
-                part = cut;
-            }
+            List<Vec2> part = p.ToList();
+            for (int k = 0; k < with.Length && part.Count >= 3; k++) part = Side(part, with[k], with[(k + 1) % with.Length]);
             return part;
+        }
+
+        /// <summary>The part of a convex outline to the left of the line from <paramref name="a"/> to <paramref name="b"/>.</summary>
+        static List<Vec2> Side(List<Vec2> p, Vec2 a, Vec2 b)
+        {
+            Vec2 d = b - a;
+            if (d.LengthSquared < 1e-16) return p;
+            var cut = new List<Vec2>();
+            for (int i = 0; i < p.Count; i++)
+            {
+                Vec2 q = p[i], r = p[(i + 1) % p.Count];
+                double dq = Vec2.Cross(d, q - a), dr = Vec2.Cross(d, r - a);
+                if (dq >= 0) cut.Add(q);
+                if ((dq >= 0) != (dr >= 0)) cut.Add(q + (r - q) * (dq / (dq - dr)));
+            }
+            return cut;
         }
 
         // ------------------------------------------------------------------ around the rooms
