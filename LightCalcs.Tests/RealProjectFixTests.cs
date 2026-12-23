@@ -250,6 +250,25 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void ThePlanShowsAllPartsOfALuminaire()
+        {
+            string file = Ldt("L.ldt", 300, 40);
+            (double X, double Y) Size(string files, List<LuminousFace> faces)
+            {
+                List<Vec2> ring = LightCalcs.Report.LuminaireArticle.OutlineOrPlace(JobInputBuilder.BuildSource(
+                    new LuminaireInstance { TypeKey = "F : T", Position = new Vec3(1, 1, 3), FacingDirection = new Vec3(0, 1, 0), ModelAimDeg = 90, LuminousFaces = faces },
+                    new LuminaireTypeMapping { TypeKey = "F : T", PhotometricFilePath = files }, "F : T"));
+                return (ring.Max(p => p.X) - ring.Min(p => p.X), ring.Max(p => p.Y) - ring.Min(p => p.Y));
+            }
+            var one = Size(file, null);
+            Assert.Equal(0.3, Math.Max(one.X, one.Y), 6);
+            var line = new List<LuminousFace> { new LuminousFace { Along = new Vec2(0, 1.5), WidthM = 0.05 } };
+            var all = Size(LightFileParts.Join(new[] { file, file }), line);
+            Assert.Equal(0.05, all.X, 6);
+            Assert.Equal(1.5, all.Y, 6);
+        }
+
+        [Fact]
         public void EqualParts_HaveAnOpeningEach()
         {
             string file = Ldt("L.ldt"), up = Ldt("U.ldt", up: true);

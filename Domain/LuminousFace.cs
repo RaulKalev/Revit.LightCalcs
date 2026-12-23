@@ -103,7 +103,7 @@ namespace LightCalcs.Domain
         }
 
         /// <summary>One surface around all, along the longest one.</summary>
-        static LuminousFace Around(IReadOnlyList<LuminousFace> faces)
+        public static LuminousFace Around(IReadOnlyList<LuminousFace> faces)
         {
             if (faces.Count == 1) return faces[0];
             Vec2 along = faces.OrderByDescending(f => f.Along.Length).First().Along;
