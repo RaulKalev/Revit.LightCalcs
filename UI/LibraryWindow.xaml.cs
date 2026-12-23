@@ -34,6 +34,7 @@ namespace LightCalcs.UI
         public LibraryWindow(MainViewModel main, LuminaireGroupViewModel target)
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
             new ThemeManager(this).ApplyTheme();
             _target = target;
             DataContext = _vm = new LibraryViewModel(main, target);

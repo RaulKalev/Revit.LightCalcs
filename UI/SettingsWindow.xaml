@@ -15,16 +15,7 @@
     TextOptions.TextFormattingMode="Display"
     UseLayoutRounding="True"
     WindowStartupLocation="CenterOwner">
-    <!--  The main window's frame and layout: sidebar with the sections, title area with the caption button, status line  -->
-    <WindowChrome.WindowChrome>
-        <WindowChrome
-            CaptionHeight="52"
-            CornerRadius="0"
-            GlassFrameThickness="0,0,0,1"
-            NonClientFrameEdges="None"
-            ResizeBorderThickness="6"
-            UseAeroCaptionButtons="False" />
-    </WindowChrome.WindowChrome>
+    <!--  The main window's layout: sidebar with the sections, title area, status line. The frame is DialogFrame's  -->
 
     <Window.Resources>
         <ResourceDictionary>
@@ -37,8 +28,6 @@
     </Window.Resources>
 
     <Grid
-        x:Name="RootGrid"
-        Background="{DynamicResource Window.Background}"
         TextElement.FontFamily="{StaticResource Font.Text}"
         TextElement.FontSize="{StaticResource FontSize.Body}"
         TextElement.Foreground="{DynamicResource Text.Primary}">
@@ -144,24 +133,13 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <DockPanel Background="Transparent">
-                <Button
-                    VerticalAlignment="Top"
-                    AutomationProperties.Name="{t:T 'Close'}"
-                    DockPanel.Dock="Right"
-                    IsCancel="True"
-                    Style="{StaticResource CaptionCloseButton}"
-                    ToolTip="{t:T 'Close'}">
-                    <materialDesign:PackIcon Width="14" Height="14" Kind="WindowClose" />
-                </Button>
-                <TextBlock
-                    x:Name="PageTitleText"
-                    Margin="24,0,12,0"
-                    VerticalAlignment="Center"
-                    Style="{StaticResource Type.Title}"
-                    Text="{t:T 'General'}"
-                    TextTrimming="CharacterEllipsis" />
-            </DockPanel>
+            <TextBlock
+                x:Name="PageTitleText"
+                Margin="24,0,104,0"
+                VerticalAlignment="Center"
+                Style="{StaticResource Type.Title}"
+                Text="{t:T 'General'}"
+                TextTrimming="CharacterEllipsis" />
             <Grid Grid.Row="1" Margin="24,6,14,0">
                 <ScrollViewer
                     x:Name="GeneralPage"
