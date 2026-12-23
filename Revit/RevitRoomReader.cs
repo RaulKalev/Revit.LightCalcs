@@ -40,7 +40,7 @@ namespace LightCalcs.Revit
         {
             var result = new RoomListResult();
             var levels = new HashSet<string>();
-            foreach (Source source in Sources(result))
+            foreach (ModelSource source in Sources(result))
             {
                 List<Room> rooms = PlacedRooms(source);
 
@@ -67,7 +67,7 @@ namespace LightCalcs.Revit
             var host = new List<ModelLevel>();
             var linked = new List<ModelLevel>();
             var roomLevelsM = new List<double>();
-            foreach (Source source in Sources(null))
+            foreach (ModelSource source in Sources(null))
             {
                 using (var collector = new FilteredElementCollector(source.Doc))
                     (source.LinkUniqueId.Length == 0 ? host : linked).AddRange(collector.OfClass(typeof(Level)).Cast<Level>()
@@ -77,7 +77,7 @@ namespace LightCalcs.Revit
             return ModelRooms.Levels(host, linked, roomLevelsM);
         }
 
-        private static List<Room> PlacedRooms(Source source)
+        private static List<Room> PlacedRooms(ModelSource source)
         {
             using (var collector = new FilteredElementCollector(source.Doc))
                 return collector.OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().OfType<Room>()
@@ -95,7 +95,7 @@ namespace LightCalcs.Revit
             var result = new List<ModelRoom>();
             foreach (string key in keys.Distinct())
             {
-                if (!ModelRooms.TryParseKey(key, out string link, out string id) || !sources.TryGetValue(link, out Source source)) continue;
+                if (!ModelRooms.TryParseKey(key, out string link, out string id) || !sources.TryGetValue(link, out ModelSource source)) continue;
                 if (!(source.Doc.GetElement(id) is Room room) || room.Area <= 0 || room.Level == null) continue;
 
                 ModelRoom r = Describe(source, room);
@@ -126,8 +126,8 @@ namespace LightCalcs.Revit
         /// </summary>
         public Func<Vec3, double, bool> FloorBetween()
         {
-            var rooms = new List<(Source Source, Room Room, double FloorM)>();
-            foreach (Source source in Sources(null))
+            var rooms = new List<(ModelSource Source, Room Room, double FloorM)>();
+            foreach (ModelSource source in Sources(null))
                 using (var collector = new FilteredElementCollector(source.Doc))
                     rooms.AddRange(collector.OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().OfType<Room>()
                         .Where(r => r.Area > 0 && r.Level != null && r.DesignOption?.IsPrimary != false)
@@ -146,30 +146,14 @@ namespace LightCalcs.Revit
             return id == null ? null : (view.Document.GetElement(id) as Phase)?.Name;
         }
 
-        private class Source
+        private IEnumerable<ModelSource> Sources(RoomListResult report)
         {
-            public Document Doc;
-            public Transform ToHost;
-            public string LinkUniqueId = "", Name = "";
+            List<ModelSource> all = ModelSource.All(_doc);
+            if (report != null) report.UnloadedLinks = all.Count(s => !s.IsLoaded);
+            return all.Where(s => s.IsLoaded);
         }
 
-        private IEnumerable<Source> Sources(RoomListResult report)
-        {
-            yield return new Source { Doc = _doc, ToHost = Transform.Identity };
-            List<RevitLinkInstance> links;
-            using (var collector = new FilteredElementCollector(_doc))
-                links = collector.OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>().ToList();
-            foreach (RevitLinkInstance link in links)
-            {
-                Document doc = link.GetLinkDocument();
-                if (doc != null)
-                    yield return new Source { Doc = doc, ToHost = link.GetTotalTransform(), LinkUniqueId = link.UniqueId, Name = doc.Title };
-                else if (report != null)
-                    report.UnloadedLinks++;
-            }
-        }
-
-        private static ModelRoom Describe(Source source, Room room) => new ModelRoom
+        private static ModelRoom Describe(ModelSource source, Room room) => new ModelRoom
         {
             Key = ModelRooms.Key(source.LinkUniqueId, room.UniqueId),
             Number = room.Number ?? "",
@@ -210,9 +194,9 @@ namespace LightCalcs.Revit
         private static string PhaseName(Room room) =>
             (room.Document.GetElement(room.get_Parameter(BuiltInParameter.ROOM_PHASE)?.AsElementId() ?? ElementId.InvalidElementId) as Phase)?.Name ?? "";
 
-        private static double ElevationM(Source source, double z) => UnitConversion.FtToM(source.ToHost.OfPoint(new XYZ(0, 0, z)).Z);
+        private static double ElevationM(ModelSource source, double z) => UnitConversion.FtToM(source.ToHost.OfPoint(new XYZ(0, 0, z)).Z);
 
-        private static Vec2 PlanPoint(Source source, XYZ p)
+        private static Vec2 PlanPoint(ModelSource source, XYZ p)
         {
             XYZ q = source.ToHost.OfPoint(p);
             return new Vec2(UnitConversion.FtToM(q.X), UnitConversion.FtToM(q.Y));

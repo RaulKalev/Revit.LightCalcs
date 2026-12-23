@@ -53,8 +53,8 @@ namespace LightCalcs.Rendering
         /// <summary>Key in <see cref="PhotoModel.Materials"/>.</summary>
         public string Material { get; set; } = "";
         public PhotoPartKind Kind { get; set; }
-        /// <summary>The Revit element for a <see cref="PhotoPartKind.Luminaire"/>, otherwise 0.</summary>
-        public int ElementId { get; set; }
+        /// <summary>The <see cref="LuminaireInstance.Key"/> of a <see cref="PhotoPartKind.Luminaire"/>, otherwise empty.</summary>
+        public string LuminaireKey { get; set; } = "";
         public PhotoRole Role { get; set; }
         /// <summary>A number of its own for each <see cref="PhotoRole.Opening"/>, otherwise 0.</summary>
         public int Opening { get; set; }

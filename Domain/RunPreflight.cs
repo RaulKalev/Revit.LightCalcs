@@ -30,6 +30,9 @@ namespace LightCalcs.Domain
         /// <summary>All picked luminaires.</summary>
         public List<LuminaireInstance> Luminaires { get; set; } = new List<LuminaireInstance>();
 
+        /// <summary>The linked models with luminaires in the rooms (<see cref="AnalysisArea.LuminaireLinks"/>).</summary>
+        public List<LuminaireLink> LuminaireLinks { get; set; } = new List<LuminaireLink>();
+
         /// <summary>How many of <see cref="Luminaires"/> are of a type that is not ticked.</summary>
         public int LeftOutCount { get; set; }
 
@@ -113,6 +116,7 @@ namespace LightCalcs.Domain
                 Boundary = area.BoundaryRooms.ToList(),
                 WallLineStyleCount = area.WallGroups.Count,
                 Luminaires = all,
+                LuminaireLinks = area.BoundaryRooms.Any(r => r.IsModelRoom) ? area.LuminaireLinks.ToList() : new List<LuminaireLink>(),
                 LeftOutCount = all.Count - used.Sum(g => g.Instances.Count),
                 IncludedLuminaires = used.SelectMany(g => g.Instances).Where(Included).ToList(),
                 PendantCount = drops.Count,
@@ -179,7 +183,10 @@ namespace LightCalcs.Domain
             var included = input.IncludedLuminaires ?? new List<LuminaireInstance>();
             if (total == 0)
             {
-                items.Add(Blocker("No luminaires", "Tick the rooms on the Model page to get their luminaires, or pick luminaires in the model.", "Luminaires"));
+                var linked = (input.LuminaireLinks ?? new List<LuminaireLink>()).Where(l => !l.IsUsed && l.Count > 0).ToList();
+                items.Add(Blocker("No luminaires", linked.Count > 0
+                    ? $"The rooms' luminaires are in a linked model: tick {string.Join(" or ", linked.Select(l => $"'{l.Name}' ({l.Count})"))} on the Luminaires page."
+                    : "Tick the rooms on the Model page to get their luminaires, or pick luminaires in the model.", "Luminaires"));
             }
             else if (input.LeftOutCount == total)
             {
@@ -203,6 +210,11 @@ namespace LightCalcs.Domain
                 if (input.HeightNotReadCount > 0)
                     items.Add(Warning("The luminaires have to be read again",
                         $"{input.HeightNotReadCount} luminaire{Plural(input.HeightNotReadCount)} came from an earlier version, which did not tell how low a pendant hangs. Press Refresh on the Luminaires page.", "Luminaires"));
+
+                int doubled = RoomLuminaires.Doubled(included).Count;
+                if (doubled > 0)
+                    items.Add(Warning($"{doubled} linked luminaire{Plural(doubled)} in the place of another",
+                        "The same luminaire is probably in both models and gives its light twice. Untick the link or one of the types.", "Luminaires"));
 
                 if (Differs(input.LuminairesProjectKey, input.ProjectKey))
                     items.Add(Warning("Luminaires are from another project",

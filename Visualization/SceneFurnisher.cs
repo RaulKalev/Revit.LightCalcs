@@ -116,16 +116,16 @@ namespace LightCalcs.Visualization
         /// <summary>The pieces with the model's own luminaires in place of the plain boxes: the luminous openings move to the front of the bodies.</summary>
         static List<ScenePiece> Luminaires(SurfaceScene scene, PhotoModel model)
         {
-            ILookup<int, PhotoMesh> bodies = model.Meshes.Where(m => m.Kind == PhotoPartKind.Luminaire && m.ElementId != 0 && m.Triangles.Count > 0).ToLookup(m => m.ElementId);
+            ILookup<string, PhotoMesh> bodies = model.Meshes.Where(m => m.Kind == PhotoPartKind.Luminaire && m.LuminaireKey.Length > 0 && m.Triangles.Count > 0).ToLookup(m => m.LuminaireKey);
             var pieces = new List<ScenePiece>(scene.Pieces.Count);
             foreach (ScenePiece p in scene.Pieces)
             {
-                bool own = p.ElementId != 0 && bodies.Contains(p.ElementId);
+                bool own = p.LuminaireKey.Length > 0 && bodies.Contains(p.LuminaireKey);
                 if (own && p.Part == ScenePart.Luminaire) continue;
                 ScenePiece q = p.Copy();
                 if (own && p.Part == ScenePart.LuminousOpening)
                 {
-                    double front = bodies[p.ElementId].SelectMany(m => m.Triangles.Select(i => Vec3.Dot(m.Points[i] - p.At, p.Normal))).Max();
+                    double front = bodies[p.LuminaireKey].SelectMany(m => m.Triangles.Select(i => Vec3.Dot(m.Points[i] - p.At, p.Normal))).Max();
                     // On a long pendant the calculation has the light at the top: show it there
                     if (front > 0 && front <= 0.6) q.At = p.At + p.Normal * (front + 0.003);
                 }

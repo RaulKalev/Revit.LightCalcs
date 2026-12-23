@@ -32,6 +32,12 @@ namespace LightCalcs.Domain
         public GroupFilterType GroupFilter { get; set; } = GroupFilterType.All;
 
         /// <summary>
+        /// The linked models with luminaires in the area's rooms. Those of the used ones are in <see cref="LuminaireGroups"/>,
+        /// which alone decide the results. Both lightings share it.
+        /// </summary>
+        public List<LuminaireLink> LuminaireLinks { get; set; } = new List<LuminaireLink>();
+
+        /// <summary>
         /// What the area is calculated for: emergency lighting (direct light, zones, EN 1838) or normal lighting
         /// (reflected light, <see cref="Normal"/>, EN 12464-1).
         /// </summary>
@@ -200,6 +206,7 @@ namespace LightCalcs.Domain
             c.BoundaryRooms = (BoundaryRooms ?? new List<RoomPolygon>()).Select(r => r.Clone()).ToList();
             c.BoundaryLineIds = new List<int>(BoundaryLineIds ?? new List<int>());
             c.LuminaireGroups = (LuminaireGroups ?? new List<LuminaireTypeGroup>()).Select(g => g.Clone()).ToList();
+            c.LuminaireLinks = (LuminaireLinks ?? new List<LuminaireLink>()).Select(l => l.Clone()).ToList();
             c.Normal = Normal == null ? new NormalLighting() : Normal.Clone();
             c.Zones = (Zones ?? new List<CalculationZone>()).Select(z => z.Clone()).ToList();
             c.Other = Other?.Clone();
@@ -294,6 +301,7 @@ namespace LightCalcs.Domain
                 if (a.BoundaryRooms == null) a.BoundaryRooms = new List<RoomPolygon>();
                 if (a.BoundaryLineIds == null) a.BoundaryLineIds = new List<int>();
                 if (a.LuminaireGroups == null) a.LuminaireGroups = new List<LuminaireTypeGroup>();
+                a.LuminaireLinks = (a.LuminaireLinks ?? new List<LuminaireLink>()).Where(l => !string.IsNullOrEmpty(l?.Id)).ToList();
                 foreach (LuminaireTypeGroup g in a.LuminaireGroups)
                     if (g.Mapping != null && g.Mapping.PhotometricFilePath == null) g.Mapping.PhotometricFilePath = "";
                 a.Zones = (a.Zones ?? new List<CalculationZone>()).Where(z => z != null).ToList();
@@ -362,7 +370,7 @@ namespace LightCalcs.Domain
                 if (m.PhotometryTurnDeg != 0) { sb.Append('t'); N(m.PhotometryTurnDeg); }
                 foreach (LuminaireInstance i in g.Instances)
                 {
-                    sb.Append(i.ElementId).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.Group);
+                    sb.Append(i.Key).Append(':'); P3(i.Position); P3(i.FacingDirection); N(i.LevelElevationM); S(i.Group);
                     if (i.ModelHandDeg is double hand) { sb.Append('h'); N(hand); }
                     double drop = JobInputBuilder.PendantDropM(i, m.Mounting);
                     if (drop > 0) { sb.Append('d'); N(drop); }

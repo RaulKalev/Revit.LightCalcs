@@ -423,6 +423,7 @@ namespace LightCalcs.UI.ViewModels
             foreach (LuminaireGroupViewModel g in LuminaireGroups) g.GetMapping();   // stamps the type key on the mapping
             area.LuminaireGroups = LuminaireGroups.Select(vm => vm.GetGroup()).ToList();
             area.GroupFilter = _groupFilter;
+            area.LuminaireLinks = LuminaireLinks.Select(l => l.Link.Clone()).ToList();
             area.LayoutProjectKey = _layoutProjectKey;
             area.LayoutProjectName = _layoutProjectName;
             area.LuminairesProjectKey = _luminairesProjectKey;
@@ -475,8 +476,9 @@ namespace LightCalcs.UI.ViewModels
                     grp.Mapping = grp.Mapping?.WithFileOf(type) ?? type?.Clone() ?? new LuminaireTypeMapping { TypeKey = grp.TypeKey };
                     LuminaireGroups.Add(new LuminaireGroupViewModel(grp));
                     foreach (LuminaireInstance inst in grp.Instances)
-                        if (!_pickedLuminaireIds.Contains(inst.ElementId)) _pickedLuminaireIds.Add(inst.ElementId);
+                        if (!_pickedLuminaireIds.Contains(inst.Key)) _pickedLuminaireIds.Add(inst.Key);
                 }
+                ShowLuminaireLinks(a.LuminaireLinks);
                 SelectedLuminaireGroup = LuminaireGroups.FirstOrDefault();
                 OnPropertyChanged(nameof(PickedLuminaireSummary));
 
@@ -774,7 +776,7 @@ namespace LightCalcs.UI.ViewModels
                     if (!string.IsNullOrEmpty(input.ProjectKey) && !string.Equals(input.ProjectKey, key, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("Open the calculation's project in Revit first.");
                     UIDocument ui = app.ActiveUIDocument;
-                    done.SetResult(new ModelGeometryReader(ui.Document).Read(min, max, input.Sources.Select(s => s.ElementId).Where(i => i != 0).ToList(), ui.ActiveView, wanted));
+                    done.SetResult(new ModelGeometryReader(ui.Document).Read(min, max, input.Sources.Select(s => s.LuminaireKey).Where(k => k.Length > 0).ToList(), ui.ActiveView, wanted));
                 }
                 catch (Exception e)
                 {
@@ -1528,11 +1530,11 @@ namespace LightCalcs.UI.ViewModels
         private List<LuminaireTypeMapping> _savedMappings = new List<LuminaireTypeMapping>();
 
         /// <summary>
-        /// ElementIds of luminaires the user has picked in the Revit viewport.
+        /// The luminaires in the list (<see cref="LuminaireInstance.Key"/>), picked in the Revit viewport or in the area's rooms.
         /// When non-empty, only these luminaires are used for the computation.
         /// </summary>
-        private ObservableCollection<int> _pickedLuminaireIds = new ObservableCollection<int>();
-        public ObservableCollection<int> PickedLuminaireIds
+        private ObservableCollection<string> _pickedLuminaireIds = new ObservableCollection<string>();
+        public ObservableCollection<string> PickedLuminaireIds
         {
             get => _pickedLuminaireIds;
             set { _pickedLuminaireIds = value; OnPropertyChanged(nameof(PickedLuminaireIds)); OnPropertyChanged(nameof(PickedLuminaireSummary)); }
@@ -1547,7 +1549,8 @@ namespace LightCalcs.UI.ViewModels
         /// Let the user pick a luminaire element in the Revit viewport.
         /// The window must be hidden during PickObject so the user can interact with Revit.
         /// </summary>
-        public void PickLuminaire(Action hideWindow, Action showWindow)
+        /// <param name="inLinks">Pick in the linked models; Revit does not pick in both at once.</param>
+        public void PickLuminaire(Action hideWindow, Action showWindow, bool inLinks = false)
         {
             Document doc = _uiApp.ActiveUIDocument?.Document;
             if (doc == null) { StatusMessage = "No active document."; return; }
@@ -1557,10 +1560,15 @@ namespace LightCalcs.UI.ViewModels
             {
                 hideWindow();
                 BuiltInCategory pickCat = RevitDataCollector.ParseCategory(LuminaireCategoryName);
-                pickedRefs = _uiApp.ActiveUIDocument.Selection.PickObjects(
-                    Autodesk.Revit.UI.Selection.ObjectType.Element,
-                    new CategorySelectionFilter(pickCat),
-                    "Select luminaire elements in the model. Press Finish when done.");
+                pickedRefs = inLinks
+                    ? _uiApp.ActiveUIDocument.Selection.PickObjects(
+                        Autodesk.Revit.UI.Selection.ObjectType.LinkedElement,
+                        new LinkedCategorySelectionFilter(doc, pickCat),
+                        "Click luminaires in the linked models. Press Finish when done.")
+                    : _uiApp.ActiveUIDocument.Selection.PickObjects(
+                        Autodesk.Revit.UI.Selection.ObjectType.Element,
+                        new CategorySelectionFilter(pickCat),
+                        "Select luminaire elements in the model. Press Finish when done.");
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
@@ -1583,14 +1591,16 @@ namespace LightCalcs.UI.ViewModels
                 return;
             }
 
-            var pickedIds = pickedRefs.Select(r => RevitCompat.GetIdValue(r.ElementId)).Distinct().ToList();
+            var pickedIds = pickedRefs.Select(r => inLinks
+                ? LuminaireKeys.Of(doc.GetElement(r.ElementId)?.UniqueId, RevitCompat.GetIdValue(r.LinkedElementId))
+                : LuminaireKeys.Of("", RevitCompat.GetIdValue(r.ElementId))).Distinct().ToList();
 
             // The luminaires already in the list are read again too. A list from another project is replaced (its element
             // ids mean other elements here).
             bool sameProject = FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _);
             var wanted = (sameProject ? _pickedLuminaireIds.Union(pickedIds) : pickedIds).ToList();
             LuminaireSyncResult result = ReadLuminaires(doc, wanted, sameProject);
-            var freshIds = new HashSet<int>(_pickedLuminaireIds);
+            var freshIds = new HashSet<string>(_pickedLuminaireIds);
 
             int skipped = pickedIds.Count(id => !freshIds.Contains(id));
             int gone = result.MissingIds.Count - skipped;
@@ -1610,7 +1620,7 @@ namespace LightCalcs.UI.ViewModels
         /// Reads the luminaires <paramref name="wanted"/> from the model as they are now and makes them the list. Those in the
         /// list keep their settings and rotations; of a list from another project only the type settings carry over.
         /// </summary>
-        private LuminaireSyncResult ReadLuminaires(Document doc, List<int> wanted, bool sameProject)
+        private LuminaireSyncResult ReadLuminaires(Document doc, List<string> wanted, bool sameProject)
         {
             LuminaireSyncResult result = new AreaModelReader(doc).ReadLuminaires(ShownArea(), wanted, sameProject, KnownMappings(), _unsavedAims);
             if (!sameProject) _unsavedAims.Clear();
@@ -1661,6 +1671,7 @@ namespace LightCalcs.UI.ViewModels
             if (left > 0) parts.Add($"{left} no longer in the rooms (removed)");
             if (result.Retyped > 0) parts.Add($"{result.Retyped} changed type");
             if (result.MissingIds.Count > 0) parts.Add($"{result.MissingIds.Count} deleted (removed)");
+            if (result.NotLoaded > 0) parts.Add($"{result.NotLoaded} kept as they were (their linked model is not loaded)");
             if (result.AimsKept > 0) parts.Add($"{result.AimsKept} rotation(s) kept");
             FileLogger.Log("RefreshLuminairesFromModel: " + string.Join(", ", parts) +
                 (result.MissingIds.Count > 0 ? $"; missing ids {string.Join(",", result.MissingIds)}" : ""));
@@ -1679,13 +1690,15 @@ namespace LightCalcs.UI.ViewModels
         {
             var groups = LuminaireGroups.ToList();
             var ids = _pickedLuminaireIds.ToList();
+            var links = LuminaireLinks.Select(l => l.Link.Clone()).ToList();
             string key = _luminairesProjectKey, name = _luminairesProjectName;
             return () =>
             {
                 LuminaireGroups.Clear();
                 foreach (var g in groups) LuminaireGroups.Add(g);
                 _pickedLuminaireIds.Clear();
-                foreach (int id in ids) _pickedLuminaireIds.Add(id);
+                foreach (string id in ids) _pickedLuminaireIds.Add(id);
+                ShowLuminaireLinks(links);
                 _luminairesProjectKey = key;
                 _luminairesProjectName = name;
                 OnPropertyChanged(nameof(PickedLuminaireSummary));
@@ -1721,7 +1734,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 LuminaireGroups.Add(new LuminaireGroupViewModel(group));
                 foreach (LuminaireInstance inst in group.Instances)
-                    _pickedLuminaireIds.Add(inst.ElementId);
+                    _pickedLuminaireIds.Add(inst.Key);
             }
             SelectedLuminaireGroup = LuminaireGroups.FirstOrDefault(g => g.TypeKey == selectedType) ?? LuminaireGroups.FirstOrDefault();
             OnPropertyChanged(nameof(PickedLuminaireSummary));
@@ -1738,6 +1751,8 @@ namespace LightCalcs.UI.ViewModels
             RememberMappings();
             _pickedLuminaireIds.Clear();
             LuminaireGroups.Clear();
+            // A ticked link would bring its luminaires back with the next Refresh
+            ShowLuminaireLinks(LuminaireLinks.Select(l => { LuminaireLink c = l.Link.Clone(); c.IsUsed = false; return c; }).ToList());
             _luminairesProjectKey = _luminairesProjectName = null;
             OnPropertyChanged(nameof(PickedLuminaireSummary));
             SaveSettingsCore();
@@ -2052,14 +2067,22 @@ namespace LightCalcs.UI.ViewModels
         /// and persist the updated FacingDirection to the JSON settings.
         /// Must be called after the viewer has already updated FacingDirection in-memory.
         /// </summary>
-        public void SetLuminaireAimAngle(int elementId, double angleDeg)
+        public void SetLuminaireAimAngle(string luminaireKey, double angleDeg)
         {
             // Kept as a correction to the family's facing, so it survives a refresh after the luminaire moves.
             // Until the model has it, a refresh keeps this one instead of the model's older value.
-            var aimed = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Where(i => i.ElementId == elementId).ToList();
+            var aimed = LuminaireGroups.SelectMany(g => g.GetGroup().Instances).Where(i => i.Key == luminaireKey).ToList();
             foreach (LuminaireInstance inst in aimed)
                 inst.AimOffsetDeg = LuminaireAim.OffsetFor(angleDeg, inst.ModelAimDeg);
-            _unsavedAims.Add(elementId);
+            // Another model cannot be written to
+            if (LuminaireKeys.TryParse(luminaireKey, out string link, out int elementId) && link.Length > 0)
+            {
+                foreach (LuminaireInstance inst in aimed) inst.AimKeptHere = true;
+                SaveSettingsCore();
+                StatusMessage = $"Luminaire rotation set to {angleDeg:F0}°, in LightCalcs only: the luminaire is in a linked model. Run the calculation again to update the results.";
+                return;
+            }
+            _unsavedAims.Add(luminaireKey);
 
             // Only into the project the luminaires come from (the same element id is another element elsewhere)
             if (!FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out string why))
@@ -2084,7 +2107,7 @@ namespace LightCalcs.UI.ViewModels
                 }
                 if (LuminaireRotationStorage.Write(doc, elementId, angleDeg, out string error))
                 {
-                    _unsavedAims.Remove(elementId);
+                    _unsavedAims.Remove(luminaireKey);
                     // The family's real facing (unknown for luminaires saved by older versions)
                     double? modelAim = elem != null ? LuminaireRotationStorage.ModelAimDeg(elem) : null;
                     foreach (LuminaireInstance inst in aimed)
@@ -2106,7 +2129,7 @@ namespace LightCalcs.UI.ViewModels
         }
 
         // Luminaires aimed in the viewer whose aim is not (yet) stored in the model
-        private readonly HashSet<int> _unsavedAims = new HashSet<int>();
+        private readonly HashSet<string> _unsavedAims = new HashSet<string>();
 
         /// <summary>
         /// Start the calculation job of the active area with the runner's engine.
@@ -2446,6 +2469,20 @@ namespace LightCalcs.UI.ViewModels
         {
             return false;
         }
+    }
+
+    public class LinkedCategorySelectionFilter : Autodesk.Revit.UI.Selection.ISelectionFilter
+    {
+        private readonly Document _doc;
+        private readonly BuiltInCategory _category;
+
+        public LinkedCategorySelectionFilter(Document doc, BuiltInCategory category) { _doc = doc; _category = category; }
+
+        public bool AllowElement(Element elem) => elem is RevitLinkInstance;
+
+        public bool AllowReference(Autodesk.Revit.DB.Reference reference, XYZ position) =>
+            _doc.GetElement(reference.ElementId) is RevitLinkInstance link &&
+            link.GetLinkDocument()?.GetElement(reference.LinkedElementId)?.Category is Category c && RevitCompat.GetIdValue(c.Id) == (int)_category;
     }
 
     public class CategorySelectionFilter : Autodesk.Revit.UI.Selection.ISelectionFilter

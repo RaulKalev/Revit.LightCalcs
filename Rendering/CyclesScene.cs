@@ -354,8 +354,8 @@ namespace LightCalcs.Rendering
         {
             Vec3 from = m.Centre + m.ShadowOffset;
             double push = 0;
-            if (m.Source.ElementId != 0)
-                foreach (PhotoMesh body in _model.Meshes.Where(b => b.Kind == PhotoPartKind.Luminaire && b.ElementId == m.Source.ElementId))
+            if (m.Source.LuminaireKey.Length > 0)
+                foreach (PhotoMesh body in _model.Meshes.Where(b => b.Kind == PhotoPartKind.Luminaire && b.LuminaireKey == m.Source.LuminaireKey))
                     foreach (int i in body.Triangles) push = Math.Max(push, Vec3.Dot(body.Points[i] - from, m.Axis));
             if (push > 0.6) push = 0;                       // a mast or a long pendant: the file's place is better than its foot
             push += 0.002;

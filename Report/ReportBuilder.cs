@@ -688,7 +688,7 @@ namespace LightCalcs.Report
 
             if (!o.IncludeLuminaireInstances) return;
             b.Heading(3, t.LuminairePositions, false);
-            var instances = groups.SelectMany(g => g.Instances).GroupBy(i => i.ElementId).ToDictionary(g => g.Key, g => g.First());
+            var instances = groups.SelectMany(g => g.Instances).GroupBy(i => i.Key).ToDictionary(g => g.Key, g => g.First());
             var pos = new TableBlock
             {
                 TextScale = 0.82f,
@@ -703,18 +703,18 @@ namespace LightCalcs.Report
             for (int i = 0; i < input.Sources.Count; i++)
             {
                 ComputeSource s = input.Sources[i];
-                instances.TryGetValue(s.ElementId, out LuminaireInstance inst);
+                instances.TryGetValue(s.LuminaireKey, out LuminaireInstance inst);
                 double hx = s.FacingDirection.X, hy = s.FacingDirection.Y;
                 string aim = Math.Sqrt(hx * hx + hy * hy) > 0.5
                     ? ((Math.Atan2(hy, hx) * 180 / Math.PI + 360) % 360).ToString("0", Inv) + "°" : t.Down;
-                pos.AddRow(PlanFigureBuilder.LuminaireLabel(i), s.ElementId > 0 ? s.ElementId.ToString(Inv) : "–",
+                pos.AddRow(PlanFigureBuilder.LuminaireLabel(i), s.ElementId > 0 ? s.ElementId.ToString(Inv) + (string.IsNullOrEmpty(s.LinkId) ? "" : "*") : "–",
                     FirstNonEmpty(s.TypeName, s.Mapping?.TypeKey, "–"),
                     s.Position.X.ToString("0.00", Inv), s.Position.Y.ToString("0.00", Inv),
                     (inst != null ? s.Position.Z - inst.LevelElevationM : s.Position.Z).ToString("0.00", Inv),
                     inst?.LevelName ?? "", aim, inst?.Group ?? "");
             }
             b.Add(pos);
-            b.Add(new ParagraphBlock { Text = t.LuminaireTableNote, Style = ParagraphStyle.Caption });
+            b.Add(new ParagraphBlock { Text = t.LuminaireTableNote + (input.Sources.Any(s => !string.IsNullOrEmpty(s.LinkId)) ? " " + t.LinkedLuminaireNote : ""), Style = ParagraphStyle.Caption });
         }
 
         // ------------------------------------------------------------------ room

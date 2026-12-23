@@ -119,7 +119,7 @@ namespace LightCalcs.Report
         /// <summary>The luminaires of several calculations. One that serves an area's emergency and normal lighting is there once.</summary>
         static List<ComputeSource> SourcesOf(List<AreaAnalysis> areas) =>
             areas.GroupBy(a => a.Area.LayoutId).SelectMany(g => g.Count() == 1 ? SourcesOf(g.First())
-                : g.SelectMany(SourcesOf).GroupBy(s => (s.ElementId, s.Position)).Select(s => s.First()).ToList()).ToList();
+                : g.SelectMany(SourcesOf).GroupBy(s => (s.LuminaireKey, s.Position)).Select(s => s.First()).ToList()).ToList();
 
         static List<ComputeSource> SourcesOf(AreaAnalysis a) =>
             a.Rooms.SelectMany(r => SourcesIn(a, r)).Distinct().OrderBy(i => i).Select(i => a.Area.Input.Sources[i]).ToList();

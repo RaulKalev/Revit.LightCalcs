@@ -57,8 +57,8 @@ namespace LightCalcs.UI
             Activated += (s, e) => _vm.CheckActiveDocument();
 
             // Wire luminaire rotation: viewer drag → ViewModel → Revit ExtensibleStorage
-            PlanViewer.OnLuminaireRotated = (elementId, angleDeg) =>
-                _vm.SetLuminaireAimAngle(elementId, angleDeg);
+            PlanViewer.OnLuminaireRotated = (luminaireKey, angleDeg) =>
+                _vm.SetLuminaireAimAngle(luminaireKey, angleDeg);
 
             SceneViewer.OnPicture = _vm.AddReportPicture;
             SceneViewer.OnReadModel = _vm.ReadModelForPicture;
@@ -404,6 +404,9 @@ namespace LightCalcs.UI
                 hideWindow: () => this.Hide(),
                 showWindow: () => { this.Show(); this.Activate(); });
         }
+
+        private void PickLinkedLuminaire_Click(object sender, RoutedEventArgs e) =>
+            _vm.PickLuminaire(() => Hide(), () => { Show(); Activate(); }, inLinks: true);
 
         private void ClearPickedLuminaires_Click(object sender, RoutedEventArgs e)
         {

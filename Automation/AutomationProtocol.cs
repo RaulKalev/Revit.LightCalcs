@@ -203,8 +203,38 @@ namespace LightCalcs.Automation
                 file["turnDeg"] = group.Mapping.PhotometryTurnDeg;
                 row["lightFile"] = file;
             }
-            if (withIds) row["elementIds"] = new JArray(group.Instances.Select(i => i.ElementId));
+            if (withIds)
+            {
+                row["elementIds"] = new JArray(group.Instances.Where(i => string.IsNullOrEmpty(i.LinkId)).Select(i => i.ElementId));
+                // The same number is another element in the open model
+                var linked = group.Instances.Where(i => !string.IsNullOrEmpty(i.LinkId)).ToList();
+                if (linked.Count > 0)
+                    row["linkedElementIds"] = new JArray(linked.Select(i => new JObject { ["linkUniqueId"] = i.LinkId, ["elementId"] = i.ElementId }));
+            }
             return row;
+        }
+
+        /// <summary>
+        /// The model's links with those named in a request (by name or unique id, without regard to case) used and no other.
+        /// Refuses a name that is no link of the model, and one that is not loaded.
+        /// </summary>
+        public static List<LuminaireLink> UseLinks(IReadOnlyCollection<LuminaireLink> links, IReadOnlyCollection<string> names)
+        {
+            bool Is(LuminaireLink l, string name) => l.Id == name || string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase);
+            var rows = new JObject { ["links"] = new JArray(links.Select(l => new JObject { ["name"] = l.Name, ["loaded"] = l.IsLoaded })) };
+            var unknown = names.Where(n => links.All(l => !Is(l, n))).ToList();
+            if (unknown.Count > 0) throw new AutomationRefusedException($"The model has no link {string.Join(", ", unknown.Select(n => $"'{n}'"))}. See 'links'.", rows);
+            var closed = links.Where(l => !l.IsLoaded && names.Any(n => Is(l, n))).ToList();
+            if (closed.Count > 0) throw new AutomationRefusedException($"The link {string.Join(", ", closed.Select(l => $"'{l.Name}'"))} is not loaded, so its luminaires cannot be read.", rows);
+            return links.Select(l => { LuminaireLink c = l.Clone(); c.IsUsed = names.Any(n => Is(l, n)); return c; }).ToList();
+        }
+
+        /// <summary>Luminaires found in links that are not used, by link name; null when there are none.</summary>
+        public static JObject LeftInLinks(IEnumerable<string> keys, IReadOnlyCollection<LuminaireLink> links)
+        {
+            ILookup<string, string> byLink = keys.ToLookup(LuminaireKeys.LinkOf);
+            var left = links.Where(l => !l.IsUsed && byLink[l.Id].Any()).ToList();
+            return left.Count == 0 ? null : new JObject(left.Select(l => new JProperty(l.Name, byLink[l.Id].Count())));
         }
 
         private static bool HasLightFile(LuminaireTypeGroup g) => !string.IsNullOrWhiteSpace(g.Mapping?.PhotometricFilePath);

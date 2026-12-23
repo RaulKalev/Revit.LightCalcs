@@ -36,8 +36,8 @@ namespace LightCalcs.Compute
         /// <summary>The same for all pieces of one flat surface, so edges can be drawn between different ones.</summary>
         public int Face { get; internal set; }
         public double Reflectance { get; internal set; }
-        /// <summary>The Revit element of a luminaire's piece; 0 when there is none.</summary>
-        public int ElementId { get; internal set; }
+        /// <summary>The key of a luminaire's piece (<see cref="LuminaireInstance.Key"/>); empty when there is none.</summary>
+        public string LuminaireKey { get; internal set; } = "";
         /// <summary>Openings cut for the model's doors and windows, each as from-U, from-V, to-U, to-V in shares; null = none.</summary>
         public List<double[]> Holes { get; internal set; }
 

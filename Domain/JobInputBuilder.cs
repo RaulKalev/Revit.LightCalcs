@@ -70,6 +70,7 @@ namespace LightCalcs.Domain
                               ?? (instance.ModelHandDeg is double hand ? LuminaireAim.Normalize(hand + 90) : (double?)null),
                 Mapping = mapping,
                 ElementId = instance.ElementId,
+                LinkId = instance.LinkId,
                 TypeName = typeName ?? "",
                 LevelName = instance.LevelName ?? "",
                 LevelElevationM = instance.LevelElevationM,
@@ -91,7 +92,7 @@ namespace LightCalcs.Domain
                 {
                     // Wall-mounted: horizontal direction from per-instance drag line. Ceiling: straight down.
                     sources.Add(BuildSource(inst, g.Mapping, g.DisplayName));
-                    FileLogger.Log($"Source: Id={inst.ElementId}, Pos={inst.Position}, Level='{inst.LevelName}', " +
+                    FileLogger.Log($"Source: Id={inst.Key}, Pos={inst.Position}, Level='{inst.LevelName}', " +
                         $"LevelElev={inst.LevelElevationM:F3}m, HeightAboveLevel={inst.ElevationFromLevelM:F3}m, LightZ={sources[sources.Count - 1].Position.Z:F3}m");
                 }
 

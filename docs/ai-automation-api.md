@@ -13,7 +13,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 7
+    public static readonly int ApiVersion;                          // 8
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -34,7 +34,8 @@ Only `draw` changes the model. `run` and `setZones` change the project's LightCa
 light file of a type; `report` writes a file; the others only read. Version 2 added `run`, `job` and `getResults`, and `lastJob` in `status`;
 version 3 added `setLightFile`; version 4 added `tryLayout`, trials in `job` and `lastJob`, and light files for types that are loaded but not placed;
 version 5 added `report` and `draw`, and reports in `job` and `lastJob`; version 6 added `setZones`, and `zones` in `run`;
-version 7 added `listProfiles`, and room types, task areas and cylindrical, wall and ceiling values in `run`, `tryLayout`, `getResults` and `draw`.
+version 7 added `listProfiles`, and room types, task areas and cylindrical, wall and ceiling values in `run`, `tryLayout`, `getResults` and `draw`;
+version 8 added `luminaireLinks` in `listRooms`, `listLuminaires`, `run` and `tryLayout`, and `linkedLuminaires` and `linkedElementIds` in the answers.
 
 ### `status`
 
@@ -48,12 +49,14 @@ the user entered none). `lastJob`, when one was started this way in this Revit s
 |---|---|
 | `level` | A level's whole name, or a part only one level has; `*` = every level. Missing: the active floor plan's. When the active view is no plan the request is refused with `levels` to choose from. |
 | `find` | Only rooms with this text in number or name. |
+| `luminaireLinks` | Names of the linked models (their file's title; "(2)" after the second instance of one) whose luminaires count too. Missing or `[]`: only the open model's. An unknown or unloaded one is refused, with `links`. |
 | `category` | The luminaires' category, such as `OST_LightingFixtures`. Missing: the active area's, else the user's last. |
 
 Returns `level`, `luminaireCategory`, `notEnclosed` (rooms left out because their walls do not close), `unloadedLinks` and
 `rooms`: `key`, `number`, `name`, `level`, `areaM2`, `link` (when it is in one) and `luminaires` (the count; null when the
 room has no usable outline). Rooms and luminaires are found by the same code as in the window: links and phases as in
-*Read rooms*, luminaires from the open model only.
+*Read rooms*, luminaires from the open model and the links named in `luminaireLinks`. `linkedLuminaires` counts, by link name, those of the
+other links in a room; it is missing when there are none.
 
 ### `listLuminaires`
 
@@ -62,7 +65,8 @@ room has no usable outline). Rooms and luminaires are found by the same code as 
 | `rooms` | A list of keys, numbers, "number name" or names. Missing: every room of the level. A name that fits no room or several is refused, with `candidates`. |
 | `level` | As above; with `rooms` and no level, every level is searched. |
 | `category` | As above. |
-| `includeElementIds` | Adds `elementIds` to each type. |
+| `luminaireLinks` | As above. |
+| `includeElementIds` | Adds `elementIds` to each type, and for linked luminaires `linkedElementIds` (`linkUniqueId`, `elementId`): their ids are other elements in the open model. |
 
 Returns `types`: `type` ("Family : Type"), `count`, `mounting` and `lightFile` (null when none is chosen; else `path`,
 `usable`, `problem` or `format` and `fluxLm`, and `turnDeg`); `typesWithoutUsableLightFile`; and `rooms` with the count of
@@ -87,6 +91,7 @@ calculated by the window's code, and the area is saved, so the window shows it a
 | `requiredCylindricalLx`, `requiredWallLx`, `requiredCeilingLx` | Normal only. Averages of the cylindrical illuminance at eye height, of all walls together and of the ceiling. |
 | `profile` | Normal only. A room type of `listProfiles`, such as `34.2`: its values are taken, and a value given beside it wins. The user chooses the room type; never pick it for them. |
 | `taskAreas` | Normal only. The area's task areas from now on, at most 200 of `{"name": "Desk 1", "points": [{"x": 1, "y": 2}, …], "heightM": 0.75, "requiredAverageLx": 500, "requiredUniformity": 0.6}`; `[]` takes them all away, missing keeps them. `points` go around it, in m, in the model's internal coordinates. What a task area does not say is as for the room. In a room with task areas the average and the uniformity are judged on them and the 0.5 m around them. |
+| `luminaireLinks` | The linked models whose luminaires in the rooms take part from now on. Missing: an area keeps its choice, a new one takes the open model's only, and `notes` tells what the links hold. The user chooses: the same luminaire is often in both models and would light twice. Refused for an area drawn from lines. |
 | `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. |
 | `withoutVerdict` | The user agreed to values without a pass or fail. |
 | `zones` | Emergency only: escape routes and open areas to add or change, as in `setZones`. |

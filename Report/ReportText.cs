@@ -106,6 +106,7 @@ namespace LightCalcs.Report
             LuminaireTableNote = et
                 ? "X ja Y on projekti koordinaadid meetrites; kõrgus on korruse kohal. Suund 0° = +X, vastupäeva."
                 : "X and Y are project coordinates in metres; height is above the level. Rotation 0° = +X, counter-clockwise.";
+            LinkedLuminaireNote = et ? "* Valgusti on lingitud mudelis." : "* The luminaire is in a linked model.";
             NoLuminaires = et ? "Valgusteid pole." : "No luminaires.";
 
             RoomResults = et ? "Ruumide tulemused" : "Room results";
@@ -296,7 +297,7 @@ namespace LightCalcs.Report
         public readonly string Inputs, GridSpacing, ReceiverHeight, BoundaryOffset;
         public readonly string Walls, LineStyle, WallType, Height, Segments, Length, FullHeight, Obstacle, NoWalls;
         public readonly string LuminaireTypes, LuminairePositions, FamilyType, Count, Mounting, LightFile, MountingCeiling, MountingWall,
-            Id, Type, Rotation, Down, Group, LuminaireTableNote, NoLuminaires;
+            Id, Type, Rotation, Down, Group, LuminaireTableNote, LinkedLuminaireNote, NoLuminaires;
         public readonly string RoomResults, Ceiling, Enclosure, Quantity,
             CriteriaHeading, Criterion, Target, Value, ValueChart, ValueChartCaption, ValueChartCaptionAll;
         public readonly string Criteria, CriteriaIntro, CritMinimum, CritAverage, CritMaxToMin,

@@ -1,8 +1,8 @@
 namespace LightCalcs.Domain
 {
     /// <summary>
-    /// A single luminaire instance extracted from the Revit host model.
-    /// Positions and orientations are in meters (converted from Revit feet).
+    /// A single luminaire of the open Revit model or of a linked one. Positions and orientations are in meters, in the open
+    /// model's coordinates.
     /// </summary>
     public class LuminaireInstance
     {
@@ -10,9 +10,18 @@ namespace LightCalcs.Domain
 
 
         /// <summary>
-        /// Revit ElementId as integer for round-tripping.
+        /// Revit ElementId as integer for round-tripping, in the model the luminaire is in: the same number can be another
+        /// element in another model, so tell luminaires apart by <see cref="Key"/>.
         /// </summary>
         public int ElementId { get; set; }
+
+        /// <summary>Unique id of the link instance the luminaire is in; empty for the open model.</summary>
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public string LinkId { get; set; }
+
+        /// <summary>Tells the luminaire apart from every other one of the open model and its links.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public string Key => LuminaireKeys.Of(LinkId, ElementId);
 
         /// <summary>
         /// Composite key: "FamilyName : TypeName"
@@ -75,6 +84,58 @@ namespace LightCalcs.Domain
         /// </summary>
         public double? AimOffsetDeg { get; set; }
 
-        public override string ToString() => $"{TypeKey} @ {Position} [Id={ElementId}]";
+        /// <summary>
+        /// The correction was made here for a luminaire of a linked model, which LightCalcs cannot write to: the list keeps it
+        /// whatever the link says.
+        /// </summary>
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool AimKeptHere { get; set; }
+
+        public override string ToString() => $"{TypeKey} @ {Position} [Id={Key}]";
+    }
+
+    /// <summary>
+    /// Keys of luminaires: the element id for one of the open model ("123"), with the link instance's unique id before it for
+    /// one of a linked model ("…|123").
+    /// </summary>
+    public static class LuminaireKeys
+    {
+        public static string Of(string linkId, int elementId)
+        {
+            string id = elementId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return string.IsNullOrEmpty(linkId) ? id : linkId + "|" + id;
+        }
+
+        /// <summary>The link part of a key; empty for the open model.</summary>
+        public static string LinkOf(string key) => TryParse(key, out string link, out _) ? link : "";
+
+        /// <summary>Splits a key; <paramref name="linkId"/> is empty for the open model. False when it is not one.</summary>
+        public static bool TryParse(string key, out string linkId, out int elementId)
+        {
+            int k = (key ?? "").LastIndexOf('|');
+            linkId = k > 0 ? key.Substring(0, k) : "";
+            return int.TryParse((key ?? "").Substring(k + 1), System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out elementId);
+        }
+    }
+
+    /// <summary>A linked model with luminaires in an area's rooms, and whether the area takes them.</summary>
+    public class LuminaireLink
+    {
+        /// <summary>The link instance's unique id.</summary>
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+
+        /// <summary>The user ticked the link. Off at first: a luminaire is often in both models, and would light twice.</summary>
+        public bool IsUsed { get; set; }
+
+        /// <summary>Its luminaires in the area's rooms when they were read last.</summary>
+        public int Count { get; set; }
+
+        /// <summary>Whether its luminaires can be read now; false only when the model says so.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public bool IsLoaded { get; set; } = true;
+
+        public LuminaireLink Clone() => (LuminaireLink)MemberwiseClone();
     }
 }

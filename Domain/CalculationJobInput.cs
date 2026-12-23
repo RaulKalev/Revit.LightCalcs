@@ -33,6 +33,14 @@ namespace LightCalcs.Domain
         /// <summary>The Revit element the source was read from (0 = unknown, e.g. harness scenes).</summary>
         public int ElementId { get; set; }
 
+        /// <summary>Unique id of the link instance the element is in; empty for the open model.</summary>
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public string LinkId { get; set; }
+
+        /// <summary>The luminaire's <see cref="LuminaireInstance.Key"/>; empty when the element is unknown.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public string LuminaireKey => ElementId == 0 ? "" : LuminaireKeys.Of(LinkId, ElementId);
+
         /// <summary>"Family: Type" of the element, for reports. Empty when unknown.</summary>
         public string TypeName { get; set; } = "";
 

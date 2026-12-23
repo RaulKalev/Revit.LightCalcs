@@ -54,6 +54,36 @@ namespace LightCalcs.UI.ViewModels
         public event PropertyChangedEventHandler PropertyChanged;
     }
 
+    /// <summary>A linked model with luminaires in the area's rooms, on the Luminaires page; ticked = the area takes them.</summary>
+    public class LuminaireLinkItem
+    {
+        private readonly Action<LuminaireLinkItem> _changed;
+
+        public LuminaireLinkItem(LuminaireLink link, Action<LuminaireLinkItem> changed)
+        {
+            Link = link;
+            _changed = changed;
+        }
+
+        public LuminaireLink Link { get; }
+        public string Name => Link.Name;
+        public string CountText => $"{Link.Count} in the rooms" + (Link.IsLoaded ? "" : ", not loaded");
+
+        /// <summary>Whether the area takes the link's luminaires. Setting it reads them from the model.</summary>
+        public bool IsUsed
+        {
+            get => Link.IsUsed;
+            set
+            {
+                if (Link.IsUsed == value) return;
+                Link.IsUsed = value;
+                _changed(this);
+            }
+        }
+
+        public override string ToString() => Name;
+    }
+
     // Rooms read from Revit: the list on the Model page and the boundary and walls made from the ticked ones.
     public partial class MainViewModel
     {
@@ -207,16 +237,73 @@ namespace LightCalcs.UI.ViewModels
         /// Brings the luminaire list in step with the area's rooms and the model: the luminaires in the rooms are in it, those
         /// of the rooms <paramref name="before"/> that are in none now are not. Call in Revit's API context.
         /// </summary>
-        private LuminaireSyncResult FollowRoomLuminaires(Document doc, IReadOnlyCollection<RoomPolygon> before)
+        private LuminaireSyncResult FollowRoomLuminaires(Document doc, IReadOnlyCollection<RoomPolygon> before, ICollection<string> droppedLinks = null)
         {
             bool sameProject = FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _);
-            List<int> wanted = new AreaModelReader(doc).LuminairesOfRooms(ShownArea(), before, sameProject);
-            return ReadLuminaires(doc, wanted, sameProject);
+            RoomLuminaireResult found = new AreaModelReader(doc).LuminairesOfRooms(ShownArea(), before, sameProject, droppedLinks);
+            ShowLuminaireLinks(found.Links);
+            return ReadLuminaires(doc, found.Wanted, sameProject);
         }
 
-        private string RoomLuminairesText() => _pickedLuminaireIds.Count > 0
-            ? $"{_pickedLuminaireIds.Count} luminaire(s)"
-            : "no luminaires in them (see the luminaire category on the Luminaires page)";
+        /// <summary>The linked models with luminaires in the area's rooms.</summary>
+        public ObservableCollection<LuminaireLinkItem> LuminaireLinks { get; } = new ObservableCollection<LuminaireLinkItem>();
+
+        /// <summary>Whether the page lists the links: they belong to Revit rooms, and are kept but not shown for a boundary made another way.</summary>
+        public bool HasLuminaireLinks => LuminaireLinks.Count > 0 && BoundaryFromRooms;
+
+        private void ShowLuminaireLinks(IEnumerable<LuminaireLink> links)
+        {
+            LuminaireLinks.Clear();
+            foreach (LuminaireLink l in links ?? Enumerable.Empty<LuminaireLink>()) LuminaireLinks.Add(new LuminaireLinkItem(l, UseLuminaireLink));
+            OnPropertyChanged(nameof(HasLuminaireLinks));
+        }
+
+        /// <summary>Takes the luminaires a link has in the area's rooms, or takes them away, as its tick says now.</summary>
+        private void UseLuminaireLink(LuminaireLinkItem item)
+        {
+            string areaId = _project?.ActiveArea?.Id;
+            bool use = item.IsUsed;
+            // Until it is done the tick is not the area's: a failure or a save in between must not keep it
+            item.Link.IsUsed = !use;
+            InRevit("Reading the linked luminaires", app =>
+            {
+                if (_project?.ActiveArea?.Id != areaId) return;
+                Document doc = app.ActiveUIDocument?.Document;
+                string why = "No active document.";
+                if (doc == null || !FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out why)
+                    || !FromCurrentProject(_layoutProjectKey, _layoutProjectName, "boundary", out why))
+                {
+                    StatusMessage = why;
+                    ShowLuminaireLinks(LuminaireLinks.Select(l => l.Link).ToList());
+                    return;
+                }
+
+                Action restore = RestoreLuminaires();
+                int before = _pickedLuminaireIds.Count;
+                foreach (LuminaireLinkItem l in LuminaireLinks.Where(l => l.Link.Id == item.Link.Id)) l.Link.IsUsed = use;
+                try { FollowRoomLuminaires(doc, DetectedRooms.Where(r => r.IsModelRoom).ToList(), use ? null : new[] { item.Link.Id }); }
+                catch { restore(); throw; }
+                SaveSettingsCore();
+                RefreshPreflight();
+                int change = _pickedLuminaireIds.Count - before;
+                OfferUndo($"{item.Name}: {Math.Abs(change)} luminaire(s) {(use ? "added" : "removed")}. {PickedLuminaireSummary}.", "Undo", () =>
+                {
+                    restore();
+                    SaveSettingsCore();
+                    RefreshPreflight();
+                    StatusMessage = "Luminaires restored.";
+                });
+            });
+        }
+
+        private string RoomLuminairesText()
+        {
+            int linked = LuminaireLinks.Where(l => !l.IsUsed).Sum(l => l.Link.Count);
+            string more = linked > 0 ? $"{linked} in linked models (tick them on the Luminaires page)" : "";
+            return _pickedLuminaireIds.Count > 0 ? $"{_pickedLuminaireIds.Count} luminaire(s)" + (linked > 0 ? " and " + more : "")
+                : linked > 0 ? "no luminaires of this model, " + more
+                : "no luminaires in them (see the luminaire category on the Luminaires page)";
+        }
 
         /// <summary>
         /// An action that puts the current boundary, walls and open areas back, and the luminaires when the change that follows
@@ -262,6 +349,7 @@ namespace LightCalcs.UI.ViewModels
         private void SyncRoomItems()
         {
             _roomSyncPending = false;
+            OnPropertyChanged(nameof(HasLuminaireLinks));
             CurrentProject(out string project, out _);
             var listed = string.Equals(_floorRoomsProjectKey, project, StringComparison.OrdinalIgnoreCase) ? _floorRooms : new List<ModelRoom>();
             var used = DetectedRooms.Where(r => r.IsModelRoom).ToList();

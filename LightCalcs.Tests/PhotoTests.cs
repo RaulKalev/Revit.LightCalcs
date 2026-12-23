@@ -116,7 +116,7 @@ namespace LightCalcs.Tests
         public void TheLight_IsBelowTheBody_AndPointsDown()
         {
             var model = new PhotoModel();
-            var body = new PhotoMesh { Material = "x", Kind = PhotoPartKind.Luminaire, ElementId = 7 };
+            var body = new PhotoMesh { Material = "x", Kind = PhotoPartKind.Luminaire, LuminaireKey = "7" };
             Quad(body, new Vec3(0.9, 0.9, 2.7), new Vec3(0.9, 1.1, 2.7), new Vec3(1.1, 1.1, 2.7), new Vec3(1.1, 0.9, 2.7));
             model.Meshes.Add(body);
             XElement s = Scene(model);

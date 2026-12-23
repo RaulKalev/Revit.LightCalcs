@@ -26,25 +26,30 @@ namespace LightCalcs.Revit
         // -----------------------------------------------------------------
 
         /// <summary>
-        /// Read the given luminaires from the host model as they are now: position, type, level, group and
-        /// the aim correction stored by the viewer. Ids that are deleted or not point-placed family instances
-        /// are left out. When <paramref name="groupParameterName"/> is non-empty, the value of that instance
+        /// Read the given luminaires (<see cref="LuminaireInstance.Key"/>) of the open model and its links as they are now:
+        /// position, type, level, group and the aim correction stored by the viewer. Ids that are deleted or not point-placed
+        /// family instances are left out, and so are those of a link that is not loaded, which are in
+        /// <paramref name="notLoaded"/>. When <paramref name="groupParameterName"/> is non-empty, the value of that instance
         /// parameter is stored in <see cref="LuminaireInstance.Group"/>.
         /// </summary>
-        public List<LuminaireInstance> CollectLuminairesById(IEnumerable<int> elementIds, string groupParameterName = "")
+        public List<LuminaireInstance> CollectLuminairesById(IEnumerable<string> keys, string groupParameterName, out List<string> notLoaded)
         {
             var luminaires = new List<LuminaireInstance>();
+            notLoaded = new List<string>();
+            Dictionary<string, ModelSource> sources = ModelSource.All(_doc).ToDictionary(s => s.LinkUniqueId);
+            var levelsOf = new Dictionary<string, List<Level>>();
 
-            List<Level> levels;
-            using (var levelCollector = new FilteredElementCollector(_doc))
-                levels = levelCollector.OfClass(typeof(Level)).Cast<Level>()
-                    .OrderBy(l => l.ProjectElevation).ToList();
-
-            foreach (int id in elementIds.Distinct())
+            foreach (string key in keys.Distinct())
             {
-                FamilyInstance fi = _doc.GetElement(RevitCompat.ToElementId(id)) as FamilyInstance;
+                if (!LuminaireKeys.TryParse(key, out string link, out int id) || !sources.TryGetValue(link, out ModelSource source)) continue;
+                if (!source.IsLoaded) { notLoaded.Add(key); continue; }
+                FamilyInstance fi = source.Doc.GetElement(RevitCompat.ToElementId(id)) as FamilyInstance;
                 if (fi == null) continue;
-                LuminaireInstance luminaire = ReadLuminaire(fi, levels, groupParameterName);
+                if (!levelsOf.TryGetValue(link, out List<Level> levels))
+                    using (var levelCollector = new FilteredElementCollector(source.Doc))
+                        levelsOf[link] = levels = levelCollector.OfClass(typeof(Level)).Cast<Level>()
+                            .OrderBy(l => l.ProjectElevation).ToList();
+                LuminaireInstance luminaire = ReadLuminaire(source, fi, levels, groupParameterName);
                 if (luminaire != null) luminaires.Add(luminaire);
             }
 
@@ -53,17 +58,36 @@ namespace LightCalcs.Revit
         }
 
         /// <summary>
-        /// Where the model's luminaires of a category are, by element id. Left out: demolished ones, those of a secondary design
+        /// Where the luminaires of a category are, by <see cref="LuminaireInstance.Key"/>, in the open model and its loaded links. Left out: demolished ones, those of a secondary design
         /// option, and parts of a luminaire (nested in a family of the same category).
         /// </summary>
-        public Dictionary<int, Vec3> LuminairePositions(string categoryName)
+        public Dictionary<string, Vec3> LuminairePositions(string categoryName)
         {
             BuiltInCategory category = ParseCategory(categoryName);
-            using (var collector = new FilteredElementCollector(_doc))
+            var positions = new Dictionary<string, Vec3>();
+            foreach (ModelSource source in ModelSource.All(_doc).Where(s => s.IsLoaded))
+                foreach (FamilyInstance f in LuminairesIn(source.Doc, category))
+                    positions[LuminaireKeys.Of(source.LinkUniqueId, RevitCompat.GetIdValue(f.Id))] =
+                        UnitConversion.XyzToVec3(source.ToHost.OfPoint(((LocationPoint)f.Location).Point));
+            return positions;
+        }
+
+        /// <summary>The model's links, loaded or not. Links with the same name are numbered: "Lighting", "Lighting (2)".</summary>
+        public List<LuminaireLink> Links()
+        {
+            List<LuminaireLink> links = ModelSource.All(_doc).Where(s => s.IsLink).Select(s => new LuminaireLink { Id = s.LinkUniqueId, Name = s.Name, IsLoaded = s.IsLoaded }).ToList();
+            foreach (var same in links.GroupBy(l => l.Name).ToList())
+                foreach (var (link, i) in same.Select((l, i) => (l, i)).Skip(1)) link.Name += $" ({i + 1})";
+            return links;
+        }
+
+        private static List<FamilyInstance> LuminairesIn(Document doc, BuiltInCategory category)
+        {
+            using (var collector = new FilteredElementCollector(doc))
                 return collector.OfClass(typeof(FamilyInstance)).OfCategory(category).Cast<FamilyInstance>()
                     .Where(f => f.Location is LocationPoint && f.DesignOption?.IsPrimary != false && f.DemolishedPhaseId == ElementId.InvalidElementId
                         && !(f.SuperComponent?.Category is Category c && RevitCompat.GetIdValue(c.Id) == (int)category))
-                    .ToDictionary(f => RevitCompat.GetIdValue(f.Id), f => UnitConversion.XyzToVec3(((LocationPoint)f.Location).Point));
+                    .ToList();
         }
 
         /// <summary>The luminaire types loaded in the model, placed or not, by name.</summary>
@@ -81,11 +105,11 @@ namespace LightCalcs.Revit
         /// <summary>How far luminaires of a type reach below their insertion points, for the first few in the model; empty when none is placed.</summary>
         public List<double> BodiesBelowM(int typeId)
         {
-            List<int> ids;
+            List<string> ids;
             using (var collector = new FilteredElementCollector(_doc))
                 ids = collector.OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
-                    .Where(f => f.Symbol != null && RevitCompat.GetIdValue(f.Symbol.Id) == typeId).Take(10).Select(f => RevitCompat.GetIdValue(f.Id)).ToList();
-            return CollectLuminairesById(ids).Where(l => l.BodyBelowM != null).Select(l => l.BodyBelowM.Value).ToList();
+                    .Where(f => f.Symbol != null && RevitCompat.GetIdValue(f.Symbol.Id) == typeId).Take(10).Select(f => LuminaireKeys.Of("", RevitCompat.GetIdValue(f.Id))).ToList();
+            return CollectLuminairesById(ids, "", out _).Where(l => l.BodyBelowM != null).Select(l => l.BodyBelowM.Value).ToList();
         }
 
         /// <summary>The open model's level nearest to an elevation (that of a room, which may be in a link), to place luminaires on.</summary>
@@ -99,14 +123,14 @@ namespace LightCalcs.Revit
             }
         }
 
-        private LuminaireInstance ReadLuminaire(FamilyInstance fi, List<Level> levels, string groupParameterName)
+        private LuminaireInstance ReadLuminaire(ModelSource source, FamilyInstance fi, List<Level> levels, string groupParameterName)
         {
             LocationPoint locPt = fi.Location as LocationPoint;
             if (locPt == null) return null;
 
             XYZ position = locPt.Point;
-            Vec3 posM = UnitConversion.XyzToVec3(position);
-            Vec3 facing = UnitConversion.DirectionToVec3(fi.FacingOrientation);
+            Vec3 posM = UnitConversion.XyzToVec3(source.ToHost.OfPoint(position));
+            Vec3 facing = UnitConversion.DirectionToVec3(source.ToHost.OfVector(fi.FacingOrientation));
 
             // Determine level name and elevation. ProjectElevation is in the same
             // internal coordinates as the location point; Level.Elevation is relative
@@ -115,7 +139,7 @@ namespace LightCalcs.Revit
             // LevelId: use the reference-level parameter, else the level just below.
             Level level = ResolveLevel(fi, position.Z, levels);
             string levelName = level?.Name ?? "";
-            double levelElevM = level != null ? UnitConversion.FtToM(level.ProjectElevation) : 0;
+            double levelElevM = level != null ? UnitConversion.FtToM(source.ToHost.OfPoint(new XYZ(0, 0, level.ProjectElevation)).Z) : 0;
 
             string familyName = fi.Symbol?.Family?.Name ?? "Unknown";
             string typeName = fi.Symbol?.Name ?? "Unknown";
@@ -132,6 +156,7 @@ namespace LightCalcs.Revit
             var luminaire = new LuminaireInstance
             {
                 ElementId = RevitCompat.GetIdValue(fi.Id),
+                LinkId = source.IsLink ? source.LinkUniqueId : null,
                 TypeKey = $"{familyName} : {typeName}",
                 Position = posM,
                 BodyBelowM = BodyBelowM(fi, position.Z),
@@ -145,7 +170,7 @@ namespace LightCalcs.Revit
 
             // Facing straight down (or up), only the hand direction tells how the luminaire is turned in plan
             if (luminaire.ModelAimDeg == null)
-                luminaire.ModelHandDeg = LuminaireAim.HorizontalAngleDeg(UnitConversion.DirectionToVec3(fi.HandOrientation));
+                luminaire.ModelHandDeg = LuminaireAim.HorizontalAngleDeg(UnitConversion.DirectionToVec3(source.ToHost.OfVector(fi.HandOrientation)));
 
             // Turn by any aim correction the user made in the viewer
             if (LuminaireRotationStorage.TryReadOffset(fi, luminaire.ModelAimDeg, out double offsetDeg))
@@ -160,12 +185,12 @@ namespace LightCalcs.Revit
         /// How far the visible body of a luminaire and its nested parts reaches below its insertion point, metres (0 when it does
         /// not). The light source symbol of the family is left out: its size says nothing about the luminaire.
         /// </summary>
-        private double BodyBelowM(FamilyInstance fi, double insertionFt)
+        private static double BodyBelowM(FamilyInstance fi, double insertionFt)
         {
             var parts = new List<Element> { fi };
             for (int i = 0; i < parts.Count; i++)
                 if (parts[i] is FamilyInstance part)
-                    parts.AddRange(part.GetSubComponentIds().Select(id => _doc.GetElement(id)).Where(e => e != null));
+                    parts.AddRange(part.GetSubComponentIds().Select(id => fi.Document.GetElement(id)).Where(e => e != null));
 
             // The box holds all the family draws, so when even that is short there is nothing to look for in the geometry
             var boxes = parts.Select(e => e.get_BoundingBox(null)).Where(b => b != null).ToList();
@@ -175,11 +200,11 @@ namespace LightCalcs.Revit
 
             double lowest = double.PositiveInfinity;
             var options = new Options { DetailLevel = ViewDetailLevel.Fine };
-            foreach (Element e in parts) lowest = Math.Min(lowest, LowestZ(e.get_Geometry(options), Transform.Identity));
+            foreach (Element e in parts) lowest = Math.Min(lowest, LowestZ(fi.Document, e.get_Geometry(options), Transform.Identity));
             return double.IsInfinity(lowest) ? 0 : Math.Max(0, UnitConversion.FtToM(insertionFt - lowest));
         }
 
-        private double LowestZ(GeometryElement geometry, Transform at)
+        private static double LowestZ(Document doc, GeometryElement geometry, Transform at)
         {
             double lowest = double.PositiveInfinity;
             if (geometry == null) return lowest;
@@ -192,10 +217,10 @@ namespace LightCalcs.Revit
             {
                 if (o is GeometryInstance nested)
                 {
-                    lowest = Math.Min(lowest, LowestZ(nested.GetSymbolGeometry(), at.Multiply(nested.Transform)));
+                    lowest = Math.Min(lowest, LowestZ(doc, nested.GetSymbolGeometry(), at.Multiply(nested.Transform)));
                     continue;
                 }
-                if (IsLightSource(o)) continue;
+                if (IsLightSource(doc, o)) continue;
                 if (o is Solid solid)
                     foreach (Face face in solid.Faces) Add(face.Triangulate());
                 else Add(o as Mesh);
@@ -203,18 +228,18 @@ namespace LightCalcs.Revit
             return lowest;
         }
 
-        private bool IsLightSource(GeometryObject o) =>
-            o.GraphicsStyleId is ElementId id && id != ElementId.InvalidElementId && _doc.GetElement(id) is GraphicsStyle style &&
+        private static bool IsLightSource(Document doc, GeometryObject o) =>
+            o.GraphicsStyleId is ElementId id && id != ElementId.InvalidElementId && doc.GetElement(id) is GraphicsStyle style &&
             style.GraphicsStyleCategory is Category c && RevitCompat.GetIdValue(c.Id) == (int)BuiltInCategory.OST_LightingFixtureSource;
 
         /// <summary>
         /// The level a family instance belongs to: its LevelId, else its schedule /
         /// reference level parameter, else the highest level at or below its elevation.
         /// </summary>
-        private Level ResolveLevel(FamilyInstance fi, double zFt, List<Level> levelsByElevation)
+        private static Level ResolveLevel(FamilyInstance fi, double zFt, List<Level> levelsByElevation)
         {
             if (fi.LevelId != null && fi.LevelId != ElementId.InvalidElementId &&
-                _doc.GetElement(fi.LevelId) is Level direct)
+                fi.Document.GetElement(fi.LevelId) is Level direct)
                 return direct;
 
             foreach (BuiltInParameter bip in new[]
@@ -222,7 +247,7 @@ namespace LightCalcs.Revit
             {
                 Parameter p = fi.get_Parameter(bip);
                 ElementId id = p?.AsElementId();
-                if (id != null && id != ElementId.InvalidElementId && _doc.GetElement(id) is Level fromParam)
+                if (id != null && id != ElementId.InvalidElementId && fi.Document.GetElement(id) is Level fromParam)
                     return fromParam;
             }
 

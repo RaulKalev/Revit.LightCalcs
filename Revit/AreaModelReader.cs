@@ -6,6 +6,16 @@ using LightCalcs.IO;
 
 namespace LightCalcs.Revit
 {
+    /// <summary>What <see cref="AreaModelReader.LuminairesOfRooms"/> found.</summary>
+    public class RoomLuminaireResult
+    {
+        /// <summary>The luminaires the area should have (<see cref="LuminaireInstance.Key"/>).</summary>
+        public List<string> Wanted { get; set; } = new List<string>();
+
+        /// <summary>The links with luminaires in the rooms, and those the area uses.</summary>
+        public List<LuminaireLink> Links { get; set; } = new List<LuminaireLink>();
+    }
+
     /// <summary>
     /// Reads what an area needs from the model: its Revit rooms and the luminaires in them. Knows nothing of the window, so
     /// a caller without one gets the same rooms and luminaires. It changes neither the area nor the model. Call on the Revit API thread.
@@ -22,29 +32,36 @@ namespace LightCalcs.Revit
 
         /// <summary>
         /// The luminaires the area should have: those in its rooms are in it, those of the rooms <paramref name="before"/> that
-        /// are in none now are not, and the ones picked outside every room stay. <paramref name="sameProject"/>: whether the
+        /// are in none now are not, and the ones picked outside every room stay. Those of a linked model are taken only when the
+        /// area uses it (<see cref="AnalysisArea.LuminaireLinks"/>); the result says what the others hold. The luminaires of
+        /// <paramref name="droppedLinks"/> in the rooms go. <paramref name="sameProject"/>: whether the
         /// area's list was read from this model (else its element ids mean other elements here).
         /// </summary>
-        public List<int> LuminairesOfRooms(AnalysisArea area, IReadOnlyCollection<RoomPolygon> before, bool sameProject)
+        public RoomLuminaireResult LuminairesOfRooms(AnalysisArea area, IReadOnlyCollection<RoomPolygon> before, bool sameProject, ICollection<string> droppedLinks = null)
         {
             string category = area.Settings.LuminaireCategoryName;
             var now = area.BoundaryRooms.Where(r => r.IsModelRoom).ToList();
-            Dictionary<int, Vec3> positions = new RevitDataCollector(_doc).LuminairePositions(category);
-            List<int> found = RoomLuminaires.In(now, positions, new RevitRoomReader(_doc).FloorBetween());
+            var collector = new RevitDataCollector(_doc);
+            Dictionary<string, Vec3> positions = collector.LuminairePositions(category);
+            List<string> all = RoomLuminaires.In(now, positions, new RevitRoomReader(_doc).FloorBetween());
+            List<LuminaireLink> links = RoomLuminaires.Links(collector.Links(), sameProject ? area.LuminaireLinks : null, all);
+            List<string> found = RoomLuminaires.OfUsed(all, links);
             var current = sameProject ? area.LuminaireGroups.SelectMany(g => g.Instances).ToList() : new List<LuminaireInstance>();
-            List<int> wanted = RoomLuminaires.Follow(current, before, now, positions, found);
-            FileLogger.Log($"Luminaires of the rooms: {found.Count} of {positions.Count} in {category}; list {current.Count} -> {wanted.Count}");
-            return wanted;
+            List<string> wanted = RoomLuminaires.Follow(current, before, now, positions, found, droppedLinks);
+            FileLogger.Log($"Luminaires of the rooms: {found.Count} of {positions.Count} in {category}; list {current.Count} -> {wanted.Count}" +
+                string.Concat(links.Select(l => $"; link '{l.Name}' {l.Count}{(l.IsUsed ? "" : " (not used)")}")));
+            return new RoomLuminaireResult { Wanted = wanted, Links = links };
         }
 
         /// <summary>
         /// The luminaires of a category in each of these rooms, by room key, found as <see cref="LuminairesOfRooms"/> finds an
-        /// area's. A room without a usable outline is left out. One between two rooms (on their shared edge) can be in both.
+        /// area's, those of every link included. A room without a usable outline is left out. One between two rooms (on their
+        /// shared edge) can be in both.
         /// </summary>
-        public Dictionary<string, List<int>> LuminairesByRoom(IEnumerable<string> keys, string category)
+        public Dictionary<string, List<string>> LuminairesByRoom(IEnumerable<string> keys, string category)
         {
             List<ModelRoom> rooms = ReadRooms(keys);
-            Dictionary<int, Vec3> positions = new RevitDataCollector(_doc).LuminairePositions(category);
+            Dictionary<string, Vec3> positions = new RevitDataCollector(_doc).LuminairePositions(category);
             var floorBetween = new RevitRoomReader(_doc).FloorBetween();
             return rooms.ToDictionary(r => r.Key, r => RoomLuminaires.In(new[] { r.ToPolygon() }, positions, floorBetween));
         }
@@ -54,14 +71,14 @@ namespace LightCalcs.Revit
         /// rotations; of a list from another project only the type settings carry over. <paramref name="known"/> gives new types
         /// their settings; <paramref name="unsavedAims"/> are the luminaires whose rotation in the list is newer than the model's.
         /// </summary>
-        public LuminaireSyncResult ReadLuminaires(AnalysisArea area, List<int> wanted, bool sameProject,
-            IEnumerable<LuminaireTypeMapping> known, ICollection<int> unsavedAims = null)
+        public LuminaireSyncResult ReadLuminaires(AnalysisArea area, List<string> wanted, bool sameProject,
+            IEnumerable<LuminaireTypeMapping> known, ICollection<string> unsavedAims = null)
         {
             List<LuminaireTypeGroup> current = sameProject
                 ? area.LuminaireGroups
                 : area.LuminaireGroups.Select(g => new LuminaireTypeGroup { TypeKey = g.TypeKey, Mapping = g.Mapping }).ToList();
-            List<LuminaireInstance> fresh = new RevitDataCollector(_doc).CollectLuminairesById(wanted, area.Settings.GroupParameterName);
-            return ModelSync.MergeLuminaires(current, fresh, wanted, known, sameProject ? unsavedAims : null);
+            List<LuminaireInstance> fresh = new RevitDataCollector(_doc).CollectLuminairesById(wanted, area.Settings.GroupParameterName, out List<string> notLoaded);
+            return ModelSync.MergeLuminaires(current, fresh, wanted, known, sameProject ? unsavedAims : null, notLoaded);
         }
     }
 }
