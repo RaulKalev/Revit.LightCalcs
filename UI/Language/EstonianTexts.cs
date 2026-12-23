@@ -620,6 +620,7 @@ namespace LightCalcs.UI.Language
             ["Average illuminance Em {0}"] = "Keskmine valgustustihedus Em {0}",
             ["Uniformity U0 (min : average) {0}"] = "Ühtlus U0 (min : keskmine) {0}",
             ["UGR (tabular method) {0}"] = "UGR (tabelimeetod) {0}",
+            ["Average {0} lx{1}, uniformity {2}, UGR at the points up to {3}"] = "Keskmine {0} lx{1}, ühtlus {2}, UGR punktides kuni {3}",
             ["Average {0} lx{1}, uniformity {2}"] = "Keskmine {0} lx{1}, ühtlus {2}",
             ["{0}, UGR not calculated{1}"] = "{0}, UGR arvutamata{1}",
             ["{0}, at the points up to {1}"] = "{0}, punktides kuni {1}",

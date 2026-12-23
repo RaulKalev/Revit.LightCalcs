@@ -165,6 +165,10 @@ namespace LightCalcs.Tests
             s.Levels = levels;
             Assert.True(SceneAssessment.Of(full, input.Normal, s).Rooms[0].Reached);
 
+            s.Levels["B"] = 0;                                                       // off stays off, not "-0"
+            Assert.Equal("0", SceneAssessment.Of(full, input.Normal, s).LevelsToRequired(new[] { "A", "B", "" })["B"].ToString(System.Globalization.CultureInfo.InvariantCulture));
+            s.Levels["B"] = levels["A"];
+
             s.RequiredAverageLx = desk * 3;                                          // cannot be reached: full light and no more
             a = SceneAssessment.Of(full, input.Normal, s);
             Assert.False(a.Rooms[0].Reached);

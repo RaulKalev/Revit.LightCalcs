@@ -80,7 +80,7 @@ namespace LightCalcs.Report
             Dictionary<string, double> now = groupIds.Distinct().ToDictionary(id => id, id => Scene.LevelOf(id));
             if (!(lowest > 0) || now.Count == 0 || !(now.Values.Max() > 0)) return null;
             double by = Math.Min(need / lowest, 1 / now.Values.Max());
-            return now.ToDictionary(l => l.Key, l => Math.Min(1, Math.Ceiling(l.Value * by * 100 - 1e-6) / 100));
+            return now.ToDictionary(l => l.Key, l => l.Value <= 0 ? 0 : Math.Min(1, Math.Ceiling(l.Value * by * 100 - 1e-6) / 100));
         }
 
         /// <summary>A level as shown: "45 %".</summary>
