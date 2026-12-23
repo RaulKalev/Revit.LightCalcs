@@ -209,6 +209,21 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void Comparison_KnowsAProductOnceItsTypeWasChosen()
+        {
+            // One of the two of a type gets a product whose type was not in what was sent
+            DialuxExport sent = Sent();
+            EvoProject project = With((2, 2.5, 2.7, 0, New), (4, 2.5, 2.7, 90, P2), (8.2, 2.5, 2.5, 0, P1));
+            DialuxComparison c = DialuxComparison.Of(sent, project);
+            DialuxChange change = Assert.Single(c.Changes);
+            Assert.Equal("Other luminaire", change.Text);
+            c.Remember(new Dictionary<DialuxChange, LuminaireInstance> { [change] = new LuminaireInstance { ElementId = 1, Position = change.Sent.Insertion } }, _ => "V9 : Uus");
+            DialuxComparison again = DialuxComparison.Of(sent, project);
+            Assert.Empty(again.Changes);
+            Assert.Equal("V9 : Uus", Assert.Single(again.Products.Single(p => p.Product.Name == "B").TypeKeys));
+        }
+
+        [Fact]
         public void Comparison_FindsAddedRemovedTurnedAndOtherLuminaires()
         {
             // The first is gone, the second turned, a new one of a known product and one of a new product come in the second room

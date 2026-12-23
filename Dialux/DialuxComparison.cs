@@ -195,10 +195,10 @@ namespace LightCalcs.Dialux
                 Products.Add(new DialuxProduct { Product = p.First().Product, Count = p.Count() });
             foreach (SentType type in Sent.Types)
             {
-                // What most of the type's luminaires are there
+                // What most of the type's luminaires are there; when two products are as many, the user says which is which
                 List<IGrouping<string, EvoLuminaire>> are = _pairs.Where(p => p.Key.TypeKey == type.TypeKey).Select(p => p.Value).GroupBy(e => KeyOf(e.Product)).ToList();
                 foreach (DialuxProduct p in Products)
-                    if (p.Product.Placeholder == type.Number || are.Any(a => a.Key == KeyOf(p.Product) && a.Count() == are.Max(o => o.Count()))) p.TypeKeys.Add(type.TypeKey);
+                    if (p.Product.Placeholder == type.Number || are.Any(a => a.Key == KeyOf(p.Product) && are.All(o => o == a || o.Count() < a.Count()))) p.TypeKeys.Add(type.TypeKey);
             }
         }
 
@@ -277,8 +277,7 @@ namespace LightCalcs.Dialux
                 var light = new Vec3(c.Now.Light.X + Sent.Shift.X, c.Now.Light.Y + Sent.Shift.Y, c.Now.Light.Z);
                 if (c.Kind == DialuxChangeKind.Added)
                 {
-                    string type = typeOf(c);
-                    if (Sent.Types.All(t => t.TypeKey != type)) Sent.Types.Add(new SentType { TypeKey = type, Number = Sent.Types.Max(t => t.Number) + 1 });
+                    string type = Known(typeOf(c));
                     Sent.Luminaires.Add(new SentLuminaire
                     {
                         Key = m.Value.Key, TypeKey = type, Room = Sent.Rooms.IndexOf(RoomFor(c.Now)), Light = light, TurnDeg = c.Now.TurnDeg ?? 0, DialuxId = c.Now.Id,
@@ -291,8 +290,15 @@ namespace LightCalcs.Dialux
                 c.Sent.FrontDeg = FrontOf(m.Value);
                 c.Sent.Light = light;
                 c.Sent.TurnDeg = c.Now.TurnDeg ?? c.Sent.TurnDeg;
-                if (c.IsOtherProduct) c.Sent.TypeKey = typeOf(c);
+                if (c.IsOtherProduct) c.Sent.TypeKey = Known(typeOf(c));
             }
+        }
+
+        /// <summary>Puts a type that did not go over among those of the export, so that its product is known the next time.</summary>
+        string Known(string type)
+        {
+            if (Sent.Types.All(t => t.TypeKey != type)) Sent.Types.Add(new SentType { TypeKey = type, Number = Sent.Types.Max(t => t.Number) + 1 });
+            return type;
         }
 
         /// <summary>Whether a luminaire is elsewhere in Revit, or turned, since it was sent.</summary>
