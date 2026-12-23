@@ -179,7 +179,7 @@ namespace LightCalcs.Report
             if (!full) return items;
             PhotometricData d = a.Photometry?.Result?.Data;
             KV(t.Efficacy, PerWatt(a.Efficacy));
-            KV(t.ColorTemperature, int.TryParse(a.ColorTemperature, out int _) ? a.ColorTemperature + " K" : a.ColorTemperature);
+            KV(t.ColorTemperature, a.ColorTemperature);
             KV(t.ColorRendering, a.ColorRendering);
             if (d != null)
             {

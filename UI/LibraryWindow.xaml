@@ -162,10 +162,12 @@
                                                 Kind="AlertCircle"
                                                 ToolTip="{Binding Problem}"
                                                 Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
+                                            <!--  Types of one series often differ only at the end of the name  -->
                                             <TextBlock
+                                                Margin="0,4"
                                                 VerticalAlignment="Center"
                                                 Text="{Binding Name}"
-                                                TextTrimming="CharacterEllipsis" />
+                                                TextWrapping="Wrap" />
                                         </DockPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -176,7 +178,7 @@
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                 Header="Manufacturer" />
                             <DataGridTextColumn
-                                Width="110"
+                                Width="100"
                                 Binding="{Binding ArticleNumber}"
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                 Header="Article no." />
@@ -201,10 +203,15 @@
                                 ElementStyle="{StaticResource Grid.ReadOnlyText}"
                                 Header="Colour" />
                             <DataGridTextColumn
-                                Width="110"
+                                Width="150"
                                 Binding="{Binding Subfolder}"
-                                ElementStyle="{StaticResource Grid.ReadOnlyText}"
-                                Header="Folder" />
+                                Header="Folder">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style BasedOn="{StaticResource Grid.ReadOnlyText}" TargetType="{x:Type TextBlock}">
+                                        <Setter Property="ToolTip" Value="{Binding Subfolder}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                     <!--  Empty state  -->

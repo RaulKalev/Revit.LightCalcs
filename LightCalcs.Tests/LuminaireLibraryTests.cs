@@ -90,6 +90,13 @@ namespace LightCalcs.Tests
             Assert.EndsWith(" lm", sheet["Luminous flux Φ"]);
             Assert.Contains(sheet.Keys, k => k.StartsWith("UGR"));
 
+            // The name of the field is no article number
+            string[] unnumbered = File.ReadAllLines(a);
+            unnumbered[9] = "luminaire number";
+            string u = Path.Combine(_root, "u.ldt");
+            File.WriteAllLines(u, unnumbered);
+            Assert.Equal("", LuminaireArticle.OfFile(u, PhotometryLibrary.Read(u), false).ArticleNumber);
+
             // A size that is no number is left out; the file stays usable
             lines[12] = "about 170";
             File.WriteAllLines(a, lines);

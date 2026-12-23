@@ -73,11 +73,14 @@ namespace LightCalcs.Report
             string Meta(params string[] keys) => keys.Select(k => d.Metadata.TryGetValue(k, out string v) ? OneLine(v) : "").FirstOrDefault(v => v.Length > 0) ?? "";
             a.Manufacturer = Meta("MANUFAC");
             a.ArticleNumber = Meta("LUMCAT");
+            // Some makers' programs write the name of the field where no number was given
+            if (string.Equals(a.ArticleNumber, "luminaire number", StringComparison.OrdinalIgnoreCase)) a.ArticleNumber = "";
             a.Name = Meta("LUMINAIRE");
             if (a.Name.Length == 0) a.Name = fallbackName;
             PhotometricLampSet set = d.LampSets?.FirstOrDefault();
             a.Lamp = set != null ? OneLine((set.LampCount > 1 ? set.LampCount.ToString(Inv) + " × " : "") + set.LampType) : Meta("LAMP");
             a.ColorTemperature = OneLine(set?.ColorTemperature);
+            if (int.TryParse(a.ColorTemperature, NumberStyles.None, Inv, out int _)) a.ColorTemperature += " K";
             a.ColorRendering = OneLine(set?.ColorRendering);
             a.PowerW = d.InputPowerW > 0 ? d.InputPowerW : null;
             a.FluxLm = a.Photometry.Distribution.FluxLm();
