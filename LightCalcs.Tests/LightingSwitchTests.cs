@@ -47,12 +47,11 @@ namespace LightCalcs.Tests
         {
             AnalysisArea a = Area();
             a.SwitchTo(CalculationMode.Normal);
-            // Seen for the first time: every type, no factor (the emergency one includes the battery), no results
-            Assert.Equal("Exit,Panel", Used(a));
+            // Seen for the first time: the types emergency lighting leaves out, no factor (the emergency one includes the battery), no results
+            Assert.Equal("Panel", Used(a));
             Assert.Null(a.MaintenanceFactor);
             Assert.Equal(AreaResultStatus.NotCalculated, a.ResultStatus);
 
-            a.LuminaireGroups[0].Mapping.IsLeftOut = true;
             a.Settings.ReceiverHeightM = 0.8;
             a.MaintenanceFactor = 0.8;
             Calculate(a, "n1");
@@ -109,6 +108,28 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void TheOtherLightingStartsWithTheOtherTypes_AndKeepsTheUsersTicks()
+        {
+            // Nothing told apart: every type in both
+            AnalysisArea a = Area();
+            a.LuminaireGroups[1].Mapping.IsLeftOut = false;
+            a.SwitchTo(CalculationMode.Normal);
+            Assert.Equal("Exit,Panel", Used(a));
+
+            // A luminaire that serves both, ticked by the user, stays ticked, and so do ticks without a calculation
+            a = Area();
+            a.LastJobId = "";
+            a.MaintenanceFactor = null;
+            a.SwitchTo(CalculationMode.Normal);
+            Assert.Equal("Panel", Used(a));
+            a.LuminaireGroups[0].Mapping.IsLeftOut = false;
+            a.SwitchTo(CalculationMode.Emergency);
+            Assert.Equal("Exit", Used(a));
+            a.SwitchTo(CalculationMode.Normal);
+            Assert.Equal("Exit,Panel", Used(a));
+        }
+
+        [Fact]
         public void EmergencyLightingStartsOnTheFloor_NotAtTheDeskHeight()
         {
             // An area set up for normal lighting before anything was done for the emergency one
@@ -138,7 +159,7 @@ namespace LightCalcs.Tests
             a.SwitchTo(CalculationMode.Normal);
             AnalysisArea e = a.In(CalculationMode.Emergency);
             Assert.Equal("Exit", Used(e));
-            Assert.Equal("Exit,Panel", Used(a));
+            Assert.Equal("Panel", Used(a));
             Assert.Equal(CalculationMode.Normal, a.Mode);
             Assert.NotNull(e.Other);
             Assert.Equal(2, new HashSet<string> { e.KeyOf(e.Mode), a.KeyOf(a.Mode) }.Count);
@@ -183,6 +204,7 @@ namespace LightCalcs.Tests
 
             p.Areas[0].SwitchTo(CalculationMode.Normal);
             Assert.False(LeftOut("Panel : T"));
+            Assert.True(LeftOut("Exit : T"));       // told apart in the emergency area
             a.SwitchTo(CalculationMode.Normal);
             a.LuminaireGroups[0].Mapping.IsLeftOut = true;
             a.SwitchTo(CalculationMode.Emergency);

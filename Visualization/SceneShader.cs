@@ -18,7 +18,7 @@ namespace LightCalcs.Visualization
 
         // How the surfaces are tinted. Only a look: the calculation knows one reflectance and no colour
         static readonly double[] FloorTint = { 1.00, 0.90, 0.78 }, WallTint = { 1.00, 0.985, 0.955 }, CeilingTint = { 1, 1, 1 }, GlassTint = { 0.10, 0.16, 0.20 },
-            BodyTint = { 0.42, 0.43, 0.45 }, LitTint = { 1.0, 0.985, 0.94 }, PlainTint = { 0.5, 0.5, 0.5 };
+            BodyTint = { 0.42, 0.43, 0.45 }, LitTint = { 1.0, 0.985, 0.94 }, PlainTint = { 0.5, 0.5, 0.5 }, FaintTint = { 0.22, 0.22, 0.22 };
 
         /// <summary>Furniture is never quite black, so that its shape shows also in direct light only.</summary>
         const double Fill = 0.03;
@@ -62,8 +62,8 @@ namespace LightCalcs.Visualization
             part == ScenePart.LuminousOpening ? LitTint : part == ScenePart.Luminaire ? BodyTint : part == ScenePart.Glazing ? GlassTint
             : Lit(part == ScenePart.Floor ? FloorTint : part == ScenePart.Ceiling ? CeilingTint : WallTint, place);
 
-        /// <summary>In false colours the furniture is grey: a colour there would look like a value.</summary>
-        public double[] ObjectColour(SceneObject o, double place) => Lit(_style.Shading == SceneShading.FalseColours ? PlainTint : o.Colour, place);
+        /// <summary>In false colours the furniture is grey: a colour there would look like a value. A luminaire of the other lighting is the same grey in any light.</summary>
+        public double[] ObjectColour(SceneObject o, double place) => o.IsFaint ? FaintTint : Lit(_style.Shading == SceneShading.FalseColours ? PlainTint : o.Colour, place);
 
         // Bright spots run into white softly, as on film
         static double[] Lit(double[] colour, double place)

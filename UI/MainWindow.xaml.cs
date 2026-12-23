@@ -70,6 +70,7 @@ namespace LightCalcs.UI
 
             SceneViewer.OnPicture = _vm.AddReportPicture;
             SceneViewer.OnReadModel = _vm.ReadModelForPicture;
+            SceneViewer.OnListLuminaires = _vm.AreaLuminaireKeys;
 
             // The plan and the 3D view show the same colour scale
             PlanViewer.OnScaleChanged = (scale, isFinal) => { if (isFinal) SceneViewer.ShowScale(scale); };

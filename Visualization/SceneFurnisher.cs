@@ -45,7 +45,7 @@ namespace LightCalcs.Visualization
             return (min, max) => boxes.Any(b => max.X > b.Lo.X - WallM && min.X < b.Hi.X + WallM && max.Y > b.Lo.Y - WallM && min.Y < b.Hi.Y + WallM && max.Z > b.Z - 0.1 && min.Z < b.Z + b.H + 0.1);
         }
 
-        /// <summary>A copy of the scene with the model in it. The scene itself stays as it is.</summary>
+        /// <summary>A copy of the scene with the model in it. The scene itself stays as it is. Luminaires marked in the model that the scene does not have are drawn faint.</summary>
         public static SurfaceScene Furnish(SurfaceScene scene, PhotoModel model)
         {
             var result = new SurfaceScene
@@ -59,6 +59,7 @@ namespace LightCalcs.Visualization
             var openings = new Dictionary<int, List<Face>>();
             Dictionary<PhotoMesh, int> fillings = CutOpenings(result, model, openings);
             var groups = new Dictionary<string, Group>();
+            var calculated = new HashSet<string>(scene.Pieces.Select(p => p.LuminaireKey));
             foreach (PhotoMesh mesh in model.Meshes)
             {
                 if (mesh.Triangles.Count == 0) continue;
@@ -68,7 +69,7 @@ namespace LightCalcs.Visualization
                 else if (isOpening ? !openings.TryGetValue(mesh.Opening, out walls) && !AnyInside(scene, mesh) : !shown.TryGetValue(mesh, out Shown how) || how == Shown.Not) continue;
                 Vec3[] normals = Normals(mesh);
                 PhotoMesh part = walls == null && !isOpening && shown[mesh] == Shown.CutToRoom ? CutToRooms(scene, mesh, ref normals) : mesh;
-                Group g = GroupFor(groups, model, mesh, walls);
+                Group g = mesh.Kind == PhotoPartKind.Luminaire && !calculated.Contains(mesh.LuminaireKey) ? Faint(groups) : GroupFor(groups, model, mesh, walls);
                 for (int t = 0; t + 2 < part.Triangles.Count; t += 3) g.Add(part, normals, t);
             }
             foreach (KeyValuePair<int, List<Face>> o in openings) AddSides(o.Value, o.Key, groups);
@@ -518,6 +519,13 @@ namespace LightCalcs.Visualization
                 _object.Light = _normals.ToArray();                  // the directions, until the light is known
                 return _object;
             }
+        }
+
+        /// <summary>The luminaires of the area that are not in this calculation.</summary>
+        static Group Faint(Dictionary<string, Group> groups)
+        {
+            const string key = "not calculated";
+            return groups.TryGetValue(key, out Group g) ? g : groups[key] = new Group(new SceneObject { Colour = new[] { 0.5, 0.5, 0.5 }, Transparency = 0.45, IsFaint = true });
         }
 
         static Group GroupFor(Dictionary<string, Group> groups, PhotoModel model, PhotoMesh mesh, List<Face> walls)

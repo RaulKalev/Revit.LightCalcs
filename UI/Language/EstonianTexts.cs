@@ -214,7 +214,7 @@ namespace LightCalcs.UI.Language
             ["Tick a model to add its luminaires in the rooms. A luminaire that is in both models would count twice"] = "Märgi mudel, et lisada selle valgustid ruumides. Mõlemas mudelis olev valgusti läheks kaks korda arvesse",
             ["Use"] = "Kasuta",
             ["Use this type in the calculation"] = "Kasuta seda tüüpi arvutuses",
-            ["Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting. Emergency and normal lighting (Grid page) each have their own ticks"] = "Eemalda märge tüübilt, mis selle valgustuse juurde ei kuulu, näiteks tavavalgustitelt hädavalgustuse arvutamisel. Häda- ja tavavalgustusel (leht Arvutusvõrk) on kummalgi oma märked",
+            ["Untick a type that does not belong to this lighting, such as the normal luminaires when you calculate emergency lighting. Emergency and normal lighting (Run page) each have their own ticks"] = "Eemalda märge tüübilt, mis selle valgustuse juurde ei kuulu, näiteks tavavalgustitelt hädavalgustuse arvutamisel. Häda- ja tavavalgustusel (leht Arvuta) on kummalgi oma märked",
             ["Family"] = "Perekond",
             ["Type"] = "Tüüp",
             ["Light file (IES, LDT)"] = "Valgusfail (IES, LDT)",
@@ -492,8 +492,6 @@ namespace LightCalcs.UI.Language
             ["{0}: required values filled in from {1}, row {2}.{3}"] = "{0}: nõutud väärtused on täidetud standardist {1}, rida {2}.{3}",
             ["They count on the floor: set the calculation height to 0 m."] = "Need kehtivad põrandal: määra arvutuskõrguseks 0 m.",
             ["The lighting can be changed when the calculation has finished."] = "Valgustuse liiki saab vahetada pärast arvutuse lõppu.",
-            ["Normal lighting: this page, the ticked luminaire types and the results are its own now."] = "Tavavalgustus: see leht, märgitud valgustitüübid ja tulemused on nüüd selle omad.",
-            ["Emergency lighting: this page, the ticked luminaire types and the results are its own now."] = "Hädavalgustus: see leht, märgitud valgustitüübid ja tulemused on nüüd selle omad.",
 
             // Layout page
             ["Finds the fewest luminaires, in even rows, that meet the values required of a room. Nothing goes into the model until you place the layout."] = "Leiab väikseima arvu ühtlastes ridades valgusteid, mis täidavad ruumi nõutud väärtused. Mudelisse ei lisata midagi enne, kui sa paigutuse kinnitad.",
@@ -1316,6 +1314,13 @@ namespace LightCalcs.UI.Language
             ["The luminaire's data could not be worked out: {0}"] = "Valgusti andmeid ei saanud arvutada: {0}",
             ["For the type {0}"] = "Tüübile {0}",
             ["The light files of your folder and what they say about each luminaire"] = "Sinu kausta valgusfailid ja nende andmed iga valgusti kohta",
+
+            // Switching the lighting
+            ["The plan hides the luminaires of the other lighting, and the 3D view shows them grey"] = "Plaan peidab teise valgustuse valgustid ja 3D-vaade näitab neid hallina",
+            ["Grey luminaires are not in this calculation"] = "Hallid valgustid ei ole selles arvutuses",
+            ["Emergency lighting"] = "Hädavalgustus",
+            ["{0}: every luminaire type is ticked. Untick on the Luminaires page those that are not {1}, and the plan hides them."] = "{0}: kõik valgustitüübid on märgitud. Eemalda lehel Valgustid märge neilt, mis pole {1}, ja plaan peidab need.",
+            ["{0}: the ticked luminaire types, the grid, the maintenance factor and the results are its own now."] = "{0}: märgitud valgustitüübid, arvutusvõrk, hooldetegur ja tulemused on nüüd selle omad.",
         };
     }
 }

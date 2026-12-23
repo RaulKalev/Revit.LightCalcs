@@ -157,9 +157,11 @@ namespace LightCalcs.UI.ViewModels
             ApplyArea(area);
             ProjectStore.Save(_project);
             RefreshAreaItems();
-            StatusMessage = mode == CalculationMode.Normal
-                ? "Normal lighting: this page, the ticked luminaire types and the results are its own now."
-                : "Emergency lighting: this page, the ticked luminaire types and the results are its own now.";
+            string name = mode == CalculationMode.Normal ? "Normal lighting" : "Emergency lighting";
+            // With every type ticked in both, nothing tells the luminaires of the two apart
+            bool isMixed = LuminaireGroups.Count > 1 && LuminaireGroups.All(g => g.IsUsed) && !(area.Other?.LeftOutTypes.Count > 0);
+            StatusMessage = isMixed ? $"{name}: every luminaire type is ticked. Untick on the Luminaires page those that are not {name.ToLowerInvariant()}, and the plan hides them."
+                : $"{name}: the ticked luminaire types, the grid, the maintenance factor and the results are its own now.";
         }
 
         private void ApplyNormal(AnalysisArea area)

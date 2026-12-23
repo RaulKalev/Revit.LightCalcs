@@ -100,10 +100,13 @@ namespace LightCalcs.UI
         public Func<byte[], string, string> OnPicture { get; set; }
 
         /// <summary>
-        /// Reads the model between two corners (metres) with the calculation's luminaires marked, all of it or for the 3D view only what
+        /// Reads the model between two corners (metres) with the given luminaires marked, all of it or for the 3D view only what
         /// the last argument wants; the task fails with a sentence for the user.
         /// </summary>
-        public Func<CalculationJobInput, Vec3, Vec3, Func<Vec3, Vec3, bool>, Task<PhotoModel>> OnReadModel { get; set; }
+        public Func<CalculationJobInput, ICollection<string>, Vec3, Vec3, Func<Vec3, Vec3, bool>, Task<PhotoModel>> OnReadModel { get; set; }
+
+        /// <summary>The keys of the area's luminaires, also of those left out of the calculation, which are drawn grey and see-through.</summary>
+        public Func<List<string>> OnListLuminaires { get; set; }
 
         /// <summary>The user moved a handle of the colour scale (false while it is still held).</summary>
         public Action<FalseColourScale, bool> OnScaleChanged { get; set; }
@@ -478,6 +481,7 @@ namespace LightCalcs.UI
             if (_photoWork != null) return;                      // it tells how far the picture is
             if (_photo != null) { Reading(_photoText); return; }
             string text = _scene == null ? "" : _isReading ? "Reading furniture, doors and windows from Revit…" : _furnitureProblem.Length > 0 ? _furnitureProblem : _scene.HasReflections ? "Illuminance on the surfaces, with reflections" : "Illuminance on the surfaces, direct light only";
+            if (_scene != null && !_isReading && _furnitureProblem.Length == 0 && _scene.Objects.Any(o => o.IsFaint)) text += ". Grey luminaires are not in this calculation";
             SceneHit hit = p is Point at && _scene != null ? At(at) : null;
             if (hit != null && hit.IsHidden) text = "From the model: only shown, not in the calculation";
             else if (hit != null && !double.IsNaN(hit.Lux))
@@ -587,7 +591,8 @@ namespace LightCalcs.UI
             }
             try
             {
-                string key = KeyOf(input);
+                List<string> luminaires = LuminairesOf(input);
+                string key = KeyOf(input, luminaires);
                 PhotoModel model = !again && key == _modelKey ? _model : null;
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 if (model == null)
@@ -595,7 +600,7 @@ namespace LightCalcs.UI
                     _isReading = true;
                     ShowReading(null);
                     (Vec3 min, Vec3 max) = SceneFurnisher.BoxOf(input.Rooms, input.Normal);
-                    model = await OnReadModel(input, min, max, SceneFurnisher.Wanted(input.Rooms, input.Normal));
+                    model = await OnReadModel(input, luminaires, min, max, SceneFurnisher.Wanted(input.Rooms, input.Normal));
                     if (reading != _reading) return;
                     _model = model;
                     _modelKey = key;
@@ -618,11 +623,22 @@ namespace LightCalcs.UI
             ShowReading(null);
         }
 
+        static List<string> Calculated(CalculationJobInput input) => input.Sources.Select(s => s.LuminaireKey).Where(k => !string.IsNullOrEmpty(k)).ToList();
+
+        /// <summary>The calculation's luminaires and the area's others, sorted: the same for emergency and normal lighting, so changing between them does not read the model again.</summary>
+        List<string> LuminairesOf(CalculationJobInput input)
+        {
+            List<string> own = Calculated(input);
+            // An old calculation that does not know its luminaires: they would all seem to be left out
+            if (own.Count == input.Sources.Count && OnListLuminaires != null) own.AddRange(OnListLuminaires());
+            return own.Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
+        }
+
         /// <summary>What the reading of the model depends on.</summary>
-        static string KeyOf(CalculationJobInput input) => (input.ProjectKey ?? "") + "|" +
+        static string KeyOf(CalculationJobInput input, List<string> luminaires) => (input.ProjectKey ?? "") + "|" +
             string.Join("|", input.Rooms.Select(r => FormattableString.Invariant($"{r.FloorElevationM:0.###};{r.CeilingHeightM:0.###};") +
                 string.Join(";", r.Vertices.Select(v => FormattableString.Invariant($"{v.X:0.###},{v.Y:0.###}"))))) + "|" +
-            FormattableString.Invariant($"{input.Normal?.CeilingHeightM}|") + string.Join(",", input.Sources.Select(s => s.LuminaireKey));
+            FormattableString.Invariant($"{input.Normal?.CeilingHeightM}|") + string.Join(",", luminaires);
 
         /// <summary>The shown view as a PNG with its caption: the photorealistic picture, or the 3D view drawn larger.</summary>
         async Task<(byte[] Png, string Caption)> TakePicture()
@@ -739,7 +755,7 @@ namespace LightCalcs.UI
             {
                 (Vec3 min, Vec3 max) = CyclesScene.BoxOf(input, camera.Eye);
                 Reading("Reading the building from Revit…");
-                Task<PhotoModel> reading = OnReadModel(input, min, max, null);
+                Task<PhotoModel> reading = OnReadModel(input, Calculated(input), min, max, null);
                 var stop = new TaskCompletionSource<bool>();
                 using (cts.Token.Register(() => stop.TrySetResult(true)))
                     if (await Task.WhenAny(reading, stop.Task) != reading) throw new OperationCanceledException();

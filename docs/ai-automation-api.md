@@ -92,7 +92,7 @@ calculated by the window's code, and the area is saved, so the window shows it a
 | `profile` | Normal only. A room type of `listProfiles`, such as `34.2`: its values are taken, and a value given beside it wins. The user chooses the room type; never pick it for them. |
 | `taskAreas` | Normal only. The area's task areas from now on, at most 200 of `{"name": "Desk 1", "points": [{"x": 1, "y": 2}, …], "heightM": 0.75, "requiredAverageLx": 500, "requiredUniformity": 0.6}`; `[]` takes them all away, missing keeps them. `points` go around it, in m, in the model's internal coordinates. What a task area does not say is as for the room. In a room with task areas the average and the uniformity are judged on them and the 0.5 m around them. |
 | `luminaireLinks` | The linked models whose luminaires in the rooms take part from now on. Missing: an area keeps its choice, a new one takes the open model's only, and `notes` tells what the links hold. The user chooses: the same luminaire is often in both models and would light twice. Refused for an area drawn from lines. |
-| `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. |
+| `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. An area calculated for its other lighting for the first time starts with the types the first one leaves out, when it leaves some out; `types` and `notes` tell. |
 | `withoutVerdict` | The user agreed to values without a pass or fail. |
 | `zones` | Emergency only: escape routes and open areas to add or change, as in `setZones`. |
 

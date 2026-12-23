@@ -217,6 +217,23 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void ALuminaireOfTheOtherLighting_IsFaint_AndChangesNoValue()
+        {
+            PhotoMesh L(string key, double x) { PhotoMesh b = Box(new Vec3(x, 1.8, 2.7), new Vec3(x + 0.4, 2.2, 2.9)); b.Kind = PhotoPartKind.Luminaire; b.LuminaireKey = key; return b; }
+            SurfaceScene bare = Room(), s = SceneFurnisher.Furnish(bare, Model(L("7", 2.8), L("8", 1)));
+            SceneObject other = Assert.Single(s.Objects, o => o.IsFaint);
+            Assert.InRange(other.Points.Where((_, i) => i % 3 == 0).Max(), 1.39, 1.41);
+            Assert.Equal(2, s.Objects.Count);
+            Assert.Equal(bare.Values(), s.Values());
+            foreach (SceneShading shading in new[] { SceneShading.Light, SceneShading.FalseColours })
+            {
+                SceneMesh m = Assert.Single(SceneGeometry.Build(s, new SceneStyle { Shading = shading }), q => q.IsModel && q.IsTransparent);
+                Assert.False(m.IsTwoSided);
+                Assert.True(m.Colours[0] == m.Colours[1] && m.Colours[1] == m.Colours[2]);
+            }
+        }
+
+        [Fact]
         public void Cells_CoverAnLShapeAndACircle_Once()
         {
             var l = new ScenePiece { U = new Vec3(1, 0, 0), V = new Vec3(0, 1, 0), Normal = Vec3.UnitZ, Steps = 5, Lux = new float[25],
