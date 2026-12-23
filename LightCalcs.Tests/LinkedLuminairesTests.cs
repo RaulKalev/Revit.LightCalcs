@@ -89,6 +89,7 @@ namespace LightCalcs.Tests
             Assert.True(Warns(Area(At(1, null, 1), At(8, Link, 1.05))));
             Assert.False(Warns(Area(At(1, null, 1), At(8, Link, 2))));
             Assert.False(Warns(Area(At(1, null, 1), At(2, null, 1))));
+            Assert.Single(RoomLuminaires.Doubled(new[] { At(1, Link, 1), At(1, Other, 1) }));
 
             AnalysisArea empty = Area();
             empty.LuminaireLinks.Add(L(Link, false, 6));

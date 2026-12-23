@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Autodesk.Revit.DB;
 
@@ -34,7 +35,7 @@ namespace LightCalcs.Revit
                     all.Add(new ModelSource
                     {
                         Doc = doc, ToHost = doc == null ? Transform.Identity : link.GetTotalTransform(), LinkUniqueId = link.UniqueId,
-                        Name = doc?.Title ?? host.GetElement(link.GetTypeId())?.Name ?? link.Name
+                        Name = doc?.Title ?? Path.GetFileNameWithoutExtension(host.GetElement(link.GetTypeId())?.Name ?? link.Name)
                     });
                 }
             return all;

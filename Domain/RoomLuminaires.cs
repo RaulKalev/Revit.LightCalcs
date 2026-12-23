@@ -79,10 +79,10 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Luminaires of a linked model that stand where one of another model does: probably the same luminaire in both, which
-        /// would light twice.
+        /// would light twice. Each pair gives one of them, never the open model's.
         /// </summary>
         public static List<LuminaireInstance> Doubled(IReadOnlyCollection<LuminaireInstance> luminaires) =>
-            luminaires.Where(l => !string.IsNullOrEmpty(l.LinkId) && luminaires.Any(o => (o.LinkId ?? "") != l.LinkId &&
+            luminaires.Where(l => !string.IsNullOrEmpty(l.LinkId) && luminaires.Any(o => string.CompareOrdinal(o.LinkId ?? "", l.LinkId) < 0 &&
                 Math.Abs(o.Position.Z - l.Position.Z) < 0.5 && Vec2.Distance(new Vec2(o.Position.X, o.Position.Y), new Vec2(l.Position.X, l.Position.Y)) < SamePlaceM)).ToList();
 
         /// <summary>Two luminaires this close to each other in plan are in the same place.</summary>
