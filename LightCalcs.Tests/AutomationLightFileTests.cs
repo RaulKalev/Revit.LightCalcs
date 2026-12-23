@@ -55,7 +55,7 @@ namespace LightCalcs.Tests
         public void NewType_GetsItsFileInTheLibrary_SoTheNextAreaHasIt()
         {
             var library = new List<LuminaireTypeMapping>();
-            JObject row = Parse("f : a", FileA).ApplyTo(null, library, new[] { Group("F : A", "", 0, true) });
+            JObject row = Parse("f : a", FileA).ApplyTo(null, library, new[] { Group("F : A", "", 0, true) }, "K");
             LuminaireTypeMapping kept = Assert.Single(library);
             Assert.Equal(("F : A", FileA, false, MountingType.WallMounted), (kept.TypeKey, kept.PhotometricFilePath, kept.IsLeftOut, kept.Mounting));
             Assert.True((bool)row["type"]!["lightFile"]!["usable"]!);
@@ -77,7 +77,7 @@ namespace LightCalcs.Tests
             Assert.Equal(AreaResultStatus.Current, first.ResultStatus);
             var library = new List<LuminaireTypeMapping> { new LuminaireTypeMapping { TypeKey = "F : A", PhotometricFilePath = "old.ies" } };
 
-            JObject row = Parse("F : A", FileB).ApplyTo(p, library, new[] { p.Areas[0].LuminaireGroups[0], p.Areas[2].LuminaireGroups[0] });
+            JObject row = Parse("F : A", FileB).ApplyTo(p, library, new[] { p.Areas[0].LuminaireGroups[0], p.Areas[2].LuminaireGroups[0] }, "K");
             Assert.Equal(new[] { "Area 1", "Area 2" }, Names(row, "changedAreas"));
             Assert.Equal(new[] { "Area 1" }, Names(row, "areasToCalculateAgain"));
             Assert.Equal(FileA, (string?)row["replacedPath"]);
@@ -87,14 +87,14 @@ namespace LightCalcs.Tests
             Assert.Equal((FileB, 90), (library.Single().PhotometricFilePath, library.Single().PhotometryTurnDeg));
 
             // The same again changes nothing
-            Assert.Empty(Parse("F : A", FileB, 90).ApplyTo(p, library, new[] { p.Areas[0].LuminaireGroups[0] })["changedAreas"]!);
+            Assert.Empty(Parse("F : A", FileB, 90).ApplyTo(p, library, new[] { p.Areas[0].LuminaireGroups[0] }, "K")["changedAreas"]!);
         }
 
         [Fact]
         public void TypeThatIsNotInTheModel_IsRefused_WithTheOnesThatAre()
         {
             var library = new List<LuminaireTypeMapping>();
-            var ex = Assert.Throws<AutomationRefusedException>(() => Parse("F : X", FileA).ApplyTo(null, library, new[] { Group("F : A", "") }));
+            var ex = Assert.Throws<AutomationRefusedException>(() => Parse("F : X", FileA).ApplyTo(null, library, new[] { Group("F : A", "") }, "K"));
             Assert.Equal("F : A", (string?)Assert.Single(ex.Details["types"]!));
             Assert.Empty(library);
         }
@@ -103,7 +103,7 @@ namespace LightCalcs.Tests
         public void DirectionAndMounting_AreLeftToTheUserToCheck()
         {
             LuminaireTypeGroup g = Group("F : A", "");
-            string Notes(string file, object? turn) => string.Join("\n", Names(Parse("F : A", file, turn).ApplyTo(null, new List<LuminaireTypeMapping>(), new[] { g }), "notes"));
+            string Notes(string file, object? turn) => string.Join("\n", Names(Parse("F : A", file, turn).ApplyTo(null, new List<LuminaireTypeMapping>(), new[] { g }, "K"), "notes"));
             Assert.DoesNotContain("turnDeg", Notes(FileA, null));      // the same in all directions
             Assert.Contains("turnDeg", Notes(FileB, null));
             Assert.DoesNotContain("turnDeg", Notes(FileB, 90));

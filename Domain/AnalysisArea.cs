@@ -258,7 +258,8 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// The settings new luminaires start from, one per type: those of the project's areas (the active one first, then the
-        /// newest), else of the user's <paramref name="library"/>. The light file comes from the first that has one.
+        /// newest), else what the user's <paramref name="library"/> knows about this project (<see cref="LuminaireTypeMapping.InProject"/>).
+        /// The light file comes from the first that has one.
         /// Whether a type takes part follows the areas with the active one's lighting; the library does not know the lighting,
         /// so its types take part.
         /// </summary>
@@ -272,7 +273,7 @@ namespace LightCalcs.Domain
                     m.IsLeftOut = a.Mode == ActiveArea.Mode ? m.IsLeftOut : a.Other?.LeftOutTypes.Contains(g.TypeKey) == true;
                     return m;
                 }))
-                .Concat((library ?? Enumerable.Empty<LuminaireTypeMapping>()).Select(m => { m = m.Clone(); m.IsLeftOut = false; return m; }))
+                .Concat(LuminaireTypeMapping.InProject(library, ProjectKey))
                 .GroupBy(m => m.TypeKey).Select(g => g.Aggregate((m, next) => m.WithFileOf(next))).ToList();
 
         public AnalysisArea Find(string id) => Areas.FirstOrDefault(a => a.Id == id);

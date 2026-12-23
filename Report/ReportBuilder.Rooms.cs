@@ -166,7 +166,7 @@ namespace LightCalcs.Report
             if (noPower.Count > 0 && report.NoPowerNoted.Add(string.Join("\n", noPower))) b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = string.Format(Inv, t.MissingPower, string.Join(", ", noPower)) });
         }
 
-        static List<KeyValuePair<string, string>> ArticleItems(LuminaireArticle a, ReportText t, bool full)
+        internal static List<KeyValuePair<string, string>> ArticleItems(LuminaireArticle a, ReportText t, bool full)
         {
             var items = new List<KeyValuePair<string, string>>();
             void KV(string k, string v) { if (!string.IsNullOrWhiteSpace(v) && v != "–") items.Add(new KeyValuePair<string, string>(k, v)); }
