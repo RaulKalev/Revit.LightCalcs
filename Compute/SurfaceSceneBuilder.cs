@@ -258,8 +258,13 @@ namespace LightCalcs.Compute
 
         // ------------------------------------------------------------------ luminaires
 
-        /// <summary>A luminaire as a flat box behind its luminous opening, in the opening's size (0.1 m when the file gives none).</summary>
         static void AddLuminaire(SurfaceScene scene, DirectIlluminanceEngine.Emitter m, List<RoomPolygon> rooms, double[] heights)
+        {
+            for (int k = 0; k < m.PlaceCount; k++) AddLuminaire(scene, m, m.Place(k), rooms, heights);
+        }
+
+        /// <summary>A luminaire, or one of its light parts, as a flat box behind its luminous opening, in the opening's size (0.1 m when the file gives none).</summary>
+        static void AddLuminaire(SurfaceScene scene, DirectIlluminanceEngine.Emitter m, Vec3 centre, List<RoomPolygon> rooms, double[] heights)
         {
             int room = -1;
             for (int i = 0; i < rooms.Count && room < 0; i++)
@@ -268,16 +273,16 @@ namespace LightCalcs.Compute
             bool round = m.Round || m.AlongC0 <= 0;
             double a = m.AlongC0 > 0 ? m.AlongC0 : 0.1, b = m.AlongC90 > 0 ? m.AlongC90 : 0.1, h = Math.Max(BodyM, m.HeightM);
             // In front of the surface it is mounted on, or the ceiling would hide it
-            Vec3 front = m.Centre + m.ShadowOffset + m.Axis * 0.004, back = front - m.Axis * h;
+            Vec3 front = centre + m.ShadowOffset + m.Axis * 0.004, back = front - m.Axis * h;
             if (room >= 0 && m.Axis.Z < -0.9)
             {
                 double ceiling = rooms[room].FloorElevationM + heights[room];
                 if (m.Centre.Z > ceiling - 0.004 && m.Centre.Z < ceiling + 0.3) { front = new Vec3(front.X, front.Y, ceiling - 0.004); back = front - m.Axis * h; }
             }
             int face = -1 - 3 * (scene.Pieces.Count + 1);
-            void Add(Vec3 centre, Vec3 u, Vec3 v, Vec3 normal, ScenePart part, bool ellipse, int id) => scene.Pieces.Add(new ScenePiece
+            void Add(Vec3 middleOf, Vec3 u, Vec3 v, Vec3 normal, ScenePart part, bool ellipse, int id) => scene.Pieces.Add(new ScenePiece
             {
-                At = centre - u * 0.5 - v * 0.5, U = u, V = v, Normal = normal, Part = part, Room = room, Face = id, LuminaireKey = m.Source.LuminaireKey, IsRound = ellipse, AreaM2 = u.Length * v.Length
+                At = middleOf - u * 0.5 - v * 0.5, U = u, V = v, Normal = normal, Part = part, Room = room, Face = id, LuminaireKey = m.Source.LuminaireKey, IsRound = ellipse, AreaM2 = u.Length * v.Length
             });
             Add(front, m.C0 * a, m.C90 * b, m.Axis, m.Dimming > 0 ? ScenePart.LuminousOpening : ScenePart.Luminaire, round, face);
             Add(back, m.C0 * a, m.C90 * b, -m.Axis, ScenePart.Luminaire, round, face - 1);

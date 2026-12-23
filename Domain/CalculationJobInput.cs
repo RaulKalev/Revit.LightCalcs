@@ -34,6 +34,13 @@ namespace LightCalcs.Domain
         /// </summary>
         public double? RotationDeg { get; set; }
 
+        /// <summary>
+        /// The surfaces of the family that give light (<see cref="Domain.LuminousFaces.Of"/>): the light is in their middle, and
+        /// equal light parts are on them. Null when not known: then it is at <see cref="Position"/>.
+        /// </summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public List<LuminousFace> LuminousFaces { get; set; }
+
         /// <summary>The per-type settings of the luminaire (mounting, photometric file reference).</summary>
         public LuminaireTypeMapping Mapping { get; set; }
 

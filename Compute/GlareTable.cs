@@ -103,7 +103,7 @@ namespace LightCalcs.Compute
                 Axis = new Vec3(0, 0, -1), C0 = c0, C90 = c90,
                 AlongC0 = along ? _data.LuminousLengthM : _data.LuminousWidthM,
                 AlongC90 = along ? _data.LuminousWidthM : _data.LuminousLengthM,
-                HeightM = _data.LuminousHeightM,
+                HeightM = _data.LuminousHeightM, Openings = _data.EqualParts,
                 Round = _data.LuminousShape == LuminousShape.Circular || _data.LuminousShape == LuminousShape.Elliptical
             };
 

@@ -172,6 +172,11 @@ namespace LightCalcs.Compute
             public ComputeSource Source;
             public LightDistribution Light;
             public Vec3 Centre;
+            /// <summary>
+            /// The middles of equal light parts that are apart, each with the same share of the light and an opening of its own;
+            /// null when the light is in one place, <see cref="Centre"/>.
+            /// </summary>
+            public Vec3[] Places;
             /// <summary>Directions of γ = 0, of C0 and of C90.</summary>
             public Vec3 Axis, C0, C90;
             /// <summary>Size of the luminous opening along C0 and C90, metres.</summary>
@@ -179,24 +184,29 @@ namespace LightCalcs.Compute
             /// <summary>Height of the luminous opening (light from its sides), metres. Only UGR uses it.</summary>
             public double HeightM;
             public bool Round;
+            /// <summary>How many openings of this size the luminaire has (<see cref="PhotometricData.EqualParts"/>).</summary>
+            public int Openings = 1;
             /// <summary>Moves the light in front of a wall it is mounted on, for the shadow test only.</summary>
             public Vec3 ShadowOffset;
             public double? LevelElevationM;
             /// <summary>Share of the light it gives (<see cref="ComputeSource.Level"/>).</summary>
             public double Dimming = 1;
 
+            public int PlaceCount => Places?.Length ?? 1;
+            public Vec3 Place(int k) => Places == null ? Centre : Places[k];
+
             public bool IsOnOtherLevel(RoomPolygon room) => LevelElevationM is double z && !room.IsOfLevel(z);
 
             public string Name => TypeName(Source);
 
-            /// <summary>Luminous area seen from <paramref name="direction"/> (unit vector, away from the luminaire), m²; 0 when the file gives none.</summary>
+            /// <summary>Luminous area of all openings seen from <paramref name="direction"/> (unit vector, away from the luminaire), m²; 0 when the file gives none.</summary>
             public double ProjectedM2(Vec3 direction)
             {
                 double c = Math.Abs(Vec3.Dot(direction, Axis)), a = Math.Abs(Vec3.Dot(direction, C0)), b = Math.Abs(Vec3.Dot(direction, C90));
                 double opening = AlongC0 * AlongC90 * (Round ? Math.PI / 4 : 1);
                 // Seen from the side, an ellipse is as wide as its shadow and a rectangle as its corners
                 double width = Round ? Math.Sqrt(AlongC0 * b * AlongC0 * b + AlongC90 * a * AlongC90 * a) : AlongC0 * b + AlongC90 * a;
-                return opening * c + HeightM * width;
+                return (opening * c + HeightM * width) * Openings;
             }
 
             /// <summary>Centres of the parts of the luminous opening for a distance, and the share of the light of each.</summary>
@@ -204,12 +214,13 @@ namespace LightCalcs.Compute
             {
                 int na = DirectIlluminanceEngine.Parts(AlongC0, distance, partToDistance), nb = DirectIlluminanceEngine.Parts(AlongC90, distance, partToDistance);
                 var parts = new List<Vec3>();
-                for (int i = 0; i < na; i++)
-                    for (int j = 0; j < nb; j++)
-                    {
-                        double a = (i + 0.5) / na - 0.5, b = (j + 0.5) / nb - 0.5;
-                        if (!Round || a * a + b * b <= 0.25) parts.Add(Centre + C0 * (a * AlongC0) + C90 * (b * AlongC90));
-                    }
+                for (int k = 0; k < PlaceCount; k++)
+                    for (int i = 0; i < na; i++)
+                        for (int j = 0; j < nb; j++)
+                        {
+                            double a = (i + 0.5) / na - 0.5, b = (j + 0.5) / nb - 0.5;
+                            if (!Round || a * a + b * b <= 0.25) parts.Add(Place(k) + C0 * (a * AlongC0) + C90 * (b * AlongC90));
+                        }
                 share = 1.0 / Math.Max(1, parts.Count);
                 return parts;
             }
@@ -287,6 +298,7 @@ namespace LightCalcs.Compute
                 e.AlongC90 = lengthAlongC0 ? data.LuminousWidthM : data.LuminousLengthM;
                 e.HeightM = data.LuminousHeightM;
             }
+            Place(e, s, data);
 
             // Mounted on a wall, the insertion point may lie on or just behind the wall's line
             if (s.Mapping.Mounting == MountingType.WallMounted)
@@ -297,6 +309,25 @@ namespace LightCalcs.Compute
                 e.ShadowOffset = front * BehindWall(s.Position, front, walls, back);
             }
             return e;
+        }
+
+        /// <summary>Puts the light on the family's luminous surfaces, and equal light parts beside each other.</summary>
+        static void Place(Emitter e, ComputeSource s, PhotometricData data)
+        {
+            e.Openings = data.EqualParts;
+            // Only a luminaire that hangs level: on a wall or tilted, the parts' places in plan say nothing
+            if (s.Mapping.Mounting != MountingType.Ceiling || e.Axis.Z > -0.999) return;
+            Vec2? housing = null;
+            if (data.HousingWidthM > 0 && Math.Max(data.HousingLengthM, data.HousingWidthM) >= LightDirection.LongFrom * Math.Min(data.HousingLengthM, data.HousingWidthM))
+            {
+                bool lengthwise = data.HousingLengthM > data.HousingWidthM;
+                Vec3 along = lengthwise == (data.C0Orientation == C0PlaneOrientation.AlongLength) ? e.C0 : e.C90;
+                housing = new Vec2(along.X, along.Y) * Math.Max(data.HousingLengthM, data.HousingWidthM);
+            }
+            List<Vec2> places = LuminousFaces.Places(s.LuminousFaces, data.EqualParts, housing);
+            Vec3 At(Vec2 p) => s.Position + new Vec3(p.X, p.Y, 0);
+            e.Centre = At(new Vec2(places.Average(p => p.X), places.Average(p => p.Y)));
+            if (places.Count > 1) e.Places = places.Select(At).ToArray();
         }
 
         /// <summary>
@@ -331,7 +362,16 @@ namespace LightCalcs.Compute
         /// <summary>Illuminance at a point of a surface that faces <paramref name="normal"/> (unit vector), lx.</summary>
         internal static double Illuminance(Emitter m, Vec3 point, Vec3 normal, List<ComputeWall> walls, double partToDistance = PartToDistance)
         {
-            double distance = Vec3.Distance(m.Centre, point);
+            if (m.Places == null) return FromPlace(m, m.Centre, point, normal, walls, partToDistance);
+            double all = 0;
+            foreach (Vec3 place in m.Places) all += FromPlace(m, place, point, normal, walls, partToDistance);
+            return all / m.Places.Length;
+        }
+
+        /// <summary>The illuminance as if all of the luminaire's light came from the opening at <paramref name="place"/>.</summary>
+        static double FromPlace(Emitter m, Vec3 place, Vec3 point, Vec3 normal, List<ComputeWall> walls, double partToDistance)
+        {
+            double distance = Vec3.Distance(place, point);
             int na = Parts(m.AlongC0, distance, partToDistance), nb = Parts(m.AlongC90, distance, partToDistance);
             double sum = 0;
             int parts = 0;
@@ -343,7 +383,7 @@ namespace LightCalcs.Compute
                     double b = (j + 0.5) / nb - 0.5;
                     if (m.Round && a * a + b * b > 0.25) continue;
                     parts++;
-                    Vec3 p = m.Centre + m.C0 * (a * m.AlongC0) + m.C90 * (b * m.AlongC90);
+                    Vec3 p = place + m.C0 * (a * m.AlongC0) + m.C90 * (b * m.AlongC90);
                     Vec3 ray = point - p;
                     double height = -Vec3.Dot(ray, normal);                 // above the surface
                     if (height <= 0) continue;                              // light from behind does not reach it

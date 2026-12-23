@@ -183,6 +183,12 @@ namespace LightCalcs.Photometry
         public double LuminousLengthM { get; set; }
         public double LuminousHeightM { get; set; }
 
+        /// <summary>
+        /// How many equal light parts the light is of (<see cref="LightFileParts"/>); each has a luminous opening of the size given
+        /// here, and they lie side by side. 1 for one file and for parts that differ.
+        /// </summary>
+        public int EqualParts { get; set; } = 1;
+
         /// <summary>Outer size of the luminaire in metres, only to be shown; 0 = not given (IES files have none). Width 0 with a length = a diameter.</summary>
         public double HousingLengthM { get; set; }
         public double HousingWidthM { get; set; }

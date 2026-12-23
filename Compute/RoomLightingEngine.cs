@@ -323,7 +323,7 @@ namespace LightCalcs.Compute
         static double OnPatch(DirectIlluminanceEngine.Emitter m, RoomRadiosity.Patch p, List<ComputeWall> walls)
         {
             Vec3[] ring = p.Rings[0];
-            double near = Math.Max(0.02, Vec3.Distance(m.Centre, p.Centre) - 0.7 * p.SizeM);
+            double near = Math.Max(0.02, Enumerable.Range(0, m.PlaceCount).Min(k => Vec3.Distance(m.Place(k), p.Centre)) - 0.7 * p.SizeM);
             int n = (int)Math.Min(12, Math.Max(2, Math.Ceiling(p.SizeM / (0.25 * near))));
             double e = 0;
             if (p.Samples.Length < 4 || ring.Length != 4)

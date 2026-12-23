@@ -81,6 +81,7 @@ namespace LightCalcs.Domain
                 Position = LightPosition(instance, mapping),
                 FacingDirection = ResolveFacing(mapping.Mounting, instance.FacingDirection, mapping.TiltDeg, front),
                 RotationDeg = front,
+                LuminousFaces = LuminousFaces.Of(instance, mapping),
                 Mapping = mapping,
                 ElementId = instance.ElementId,
                 LinkId = instance.LinkId,

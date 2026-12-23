@@ -136,6 +136,7 @@ namespace LightCalcs.Report
             if (photometry?.Distribution == null || s.Mapping == null) return ring;
             DirectIlluminanceEngine.Emitter e = DirectIlluminanceEngine.BuildEmitter(s, photometry.Result.Data, photometry.Distribution, new List<ComputeWall>());
             if (!(e.AlongC0 > 0 && e.AlongC90 > 0)) return ring;
+            if (e.PlaceCount > 1) return AroundPlaces(e, s);
             int n = e.Round ? 24 : 4;
             for (int i = 0; i < n; i++)
             {
@@ -144,6 +145,28 @@ namespace LightCalcs.Report
                 ring.Add(new Vec2(p.X, p.Y));
             }
             return ring;
+        }
+
+        /// <summary>One outline around all light parts: the family's own surface, or the parts' places when it has none.</summary>
+        static List<Vec2> AroundPlaces(DirectIlluminanceEngine.Emitter e, ComputeSource s)
+        {
+            Vec2 at, a, b;
+            if (s.LuminousFaces?.Count > 0)
+            {
+                LuminousFace face = LuminousFaces.Around(s.LuminousFaces);
+                at = new Vec2(s.Position.X, s.Position.Y) + face.Offset;
+                a = face.Along * 0.5;
+                b = new Vec2(-a.Y, a.X) * (face.WidthM / face.Along.Length);
+            }
+            else
+            {
+                double Reach(Vec3 u, double size) => size / 2 + Enumerable.Range(0, e.PlaceCount).Max(k => Math.Abs(Vec3.Dot(e.Place(k) - e.Centre, u)));
+                Vec3 x = e.C0 * Reach(e.C0, e.AlongC0), y = e.C90 * Reach(e.C90, e.AlongC90);
+                at = new Vec2(e.Centre.X, e.Centre.Y);
+                a = new Vec2(x.X, x.Y);
+                b = new Vec2(y.X, y.Y);
+            }
+            return new List<Vec2> { at + a + b, at - a + b, at - a - b, at + a - b };
         }
 
         /// <summary>The outline from the luminaire's own light file for a plan; only its place when the file gives no size.</summary>

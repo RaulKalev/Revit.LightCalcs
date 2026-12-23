@@ -153,7 +153,7 @@ namespace LightCalcs.Revit
                     groupValue = groupParam.AsString() ?? groupParam.AsValueString() ?? "";
             }
 
-            (double? Across, double? Along) body = BodyInPlan(source, fi);
+            Body body = BodyInPlan(source, fi);
             var luminaire = new LuminaireInstance
             {
                 ElementId = RevitCompat.GetIdValue(fi.Id),
@@ -163,6 +163,7 @@ namespace LightCalcs.Revit
                 BodyBelowM = BodyBelowM(fi, position.Z),
                 BodyAcrossM = body.Across,
                 BodyAlongM = body.Along,
+                LuminousFaces = LuminousFacesOf(source, fi, body),
                 FacingDirection = facing,
                 LevelName = levelName,
                 LevelElevationM = levelElevM,
@@ -184,32 +185,71 @@ namespace LightCalcs.Revit
             return luminaire;
         }
 
-        private readonly Dictionary<string, (double? Across, double? Along)> _bodies = new Dictionary<string, (double?, double?)>();
+        /// <summary>The visible body of a luminaire: its size, and its luminous surfaces from the insertion point along the family's own directions.</summary>
+        private sealed class Body
+        {
+            public double? Across, Along;
+            public List<LuminousFace> Faces = new List<LuminousFace>();
+        }
+
+        private readonly Dictionary<string, Body> _bodies = new Dictionary<string, Body>();
+
+        /// <summary>The family's right-hand side in plan; null when it is not level.</summary>
+        private static XYZ RightOf(FamilyInstance fi) =>
+            Math.Abs(fi.HandOrientation.Z) > 0.5 ? null : new XYZ(fi.HandOrientation.X, fi.HandOrientation.Y, 0).Normalize();
+
+        /// <summary>The family's luminous surfaces as this instance has them, in the open model's directions; null when there are none.</summary>
+        private static List<LuminousFace> LuminousFacesOf(ModelSource source, FamilyInstance fi, Body body)
+        {
+            XYZ right = RightOf(fi);
+            if (body.Faces.Count == 0 || right == null) return null;
+            Vec3 x = UnitConversion.DirectionToVec3(source.ToHost.OfVector(right)), y = UnitConversion.DirectionToVec3(source.ToHost.OfVector(new XYZ(-right.Y, right.X, 0)));
+            Vec2 Turn(Vec2 p) => new Vec2(x.X, x.Y) * p.X + new Vec2(y.X, y.Y) * p.Y;
+            return body.Faces.Select(f => new LuminousFace { Offset = Turn(f.Offset), Along = Turn(f.Along), WidthM = f.WidthM }).ToList();
+        }
 
         /// <summary>
-        /// Size of the visible body and its nested parts along the family's right-hand side and along its front, metres. Measured
-        /// once per type; none when the right-hand side is not level or nothing is drawn.
+        /// Size of the visible body and its nested parts along the family's right-hand side and along its front, metres, and its
+        /// lowest faces, which are what gives light. Measured once per type; none when the right-hand side is not level or nothing is drawn.
         /// </summary>
-        private (double? Across, double? Along) BodyInPlan(ModelSource source, FamilyInstance fi)
+        private Body BodyInPlan(ModelSource source, FamilyInstance fi)
         {
-            string key = source.LinkUniqueId + "|" + fi.Symbol?.UniqueId;
-            if (_bodies.TryGetValue(key, out (double? Across, double? Along) known)) return known;
-            XYZ hand = fi.HandOrientation;
-            if (Math.Abs(hand.Z) > 0.5) return (null, null);
-            XYZ right = new XYZ(hand.X, hand.Y, 0).Normalize(), front = new XYZ(-right.Y, right.X, 0);
+            XYZ right = RightOf(fi);
+            if (right == null) return new Body();
+            // A flipped instance has its body the other way round
+            string key = $"{source.LinkUniqueId}|{fi.Symbol?.UniqueId}|{fi.Mirrored}|{fi.HandFlipped}|{fi.FacingFlipped}";
+            if (_bodies.TryGetValue(key, out Body known)) return known;
+            XYZ front = new XYZ(-right.Y, right.X, 0), at = ((LocationPoint)fi.Location).Point;
 
-            double x0 = double.PositiveInfinity, x1 = double.NegativeInfinity, y0 = double.PositiveInfinity, y1 = double.NegativeInfinity;
+            double x0 = double.PositiveInfinity, x1 = double.NegativeInfinity, y0 = double.PositiveInfinity, y1 = double.NegativeInfinity, lowest = double.PositiveInfinity;
+            var down = new List<DownwardFace>();
             var options = new Options { DetailLevel = ViewDetailLevel.Fine };
+            Vec2 InPlan(XYZ v) => new Vec2(UnitConversion.FtToM((v - at).DotProduct(right)), UnitConversion.FtToM((v - at).DotProduct(front)));
             foreach (Element e in WithParts(fi))
                 EachVertex(fi.Document, e.get_Geometry(options), Transform.Identity, v =>
                 {
                     double x = v.DotProduct(right), y = v.DotProduct(front);
+                    lowest = Math.Min(lowest, v.Z);
                     x0 = Math.Min(x0, x); x1 = Math.Max(x1, x);
                     y0 = Math.Min(y0, y); y1 = Math.Max(y1, y);
+                }, (face, turn) =>
+                {
+                    if (!(face is PlanarFace flat) || turn.OfVector(flat.FaceNormal).Normalize().Z > -0.999) return;
+                    // The outline is the loop around all others; the rest are holes
+                    List<List<Vec2>> loops = flat.GetEdgesAsCurveLoops()
+                        .Select(l => l.SelectMany(c => c.Tessellate()).Select(p => InPlan(turn.OfPoint(p))).ToList()).Where(l => l.Count > 2)
+                        .OrderByDescending(l => (l.Max(p => p.X) - l.Min(p => p.X)) * (l.Max(p => p.Y) - l.Min(p => p.Y))).ToList();
+                    if (loops.Count > 0)
+                        down.Add(new DownwardFace { HeightM = UnitConversion.FtToM(turn.OfPoint(flat.Origin).Z), Outline = loops[0], Holes = loops.Skip(1).ToList() });
                 });
-            (double? Across, double? Along) size = (null, null);
-            if (x1 > x0 && y1 > y0) size = (UnitConversion.FtToM(x1 - x0), UnitConversion.FtToM(y1 - y0));
-            return _bodies[key] = size;
+            var body = new Body();
+            if (x1 > x0 && y1 > y0)
+            {
+                body.Across = UnitConversion.FtToM(x1 - x0);
+                body.Along = UnitConversion.FtToM(y1 - y0);
+                body.Faces = LuminousFaces.Find(down, UnitConversion.FtToM(lowest));
+            }
+            return _bodies[key] = body;
         }
 
         /// <summary>The luminaire and the families nested in it.</summary>
@@ -242,8 +282,8 @@ namespace LightCalcs.Revit
             return double.IsInfinity(lowest) ? 0 : Math.Max(0, UnitConversion.FtToM(insertionFt - lowest));
         }
 
-        /// <summary>The corners of the visible geometry; the light source symbol is left out.</summary>
-        private static void EachVertex(Document doc, GeometryElement geometry, Transform at, Action<XYZ> visit)
+        /// <summary>The corners, and the faces when asked, of the visible geometry; the light source symbol is left out.</summary>
+        private static void EachVertex(Document doc, GeometryElement geometry, Transform at, Action<XYZ> visit, Action<Face, Transform> visitFace = null)
         {
             if (geometry == null) return;
             void Add(Mesh mesh)
@@ -255,12 +295,16 @@ namespace LightCalcs.Revit
             {
                 if (o is GeometryInstance nested)
                 {
-                    EachVertex(doc, nested.GetSymbolGeometry(), at.Multiply(nested.Transform), visit);
+                    EachVertex(doc, nested.GetSymbolGeometry(), at.Multiply(nested.Transform), visit, visitFace);
                     continue;
                 }
                 if (IsLightSource(doc, o)) continue;
                 if (o is Solid solid)
-                    foreach (Face face in solid.Faces) Add(face.Triangulate());
+                    foreach (Face face in solid.Faces)
+                    {
+                        Add(face.Triangulate());
+                        visitFace?.Invoke(face, at);
+                    }
                 else Add(o as Mesh);
             }
         }
