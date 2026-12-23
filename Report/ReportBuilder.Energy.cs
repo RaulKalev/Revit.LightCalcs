@@ -14,7 +14,7 @@ namespace LightCalcs.Report
         {
             List<AreaAnalysis> areas = all.Where(a => a.Energy != null).ToList();
             if (!o.IncludeEnergy || areas.Count == 0) return;
-            b.Heading(1, t.EnergyChapter, true);
+            b.Heading(1, t.EnergyChapter, true, stays: true);
             b.Add(new ParagraphBlock { Text = t.EnergyIntro });
 
             // ---- Rooms; those left out of the report are left out of the sums too ----

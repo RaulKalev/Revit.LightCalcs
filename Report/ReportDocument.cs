@@ -78,6 +78,9 @@ namespace LightCalcs.Report
         public string Text { get; set; } = "";
         public bool PageBreakBefore { get; set; }
 
+        /// <summary>With <see cref="PageBreakBefore"/>: stays on the page before when all of its section still fits there.</summary>
+        public bool StaysIfItFits { get; set; }
+
         /// <summary>Where the section belongs ("Storey 1 · Room 101"), printed small above the heading; empty = nothing.</summary>
         public string Overline { get; set; } = "";
 
@@ -238,6 +241,9 @@ namespace LightCalcs.Report
 
         /// <summary>Largest height as a share of the page's content height.</summary>
         public float MaxHeightFraction { get; set; } = 0.62f;
+
+        /// <summary>Facts printed to the right of a narrow plan, and under a wide one; null = none.</summary>
+        public KeyValueBlock Beside { get; set; }
     }
 
     /// <summary>A picture of rooms in three dimensions, drawn from the calculation when the page is painted.</summary>

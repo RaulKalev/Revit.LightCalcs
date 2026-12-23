@@ -256,6 +256,8 @@ namespace LightCalcs.Harness
                     PdfReportWriter.SavePagePng(painter, i, 110, png);
                     images.Add(Path.GetRelativePath(outDir, png));
                 }
+                var thin = Enumerable.Range(0, painter.PageCount - 1).Where(i => painter.FilledShare(i) < 0.15f).Select(i => i + 1).ToList();
+                ctx.Assert("rooms: no page is nearly empty", thin.Count == 0, "page " + string.Join(", ", thin));
             }
             string text = PdfText(pdf);
             if (text != null && area.IsSynthetic)
