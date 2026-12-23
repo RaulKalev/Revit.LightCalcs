@@ -72,9 +72,12 @@ namespace LightCalcs.UI.Language
 
         private static readonly Regex Place = new Regex(@"\{(\d+)\}", RegexOptions.CultureInvariant);
 
-        // The room types have their Estonian names with them
+        // The room types and the defaults of the energy have their Estonian names with them
         private static readonly Lazy<Dictionary<string, string>> RoomNames = new Lazy<Dictionary<string, string>>(() =>
-            Domain.RoomProfiles.All.SelectMany(r => new[] { (r.Name, r.NameEt), (r.Label, r.Text(true)) }).GroupBy(r => r.Item1).ToDictionary(g => g.Key, g => g.First().Item2));
+            Domain.RoomProfiles.All.SelectMany(r => new[] { (r.Name, r.NameEt), (r.Label, r.Text(true)) })
+                .Concat(Domain.EnergyDefaults.BuildingHours.Concat(Domain.EnergyDefaults.Absences).Select(d => (d.Name, d.NameEt)))
+                .Concat(((Domain.PresenceControl[])Enum.GetValues(typeof(Domain.PresenceControl))).Select(c =>
+                    (new Report.ReportText(Report.ReportLanguage.English).PresenceName(c), new Report.ReportText(Report.ReportLanguage.Estonian).PresenceName(c)))).GroupBy(r => r.Item1).ToDictionary(g => g.Key, g => g.First().Item2));
 
         // The most telling pattern first: "{0} luminaire{1} placed" before "{0} luminaire{1}"
         private static readonly Lazy<List<Pattern>> Patterns = new Lazy<List<Pattern>>(() =>

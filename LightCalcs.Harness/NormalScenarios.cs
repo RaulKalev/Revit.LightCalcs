@@ -80,6 +80,11 @@ namespace LightCalcs.Harness
                 {
                     RequiredAverageLx = 200,
                     LightScenes = { Scene("Meeting", 200, 1, 1, 1), Scene("Presentation", 60, 0.4, 0, 0.2), Scene("Cleaning", 150, 0.3, 0.3, 1) },
+                    Energy = new EnergyUse
+                    {
+                        BuildingKey = "office", DaylightHours = 2250, NightHours = 250, Presence = PresenceControl.ManualOnAutoOff, AbsenceKey = "office-meeting", Absence = 0.5,
+                        HasConstantLight = true, ControlStandbyW = 0.4, UsesDefaultBatteryCharging = true, TypePowers = { ["Harness element : Test : LC-TEST-C"] = 32 }
+                    },
                     TaskAreas = { new TaskArea { Name = "Table", HeightM = 0.75, Outline = { new Vec2(3, 1.9), new Vec2(6, 1.9), new Vec2(6, 3.1), new Vec2(3, 3.1) } } }
                 },
                 MaintenanceFactor = 0.8,
@@ -89,6 +94,8 @@ namespace LightCalcs.Harness
             };
             string[] keys = spec.Instances().Select(i => i.Key).ToArray();
             spec.Normal.LightGroups.Add(new LightGroup { Id = "table", Name = "Over the table", Luminaires = { keys[0], keys[1] } });
+            spec.Normal.LightScenes[1].TimeShare = 0.3;
+            spec.Normal.LightScenes[2].TimeShare = 0.05;
             spec.Normal.LightGroups.Add(new LightGroup { Id = "wall", Name = "At the screen", Luminaires = { keys[2], keys[3] } });
             return new Scenario
             {
@@ -105,6 +112,12 @@ namespace LightCalcs.Harness
                         ctx.Assert($"{s.Name}: the added-up light is that of a calculation with dimmed luminaires (±0.01 %)", lux < 1e-4 && ugr < 1e-4, $"{lux:0.0e0}, UGR {ugr:0.0e0}");
                     }
                     bool?[] reached = n.LightScenes.Select(s => SceneAssessment.Of(run.Output, n, s).Rooms.Single().Reached).ToArray();
+                    // By hand: 5 x 32 W over 40 m²; FC = (1 + 0.8) / 2 = 0.9, FO = 0.8 + 0.2 - 0.5 = 0.5, 2500 h; standby 5 x 0.4 W x 8760 h + 1 kWh/m²
+                    RoomEnergy energy = EnergyAssessment.Of(run.Input, run.Output, n).Rooms.Single();
+                    ctx.Assert("the year takes 180 kWh of light and 57.52 kWh of standby, LENI 5.94", Math.Abs(energy.LightingKWh - 180) < 1e-6 && Math.Abs(energy.StandbyKWh - 57.52) < 1e-6 &&
+                        Math.Abs(energy.Leni - 5.938) < 1e-6, $"{energy.LightingKWh:0.00} + {energy.StandbyKWh:0.00} kWh, LENI {energy.Leni:0.000}");
+                    // Presentation 30 %: 64 x 0.4 + 32 x 0.2 = 32 W; cleaning 5 %: 128 x 0.3 + 32 = 70.4 W; the rest 160 W: 117.12 W on average
+                    ctx.Assert("with the scenes' times the light takes 131.76 kWh", Math.Abs(energy.SceneLightingKWh.Value - 131.76) < 1e-6, $"{energy.SceneLightingKWh:0.00} kWh");
                     ctx.Assert("the table has enough light in the first two scenes and not in the third", reached.SequenceEqual(new bool?[] { true, true, false }),
                         string.Join(", ", n.LightScenes.Select(s => $"{s.Name} {SceneAssessment.Of(run.Output, n, s).Rooms.Single().JudgedLx:0.0} lx")));
                 }
@@ -177,7 +190,11 @@ namespace LightCalcs.Harness
                               "luminaire is in the first room and reaches the second mostly by reflection. The required values are made up for the test.",
                 RealEngine = true,
                 Mode = CalculationMode.Normal,
-                Normal = new NormalLighting { RequiredAverageLx = 80, HighestUgr = 25 },
+                Normal = new NormalLighting
+                {
+                    RequiredAverageLx = 80, HighestUgr = 25,
+                    Energy = new EnergyUse { DaylightHours = 1000, NightHours = 1000, UsesDefaultControlStandby = true, TypePowers = { ["Harness element : Test : LC-TEST-C"] = 32 } }
+                },
                 MaintenanceFactor = 1,
                 ReceiverHeightM = 0.8,
                 Luminaires = { Light(6, 1.5, 2.8) }

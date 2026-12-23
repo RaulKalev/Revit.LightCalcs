@@ -70,6 +70,9 @@ namespace LightCalcs.Report
         public List<TaskAreaAssessment> TaskAreas { get; set; } = new List<TaskAreaAssessment>();
         public bool HasTaskAreas(RoomStatistics r) => TaskAreas.Any(x => x.Result.RoomIndex == r.RoomIndex);
 
+        /// <summary>The yearly energy; null when the area has no energy settings (<see cref="NormalLighting.Energy"/>).</summary>
+        public EnergyAssessment Energy { get; set; }
+
         /// <summary>Whether the area is normal lighting (EN 12464-1), and the values its rooms have to reach.</summary>
         public bool IsNormal => En12464.Applies(Area?.Output);
         public NormalLighting Required => Area?.Required ?? Area?.Input?.Normal ?? new NormalLighting();
@@ -119,6 +122,7 @@ namespace LightCalcs.Report
                         : En12464.With(En12464.Assess(room, area.Output, a.Required, area.Status == AreaResultStatus.Outdated, t), criteria));
                 }
                 if (a.IsNormal) a.TaskAreas = En12464.TaskAreas(area.Output, a.Required, null, area.Status != AreaResultStatus.Outdated, t).Where(x => a.Rooms.Any(r => r.RoomIndex == x.Result.RoomIndex)).ToList();
+                if (a.IsNormal && !a.IsSynthetic && a.Required.Energy?.IsChanged == true) a.Energy = EnergyAssessment.Of(area.Input, area.Output, a.Required);
                 a.Zones = En1838.Assess(area.Output);
                 if (area.Status == AreaResultStatus.Outdated) a.Zones = En1838.WithoutVerdict(a.Zones);
                 list.Add(a);
@@ -163,6 +167,7 @@ namespace LightCalcs.Report
             if (o.IncludeCover) AddCover(b, req, t, areas, projectTitle, synthetic);
             if (o.IncludeContents) b.Add(new ContentsBlock());
             if (o.IncludeSummary) AddSummary(b, areas, o, t, o.IncludeContents && !o.IncludeCover);
+            AddEnergy(b, areas, o, t);
             foreach (AreaAnalysis a in areas)
             {
                 token.ThrowIfCancellationRequested();

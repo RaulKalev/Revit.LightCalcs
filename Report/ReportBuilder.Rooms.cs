@@ -50,6 +50,7 @@ namespace LightCalcs.Report
             }
             if (o.IncludeImages) AddImages(b, p, t);
             if (o.IncludeSummary) AddSummary(b, areas, o, t, false);
+            AddEnergy(b, areas, o, t);
 
             // The luminaires that stand in the report's rooms; those of rooms left out are not listed
             List<ComputeSource> all = SourcesOf(areas);
@@ -559,9 +560,15 @@ namespace LightCalcs.Report
             foreach (TaskAreaAssessment x in a.TaskAreas) shown.UnionWith(x.Results.Select(c => c.Name));      // in a table of their own
             foreach (CriterionResult c in ra.Results.Where(c => !shown.Contains(c.Name)))
                 Row(c.Name, "", c.Value, c.Target, c.Passed);
+            RoomEnergy energy = report.Options.IncludeEnergy ? a.Energy?.Of(r.RoomIndex) : null;
+            if (energy != null)
+            {
+                Row(t.LightingEnergy + Note(t.EnergyRoomNote, a.Energy.OccupancyFactor, a.Energy.DaylightFactor, a.Energy.ConstantLightFactor), "W", KWh(energy.TotalKWh) + " " + t.PerYear);
+                Row("", "LENI", Leni(energy.Leni) + " " + t.LeniUnit);
+            }
             if (power != null && r.AreaM2 > 0)
             {
-                if (report.Options.AnnualOperatingHours is double hours && a.IsNormal)
+                if (report.Options.AnnualOperatingHours is double hours && a.IsNormal && energy == null)
                     Row(t.Energy + Note(t.EnergyNote, hours), "", (power.Value * hours / 1000).ToString("0", Inv) + " " + t.PerYear);
                 Row(t.Space, t.PowerDensity, (power.Value / r.AreaM2).ToString("0.00", Inv) + " W/m²" +
                     (a.IsNormal && e?.Mean > 0 ? " = " + (power.Value / r.AreaM2 / e.Mean * 100).ToString("0.00", Inv) + " W/m²/100 lx" : ""));

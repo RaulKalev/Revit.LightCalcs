@@ -173,6 +173,7 @@ namespace LightCalcs.UI.ViewModels
             foreach (TaskArea t in _normal.TaskAreas) TaskAreas.Add(new TaskAreaViewModel(t));
             SelectedTaskArea = null;
             ShowSceneRows(null);
+            ShowEnergyFields();
             ShowNormal();
         }
 
@@ -278,6 +279,8 @@ namespace LightCalcs.UI.ViewModels
         public bool CanDrawZones => ShowZoneResults || (IsNormalLighting && TaskAreas.Count > 0);
 
         private CalculationJobOutput _roomStatisticsOf;
+        /// <summary>The input of the shown results of normal lighting; null when its file is gone.</summary>
+        private CalculationJobInput _resultInput;
         private List<RoomStatistics> _roomStatistics = new List<RoomStatistics>();
 
         /// <summary>Compares the rooms with the required values as they are entered now, unless an input changed since the run.</summary>
@@ -288,6 +291,7 @@ namespace LightCalcs.UI.ViewModels
             if (!En12464.Applies(_lastOutput))
             {
                 _roomStatisticsOf = null;
+                _resultInput = null;
                 if (_roomResults.Count > 0) RoomResults = new List<RoomResultRow>();
                 RoomResultsNote = "";
                 foreach (TaskAreaViewModel row in TaskAreas) row.Assessment = null;
@@ -295,7 +299,8 @@ namespace LightCalcs.UI.ViewModels
             }
             if (_roomStatisticsOf != _lastOutput)
             {
-                _roomStatistics = RoomStatisticsCalculator.Compute(JobSerializer.TryLoadInput(_lastOutput.JobId), _lastOutput);
+                _resultInput = JobSerializer.TryLoadInput(_lastOutput.JobId);
+                _roomStatistics = RoomStatisticsCalculator.Compute(_resultInput, _lastOutput);
                 _roomStatisticsOf = _lastOutput;
             }
             bool outdated = !current || !IsNormalLighting || _lastOutput.MaintenanceFactor != _maintenanceFactor ||

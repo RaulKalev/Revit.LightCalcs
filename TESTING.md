@@ -113,6 +113,8 @@ The same area is also written room by room (`rooms.pdf`, `rooms_pNN.png`, with a
 
 `LightSceneTests.cs` covers the luminaire groups and light scenes: a mixed scene against a calculation with dimmed luminaires, full light staying as it was with groups, what changed groups need, storing and the 3D scene. The harness scenario `normal_light_scenes` does the comparison in a meeting room and puts three scenes in the report.
 
+`EnergyTests.cs` covers the yearly energy: the formulas and factors against values worked out by hand, what must be missing for no result, scenes, storing and the report chapter. The harness scenario `normal_light_scenes` checks one room by hand.
+
 `TypeLightFileTests.cs` covers the light file on a family type: its path from the linked folder on, which file wins, what differs from the model, and that the shared parameters keep their GUIDs, names and kinds.
 
 `PhotometricFileTests.cs` covers the IES and EULUMDAT readers: files written from a known intensity function in every symmetry and read back at every angle, factors and units, damaged files, and the flux against closed forms. `LuminaireLibraryTests.cs` covers the linked folder: subfolders, files that cannot be used, identical copies, changed files, the search and the data sheet.

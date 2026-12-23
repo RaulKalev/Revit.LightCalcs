@@ -584,6 +584,13 @@
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeEnergy}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="{t:T 'Energy in a year and LENI of every room (EN 15193-1), for areas with settings on the Energy page'}">
+                                    <TextBlock Text="{t:T 'Lighting energy'}" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeValueCharts}"
                                     Style="{StaticResource Input.Check}">
                                     <TextBlock Text="{t:T 'Value charts (numbers on the grid, per room)'}" TextWrapping="Wrap" />
@@ -630,7 +637,7 @@
                                             <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Operating hours'}" />
                                             <TextBlock
                                                 Style="{StaticResource Type.RowHint}"
-                                                Text="{t:T 'For the energy use of each room, all luminaires at full power. Empty = not given'}"
+                                                Text="{t:T 'A simple estimate for rooms without settings on the Energy page, all luminaires at full power. Empty = not given'}"
                                                 TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DockPanel>

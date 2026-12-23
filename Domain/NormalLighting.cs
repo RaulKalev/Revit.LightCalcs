@@ -49,6 +49,9 @@ namespace LightCalcs.Domain
         public List<LightGroup> LightGroups { get; set; } = new List<LightGroup>();
         public List<LightScene> LightScenes { get; set; } = new List<LightScene>();
 
+        /// <summary>Hours, controls and standby for the yearly energy; they change no lighting result.</summary>
+        public EnergyUse Energy { get; set; } = new EnergyUse();
+
         /// <summary>What the rooms are used for, as the user words it ("Office: writing, reading"): printed with the required values.</summary>
         public string UtilisationProfile { get; set; } = "";
 
@@ -69,7 +72,7 @@ namespace LightCalcs.Domain
             get
             {
                 var fresh = new NormalLighting();
-                return HasRequirements || TaskAreas.Count > 0 || LightGroups.Count > 0 || LightScenes.Count > 0 || !string.IsNullOrEmpty(UtilisationProfile) || CeilingHeightM != null || EyeHeightM != fresh.EyeHeightM ||
+                return HasRequirements || TaskAreas.Count > 0 || LightGroups.Count > 0 || LightScenes.Count > 0 || Energy?.IsChanged == true || !string.IsNullOrEmpty(UtilisationProfile) || CeilingHeightM != null || EyeHeightM != fresh.EyeHeightM ||
                        CeilingReflectance != fresh.CeilingReflectance || WallReflectance != fresh.WallReflectance || FloorReflectance != fresh.FloorReflectance;
             }
         }
@@ -80,6 +83,7 @@ namespace LightCalcs.Domain
             c.TaskAreas = (TaskAreas ?? new List<TaskArea>()).Select(a => a.Clone()).ToList();
             c.LightGroups = (LightGroups ?? new List<LightGroup>()).Select(g => g.Clone()).ToList();
             c.LightScenes = (LightScenes ?? new List<LightScene>()).Select(s => s.Clone()).ToList();
+            c.Energy = (Energy ?? new EnergyUse()).Clone();
             return c;
         }
 
@@ -102,6 +106,8 @@ namespace LightCalcs.Domain
             TaskAreas = (TaskAreas ?? new List<TaskArea>()).Where(a => a != null).ToList();
             foreach (TaskArea a in TaskAreas) a.Normalise();
             Domain.LightScenes.Normalise(this);
+            Energy = Energy ?? new EnergyUse();
+            Energy.Normalise();
         }
 
         /// <summary>
