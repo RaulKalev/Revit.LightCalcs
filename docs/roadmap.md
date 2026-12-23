@@ -177,7 +177,9 @@ The Energy page of normal lighting gives the kWh a year and LENI of each room af
 - Light scenes: the standard has no rule for them. With a share of the time typed per scene, a second value beside the standard's takes the power in proportion to the light. Real drivers use a little more at low levels.
 - Not there: the daylight factor FD (the user can type one; calculating it goes with the daylight step), monthly or hourly steps, a building's total over several areas, the automation.
 
-## Outdoor areas, EN 12464-2 (done, not tried in Revit yet)
+## Outdoor areas, EN 12464-2 (done, tried in Revit 2026)
+
+The outline selected from detail lines is only the edge of the area: it is a wall or a fence when its line style gets a height, or when the walls were read from the model (`JobInputBuilder.IsAreaOutline`). Found in the Revit trial, where the outline kept out the light of a lamp post beside the area.
 
 An area can hold the lighting of an outdoor work place or car park: Outdoor in the switch on the Grid and Run pages. `Compute/ExteriorLightingEngine.cs` gives the horizontal illuminance from direct light, the glare rating RG at every grid point in eight directions and the share of the light that goes upwards (RUL). `Report/En12464Part2.cs` compares them with the values the user picked or typed.
 
