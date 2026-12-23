@@ -48,7 +48,11 @@ namespace LightCalcs.UI
     public partial class SettingsWindow
     {
         internal ComboBox LanguageCombo = null, ThemeCombo = null;
-        internal TextBlock LanguageHint = null, ShortcutHint = null;
+        internal TextBlock LanguageHint = null, ShortcutHint = null, PageTitleText = null;
+        internal RadioButton NavGeneral = null, NavKeys = null, NavSceneKeys = null, NavCard = null;
+        internal ScrollViewer GeneralPage = null, KeysPage = null, SceneKeysPage = null, CardPage = null;
+        internal Border SidebarBorder = null;
+        internal Grid RootGrid = null, ContentGrid = null;
         internal Button ResetAllButton = null;
         internal StackPanel WindowRows = null, SceneRows = null;
         public void InitializeComponent() { }
