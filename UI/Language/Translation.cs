@@ -5,7 +5,10 @@ using System.Windows.Markup;
 
 namespace LightCalcs.UI.Language
 {
-    /// <summary>A text of the XAML in the window's language: <c>Text="{t:T 'Read rooms'}"</c>. Read when the window is made.</summary>
+    /// <summary>
+    /// A text of the XAML in the window's language: <c>Text="{t:T 'Read rooms'}"</c>. Read when the window is made. The markup
+    /// compiler takes no ' inside the quotation marks, so the XAML has ’ there.
+    /// </summary>
     [MarkupExtensionReturnType(typeof(string))]
     public class TExtension : MarkupExtension
     {
@@ -15,7 +18,7 @@ namespace LightCalcs.UI.Language
         [ConstructorArgument("text")]
         public string Text { get; set; }
 
-        public override object ProvideValue(IServiceProvider serviceProvider) => UiText.T(Text);
+        public override object ProvideValue(IServiceProvider serviceProvider) => UiText.T(Text?.Replace('’', '\''));
     }
 
     /// <summary>

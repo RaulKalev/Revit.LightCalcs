@@ -323,15 +323,13 @@
                                             Margin="0,0,4,0"
                                             Click="BrowseLogo_Click"
                                             Style="{StaticResource Button.Plain}"
-                                            ToolTip="{t:T 'PNG or JPEG drawn on the cover'}">
-                                            Choose…
-                                        </Button>
+                                            ToolTip="{t:T 'PNG or JPEG drawn on the cover'}"
+                                            Content="{t:T 'Choose…'}" />
                                         <Button
                                             Click="ClearLogo_Click"
                                             Style="{StaticResource Button.Plain}"
-                                            Visibility="{Binding LogoPath, Converter={StaticResource NotEmptyToVis}}">
-                                            Remove
-                                        </Button>
+                                            Visibility="{Binding LogoPath, Converter={StaticResource NotEmptyToVis}}"
+                                            Content="{t:T 'Remove'}" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Logo'}" />
@@ -351,15 +349,13 @@
                                             Margin="0,0,4,0"
                                             Click="BrowseCover_Click"
                                             Style="{StaticResource Button.Plain}"
-                                            ToolTip="{t:T 'PNG or JPEG drawn large on the cover, for example a rendering'}">
-                                            Choose…
-                                        </Button>
+                                            ToolTip="{t:T 'PNG or JPEG drawn large on the cover, for example a rendering'}"
+                                            Content="{t:T 'Choose…'}" />
                                         <Button
                                             Click="ClearCover_Click"
                                             Style="{StaticResource Button.Plain}"
-                                            Visibility="{Binding CoverImagePath, Converter={StaticResource NotEmptyToVis}}">
-                                            Remove
-                                        </Button>
+                                            Visibility="{Binding CoverImagePath, Converter={StaticResource NotEmptyToVis}}"
+                                            Content="{t:T 'Remove'}" />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Cover picture'}" />
@@ -376,9 +372,8 @@
                                             VerticalAlignment="Center"
                                             Click="AddPictures_Click"
                                             DockPanel.Dock="Right"
-                                            Style="{StaticResource Button.Plain}">
-                                            Add…
-                                        </Button>
+                                            Style="{StaticResource Button.Plain}"
+                                            Content="{t:T 'Add…'}" />
                                         <StackPanel Style="{StaticResource SettingText}">
                                             <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Pictures'}" />
                                             <TextBlock
@@ -396,9 +391,8 @@
                                                         VerticalAlignment="Bottom"
                                                         Click="RemovePicture_Click"
                                                         DockPanel.Dock="Right"
-                                                        Style="{StaticResource Button.Plain}">
-                                                        Remove
-                                                    </Button>
+                                                        Style="{StaticResource Button.Plain}"
+                                                        Content="{t:T 'Remove'}" />
                                                     <StackPanel>
                                                         <TextBlock
                                                             Style="{StaticResource Type.Caption}"
@@ -725,7 +719,7 @@
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Minimum at the points'}" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Lowest value allowed at the points of a room (the project&apos;s target)'}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Lowest value allowed at the points of a room (the project’s target)'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -748,7 +742,7 @@
                                         Style="{StaticResource Input.Check}">
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Room average'}" />
-                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Lowest room average allowed (the project&apos;s target)'}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Lowest room average allowed (the project’s target)'}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </CheckBox>
                                 </DockPanel>
@@ -924,9 +918,8 @@
                     Margin="0,0,8,0"
                     Click="Close_Click"
                     IsCancel="True"
-                    Style="{StaticResource Button.Secondary}">
-                    Close
-                </Button>
+                    Style="{StaticResource Button.Secondary}"
+                    Content="{t:T 'Close'}" />
                 <Button
                     Click="SavePdf_Click"
                     IsEnabled="{Binding CanExport}"
@@ -951,9 +944,8 @@
                 VerticalAlignment="Center"
                 Click="OpenPdf_Click"
                 Style="{StaticResource Button.Plain}"
-                Visibility="Collapsed">
-                Open
-            </Button>
+                Visibility="Collapsed"
+                Content="{t:T 'Open'}" />
             <TextBlock
                 x:Name="ExportStatus"
                 Margin="12,0,0,0"

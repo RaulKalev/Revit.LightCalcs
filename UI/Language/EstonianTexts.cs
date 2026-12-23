@@ -411,6 +411,8 @@ namespace LightCalcs.UI.Language
             ["{0} pass"] = "{0} vastab",
             ["{0} fail"] = "{0} ei vasta",
             ["{0} not assessed"] = "{0} hindamata",
+            ["emergency lighting"] = "hädavalgustus",
+            ["normal lighting"] = "tavavalgustus",
 
             // Grid page
             ["What is calculated, where the points are placed, and how results are shown."] = "Mida arvutatakse, kus on arvutuspunktid ja kuidas tulemusi näidatakse.",
@@ -878,7 +880,6 @@ namespace LightCalcs.UI.Language
             ["Pan: left-drag  ·  Zoom: scroll wheel"] = "Nihuta: lohista vasaku nupuga  ·  Suumi: kerimisratas",
             ["3D view"] = "3D-vaade",
             ["Overview"] = "Üldvaade",
-            ["Overview: all rooms from above, at an angle"] = "Üldvaade: kõik ruumid ülalt, nurga all",
             ["From above"] = "Ülalt",
             ["Straight from above"] = "Otse ülalt",
             ["Inside a room"] = "Ruumi sees",
@@ -1264,6 +1265,11 @@ namespace LightCalcs.UI.Language
             ["horizontal angles"] = "horisontaalnurgad",
             ["candela values"] = "kandelaväärtused",
             ["candela value"] = "kandelaväärtus",
+            ["They work after a click in the 3D view. ZF, ZE, ZA and the mouse always work as in Revit."] = "Need töötavad pärast klõpsu 3D-vaates. ZF, ZE, ZA ja hiir toimivad alati nagu Revitis.",
+            ["Z begins Revit's own ZF, ZE and ZA, which show the whole area. Choose another key."] = "Z alustab Reviti enda klahve ZF, ZE ja ZA, mis näitavad kogu ala. Vali teine klahv.",
+            ["Overview: all rooms from above, at an angle (ZF, or double-click with the wheel). The mouse works as in Revit: wheel to zoom, wheel held down to move, with Shift to turn about the last clicked point"] = "Ülevaade: kõik ruumid ülevalt, viltu vaadatuna (ZF või topeltklõps rulliga). Hiir töötab nagu Revitis: rulliga saab suumida, rulli all hoides nihutada ja koos Shiftiga pöörata viimati klõpsatud punkti ümber",
+            ["Automatic"] = "Automaatne",
+            ["All"] = "Kõik",
         };
     }
 }

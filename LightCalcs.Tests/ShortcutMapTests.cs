@@ -42,6 +42,7 @@ namespace LightCalcs.Tests
         [InlineData("Save", "Ctrl+Alt+S")]      // AltGr
         [InlineData("Save", "Alt+F4")]
         [InlineData("SceneLeft", "Ctrl+S")]
+        [InlineData("SceneLeft", "Z")]          // Revit's ZF
         public void RefusesKeysThatWouldNotWork(string action, string keys)
         {
             var map = new ShortcutMap();

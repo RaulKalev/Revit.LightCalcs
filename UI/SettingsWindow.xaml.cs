@@ -112,6 +112,7 @@ namespace LightCalcs.UI
             ShowKeys(null);
             _asking = row;
             row.Keys.Content = UiText.T("Press the keys…");
+            ShortcutHint.SetResourceReference(TextBlock.ForegroundProperty, "Accent.Text");
             ShortcutHint.Text = UiText.T("Press the new keys. Backspace leaves the action without keys, Esc keeps the old ones.");
         }
 
@@ -128,7 +129,7 @@ namespace LightCalcs.UI
                 row.Restore.Visibility = _shortcuts.IsChanged(row.Action.Id) ? Visibility.Visible : Visibility.Hidden;
             }
             ResetAllButton.Visibility = _shortcuts.Stored != null ? Visibility.Visible : Visibility.Hidden;
-            ShortcutHint.Text = UiText.T(problem ?? "Click the keys of an action to change them.");
+            ShortcutHint.Text = UiText.T(problem ?? "Changes are saved at once, for this Windows user.");
             ShortcutHint.SetResourceReference(TextBlock.ForegroundProperty, problem != null ? "Status.Error" : "Text.Tertiary");
         }
 

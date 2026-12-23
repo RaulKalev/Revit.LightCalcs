@@ -38,34 +38,56 @@ namespace LightCalcs.Visualization
 
         // ------------------------------------------------------------------ moving
 
-        /// <summary>Turns the view: about its centre from outside, about the observer inside a room.</summary>
-        public void Turn(double yawDeg, double pitchDeg)
+        /// <summary>The point in the middle of the picture that the view turns about when no other is chosen.</summary>
+        public Vec3 Target => Eye + Forward * OrbitM;
+
+        /// <summary>
+        /// Turns the view: from outside about a point (null = <see cref="Target"/>), which keeps its place in the picture; inside a room
+        /// about the observer. The picture stays upright.
+        /// </summary>
+        public void Turn(double yawDeg, double pitchDeg, Vec3? about = null)
         {
-            Vec3 centre = Eye + Forward * OrbitM;
+            Vec3 centre = IsInside ? Eye : about ?? Target, d = centre - Eye;
+            double right = Vec3.Dot(d, Right), up = Vec3.Dot(d, Up), ahead = Vec3.Dot(d, Forward);
+            double steepest = IsInside ? 85 : 89;
             YawDeg = (YawDeg + yawDeg) % 360;
-            PitchDeg = IsInside ? Math.Max(-85, Math.Min(85, PitchDeg + pitchDeg)) : Math.Max(-89, Math.Min(-3, PitchDeg + pitchDeg));
-            Eye = centre - Forward * OrbitM;
+            PitchDeg = Math.Max(-steepest, Math.Min(steepest, PitchDeg + pitchDeg));
+            Eye = centre - Right * right - Up * up - Forward * ahead;
         }
 
-        /// <summary>Moves sideways and up, in shares of the picture's height.</summary>
-        public void Pan(double right, double up)
+        /// <summary>
+        /// Moves sideways and up, in shares of the picture's height. What is <paramref name="depth"/> metres ahead moves exactly so much in the
+        /// picture: what the hand took hold of stays under it.
+        /// </summary>
+        public void Pan(double right, double up, double depth = 0)
         {
-            double size = 2 * Math.Tan(FieldOfViewDeg * Math.PI / 360) * (IsInside ? 2 : OrbitM);
+            double size = 2 * Math.Tan(FieldOfViewDeg * Math.PI / 360) * (depth > 0 ? depth : IsInside ? 2 : OrbitM);
             Eye += Right * (right * size) + (IsInside ? Vec3.UnitZ : Up) * (up * size);
         }
 
-        /// <summary>Goes closer (<paramref name="factor"/> below 1) or further away; inside a room, walks ahead or back.</summary>
-        public void Zoom(double factor)
+        /// <summary>
+        /// Goes closer (<paramref name="factor"/> below 1) to a point or further from it (null = the middle of the picture); the point keeps its
+        /// place in the picture. Inside a room, walks on the level towards it or back.
+        /// </summary>
+        public void Zoom(double factor, Vec3? to = null)
         {
             if (IsInside)
             {
-                Vec3 f = Forward;
+                Vec3 f = to is Vec3 there ? there - Eye : Forward;
                 Eye += new Vec3(f.X, f.Y, 0).Normalized() * (Math.Log(1 / factor) * 2);
                 return;
             }
+            Vec3 at = to ?? Target;
             double orbit = Math.Max(0.3, Math.Min(2000, OrbitM * factor));
-            Eye += Forward * (OrbitM - orbit);
+            Eye = at + (Eye - at) * (orbit / OrbitM);
             OrbitM = orbit;
+        }
+
+        /// <summary>The direction through a place in a picture of this size; its share along <see cref="Forward"/> is 1.</summary>
+        public Vec3 Ray(double x, double y, double width, double height)
+        {
+            double scale = 2 * Math.Tan(FieldOfViewDeg * Math.PI / 360) / Math.Max(1, height);
+            return Forward + Right * ((x - width * 0.5) * scale) + Up * ((height * 0.5 - y) * scale);
         }
 
         // ------------------------------------------------------------------ ready views

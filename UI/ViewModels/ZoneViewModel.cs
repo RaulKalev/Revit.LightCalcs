@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using LightCalcs.Domain;
 using LightCalcs.Report;
+using LightCalcs.UI.Language;
 
 namespace LightCalcs.UI.ViewModels
 {
@@ -31,8 +32,8 @@ namespace LightCalcs.UI.ViewModels
 
         public bool IsEquipment => _zone.Kind == ZoneKind.Equipment;
 
-        public string KindName => IsRoute ? "Route" : _zone.Kind == ZoneKind.OpenArea ? "Open area"
-            : _zone.Kind == ZoneKind.Place ? "Place" : IsEquipment ? "Equipment" : "Other";
+        public string KindName => UiText.T(IsRoute ? "Route" : _zone.Kind == ZoneKind.OpenArea ? "Open area"
+            : _zone.Kind == ZoneKind.Place ? "Place" : IsEquipment ? "Equipment" : "Other");
 
         /// <summary>Height of equipment above the floor in metres; null (an empty cell) for the others and until it is entered.</summary>
         public double? EquipmentHeight
@@ -130,7 +131,7 @@ namespace LightCalcs.UI.ViewModels
                     "Lowest {0} lx (at least {1:0.0}, cl. {2}), max : min {3}{7} (at most {4:0} : 1, cl. {5}){6}",
                     En1838.Lux(_assessment.Minimum.Value), _assessment.Minimum.Limit, _assessment.Minimum.Clause,
                     En1838.Ratio(_assessment.MaxToMin.Value), _assessment.MaxToMin.Limit, _assessment.MaxToMin.Clause, line,
-                    line.Length > 0 ? " on the centre line" : "") + second + glare;
+                    line.Length > 0 ? " " + UiText.T("on the centre line") : "") + second + glare;
             }
         }
 

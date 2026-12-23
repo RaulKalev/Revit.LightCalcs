@@ -152,6 +152,12 @@ for xaml, cs in VIEWS:
         if not re.search(r'void\s+' + m.group(1) + r'\s*\(', code):
             problems.append(f'{name}: event handler {m.group(1)} is missing from {rel(cs)}')
 
+    # Names in a template are its own; the others become fields of the class
+    outside = re.sub(r'<(ControlTemplate|DataTemplate|ItemsPanelTemplate)\b.*?</\1>', '', text, flags=re.S)
+    names = re.findall(r'x:Name="(\w+)"', outside)
+    for n in sorted({n for n in names if names.count(n) > 1}):
+        problems.append(f'{name}: x:Name {n} is given twice')
+
     for n in set(re.findall(r'x:Name="(\w+)"', text)):
         if re.search(r'\b' + n + r'\b', code) and not re.search(r'\b' + n + r'\b', stubs):
             problems.append(f'{name}: x:Name {n} is used by code-behind but not declared in {rel(STUBS)}')

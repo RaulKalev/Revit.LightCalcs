@@ -23,7 +23,7 @@ TABLE = os.path.join(ROOT, 'UI', 'Language', 'EstonianTexts.cs')
 SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', '×', '3D', 'A4', 'A3', 'English', 'Eesti', 'cd/m²', 'lm', 'Segoe UI', 'Arial', 'E lx', 'Eesti keel'}
 
 # Code whose texts reach the window
-SOURCES = ['UI/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs', 'Domain/RunPreflight.cs', 'Domain/WallLineGroup.cs', 'Domain/IfcWallBuilder.cs',
+SOURCES = ['UI/*.cs', 'UI/Shortcuts/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs', 'Domain/RunPreflight.cs', 'Domain/WallLineGroup.cs', 'Domain/IfcWallBuilder.cs',
            'Domain/QuantityRegistry.cs', 'Compute/DirectIlluminanceEngine.cs', 'Compute/RoomLightingEngine.cs', 'Compute/LayoutSearch.cs',
            'Compute/SurfaceSceneBuilder.cs', 'Compute/UnavailableEngine.cs', 'Photometry/*.cs', 'Rendering/CyclesRunner.cs', 'Rendering/PhotoPicture.cs',
            'Rendering/PhotoRenderer.cs', 'Revit/LuminairePlacer.cs', 'Revit/ProjectModelStorage.cs', 'Revit/LuminaireRotationStorage.cs',
@@ -50,11 +50,12 @@ DEVELOPER = {
     '{0} cm', '{0} m²', '{0}, {1} m²', '{0} m² · {1} {2}', ' · {0} m²', '{0} luminaire{1}{2}',
     ' centre line', 'Zone {0}{1}',
 }
-DEVELOPER_TEXT = re.compile(r'/select,|static const float|\ncbuffer|--background|Progress\\s|\[LightCalcs\]|\'\{0\}\' \{1\} m², \{2\} pts')
+DEVELOPER_TEXT = re.compile(r'(Ctrl|Alt|Shift)\+|(Page|Scene)[A-Z]\w+$|(Left|Right|Up|Down|Home|End|Insert|Delete|Space| arrow)$|/select,|static const float|\ncbuffer|--background|Progress\\s|\[LightCalcs\]|\'\{0\}\' \{1\} m², \{2\} pts')
 
 ATTRIBUTE = re.compile(r'(?<![\w.:])(Text|Content|Header|ToolTip|Title|Tag|AutomationProperties\.Name|AutomationProperties\.HelpText)="([^"{][^"]*)"')
 SETTER = re.compile(r'(Property="(?:Text|ToolTip|Content|Header|AutomationProperties\.Name)"\s+Value)="([^"{][^"]*)"')
-WRAPPED = re.compile(r"\{t:T '((?:[^'\\]|\\.)*)'\}")
+WRAPPED = re.compile(r"\{t:T '((?:(?!&apos;)[^'\\])*)'\}")   # no ' inside: the markup compiler refuses it, so ’ stands for it
+ELEMENT_TEXT = re.compile(r'<(TextBlock|Run|Label|Button|ToggleButton|RadioButton|CheckBox|ComboBoxItem|GroupBox)((?:\s[^<>]*)?)>([^<>]*[^\W\d_]{2}[^<>]*)</\1>')
 
 
 # ---------------------------------------------------------------- texts of C# code
@@ -191,8 +192,16 @@ def wrap(text):
     def put(m):
         if not needs_translation(html.unescape(m.group(2))) or re.fullmatch(r'[a-z]{2}', m.group(2)):   # a language's code
             return m.group(0)
-        return m.group(1) + "=\"{t:T '" + m.group(2).replace('\\', '\\\\').replace("'", "\\'") + "'}\""
-    return SETTER.sub(put, ATTRIBUTE.sub(put, text))
+        return m.group(1) + "=\"{t:T '" + m.group(2).replace('&apos;', "'").replace("'", '’') + "'}\""
+
+    def lift(m):
+        element, attributes, inner = m.groups()
+        name = 'Text' if element.endswith('TextBlock') else 'Content'
+        if not re.search(r'\n', attributes):
+            return f"<{element}{attributes} {name}=\"{' '.join(inner.split())}\" />"
+        indent = re.search(r'\n( *)[^\n]*$', attributes).group(1)
+        return f"<{element}{attributes}\n{indent}{name}=\"{' '.join(inner.split())}\" />"
+    return SETTER.sub(put, ATTRIBUTE.sub(put, ELEMENT_TEXT.sub(lift, text)))
 
 
 def main():
@@ -226,8 +235,12 @@ def main():
             for m in pattern.finditer(text):
                 if needs_translation(html.unescape(m.group(2))) and not re.fullmatch(r'[a-z]{2}', m.group(2)):
                     problems.append(f"{name}:{text.count(chr(10), 0, m.start()) + 1}: \"{m.group(2)}\" is not in {{t:T '…'}} (scripts/textcheck.py --wrap does it)")
+        for m in ELEMENT_TEXT.finditer(re.sub(r'<!--.*?-->', lambda c: re.sub(r'[^\n]', ' ', c.group(0)), text, flags=re.S)):
+            problems.append(f'{name}:{text.count(chr(10), 0, m.start(3)) + 1}: "{m.group(3).strip()}" is the text of an element: give it as an attribute, in {{t:T}}')
+        if len(re.findall(r"\{t:T ", text)) != len(WRAPPED.findall(text)):
+            problems.append(f"{name}: a {{t:T '…'}} has a ' or \\ in its text; write ’ for '")
         for m in WRAPPED.finditer(text):
-            t = html.unescape(re.sub(r'\\(.)', r'\1', m.group(1)))
+            t = html.unescape(m.group(1)).replace('’', "'")
             if t not in table and t not in SAME:
                 problems.append(f'{name}:{text.count(chr(10), 0, m.start()) + 1}: no Estonian for "{t}"')
 

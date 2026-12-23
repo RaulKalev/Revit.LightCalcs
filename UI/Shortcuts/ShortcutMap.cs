@@ -110,7 +110,7 @@ namespace LightCalcs.UI.Shortcuts
             // AltGr is Ctrl+Alt, and types @ and € on an Estonian keyboard
             if (ctrl && alt) return "Ctrl and Alt together type special characters. Choose other keys.";
             if (Reserved.Contains(keys)) return "Windows or the text fields use these keys. Choose others.";
-            if (action.InScene) return null;
+            if (action.InScene) return keys == "Z" ? "Z begins Revit's own ZF, ZE and ZA, which show the whole area. Choose another key." : null;
             string key = KeyOf(keys);
             bool function = key.Length > 1 && key[0] == 'F' && key.Skip(1).All(char.IsDigit);
             if (function) return null;

@@ -93,7 +93,9 @@ namespace LightCalcs.UI.ViewModels
 
         public ReportAreaData Data { get; private set; }
         public string Id => Data.AreaId;
-        public string Name => Data.Label(UiText.ReportWords);
+        /// <summary>The area and its lighting in the window's words (the report has its own).</summary>
+        public string Name => Data.Lighting is CalculationMode mode
+            ? Data.AreaName + " – " + UiText.T(mode == CalculationMode.Normal ? "normal lighting" : "emergency lighting") : Data.AreaName;
         public bool HasResults => Data.HasResults;
         public bool IsOutdated => Data.HasResults && Data.Status == AreaResultStatus.Outdated;
         public bool IsCurrent => Data.HasResults && Data.Status == AreaResultStatus.Current;

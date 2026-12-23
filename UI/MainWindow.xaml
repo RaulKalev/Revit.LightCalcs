@@ -202,9 +202,8 @@
                     x:Name="SettingsButton"
                     Height="32"
                     Margin="8,0,8,12"
-                    Padding="10,0"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left"
+                    Padding="12,0"
+                    HorizontalAlignment="Left"
                     AutomationProperties.Name="{t:T 'Settings'}"
                     Click="Settings_Click"
                     DockPanel.Dock="Bottom"
@@ -626,9 +625,8 @@
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain}"
                                             ToolTip="{t:T 'Go back to the .ifc file next to the linked model'}"
-                                            Visibility="{Binding IfcFileOverride, Converter={StaticResource NotEmptyToVis}}">
-                                            Automatic
-                                        </Button>
+                                            Visibility="{Binding IfcFileOverride, Converter={StaticResource NotEmptyToVis}}"
+                                            Content="{t:T 'Automatic'}" />
                                         <Button
                                             Height="28"
                                             Margin="8,0,0,0"
@@ -663,9 +661,8 @@
                                         Click="ClearWalls_Click"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Button.Plain.Destructive}"
-                                        ToolTip="{t:T 'Remove the current wall selection so you can pick new lines'}">
-                                        Clear
-                                    </Button>
+                                        ToolTip="{t:T 'Remove the current wall selection so you can pick new lines'}"
+                                        Content="{t:T 'Clear'}" />
                                     <WrapPanel>
                                         <Button
                                             Margin="0,0,8,8"
@@ -722,9 +719,8 @@
                                             Click="UseAllRooms_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain}"
-                                            ToolTip="{t:T 'Tick every room in the list, or untick them when all are ticked'}">
-                                            All
-                                        </Button>
+                                            ToolTip="{t:T 'Tick every room in the list, or untick them when all are ticked'}"
+                                            Content="{t:T 'All'}" />
                                         <TextBlock
                                             Margin="12,0,0,0"
                                             VerticalAlignment="Center"
@@ -741,7 +737,7 @@
                                             AutomationProperties.Name="{t:T 'Find a room by number or name'}"
                                             Style="{StaticResource Input.Text}"
                                             Text="{Binding RoomFilter, UpdateSourceTrigger=PropertyChanged}"
-                                            ToolTip="{t:T 'Part of the room\'s number or name'}" />
+                                            ToolTip="{t:T 'Part of the room’s number or name'}" />
                                     </DockPanel>
                                     <ListBox
                                         MaxHeight="240"
@@ -867,9 +863,8 @@
                                         Click="LoadAreasFromModel_Click"
                                         IsEnabled="{Binding CanEditAreas}"
                                         Style="{StaticResource Button.Plain}"
-                                        ToolTip="{t:T 'Replace this project\'s areas with the ones stored in the model (Undo brings these back)'}">
-                                        Load from model
-                                    </Button>
+                                        ToolTip="{t:T 'Replace this project’s areas with the ones stored in the model (Undo brings these back)'}"
+                                        Content="{t:T 'Load from model'}" />
                                     <Button
                                         Click="StoreAreasInModel_Click"
                                         Style="{StaticResource Button.Secondary}"
@@ -912,9 +907,8 @@
                             Click="ClearPickedLuminaires_Click"
                             DockPanel.Dock="Right"
                             Style="{StaticResource Button.Plain.Destructive}"
-                            ToolTip="{t:T 'Remove all luminaires from the list (you can undo this)'}">
-                            Clear
-                        </Button>
+                            ToolTip="{t:T 'Remove all luminaires from the list (you can undo this)'}"
+                            Content="{t:T 'Clear'}" />
                         <WrapPanel>
                             <Button
                                 Margin="0,0,8,0"
@@ -930,9 +924,8 @@
                                 Margin="0,0,8,0"
                                 Click="PickLinkedLuminaire_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="{t:T 'Click luminaires in linked Revit models one by one (this window hides while you pick). For the luminaires of whole rooms, tick the model below instead'}">
-                                Pick in links
-                            </Button>
+                                ToolTip="{t:T 'Click luminaires in linked Revit models one by one (this window hides while you pick). For the luminaires of whole rooms, tick the model below instead'}"
+                                Content="{t:T 'Pick in links'}" />
                             <Button
                                 AutomationProperties.Name="{t:T 'Refresh luminaires from the model'}"
                                 Click="RefreshLuminaires_Click"
@@ -1097,7 +1090,7 @@
                                                     ItemsSource="{Binding AvailableTurns}"
                                                     SelectedItem="{Binding PhotometryTurnDeg, UpdateSourceTrigger=PropertyChanged}"
                                                     Style="{StaticResource Input.Combo.Cell}"
-                                                    ToolTip="{t:T 'Turns the light counter-clockwise. At 0°, C0 of an LDT file points to the family\'s right and the luminaire\'s length runs front to back.'}" />
+                                                    ToolTip="{t:T 'Turns the light counter-clockwise. At 0°, C0 of an LDT file points to the family’s right and the luminaire’s length runs front to back.'}" />
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
@@ -1161,9 +1154,8 @@
                             DockPanel.Dock="Right"
                             IsEnabled="{Binding HasSelectedZone}"
                             Style="{StaticResource Button.Plain.Destructive}"
-                            ToolTip="{t:T 'Remove the selected route or area (you can undo this)'}">
-                            Remove
-                        </Button>
+                            ToolTip="{t:T 'Remove the selected route or area (you can undo this)'}"
+                            Content="{t:T 'Remove'}" />
                         <WrapPanel>
                             <Button
                                 Margin="0,0,8,4"
@@ -1179,30 +1171,26 @@
                                 Margin="0,0,8,4"
                                 Click="AddOpenArea_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="{t:T 'Judge the whole room, or each ticked room, as an open (anti-panic) area'}">
-                                Room as open area
-                            </Button>
+                                ToolTip="{t:T 'Judge the whole room, or each ticked room, as an open (anti-panic) area'}"
+                                Content="{t:T 'Room as open area'}" />
                             <Button
                                 Margin="0,0,8,4"
                                 Click="AddOpenAreaLines_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="{t:T 'Pick the detail lines around an open (anti-panic) area in the Revit view'}">
-                                Pick open area
-                            </Button>
+                                ToolTip="{t:T 'Pick the detail lines around an open (anti-panic) area in the Revit view'}"
+                                Content="{t:T 'Pick open area'}" />
                             <Button
                                 Margin="0,0,8,4"
                                 Click="AddPlaces_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="{t:T 'Click exits, stairs, turns and crossings in a Revit floor plan. Each needs a luminaire within 2 m and 1 lx on the floor (EN 1838, 4.2)'}">
-                                Pick exits and turns
-                            </Button>
+                                ToolTip="{t:T 'Click exits, stairs, turns and crossings in a Revit floor plan. Each needs a luminaire within 2 m and 1 lx on the floor (EN 1838, 4.2)'}"
+                                Content="{t:T 'Pick exits and turns'}" />
                             <Button
                                 Margin="0,0,0,4"
                                 Click="AddEquipment_Click"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="{t:T 'Click first aid, fire-fighting equipment or a call point in a Revit floor plan, then a point in front of it. It needs 5 lx on its vertical surface (EN 1838, 4.2)'}">
-                                Pick equipment
-                            </Button>
+                                ToolTip="{t:T 'Click first aid, fire-fighting equipment or a call point in a Revit floor plan, then a point in front of it. It needs 5 lx on its vertical surface (EN 1838, 4.2)'}"
+                                Content="{t:T 'Pick equipment'}" />
                         </WrapPanel>
                     </DockPanel>
                     <Border
@@ -1318,7 +1306,7 @@
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="{t:T 'Add what has to be judged by EN 1838. Draw a route\'s centre line as detail lines in Revit first.'}"
+                                    Text="{t:T 'Add what has to be judged by EN 1838. Draw a route’s centre line as detail lines in Revit first.'}"
                                     TextAlignment="Center" />
                             </StackPanel>
                         </Grid>
@@ -1333,9 +1321,8 @@
                             DockPanel.Dock="Right"
                             IsEnabled="{Binding HasSelectedTaskArea}"
                             Style="{StaticResource Button.Plain.Destructive}"
-                            ToolTip="{t:T 'Remove the selected task area (you can undo this)'}">
-                            Remove
-                        </Button>
+                            ToolTip="{t:T 'Remove the selected task area (you can undo this)'}"
+                            Content="{t:T 'Remove'}" />
                         <Button
                             HorizontalAlignment="Left"
                             Click="AddTaskAreas_Click"
@@ -1913,10 +1900,10 @@
                                         Style="{StaticResource Input.Text}"
                                         Tag="{t:T 'Parameter name'}"
                                         Text="{Binding GroupParameterName, UpdateSourceTrigger=PropertyChanged}"
-                                        ToolTip="{t:T 'Name of the Revit instance parameter that holds the luminaire\'s group, A or B (e.g. an emergency circuit). Leave empty to turn off the group filter.'}" />
+                                        ToolTip="{t:T 'Name of the Revit instance parameter that holds the luminaire’s group, A or B (e.g. an emergency circuit). Leave empty to turn off the group filter.'}" />
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Group parameter'}" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Instance parameter with the luminaire\'s group (A or B). Leave empty to turn off.'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Instance parameter with the luminaire’s group (A or B). Leave empty to turn off.'}" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
@@ -2003,7 +1990,7 @@
                                     <Button
                                         MaxWidth="230"
                                         VerticalAlignment="Center"
-                                        AutomationProperties.Name="{t:T 'Light distribution file of the layout\'s luminaire'}"
+                                        AutomationProperties.Name="{t:T 'Light distribution file of the layout’s luminaire'}"
                                         Click="ChoosePhotometry_Click"
                                         DataContext="{Binding SelectedLayoutType}"
                                         DockPanel.Dock="Right"
@@ -2030,7 +2017,7 @@
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource SettingText}">
                                         <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Mounting height'}" />
-                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Height of the family\'s insertion point above the floor'}" TextWrapping="Wrap" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Height of the family’s insertion point above the floor'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Rectangle Style="{StaticResource Hairline}" />
@@ -2231,7 +2218,7 @@
                                         Click="PlaceLayout_Click"
                                         IsEnabled="{Binding CanPlaceLayout}"
                                         Style="{StaticResource Button.Primary}"
-                                        ToolTip="{t:T 'Places the chosen layout\'s luminaires in the Revit model'}">
+                                        ToolTip="{t:T 'Places the chosen layout’s luminaires in the Revit model'}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="CeilingLight" Style="{StaticResource ButtonIconLabel}" />
                                             <TextBlock Text="{t:T 'Place in Revit'}" />
@@ -2496,11 +2483,9 @@
                                 <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
                                     <Button
                                         Margin="0,0,8,0"
-                                        x:Name="ContinueToRunButton"
-                                Click="GoToRun_Click"
-                                        Style="{StaticResource Button.Primary}">
-                                        Go to Run
-                                    </Button>
+                                        Click="GoToRun_Click"
+                                        Style="{StaticResource Button.Primary}"
+                                        Content="{t:T 'Go to Run'}" />
                                     <Button
                                         Click="ImportResults_Click"
                                         Style="{StaticResource Button.Secondary}"
@@ -2665,32 +2650,28 @@
                                             Click="ClearVisualization_Click"
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource Button.Plain.Destructive}"
-                                            ToolTip="{t:T 'Delete what LightCalcs drew in the active Revit view'}">
-                                            Remove from view
-                                        </Button>
+                                            ToolTip="{t:T 'Delete what LightCalcs drew in the active Revit view'}"
+                                            Content="{t:T 'Remove from view'}" />
                                         <WrapPanel>
                                             <Button
                                                 Margin="0,0,8,0"
                                                 Click="Visualize_Click"
                                                 IsEnabled="{Binding HasResults}"
                                                 Style="{StaticResource Button.Primary}"
-                                                ToolTip="{t:T 'Draw the heatmap, with the zones and their verdicts on top, in the active plan view'}">
-                                                Draw in Revit view
-                                            </Button>
+                                                ToolTip="{t:T 'Draw the heatmap, with the zones and their verdicts on top, in the active plan view'}"
+                                                Content="{t:T 'Draw in Revit view'}" />
                                             <Button
                                                 Margin="0,0,8,0"
                                                 Click="VisualizeZones_Click"
                                                 Style="{StaticResource Button.Plain}"
                                                 ToolTip="{t:T 'Draw the zones and their verdicts without the heatmap in the active plan view'}"
-                                                Visibility="{Binding CanDrawZones, Converter={StaticResource BoolToVis}}">
-                                                Draw zones only
-                                            </Button>
+                                                Visibility="{Binding CanDrawZones, Converter={StaticResource BoolToVis}}"
+                                                Content="{t:T 'Draw zones only'}" />
                                             <Button
                                                 Click="ImportResults_Click"
                                                 Style="{StaticResource Button.Plain}"
-                                                ToolTip="{t:T 'Load the most recent results file'}">
-                                                Import latest
-                                            </Button>
+                                                ToolTip="{t:T 'Load the most recent results file'}"
+                                                Content="{t:T 'Import latest'}" />
                                         </WrapPanel>
                                     </DockPanel>
                                 </StackPanel>

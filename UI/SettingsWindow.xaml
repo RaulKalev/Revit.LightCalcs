@@ -41,7 +41,13 @@
                 DockPanel.Dock="Right"
                 IsCancel="True"
                 Style="{StaticResource Button.Secondary}" />
-            <TextBlock Style="{StaticResource Type.Caption}" Text="{t:T 'Changes are saved at once, for this Windows user.'}" VerticalAlignment="Center" />
+            <!--  In place of the note while keys are asked for, and when they did not do: always in sight, wherever the list is  -->
+            <TextBlock
+                x:Name="ShortcutHint"
+                Margin="4,0,16,0"
+                VerticalAlignment="Center"
+                AutomationProperties.LiveSetting="Polite"
+                Style="{StaticResource Type.RowHint}" />
         </DockPanel>
 
         <ScrollViewer
@@ -116,14 +122,17 @@
                     <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Keyboard shortcuts'}" />
                 </DockPanel>
                 <TextBlock
-                    x:Name="ShortcutHint"
                     Margin="4,0,0,8"
-                    AutomationProperties.LiveSetting="Polite"
-                    Style="{StaticResource Type.RowHint}" />
+                    Style="{StaticResource Type.RowHint}"
+                    Text="{t:T 'Click the keys of an action to change them.'}" />
                 <Border Padding="0,2" Style="{StaticResource Card}">
                     <StackPanel x:Name="WindowRows" />
                 </Border>
                 <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Keyboard shortcuts of the 3D view'}" />
+                <TextBlock
+                    Margin="4,0,0,8"
+                    Style="{StaticResource Type.RowHint}"
+                    Text="{t:T 'They work after a click in the 3D view. ZF, ZE, ZA and the mouse always work as in Revit.'}" />
                 <Border Padding="0,2" Style="{StaticResource Card}">
                     <StackPanel x:Name="SceneRows" />
                 </Border>

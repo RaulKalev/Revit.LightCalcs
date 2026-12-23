@@ -257,7 +257,12 @@ namespace LightCalcs.UI.ViewModels
             _projectDocument = _uiApp?.ActiveUIDocument?.Document;
             CurrentProject(out string key, out string name);
             // A new project's first area starts from the user's last Grid page values
-            _project = ProjectStore.LoadOrCreate(key, name, _userSettings.AnalysisSettings);
+            _project = ProjectStore.Load(key);
+            if (_project == null)
+            {
+                _project = ProjectStore.Create(key, name, _userSettings.AnalysisSettings);
+                _project.ActiveArea.Name = UiText.T("Area") + " 1";
+            }
             if (string.IsNullOrEmpty(_project.ProjectName)) _project.ProjectName = name;
             ApplyArea(_project.ActiveArea);
             RefreshAreaItems();
