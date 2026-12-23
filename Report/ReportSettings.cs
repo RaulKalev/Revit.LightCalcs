@@ -132,7 +132,7 @@ namespace LightCalcs.Report
         /// <summary>The most a year can have (a leap year).</summary>
         public const double HoursPerYear = 8784;
 
-        /// <summary>Hours per year the lighting is on at full power, for the energy estimate; null = no estimate.</summary>
+        /// <summary>Hours per year the lighting is on at full power, for the simple energy estimate of rooms without settings on the Energy page; null = no estimate.</summary>
         public double? AnnualOperatingHours { get; set; }
 
         // ---- Both layouts ----
@@ -149,6 +149,8 @@ namespace LightCalcs.Report
         public bool IncludeScenes { get; set; } = true;
         /// <summary>The light scenes of normal lighting: levels, results and a plan of each. Nothing where there are none.</summary>
         public bool IncludeLightScenes { get; set; } = true;
+        /// <summary>The yearly energy and LENI of normal lighting. Nothing where no area has its energy settings.</summary>
+        public bool IncludeEnergy { get; set; } = true;
         public bool IncludeCriteria { get; set; } = true;
         public bool IncludeMethod { get; set; } = true;
 

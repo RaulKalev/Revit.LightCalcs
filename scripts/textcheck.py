@@ -20,7 +20,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 TABLE = os.path.join(ROOT, 'UI', 'Language', 'EstonianTexts.cs')
 
 # The same in every language
-SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', '×', '3D', 'A4', 'A3', 'English', 'Eesti', 'cd/m²', 'lm', 'Segoe UI', 'Arial', 'E lx', 'Eesti keel', 'lm/W'}
+SAME = {'LightCalcs', 'lx', 'm', '%', 'UGR', '×', '3D', 'A4', 'A3', 'English', 'Eesti', 'cd/m²', 'lm', 'Segoe UI', 'Arial', 'E lx', 'Eesti keel', 'lm/W', 'W', 'h/a'}
 
 # Code whose texts reach the window
 SOURCES = ['UI/*.cs', 'UI/Shortcuts/*.cs', 'UI/ViewModels/*.cs', 'UI/Converters/*.cs', 'Domain/RunPreflight.cs', 'Domain/TypeLightFile.cs', 'Domain/WallLineGroup.cs', 'Domain/IfcWallBuilder.cs',

@@ -105,13 +105,16 @@ namespace LightCalcs.UI.ViewModels
             OnInputCollectionChanged(sender, e);
         }
 
+        /// <summary>Whether the shown area's results are from its inputs as they are now.</summary>
+        private bool IsActiveAreaCurrent => Areas.FirstOrDefault(i => i.Id == _project?.ActiveArea?.Id)?.IsCurrent == true;
+
         /// <summary>
         /// Gives each zone its verdict from the shown results, unless any input of the area (luminaires, walls, zones, the factor)
         /// changed since. The area's status follows a change after the delayed save, so the width and the factor are compared here as well.
         /// </summary>
         private void RefreshZones()
         {
-            bool current = Areas.FirstOrDefault(i => i.Id == _project?.ActiveArea?.Id)?.IsCurrent == true;
+            bool current = IsActiveAreaCurrent;
             var results = En1838.Assess(_lastOutput).ToDictionary(a => a.Zone.ZoneId);
             foreach (ZoneViewModel z in Zones)
             {
@@ -125,6 +128,7 @@ namespace LightCalcs.UI.ViewModels
             }
             RefreshRoomResults(current);
             RefreshScenes(current);
+            RefreshEnergy(current);
             // Normal lighting does not calculate the zones; it has task areas instead. Their verdicts are for the full light, not for a scene
             PlanZones = IsNormalLighting ? PlanFigureBuilder.TaskAreas(_normal.TaskAreas, ShownScene != null ? null : TaskAreas.Where(x => x.Assessment != null).Select(x => x.Assessment)) : PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
         }

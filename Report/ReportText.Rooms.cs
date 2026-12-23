@@ -175,6 +175,8 @@ namespace LightCalcs.Report
                       "Valgusviljakus", "Valgusti valgusvoog jagatud selle võimsusega, lm/W."),
                     G("g2", "Lowest illuminance of a surface divided by the highest.",
                       "g2", "Pinna väikseima ja suurima valgustustiheduse suhe."),
+                    G("LENI", "Lighting Energy Numeric Indicator: the lighting's energy in a year per square metre of floor (EN 15193-1).",
+                      "LENI", "Valgustuse energiatarbe arvnäitaja: valgustuse aastane energiakulu põranda ruutmeetri kohta (EN 15193-1)."),
                     G("Light output ratio", "Share of the lamp's light that leaves the luminaire.",
                       "Valgusti kasutegur", "Kui suur osa lambi valgusest valgustist väljub."),
                     G("Power density", "Installed lighting power per square metre, also given per 100 lx of average illuminance.",

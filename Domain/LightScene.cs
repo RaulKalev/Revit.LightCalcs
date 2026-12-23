@@ -39,6 +39,9 @@ namespace LightCalcs.Domain
         /// <summary>The average illuminance the scene has to reach, typed by the user; null = not checked.</summary>
         public double? RequiredAverageLx { get; set; }
 
+        /// <summary>Share of the lit hours the scene is on (0..1), for the energy; null = not given. The rest of the time is full light.</summary>
+        public double? TimeShare { get; set; }
+
         public double LevelOf(string groupId) => Levels != null && Levels.TryGetValue(groupId ?? "", out double v) ? v : 1;
 
         public LightScene Clone()
@@ -144,6 +147,7 @@ namespace LightCalcs.Domain
                 s.Name = s.Name ?? "";
                 s.Levels = (s.Levels ?? new Dictionary<string, double>()).Where(l => l.Value >= 0 && l.Value <= 1).ToDictionary(l => l.Key, l => l.Value);
                 if (!(s.RequiredAverageLx > 0)) s.RequiredAverageLx = null;
+                if (!(s.TimeShare >= 0 && s.TimeShare <= 1)) s.TimeShare = null;
             }
         }
     }

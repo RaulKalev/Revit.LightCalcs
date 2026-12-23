@@ -42,6 +42,7 @@ namespace LightCalcs.CompileCheck
             MaterialDesignThemes.Wpf.PackIconKind.LayersOutline,
             MaterialDesignThemes.Wpf.PackIconKind.LightbulbGroupOutline,
             MaterialDesignThemes.Wpf.PackIconKind.LightbulbOutline,
+            MaterialDesignThemes.Wpf.PackIconKind.LightningBoltOutline,
             MaterialDesignThemes.Wpf.PackIconKind.Magnify,
             MaterialDesignThemes.Wpf.PackIconKind.Numeric,
             MaterialDesignThemes.Wpf.PackIconKind.PaletteOutline,
