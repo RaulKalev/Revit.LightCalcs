@@ -40,6 +40,15 @@ namespace LightCalcs.Domain
         public double? BodyBelowM { get; set; }
 
         /// <summary>
+        /// Size of the luminaire's body in plan, in meters: along the family's right-hand side and along its front. Null for
+        /// luminaires read before this was recorded, and when the family draws no body.
+        /// </summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public double? BodyAcrossM { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public double? BodyAlongM { get; set; }
+
+        /// <summary>
         /// Forward-facing direction (normalized). Defaults to -Z (downward).
         /// </summary>
         public Vec3 FacingDirection { get; set; } = new Vec3(0, 0, -1);

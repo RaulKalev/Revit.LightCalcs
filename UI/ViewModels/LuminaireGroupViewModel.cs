@@ -120,7 +120,7 @@ namespace LightCalcs.UI.ViewModels
 
         /// <summary>Text of the file button: the file's name.</summary>
         public string PhotometryLabel =>
-            PhotometricFilePath.Length == 0 ? "Choose file…" : System.IO.Path.GetFileName(PhotometricFilePath);
+            PhotometricFilePath.Length == 0 ? "Choose file…" : LightFileParts.Names(PhotometricFilePath);
 
         /// <summary>What the reader found in the file, or what is wrong with it.</summary>
         public string PhotometryToolTip
@@ -134,7 +134,7 @@ namespace LightCalcs.UI.ViewModels
                 string symmetry = d.Symmetry == PhotometricSymmetry.Rotational ? "the same in all directions"
                     : d.Symmetry == PhotometricSymmetry.AboutBothPlanes ? "symmetric lengthwise and crosswise"
                     : "asymmetric: check its direction";
-                string text = $"{PhotometricFilePath}\n{p.Distribution.FluxLm():0} lm from the luminaire, {symmetry}";
+                string text = $"{PhotometricFilePath.Replace(LightFileParts.Separator, '\n')}\n{p.Distribution.FluxLm():0} lm from the luminaire, {symmetry}";
                 foreach (string w in d.Warnings) text += "\n" + w;
                 return text;
             }
@@ -165,8 +165,36 @@ namespace LightCalcs.UI.ViewModels
             if (turn) OnPropertyChanged(nameof(PhotometryTurnDeg));
         }
 
+        /// <summary>
+        /// Takes a file the user chose, with the turn that lays its luminaire along the family's body when both are long. Returns
+        /// what to tell the user about the turn, or "".
+        /// </summary>
+        public string ChooseLightFile(string path)
+        {
+            LuminaireTypeMapping wanted = _group.Mapping.Clone();
+            wanted.PhotometricFilePath = path ?? "";
+            int turn = LightDirection.Of(_group.Instances, wanted)?.Keep(PhotometryTurnDeg) ?? PhotometryTurnDeg;
+            bool turned = turn != PhotometryTurnDeg;
+            SetLightFile(path, turn);
+            return turned ? $"{DisplayName}: light turn set to {turn}°, so that the light file's luminaire lies along the family." : "";
+        }
+
+        /// <summary>Whether another light part can be added to the chosen file.</summary>
+        public bool CanAddLightPart => PhotometricFilePath.Length > 0;
+
+        /// <summary>Adds the file of another light part of the same luminaire, such as the one that lights up. Returns what to tell the user.</summary>
+        public string AddLightPart(string path)
+        {
+            if (!CanAddLightPart || string.IsNullOrEmpty(path)) return "";
+            string turned = ChooseLightFile(LightFileParts.Join(new[] { PhotometricFilePath, path }));
+            LightDistribution light = PhotometryLibrary.Load(PhotometricFilePath).Distribution;
+            return turned.Length > 0 || light == null ? turned
+                : $"{DisplayName}: {LightFileParts.Split(PhotometricFilePath).Count} light parts, {light.FluxLm():0} lm together.";
+        }
+
         private void OnPhotometryChanged()
         {
+            OnPropertyChanged(nameof(CanAddLightPart));
             OnPropertyChanged(nameof(PhotometryProblem));
             OnPropertyChanged(nameof(PhotometryLabel));
             OnPropertyChanged(nameof(PhotometryToolTip));

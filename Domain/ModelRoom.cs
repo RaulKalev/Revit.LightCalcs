@@ -83,6 +83,12 @@ namespace LightCalcs.Domain
         /// <summary>Walls table row of the room separation lines (a room bounded by no wall there).</summary>
         public const string SeparationName = "Room separation";
 
+        /// <summary>
+        /// Walls table row of the outline of rooms that only separation lines enclose. Such lines are drawn where the walls are in
+        /// a linked model without room bounding (an IFC), so they count as solid walls until the user says otherwise.
+        /// </summary>
+        public const string OutlineName = "Room outline without walls";
+
         /// <summary>A room is on a plan's floor when its level is this close to the plan's (linked levels are rarely exactly equal).</summary>
         public const double FloorToleranceM = 1.0;
 
@@ -141,31 +147,50 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// The walls of the rooms, one group per wall type as detected walls have. A room separation line becomes an
-        /// opening: light passes and it closes off nothing.
+        /// opening: light passes and it closes off nothing. Of a room that has no wall at all they are its walls
+        /// (<see cref="OutlineName"/>), except where a room with walls is open to it across the same line.
         /// </summary>
         public static List<WallLineGroup> WallGroups(IEnumerable<ModelRoom> rooms)
         {
             var groups = new List<WallLineGroup>();
-            foreach (ModelRoom room in rooms)
-                foreach (ModelRoomEdge e in room.Loops.SelectMany(l => l))
+            var all = rooms.ToList();
+            bool LinesOnly(ModelRoom r) => r.Loops.SelectMany(l => l).Any(IsSeparation) && r.Loops.SelectMany(l => l).All(e => IsSeparation(e) || e.IsObstacle);
+            List<ModelRoomEdge> open = all.Where(r => !LinesOnly(r)).SelectMany(r => r.Loops).SelectMany(l => l).Where(IsSeparation).ToList();
+            foreach (ModelRoom room in all)
+            {
+                List<ModelRoomEdge> edges = room.Loops.SelectMany(l => l).ToList();
+                bool linesOnly = LinesOnly(room);
+                foreach (ModelRoomEdge e in edges)
                 {
+                    bool outline = linesOnly && IsSeparation(e) && !open.Any(o => IsOn((e.A + e.B) * 0.5, o));
+                    string name = outline ? OutlineName : e.ElementName;
                     var seg = new WallSegment2D
                     {
                         Start = e.A, End = e.B, BaseElevationM = room.FloorElevationM, HeightM = 3.0, ThicknessM = EdgeThicknessM
                     };
                     if (seg.Length < 1e-3) continue;
-                    WallLineGroup g = groups.FirstOrDefault(x => x.LineStyleName == e.ElementName);
+                    WallLineGroup g = groups.FirstOrDefault(x => x.LineStyleName == name);
                     if (g == null)
                         groups.Add(g = new WallLineGroup
                         {
-                            LineStyleName = e.ElementName, WallType = WallTypeCatalog.FindByKind(e.Kind), IsObstacle = e.IsObstacle, UserEdited = false
+                            LineStyleName = name, WallType = WallTypeCatalog.FindByKind(outline ? WallKind.Solid : e.Kind), IsObstacle = e.IsObstacle, UserEdited = false
                         });
                     g.Segments.Add(seg);
                     g.SegmentCount++;
                     g.TotalLengthM += seg.Length;
                 }
+            }
             return groups;
         }
+
+        private static bool IsOn(Vec2 p, ModelRoomEdge e)
+        {
+            Vec2 d = e.B - e.A;
+            double t = Vec2.Dot(d, d) < 1e-12 ? 0 : Math.Max(0, Math.Min(1, Vec2.Dot(p - e.A, d) / Vec2.Dot(d, d)));
+            return Vec2.Distance(p, e.A + d * t) < 0.02;
+        }
+
+        private static bool IsSeparation(ModelRoomEdge e) => e.ElementName == SeparationName && e.Kind == WallKind.Open;
 
         /// <summary>
         /// The open areas made from a room whose outline is no longer the room's, with the room as it is now. Areas stored before

@@ -36,8 +36,8 @@ Acceptance: each case within its documented tolerance; differences explained (gr
 
 First steps:
 
-- Luminaire orientation: `RevitDataCollector` reads `FacingOrientation`, and `HandOrientation` for families that face straight down. Mirrored families and the offset of the light centre from the family origin are not handled. Test the conventions on real families; the "Light turn" column on the Luminaires page is the correction until then.
-- Luminaires page: the photometric file and turn per type are in. Still to do: show lumens and symmetry in the table (they are in the tooltip).
+- Luminaire orientation: `RevitDataCollector` reads `FacingOrientation`, and `HandOrientation` for families that face straight down. Mirrored families and the offset of the light centre from the family origin are not handled. Test the conventions on real families; the "Light turn" column on the Luminaires page is the correction until then. When a light file is chosen, `Domain/LightDirection.cs` sets the turn by the long side of the family's body and of the file's luminaire, and the Run checklist names types where they lie across each other (also those saved before; Refresh reads the bodies' sizes).
+- Luminaires page: the photometric file and turn per type are in. Still to do: show lumens and symmetry in the table (they are in the tooltip). A luminaire with several light parts (a pendant that lights up and down) names a file for each (`Photometry/LightFileParts.cs`, the + button); their light is added as if it came from one place. The checklist points out a "Name (2)" file of the same product in the folder, which may be the second part or only a copy.
 - Read luminous flux, lamp count and light-loss/emergency factor from Revit family parameters where present, otherwise from the mapping; decide the priority and show the source.
 - Add new state in `CaptureArea`/`ApplyArea`, the area fingerprint and `DeepCopy`.
 - Check luminaire orientation and mounting conventions on real families (hosted on ceilings, walls, face-based) in Revit.
@@ -48,7 +48,7 @@ Acceptance: a Revit session with real families: every picked type shows its phot
 
 `Revit/RevitRoomReader.cs` lists the Rooms on the active plan's floor (open model and loaded links, the plan's phase, no secondary design options) and reads the ticked ones at the wall faces. `Domain/ModelRoom.cs` turns them into boundary polygons and wall groups; `RoomPolygon.ModelRoomKey` is what Refresh reads again. A Revit room is never split by the walls in it, and several rooms share one point grid. Known limits:
 
-- A door or wall opening counts as closed: the room's edge follows the wall across it. Only room separation lines let light through.
+- A door or wall opening counts as closed: the room's edge follows the wall across it. Only room separation lines let light through. A room enclosed by nothing but such lines gets them as solid walls ("Room outline without walls" in the walls table), because they are drawn like this where the walls are in a linked IFC; the Run checklist says so until the user changes the row.
 - Walls that are not room bounding, and furniture, are not read; *Detect walls* adds the walls.
 - MEP Spaces and the spaces of a linked IFC are not read.
 - Luminaires come from the open model, and from a link once the user ticks it on the Luminaires page (`AnalysisArea.LuminaireLinks`). None is ticked by itself, because a luminaire is often in two models (copied, or a placeholder in the architect's); the Run checklist warns when a linked one stands within 0.1 m of another. They are told apart by `LuminaireInstance.Key`, not by element id. A link that is not loaded keeps its luminaires as read last. A rotation made in the viewer for a linked luminaire stays in LightCalcs (`AimKeptHere`): a link cannot be written to. Links inside links and linked IFC files (their luminaires are no family instances) are not read. Not tried in Revit yet.

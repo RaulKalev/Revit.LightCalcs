@@ -37,7 +37,7 @@ DEVELOPER_CONTEXT = re.compile(r'(case\s|\bLog|Debug\.WriteLine|SetResourceRefer
                                r'\bKeep)\(?[^;]*$')
 DEVELOPER = {
     # stored data and names of files, formats and actions
-    'solid', 'glazing', 'door', 'partition', 'open', 'Detail lines', 'Picked', 'lighting', 'layout', ' (IFC)', 'Column {0}{1}', 'static', '.ldt', '.ies', '.png',
+    'LUMINAIRE', 'solid', 'glazing', 'door', 'partition', 'open', 'Detail lines', 'Picked', 'lighting', 'layout', ' (IFC)', 'Column {0}{1}', 'static', '.ldt', '.ies', '.png',
     'PDF (*.pdf)|*.pdf', '|*.ies;*.ldt', '|*.ifc', '|*.png', '|*.png;*.jpg;*.jpeg', 'INCLUDE', 'NONE', 'MORE', 'DESCRIPTION', 'CUDA', 'CPU', 'channels', 'dataWindow', 'compression',
     'missing', 'outdoors', 'Invert', 'explorer.exe', 'PageRun', 'Page{0}', 'Save', 'SwitchView',
     # the card test's log

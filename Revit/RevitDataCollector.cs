@@ -153,6 +153,7 @@ namespace LightCalcs.Revit
                     groupValue = groupParam.AsString() ?? groupParam.AsValueString() ?? "";
             }
 
+            (double? Across, double? Along) body = BodyInPlan(source, fi);
             var luminaire = new LuminaireInstance
             {
                 ElementId = RevitCompat.GetIdValue(fi.Id),
@@ -160,6 +161,8 @@ namespace LightCalcs.Revit
                 TypeKey = $"{familyName} : {typeName}",
                 Position = posM,
                 BodyBelowM = BodyBelowM(fi, position.Z),
+                BodyAcrossM = body.Across,
+                BodyAlongM = body.Along,
                 FacingDirection = facing,
                 LevelName = levelName,
                 LevelElevationM = levelElevM,
@@ -181,16 +184,51 @@ namespace LightCalcs.Revit
             return luminaire;
         }
 
+        private readonly Dictionary<string, (double? Across, double? Along)> _bodies = new Dictionary<string, (double?, double?)>();
+
+        /// <summary>
+        /// Size of the visible body and its nested parts along the family's right-hand side and along its front, metres. Measured
+        /// once per type; none when the right-hand side is not level or nothing is drawn.
+        /// </summary>
+        private (double? Across, double? Along) BodyInPlan(ModelSource source, FamilyInstance fi)
+        {
+            string key = source.LinkUniqueId + "|" + fi.Symbol?.UniqueId;
+            if (_bodies.TryGetValue(key, out (double? Across, double? Along) known)) return known;
+            XYZ hand = fi.HandOrientation;
+            if (Math.Abs(hand.Z) > 0.5) return (null, null);
+            XYZ right = new XYZ(hand.X, hand.Y, 0).Normalize(), front = new XYZ(-right.Y, right.X, 0);
+
+            double x0 = double.PositiveInfinity, x1 = double.NegativeInfinity, y0 = double.PositiveInfinity, y1 = double.NegativeInfinity;
+            var options = new Options { DetailLevel = ViewDetailLevel.Fine };
+            foreach (Element e in WithParts(fi))
+                EachVertex(fi.Document, e.get_Geometry(options), Transform.Identity, v =>
+                {
+                    double x = v.DotProduct(right), y = v.DotProduct(front);
+                    x0 = Math.Min(x0, x); x1 = Math.Max(x1, x);
+                    y0 = Math.Min(y0, y); y1 = Math.Max(y1, y);
+                });
+            (double? Across, double? Along) size = (null, null);
+            if (x1 > x0 && y1 > y0) size = (UnitConversion.FtToM(x1 - x0), UnitConversion.FtToM(y1 - y0));
+            return _bodies[key] = size;
+        }
+
+        /// <summary>The luminaire and the families nested in it.</summary>
+        private static List<Element> WithParts(FamilyInstance fi)
+        {
+            var parts = new List<Element> { fi };
+            for (int i = 0; i < parts.Count; i++)
+                if (parts[i] is FamilyInstance part)
+                    parts.AddRange(part.GetSubComponentIds().Select(id => fi.Document.GetElement(id)).Where(e => e != null));
+            return parts;
+        }
+
         /// <summary>
         /// How far the visible body of a luminaire and its nested parts reaches below its insertion point, metres (0 when it does
         /// not). The light source symbol of the family is left out: its size says nothing about the luminaire.
         /// </summary>
         private static double BodyBelowM(FamilyInstance fi, double insertionFt)
         {
-            var parts = new List<Element> { fi };
-            for (int i = 0; i < parts.Count; i++)
-                if (parts[i] is FamilyInstance part)
-                    parts.AddRange(part.GetSubComponentIds().Select(id => fi.Document.GetElement(id)).Where(e => e != null));
+            List<Element> parts = WithParts(fi);
 
             // The box holds all the family draws, so when even that is short there is nothing to look for in the geometry
             var boxes = parts.Select(e => e.get_BoundingBox(null)).Where(b => b != null).ToList();
@@ -200,24 +238,24 @@ namespace LightCalcs.Revit
 
             double lowest = double.PositiveInfinity;
             var options = new Options { DetailLevel = ViewDetailLevel.Fine };
-            foreach (Element e in parts) lowest = Math.Min(lowest, LowestZ(fi.Document, e.get_Geometry(options), Transform.Identity));
+            foreach (Element e in parts) EachVertex(fi.Document, e.get_Geometry(options), Transform.Identity, v => lowest = Math.Min(lowest, v.Z));
             return double.IsInfinity(lowest) ? 0 : Math.Max(0, UnitConversion.FtToM(insertionFt - lowest));
         }
 
-        private static double LowestZ(Document doc, GeometryElement geometry, Transform at)
+        /// <summary>The corners of the visible geometry; the light source symbol is left out.</summary>
+        private static void EachVertex(Document doc, GeometryElement geometry, Transform at, Action<XYZ> visit)
         {
-            double lowest = double.PositiveInfinity;
-            if (geometry == null) return lowest;
+            if (geometry == null) return;
             void Add(Mesh mesh)
             {
                 if (mesh == null) return;
-                foreach (XYZ v in mesh.Vertices) lowest = Math.Min(lowest, at.OfPoint(v).Z);
+                foreach (XYZ v in mesh.Vertices) visit(at.OfPoint(v));
             }
             foreach (GeometryObject o in geometry)
             {
                 if (o is GeometryInstance nested)
                 {
-                    lowest = Math.Min(lowest, LowestZ(doc, nested.GetSymbolGeometry(), at.Multiply(nested.Transform)));
+                    EachVertex(doc, nested.GetSymbolGeometry(), at.Multiply(nested.Transform), visit);
                     continue;
                 }
                 if (IsLightSource(doc, o)) continue;
@@ -225,7 +263,6 @@ namespace LightCalcs.Revit
                     foreach (Face face in solid.Faces) Add(face.Triangulate());
                 else Add(o as Mesh);
             }
-            return lowest;
         }
 
         private static bool IsLightSource(Document doc, GeometryObject o) =>

@@ -921,7 +921,7 @@ namespace LightCalcs.Report
         static string LightFileText(LuminaireTypeMapping m)
         {
             if (string.IsNullOrEmpty(m.PhotometricFilePath)) return "–";
-            string name = m.PhotometricFilePath.Substring(m.PhotometricFilePath.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+            string name = Photometry.LightFileParts.Names(m.PhotometricFilePath);
             return m.PhotometryTurnDeg == 0 ? name : $"{name} ({m.PhotometryTurnDeg}°)";
         }
 

@@ -59,7 +59,7 @@ namespace LightCalcs.Report
         /// <param name="withGlare">Also works out UGR, which takes much longer than the rest.</param>
         public static LuminaireArticle OfFile(string path, LoadedPhotometry photometry, bool withGlare)
         {
-            LuminaireArticle a = Of(path, photometry, Path.GetFileNameWithoutExtension(path));
+            LuminaireArticle a = Of(path, photometry, Path.GetFileNameWithoutExtension(LightFileParts.First(path)));
             if (withGlare && photometry?.Distribution != null) a.Glare = GlareTable.For(photometry);
             return a;
         }
@@ -84,7 +84,7 @@ namespace LightCalcs.Report
             a.ColorRendering = OneLine(set?.ColorRendering);
             a.PowerW = d.InputPowerW > 0 ? d.InputPowerW : null;
             a.FluxLm = a.Photometry.Distribution.FluxLm();
-            a.ImagePath = PictureBeside(path);
+            a.ImagePath = PictureBeside(LightFileParts.First(path));
             return a;
         }
 

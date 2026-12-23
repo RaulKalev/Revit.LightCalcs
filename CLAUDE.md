@@ -27,6 +27,7 @@ Before changing a calculation, run the harness first to get a baseline. If you f
 ## Rules for the lighting work
 
 - A luminaire is told apart by `LuminaireInstance.Key` (link and element id), never by `ElementId` alone: the same number is another element in a linked model. Linked luminaires are taken only from links the user ticked (`AnalysisArea.LuminaireLinks`), never by default, because the same one is often in two models.
+- `LuminaireTypeMapping.PhotometricFilePath` can name several files, one per light part, with `|` between them (`Photometry/LightFileParts.cs`): never use `Path` on it directly, take `LightFileParts.First`, `Split` or `Names`.
 - `ResultQuantity` is append-only and persisted as an int; give a new quantity a new number and register it in `QuantityRegistry` (1000–1011 are reserved, never reuse). Enums persisted as ints are append-only too, and `AreaFingerprint` hashes `CalculationMode` by name, so do not rename its members.
 - The shared parameters on the luminaire types (`Report/TypeParameters.cs`) are in users' models: never change a GUID, name or kind; add a new one instead.
 - The Extensible Storage schema GUIDs and names (`Revit/ProjectModelStorage.cs`, `Revit/LuminaireRotationStorage.cs`), the AddInId in `deploy/LightCalcs.addin`, the `LightCalcs_` region-type prefix (`HeatmapMath.RegionTypePrefix`, compared exactly and case-sensitively) and the `RK Tools\LightCalcs` folders never change, and never use SoundCalcs' values (the plugins must coexist). LightCalcs reads no SoundCalcs data.

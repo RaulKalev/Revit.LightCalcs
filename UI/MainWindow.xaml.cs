@@ -421,7 +421,25 @@ namespace LightCalcs.UI
             // Without a linked folder there is nothing to choose from but the disk
             if (_vm.LuminaireLibraryFolder.Length > 0) { OpenLibrary(row); return; }
             string file = LibraryWindow.AskFile(this, row);
-            if (file != null) row.PhotometricFilePath = file;
+            if (file != null) TellTurn(row.ChooseLightFile(file));
+        }
+
+        private void AddLightPart_Click(object sender, RoutedEventArgs e)
+        {
+            if (!((sender as FrameworkElement)?.DataContext is LuminaireGroupViewModel row)) return;
+            string file = null;
+            if (_vm.LuminaireLibraryFolder.Length > 0)
+            {
+                var library = new LibraryWindow(_vm, row) { Owner = this };
+                if (library.ShowDialog() == true) file = library.ChosenFile;
+            }
+            else file = LibraryWindow.AskFile(this, row);
+            if (file != null) TellTurn(row.AddLightPart(file));
+        }
+
+        private void TellTurn(string text)
+        {
+            if (text.Length > 0) _vm.StatusMessage = text;
         }
 
         private void SaveTypeFiles_Click(object sender, RoutedEventArgs e) => _vm.SaveTypeFiles();
@@ -432,7 +450,7 @@ namespace LightCalcs.UI
         private void OpenLibrary(LuminaireGroupViewModel type)
         {
             var library = new LibraryWindow(_vm, type) { Owner = this };
-            if (library.ShowDialog() == true && type != null) type.PhotometricFilePath = library.ChosenFile;
+            if (library.ShowDialog() == true && type != null) TellTurn(type.ChooseLightFile(library.ChosenFile));
         }
 
         // ============ Model page ============
