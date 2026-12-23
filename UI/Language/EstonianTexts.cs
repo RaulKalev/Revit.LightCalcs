@@ -105,7 +105,7 @@ namespace LightCalcs.UI.Language
             ["Segment"] = "Lõik",
             ["Length"] = "Pikkus",
             ["Height (m)"] = "Kõrgus (m)",
-            ["Wall height. 0 = full height (floor to ceiling). Use for screens and low partitions."] = "Seina kõrgus. 0 = täiskõrgus (põrandast laeni). Kasuta sirmide ja madalate vaheseinte jaoks.",
+            ["Wall height. Full height = floor to ceiling. Type a height only for screens and low partitions; 0 makes the wall full height again."] = "Seina kõrgus. Täiskõrgus = põrandast laeni. Kirjuta kõrgus ainult sirmidele ja madalatele vaheseintele; 0 teeb seina jälle täiskõrgeks.",
             ["Wall type"] = "Seinatüüp",
             ["No walls yet"] = "Seinu veel pole",
             ["Tick a room, select its boundary, or detect the walls from the model."] = "Märgi ruum, vali selle piirjoon või tuvasta seinad mudelist.",
