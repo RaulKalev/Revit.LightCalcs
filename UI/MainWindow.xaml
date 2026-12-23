@@ -276,6 +276,17 @@
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Results'}" />
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton
+                        x:Name="NavScenes"
+                        AutomationProperties.Name="{t:T 'Scenes'}"
+                        Checked="Nav_Checked"
+                        GroupName="Nav"
+                        Style="{StaticResource SidebarItem}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="LightbulbGroupOutline" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="{t:T 'Scenes'}" />
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -2775,6 +2786,342 @@
                     </StackPanel>
                 </ScrollViewer>
 
+                <!--  ================= SCENES =================  -->
+                <ScrollViewer
+                    x:Name="ScenesPage"
+                    Grid.Row="1"
+                    ui:Motion.Reveal="True"
+                    Style="{StaticResource PageScroll}"
+                    Visibility="Collapsed">
+                    <StackPanel Margin="0,0,0,16">
+                        <TextBlock
+                            Margin="4,0,0,0"
+                            Style="{StaticResource Type.Secondary}"
+                            Text="{t:T 'Which luminaires are dimmed together, and how much light they give in each scene. The plan and the 3D view show the chosen scene while this page is open.'}"
+                            TextWrapping="Wrap" />
+
+                        <!--  Emergency lighting has no scenes  -->
+                        <Border
+                            Margin="0,12,0,0"
+                            Padding="0,2"
+                            Style="{StaticResource Card}"
+                            Visibility="{Binding IsEmergencyLighting, Converter={StaticResource BoolToVis}}">
+                            <DockPanel Style="{StaticResource SettingRow}">
+                                <Button
+                                    VerticalAlignment="Center"
+                                    Click="GoToGrid_Click"
+                                    Content="{t:T 'Open the Grid page'}"
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Button.Secondary}" />
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Scenes belong to normal lighting'}" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'This area shows its emergency lighting now. Choose Normal on the Grid page.'}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <StackPanel Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Luminaire groups'}" />
+                            <Border Padding="0,2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <ItemsControl
+                                        AutomationProperties.Name="{t:T 'Luminaire groups'}"
+                                        Focusable="False"
+                                        ItemsSource="{Binding LightGroupRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel>
+                                                    <DockPanel Style="{StaticResource SettingRow}">
+                                                        <StackPanel
+                                                            Width="68"
+                                                            VerticalAlignment="Center"
+                                                            DockPanel.Dock="Right"
+                                                            Orientation="Horizontal">
+                                                            <Button
+                                                                AutomationProperties.Name="{t:T 'Add luminaires to this group'}"
+                                                                Click="AddToLightGroup_Click"
+                                                                Style="{StaticResource Button.Icon}"
+                                                                ToolTip="{t:T 'Pick more luminaires for this group in the Revit view (this window hides while you pick)'}"
+                                                                Visibility="{Binding IsGroup, Converter={StaticResource BoolToVis}}">
+                                                                <materialDesign:PackIcon Width="16" Height="16" Kind="Plus" />
+                                                            </Button>
+                                                            <Button
+                                                                AutomationProperties.Name="{t:T 'Remove this group'}"
+                                                                Click="DeleteLightGroup_Click"
+                                                                Style="{StaticResource Button.Icon}"
+                                                                ToolTip="{t:T 'Remove this group; its luminaires stay in the area (you can undo this)'}"
+                                                                Visibility="{Binding IsGroup, Converter={StaticResource BoolToVis}}">
+                                                                <materialDesign:PackIcon Width="16" Height="16" Kind="TrashCanOutline" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                        <TextBlock
+                                                            Margin="12,0,8,0"
+                                                            VerticalAlignment="Center"
+                                                            DockPanel.Dock="Right"
+                                                            Style="{StaticResource Type.Secondary}"
+                                                            Text="{Binding CountText, Mode=OneWay, Converter={StaticResource Tr}}"
+                                                            TextWrapping="NoWrap" />
+                                                        <Grid VerticalAlignment="Center">
+                                                            <TextBox
+                                                                AutomationProperties.Name="{t:T 'Name of the group'}"
+                                                                Style="{StaticResource Input.Text}"
+                                                                Text="{Binding GroupName, UpdateSourceTrigger=LostFocus}"
+                                                                Visibility="{Binding IsGroup, Converter={StaticResource BoolToVis}}" />
+                                                            <StackPanel Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisInvertible}, ConverterParameter=Invert}">
+                                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding DisplayName, Mode=OneWay}" />
+                                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'In no group; dimmed together'}" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </DockPanel>
+                                                    <Rectangle Style="{StaticResource Hairline}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <WrapPanel Margin="14,10,8,6" IsEnabled="{Binding CanEditAreas}">
+                                        <Button
+                                            Margin="0,0,8,4"
+                                            Click="GroupByType_Click"
+                                            Content="{t:T 'One per type'}"
+                                            Style="{StaticResource Button.Secondary}"
+                                            ToolTip="{t:T 'Make a group of each luminaire type. Groups from before are replaced (you can undo this)'}" />
+                                        <Button
+                                            Margin="0,0,8,4"
+                                            Click="GroupByParameter_Click"
+                                            Content="{t:T 'By group parameter'}"
+                                            Style="{StaticResource Button.Secondary}"
+                                            ToolTip="{t:T 'Make a group of each value of the group parameter named on the Grid page. Groups from before are replaced (you can undo this)'}" />
+                                        <Button
+                                            Margin="0,0,8,4"
+                                            Click="PickLightGroup_Click"
+                                            Content="{t:T 'Pick a group'}"
+                                            Style="{StaticResource Button.Secondary}"
+                                            ToolTip="{t:T 'Pick the luminaires of a new group in the Revit view (this window hides while you pick)'}" />
+                                        <Button
+                                            Margin="0,0,8,4"
+                                            Click="PickLinkedLightGroup_Click"
+                                            Content="{t:T 'Pick in links'}"
+                                            Style="{StaticResource Button.Secondary}"
+                                            ToolTip="{t:T 'Pick the luminaires of a new group in the linked models (this window hides while you pick)'}"
+                                            Visibility="{Binding HasLinkedLuminaires, Converter={StaticResource BoolToVis}}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Visibility="{Binding HasLightGroups, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'Light scenes'}" />
+                                <Border Padding="0,2" Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <ListBox
+                                            MaxHeight="230"
+                                            AutomationProperties.Name="{t:T 'Light scenes'}"
+                                            ItemsSource="{Binding LightSceneRows}"
+                                            SelectedItem="{Binding SelectedLightScene}"
+                                            Style="{StaticResource MasterList}"
+                                            Visibility="{Binding HasLightScenes, Converter={StaticResource BoolToVis}}">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel>
+                                                        <TextBlock
+                                                            Margin="12,0,0,0"
+                                                            DockPanel.Dock="Right"
+                                                            Text="{Binding Summary, Mode=OneWay}"
+                                                            TextWrapping="NoWrap"
+                                                            ToolTip="{t:T 'Average on the task areas, or in the room when it has none'}">
+                                                            <TextBlock.Style>
+                                                                <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsPassed}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <TextBlock Style="{StaticResource Type.Body}" Text="{Binding SceneName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <DockPanel Margin="14,10,8,6">
+                                            <Button
+                                                Height="28"
+                                                Click="DeleteLightScene_Click"
+                                                Content="{t:T 'Remove'}"
+                                                DockPanel.Dock="Right"
+                                                IsEnabled="{Binding HasSelectedLightScene}"
+                                                Style="{StaticResource Button.Plain.Destructive}"
+                                                ToolTip="{t:T 'Remove the chosen scene (you can undo this)'}" />
+                                            <WrapPanel>
+                                                <Button
+                                                    Margin="0,0,8,4"
+                                                    Click="AddLightScene_Click"
+                                                    Content="{t:T 'Add a scene'}"
+                                                    Style="{StaticResource Button.Primary}" />
+                                                <Button
+                                                    Margin="0,0,8,4"
+                                                    Click="CopyLightScene_Click"
+                                                    Content="{t:T 'Copy'}"
+                                                    IsEnabled="{Binding HasSelectedLightScene}"
+                                                    Style="{StaticResource Button.Secondary}"
+                                                    ToolTip="{t:T 'A new scene with the levels of the chosen one'}" />
+                                            </WrapPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Visibility="{Binding HasSelectedLightScene, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'The chosen scene'}" />
+                                <Border Padding="0,2" Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <DockPanel Style="{StaticResource SettingRow}">
+                                            <TextBox
+                                                Width="230"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="{t:T 'Name of the scene'}"
+                                                DockPanel.Dock="Right"
+                                                Style="{StaticResource Input.Text}"
+                                                Text="{Binding SelectedLightScene.SceneName, UpdateSourceTrigger=LostFocus}" />
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Style="{StaticResource Type.RowLabel}"
+                                                Text="{t:T 'Name'}" />
+                                        </DockPanel>
+                                        <Rectangle Style="{StaticResource Hairline}" />
+                                        <ItemsControl
+                                            AutomationProperties.Name="{t:T 'Levels of the groups'}"
+                                            Focusable="False"
+                                            ItemsSource="{Binding SceneLevelRows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <DockPanel Style="{StaticResource SettingRow}">
+                                                            <StackPanel
+                                                                VerticalAlignment="Center"
+                                                                DockPanel.Dock="Right"
+                                                                Orientation="Horizontal">
+                                                                <TextBox
+                                                                    Width="62"
+                                                                    AutomationProperties.Name="{t:T 'Level in per cent'}"
+                                                                    Style="{StaticResource Input.Number}"
+                                                                    Text="{Binding PercentText, UpdateSourceTrigger=LostFocus}" />
+                                                                <TextBlock Style="{StaticResource Type.Unit}" Text="%" />
+                                                            </StackPanel>
+                                                            <Slider
+                                                                Width="170"
+                                                                Margin="0,0,12,0"
+                                                                VerticalAlignment="Center"
+                                                                AutomationProperties.Name="{Binding Group.DisplayName, Mode=OneWay}"
+                                                                DockPanel.Dock="Right"
+                                                                IsSnapToTickEnabled="True"
+                                                                LargeChange="10"
+                                                                Maximum="100"
+                                                                Minimum="0"
+                                                                SmallChange="1"
+                                                                Style="{StaticResource Input.Slider}"
+                                                                TickFrequency="1"
+                                                                Value="{Binding Percent, Delay=60}" />
+                                                            <TextBlock
+                                                                Margin="0,8,12,8"
+                                                                VerticalAlignment="Center"
+                                                                Style="{StaticResource Type.RowLabel}"
+                                                                Text="{Binding Group.DisplayName, Mode=OneWay}" />
+                                                        </DockPanel>
+                                                        <Rectangle Style="{StaticResource Hairline}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <DockPanel Style="{StaticResource SettingRow}">
+                                            <StackPanel
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                Orientation="Horizontal">
+                                                <TextBox
+                                                    AutomationProperties.Name="{t:T 'Average the scene needs, in lux'}"
+                                                    Style="{StaticResource Input.Number}"
+                                                    Text="{Binding SelectedLightScene.SceneLuxText, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBlock Style="{StaticResource Type.Unit}" Text="lx" />
+                                            </StackPanel>
+                                            <StackPanel Style="{StaticResource SettingText}">
+                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Needs an average of'}" />
+                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'On the task areas, or in the room when it has none. Empty = not checked'}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <Rectangle Style="{StaticResource Hairline}" />
+                                        <DockPanel Style="{StaticResource SettingRow}">
+                                            <Button
+                                                VerticalAlignment="Center"
+                                                Click="DimToRequired_Click"
+                                                Content="{t:T 'Dim to it'}"
+                                                DockPanel.Dock="Right"
+                                                Style="{StaticResource Button.Secondary}" />
+                                            <StackPanel Style="{StaticResource SettingText}">
+                                                <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Dim to the average it needs'}" />
+                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Changes all levels in the same proportion, until the darkest room or task area just has it'}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <TextBlock Style="{StaticResource Type.GroupTitle}" Text="{t:T 'What the scene gives'}" />
+                            <Border Padding="0,2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <ItemsControl Focusable="False" ItemsSource="{Binding SceneResults}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Style="{StaticResource SettingRow}">
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        DockPanel.Dock="Right"
+                                                        FontWeight="SemiBold"
+                                                        Text="{Binding Verdict, Converter={StaticResource Tr}}">
+                                                        <TextBlock.Style>
+                                                            <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsPassed}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <StackPanel Style="{StaticResource SettingText}">
+                                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{Binding RoomName}" />
+                                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{Binding Detail, Converter={StaticResource Tr}}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <DockPanel Margin="14,8,14,10">
+                                        <Button
+                                            Margin="12,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Click="CalculateScenes_Click"
+                                            Content="{t:T 'Calculate'}"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Button.Primary}"
+                                            Visibility="{Binding ScenesNeedRun, Converter={StaticResource BoolToVis}}" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource Type.RowHint}"
+                                            Text="{Binding ScenesNote, Converter={StaticResource Tr}}" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
                 <!--  Drag handle between the page and the plan (accent line on hover)  -->
                 <GridSplitter
                     Grid.RowSpan="2"
@@ -2825,9 +3172,22 @@
                             Visibility="{Binding IsLayoutPreview, Converter={StaticResource BoolToVis}}">
                             <TextBlock Style="{StaticResource Type.Caption}" Text="{t:T 'Proposed layout, not in the model'}" />
                         </Border>
+                        <Border
+                            Margin="10,54,10,10"
+                            Padding="10,4"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            IsHitTestVisible="False"
+                            Style="{StaticResource Surface}"
+                            Visibility="{Binding IsScenePreview, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Type.Caption}">
+                                <Run Text="{t:T 'Light scene:'}" />
+                                <Run Text="{Binding ScenePreviewText, Mode=OneWay}" />
+                            </TextBlock>
+                        </Border>
                         <ui:SceneViewerControl
                             x:Name="SceneViewer"
-                            JobOutput="{Binding LastOutput}"
+                            JobOutput="{Binding View3DOutput}"
                             Visibility="Collapsed">
                             <ui:SceneViewerControl.Clip>
                                 <RectangleGeometry RadiusX="9" RadiusY="9">

@@ -1478,6 +1478,82 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
+    <!--  Horizontal slider: thin track, accent up to the thumb  -->
+    <Style x:Key="Input.Slider" TargetType="{x:Type Slider}">
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="IsMoveToPointEnabled" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Slider}">
+                    <Grid x:Name="Root" Background="Transparent">
+                        <Border
+                            Height="4"
+                            Margin="2,0"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource Input.Stroke}"
+                            CornerRadius="2" />
+                        <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                            <Grid Background="Transparent">
+                                                <Border
+                                                    Height="4"
+                                                    Margin="2,0,-2,0"
+                                                    VerticalAlignment="Center"
+                                                    Background="{DynamicResource Accent}"
+                                                    CornerRadius="2" />
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                            <Border Background="Transparent" />
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="16" Height="16" Focusable="False">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="{x:Type Thumb}">
+                                            <Border
+                                                x:Name="Knob"
+                                                Background="{DynamicResource Accent}"
+                                                BorderBrush="{DynamicResource Text.OnAccent}"
+                                                BorderThickness="2"
+                                                CornerRadius="8" />
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Knob" Property="Background" Value="{DynamicResource Accent.Hover}" />
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="Knob" Property="Background" Value="{DynamicResource Accent.Pressed}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!--  Thin determinate progress bar (track + accent fill, rounded)  -->
     <Style x:Key="Progress.Bar" TargetType="{x:Type ProgressBar}">
         <Setter Property="Height" Value="6" />

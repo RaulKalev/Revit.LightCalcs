@@ -47,6 +47,10 @@ namespace LightCalcs.Domain
         /// <summary>Null when nothing of the room is left around it.</summary>
         public LightLevel Surrounding { get; set; }
 
+        /// <summary>The places of the points of the task area, then of those around it; only in a job with luminaire groups.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public List<Vec2> Points { get; set; }
+
         /// <summary>Where the lowest value of the task area is.</summary>
         public Vec2 LowestAt { get; set; }
     }

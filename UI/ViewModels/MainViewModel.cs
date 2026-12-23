@@ -1578,8 +1578,33 @@ namespace LightCalcs.UI.ViewModels
         /// <param name="inLinks">Pick in the linked models; Revit does not pick in both at once.</param>
         public void PickLuminaire(Action hideWindow, Action showWindow, bool inLinks = false)
         {
+            List<string> pickedIds = PickLuminaireKeys(hideWindow, showWindow, inLinks);
+            if (pickedIds == null) return;
+            Document doc = _uiApp.ActiveUIDocument.Document;
+
+            // The luminaires already in the list are read again too. A list from another project is replaced (its element
+            // ids mean other elements here).
+            bool sameProject = FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _);
+            var wanted = (sameProject ? _pickedLuminaireIds.Union(pickedIds) : pickedIds).ToList();
+            LuminaireSyncResult result = ReadLuminaires(doc, wanted, sameProject);
+            var freshIds = new HashSet<string>(_pickedLuminaireIds);
+
+            int skipped = pickedIds.Count(id => !freshIds.Contains(id));
+            int gone = result.MissingIds.Count - skipped;
+            string msg = $"{result.Added} luminaire(s) added.";
+            if (skipped > 0) msg += $" {skipped} non-luminaire element(s) ignored.";
+            if (gone > 0) msg += $" {gone} deleted luminaire(s) removed.";
+            msg += $" {PickedLuminaireSummary}";
+            SaveSettingsCore();
+            RefreshPreflight();
+            StatusMessage = msg;
+        }
+
+        /// <summary>The keys (<see cref="LuminaireInstance.Key"/>) of what the user picks; null, with the reason in the status line, when nothing is.</summary>
+        private List<string> PickLuminaireKeys(Action hideWindow, Action showWindow, bool inLinks)
+        {
             Document doc = _uiApp.ActiveUIDocument?.Document;
-            if (doc == null) { StatusMessage = "No active document."; return; }
+            if (doc == null) { StatusMessage = "No active document."; return null; }
 
             IList<Autodesk.Revit.DB.Reference> pickedRefs = null;
             try
@@ -1600,13 +1625,13 @@ namespace LightCalcs.UI.ViewModels
             {
                 showWindow();
                 StatusMessage = "Luminaire pick cancelled.";
-                return;
+                return null;
             }
             catch (Exception ex)
             {
                 showWindow();
                 StatusMessage = $"Pick failed: {ex.Message}";
-                return;
+                return null;
             }
 
             showWindow();
@@ -1614,29 +1639,12 @@ namespace LightCalcs.UI.ViewModels
             if (pickedRefs == null || pickedRefs.Count == 0)
             {
                 StatusMessage = "No elements selected.";
-                return;
+                return null;
             }
 
-            var pickedIds = pickedRefs.Select(r => inLinks
+            return pickedRefs.Select(r => inLinks
                 ? LuminaireKeys.Of(doc.GetElement(r.ElementId)?.UniqueId, RevitCompat.GetIdValue(r.LinkedElementId))
                 : LuminaireKeys.Of("", RevitCompat.GetIdValue(r.ElementId))).Distinct().ToList();
-
-            // The luminaires already in the list are read again too. A list from another project is replaced (its element
-            // ids mean other elements here).
-            bool sameProject = FromCurrentProject(_luminairesProjectKey, _luminairesProjectName, "luminaire list", out _);
-            var wanted = (sameProject ? _pickedLuminaireIds.Union(pickedIds) : pickedIds).ToList();
-            LuminaireSyncResult result = ReadLuminaires(doc, wanted, sameProject);
-            var freshIds = new HashSet<string>(_pickedLuminaireIds);
-
-            int skipped = pickedIds.Count(id => !freshIds.Contains(id));
-            int gone = result.MissingIds.Count - skipped;
-            string msg = $"{result.Added} luminaire(s) added.";
-            if (skipped > 0) msg += $" {skipped} non-luminaire element(s) ignored.";
-            if (gone > 0) msg += $" {gone} deleted luminaire(s) removed.";
-            msg += $" {PickedLuminaireSummary}";
-            SaveSettingsCore();
-            RefreshPreflight();
-            StatusMessage = msg;
         }
 
         /// <summary>True when there are picked luminaires to read again.</summary>
@@ -1943,6 +1951,7 @@ namespace LightCalcs.UI.ViewModels
                 CoerceSelectedQuantity();
                 OnPropertyChanged(nameof(LegendItems));
                 RefreshZones();
+                ShowSceneIn3D(false);
             }
         }
 

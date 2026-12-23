@@ -278,7 +278,7 @@ namespace LightCalcs.Compute
             {
                 At = centre - u * 0.5 - v * 0.5, U = u, V = v, Normal = normal, Part = part, Room = room, Face = id, LuminaireKey = m.Source.LuminaireKey, IsRound = ellipse, AreaM2 = u.Length * v.Length
             });
-            Add(front, m.C0 * a, m.C90 * b, m.Axis, ScenePart.LuminousOpening, round, face);
+            Add(front, m.C0 * a, m.C90 * b, m.Axis, m.Dimming > 0 ? ScenePart.LuminousOpening : ScenePart.Luminaire, round, face);
             Add(back, m.C0 * a, m.C90 * b, -m.Axis, ScenePart.Luminaire, round, face - 1);
             Vec3 middle = (front + back) * 0.5, deep = m.Axis * h;
             if (round)

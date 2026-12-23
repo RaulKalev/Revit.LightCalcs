@@ -302,6 +302,12 @@ namespace LightCalcs.Report
                 else if (problem.Length > 0) b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = problem });
             }
 
+            if (HasLightScenes(a, o))
+            {
+                b.Heading(2, t.LightScenes, false);
+                AddLightScenes(b, a, null, scene => PlanFigureBuilder.ForArea(input, scene, ResultQuantity.Illuminance, o.ShowIsolines, o.Language), t);
+            }
+
             if (o.IncludeInputs) AddInputs(b, input, a.IsNormal, HeatmapMath.ViewerGridSpacing(output.Results), t);
             if (o.IncludeWalls) AddWalls(b, area, t);
             if (o.IncludeLuminaires) AddLuminaires(b, area, o, t);

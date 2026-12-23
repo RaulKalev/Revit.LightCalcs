@@ -329,7 +329,7 @@ namespace LightCalcs.Rendering
                 bool round = m.Round || m.AlongC0 <= 0;
                 double a = m.AlongC0 > 0 ? m.AlongC0 : 0.1, b = m.AlongC90 > 0 ? m.AlongC90 : 0.1;
                 List<Vec2> outline = Outline(a, b, round, out double area);
-                double scale = (_input.MaintenanceFactor ?? 1) / (IesNode * area);
+                double scale = m.Dimming * (_input.MaintenanceFactor ?? 1) / (IesNode * area);
                 var key = (ies, (long)Math.Round(scale * 1e4));
                 if (!shaders.TryGetValue(key, out string shader))
                 {

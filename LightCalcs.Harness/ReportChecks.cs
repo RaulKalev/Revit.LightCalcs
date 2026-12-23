@@ -135,8 +135,9 @@ namespace LightCalcs.Harness
             if (area.IsNormal)
             {
                 ctx.Assert("report: every room is judged on its required values", area.Assessments.All(a => a.Outcome != RoomOutcome.NotAssessed), "");
-                ctx.Assert("report: a plan of the illuminance and one of UGR", doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count == 0)
-                    .Select(f => f.Figure.Mode).SequenceEqual(new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr }), "");
+                int scenes = area.Required.LightGroups.Count > 0 ? area.Required.LightScenes.Count : 0;
+                ctx.Assert("report: a plan of the illuminance and one of UGR, and one of each light scene", doc.Blocks.OfType<FigureBlock>().Where(f => f.Figure.Values.Count == 0)
+                    .Select(f => f.Figure.Mode).SequenceEqual(new[] { ResultQuantity.Illuminance, ResultQuantity.Ugr }.Concat(Enumerable.Repeat(ResultQuantity.Illuminance, scenes))), "");
             }
             else
             {

@@ -124,8 +124,9 @@ namespace LightCalcs.UI.ViewModels
                 z.Assessment = same ? a : null;
             }
             RefreshRoomResults(current);
-            // Normal lighting does not calculate the zones; it has task areas instead
-            PlanZones = IsNormalLighting ? PlanFigureBuilder.TaskAreas(_normal.TaskAreas, TaskAreas.Where(x => x.Assessment != null).Select(x => x.Assessment)) : PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
+            RefreshScenes(current);
+            // Normal lighting does not calculate the zones; it has task areas instead. Their verdicts are for the full light, not for a scene
+            PlanZones = IsNormalLighting ? PlanFigureBuilder.TaskAreas(_normal.TaskAreas, ShownScene != null ? null : TaskAreas.Where(x => x.Assessment != null).Select(x => x.Assessment)) : PlanFigureBuilder.Zones(Zones.Select(z => z.GetZone()), Zones.Where(z => z.Assessment != null).Select(z => z.Assessment));
         }
 
         private void ApplyZones(AnalysisArea area)

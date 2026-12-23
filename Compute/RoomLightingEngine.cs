@@ -87,7 +87,8 @@ namespace LightCalcs.Compute
             double[] heights = Heights(rooms, normal);
             var surfaces = radiosity = new RoomRadiosity(rooms, walls, normal, i => heights[i], _patchM);
             Warn(output.Warnings, radiosity, rooms, heights, normal, emitters);
-            LightSurfaces(radiosity, rooms, walls, emitters, true, token, s => progress?.Report(0.2 + 0.5 * s));
+            List<GroupLight> groups = GroupsOf(normal, emitters, out int[] groupOf);
+            LightSurfaces(radiosity, rooms, walls, emitters, true, token, s => progress?.Report(0.2 + 0.5 * s), groupOf, groups.Count);
 
             // ── At the points ──
             List<string> noSize = emitters.Where(m => m.ProjectedM2(m.Axis) <= 0).Select(m => m.Name).Distinct().ToList();
@@ -95,22 +96,61 @@ namespace LightCalcs.Compute
             if (!glare) output.Warnings.Add("UGR is not calculated: the photometric file gives no luminous opening for " + string.Join(", ", noSize));
             double factor = input.MaintenanceFactor ?? 1;
             Vec2[] along = rooms.Select(RoomRadiosity.LongestEdge).ToArray();
+            foreach (GroupLight g in groups)
+            {
+                g.Lux = new float[input.Receivers.Count];
+                if (glare) { g.Glare = new float[input.Receivers.Count * GroupLight.Views]; g.Veil = new float[input.Receivers.Count * GroupLight.Views]; }
+            }
             int done = 0, step = Math.Max(1, input.Receivers.Count / 50);
             Parallel.For(0, input.Receivers.Count, new ParallelOptions { CancellationToken = token }, i =>
             {
                 ReceiverPoint r = input.Receivers[i];
-                double e = output.Results[i].Values[0] + factor * surfaces.Gather(r.RoomIndex, r.Position, Vec3.UnitZ)[0];
+                double[][] of = Numbers(groups.Count, 1);
+                double e = output.Results[i].Values[0] + factor * surfaces.GatherOf(r.RoomIndex, r.Position, of, new[] { Vec3.UnitZ })[0];
+                if (of != null)
+                {
+                    RoomPolygon own = r.RoomIndex >= 0 && r.RoomIndex < rooms.Count ? rooms[r.RoomIndex] : null;
+                    for (int m = 0; m < emitters.Count; m++)
+                        if (own == null || !emitters[m].IsOnOtherLevel(own)) of[groupOf[m]][0] += DirectIlluminanceEngine.Illuminance(emitters[m], r.Position, Vec3.UnitZ, walls);
+                    for (int g = 0; g < of.Length; g++) groups[g].Lux[i] = (float)(of[g][0] * factor);
+                }
                 output.Results[i].Values = !glare ? new[] { e }
-                    : new[] { e, r.RoomIndex < 0 || r.RoomIndex >= rooms.Count ? double.NaN : HighestUgr(surfaces, emitters, walls, r, rooms[r.RoomIndex], along[r.RoomIndex], normal.EyeHeightM) };
+                    : new[] { e, r.RoomIndex < 0 || r.RoomIndex >= rooms.Count ? double.NaN : HighestUgr(surfaces, emitters, walls, r, rooms[r.RoomIndex], along[r.RoomIndex], normal.EyeHeightM, i, groups, groupOf) };
                 int n = Interlocked.Increment(ref done);
                 if (n % step == 0) progress?.Report(0.7 + 0.25 * n / input.Receivers.Count);
             });
             output.RoomLights = RoomLights(input, surfaces, emitters, walls, normal, factor, token);
-            output.TaskAreas = TaskAreas(input, surfaces, emitters, walls, normal, factor, token);
+            output.TaskAreas = TaskAreas(input, surfaces, emitters, walls, normal, factor, token, groups, groupOf);
+            output.GroupLights = groups;
             output.Quantities = glare ? new List<ResultQuantity> { ResultQuantity.Illuminance, ResultQuantity.Ugr } : new List<ResultQuantity> { ResultQuantity.Illuminance };
             progress?.Report(1);
             return output;
         }
+
+        /// <summary>
+        /// One entry for each luminaire group with luminaires in the job, the rest included, and each luminaire's entry. Empty
+        /// without groups: then nothing is calculated for them.
+        /// </summary>
+        static List<GroupLight> GroupsOf(NormalLighting normal, List<DirectIlluminanceEngine.Emitter> emitters, out int[] groupOf)
+        {
+            var list = new List<GroupLight>();
+            groupOf = new int[emitters.Count];
+            Dictionary<string, string> ids = LightScenes.GroupOf(normal);
+            if (ids.Count == 0) return list;
+            for (int i = 0; i < emitters.Count; i++)
+            {
+                string key = emitters[i].Source.LuminaireKey ?? "";
+                if (!ids.TryGetValue(key, out string id)) id = LightScenes.RestId;
+                int at = list.FindIndex(g => g.GroupId == id);
+                if (at < 0) { at = list.Count; list.Add(new GroupLight { GroupId = id }); }
+                list[at].Luminaires.Add(key);
+                groupOf[i] = at;
+            }
+            return list;
+        }
+
+        /// <summary>A row of zeros for each group; null without groups.</summary>
+        static double[][] Numbers(int groups, int each) => groups == 0 ? null : Enumerable.Range(0, groups).Select(i => new double[each]).ToArray();
 
         static List<RoomLight> RoomLights(CalculationJobInput input, RoomRadiosity surfaces, List<DirectIlluminanceEngine.Emitter> emitters, List<ComputeWall> walls,
             NormalLighting normal, double factor, CancellationToken token)
@@ -166,7 +206,7 @@ namespace LightCalcs.Compute
         }
 
         static List<TaskAreaResult> TaskAreas(CalculationJobInput input, RoomRadiosity surfaces, List<DirectIlluminanceEngine.Emitter> emitters, List<ComputeWall> walls,
-            NormalLighting normal, double factor, CancellationToken token)
+            NormalLighting normal, double factor, CancellationToken token, List<GroupLight> groups, int[] groupOf)
         {
             var list = new List<TaskAreaResult>();
             foreach (TaskArea area in normal.TaskAreas ?? new List<TaskArea>())
@@ -177,19 +217,29 @@ namespace LightCalcs.Compute
                 double height = area.HeightM ?? input.Settings?.ReceiverHeightM ?? 0;
                 Vec2[] plan = points.Task.Concat(points.Surrounding).ToArray();
                 var lux = new double[plan.Length];
+                foreach (GroupLight g in groups) g.TaskAreas.Add(new GroupTaskLight { Lux = new float[plan.Length] });
+                int index = list.Count;
                 Parallel.For(0, plan.Length, new ParallelOptions { CancellationToken = token }, i =>
                 {
                     var at = new Vec3(plan[i].X, plan[i].Y, room.FloorElevationM + height);
-                    double e = surfaces.Gather(points.RoomIndex, at, Vec3.UnitZ)[0];
-                    foreach (DirectIlluminanceEngine.Emitter m in emitters)
-                        if (!m.IsOnOtherLevel(room)) e += DirectIlluminanceEngine.Illuminance(m, at, Vec3.UnitZ, walls);
+                    double[][] of = Numbers(groups.Count, 1);
+                    double e = surfaces.GatherOf(points.RoomIndex, at, of, new[] { Vec3.UnitZ })[0];
+                    for (int m = 0; m < emitters.Count; m++)
+                    {
+                        if (emitters[m].IsOnOtherLevel(room)) continue;
+                        double one = DirectIlluminanceEngine.Illuminance(emitters[m], at, Vec3.UnitZ, walls);
+                        e += one;
+                        if (of != null) of[groupOf[m]][0] += one;
+                    }
                     lux[i] = e * factor;
+                    for (int g = 0; g < groups.Count; g++) groups[g].TaskAreas[index].Lux[i] = (float)(of[g][0] * factor);
                 });
                 double[] task = lux.Take(points.Task.Count).ToArray();
                 list.Add(new TaskAreaResult
                 {
                     TaskAreaId = area.Id, RoomIndex = points.RoomIndex, HeightM = height, PointCount = task.Length, SurroundingPointCount = points.Surrounding.Count,
-                    Task = LightLevel.Of(task), Surrounding = LightLevel.Of(lux.Skip(task.Length).ToArray()), LowestAt = plan[Array.IndexOf(task, task.Min())]
+                    Task = LightLevel.Of(task), Surrounding = LightLevel.Of(lux.Skip(task.Length).ToArray()), LowestAt = plan[Array.IndexOf(task, task.Min())],
+                    Points = groups.Count > 0 ? plan.ToList() : null
                 });
             }
             return list;
@@ -197,15 +247,21 @@ namespace LightCalcs.Compute
 
         /// <summary>The light on every patch: direct, and with <paramref name="reflected"/> all that the surfaces reflect.</summary>
         internal static void LightSurfaces(RoomRadiosity radiosity, List<RoomPolygon> rooms, List<ComputeWall> walls,
-            List<DirectIlluminanceEngine.Emitter> emitters, bool reflected, CancellationToken token, Action<double> step)
+            List<DirectIlluminanceEngine.Emitter> emitters, bool reflected, CancellationToken token, Action<double> step, int[] groupOf = null, int groups = 0)
         {
             RoomRadiosity.Patch[] patches = radiosity.Groups.SelectMany(g => g.Patches).ToArray();
             Parallel.For(0, patches.Length, new ParallelOptions { CancellationToken = token }, i =>
             {
                 RoomRadiosity.Patch p = patches[i];
                 double e = 0;
-                foreach (DirectIlluminanceEngine.Emitter m in emitters)
-                    if (!m.IsOnOtherLevel(rooms[p.Room])) e += OnPatch(m, p, walls);
+                p.DirectOf = groups > 0 ? new double[groups] : null;
+                for (int m = 0; m < emitters.Count; m++)
+                {
+                    if (emitters[m].IsOnOtherLevel(rooms[p.Room])) continue;
+                    double one = OnPatch(emitters[m], p, walls);
+                    e += one;
+                    if (groups > 0) p.DirectOf[groupOf[m]] += one;
+                }
                 p.Direct = e;
             });
             step?.Invoke(0.2);
@@ -274,14 +330,16 @@ namespace LightCalcs.Compute
         // ------------------------------------------------------------------ glare
 
         static double HighestUgr(RoomRadiosity radiosity, List<DirectIlluminanceEngine.Emitter> emitters, List<ComputeWall> walls,
-            ReceiverPoint r, RoomPolygon room, Vec2 along, double eyeHeight)
+            ReceiverPoint r, RoomPolygon room, Vec2 along, double eyeHeight, int index, List<GroupLight> groups, int[] groupOf)
         {
             var eye = new Vec3(r.Position.X, r.Position.Y, room.FloorElevationM + eyeHeight);
             Vec3 a = new Vec3(along.X, along.Y, 0), b = new Vec3(-along.Y, along.X, 0);
-            Vec3[] views = { a, b, -a, -b };
+            Vec3[] views = { a, b, -a, -b };                                // GroupLight.Views of them
             var sum = new double[views.Length];
-            foreach (DirectIlluminanceEngine.Emitter m in emitters)
+            double[][] sumOf = Numbers(groups.Count, views.Length), veilOf = Numbers(groups.Count, views.Length);
+            for (int i = 0; i < emitters.Count; i++)
             {
+                DirectIlluminanceEngine.Emitter m = emitters[i];
                 if (m.IsOnOtherLevel(room)) continue;
                 foreach (Vec3 part in m.Parts(Vec3.Distance(m.Centre, eye), CoarsePart, out double share))
                 {
@@ -293,12 +351,28 @@ namespace LightCalcs.Compute
                     if (cd <= 0 || DirectIlluminanceEngine.IsBlocked(part + m.ShadowOffset, eye, walls)) continue;
                     // Each part has its share of the intensity and of the area, so its share of L² ω too
                     for (int k = 0; k < views.Length; k++)
-                        sum[k] += share * GlareRating.Source(cd, m.ProjectedM2(direction), -ray, views[k]);
+                    {
+                        double one = share * GlareRating.Source(cd, m.ProjectedM2(direction), -ray, views[k]);
+                        sum[k] += one;
+                        if (sumOf != null) sumOf[groupOf[i]][k] += one;
+                    }
                 }
             }
-            double[] indirect = radiosity.Gather(r.RoomIndex, eye, views);
+            double[] indirect = radiosity.GatherOf(r.RoomIndex, eye, veilOf, views);
+            for (int g = 0; g < groups.Count; g++)
+                for (int k = 0; k < views.Length; k++)
+                {
+                    groups[g].Glare[index * views.Length + k] = (float)sumOf[g][k];
+                    groups[g].Veil[index * views.Length + k] = (float)veilOf[g][k];
+                }
+            return Highest(sum, indirect);
+        }
+
+        /// <summary>The highest UGR of the viewing directions, from Σ L² ω / p² and the reflected vertical illuminance of each.</summary>
+        internal static double Highest(double[] sum, double[] indirect)
+        {
             double highest = GlareRating.Lowest;
-            for (int k = 0; k < views.Length; k++)
+            for (int k = 0; k < sum.Length; k++)
             {
                 double ugr = GlareRating.Ugr(sum[k], indirect[k] / Math.PI);
                 if (double.IsNaN(ugr)) return double.NaN;                   // nothing reflects: UGR has no value

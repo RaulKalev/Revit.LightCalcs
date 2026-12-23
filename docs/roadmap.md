@@ -154,6 +154,18 @@ The Layout page finds the fewest luminaires of one type, in even rows along the 
 - Emergency lighting is not searched: its luminaires follow routes, exits and equipment, not a grid.
 - `Revit/LuminairePlacer.cs` places level-based, work-plane-based (on the ceiling, also a linked one) and ceiling-hosted families. Others are refused with the reason, and the layout is still calculated.
 
+## Light scenes and dimming (done, not tried in Revit yet)
+
+The Scenes page of normal lighting puts luminaires in groups (by type, by a parameter, or picked) and gives each scene a level per group. The user names and sets both; there are no default scenes or levels.
+
+- A run stores what each group gives alone, with its reflected light (`CalculationJobOutput.GroupLights`). Light adds up, so `Compute/SceneMixer.cs` makes any scene at once from these shares and the result does not go out of date when a level changes. The harness compares each scene with a full calculation of dimmed luminaires.
+- A level is the share of luminous flux. It is not the dimmer's control signal and not the power, which depend on the driver.
+- UGR in a scene is worked out at the points and is for information. The tabular method, which the limits of EN 12464-1 are meant for, assumes all luminaires alike and at full light, so a scene has no verdict on glare.
+- A scene can have its own required average, which the user types. It is judged as the room is: on the task areas where there are any, and only with a maintenance factor.
+- The area's own results, plans and verdicts stay those of full light. A scene chosen in the window is shown in the plan and the 3D view.
+- Changed groups need a new run only when luminaires that were calculated together now have different levels.
+- Not there: scenes for emergency lighting, colour temperature, daylight control, energy use, scenes through the automation, drawing a scene in a Revit view.
+
 ## Luminaire library (first part done)
 
 - The user links one folder of light files (`PluginSettings.LuminaireLibraryFolder`, the same in every project). `Report/LuminaireLibrary.cs` reads the IES and LDT files in it and its subfolders in the background (about 4 ms a file) and keeps them until Revit closes; nothing is written to the folder.
@@ -186,7 +198,8 @@ The default report layout (`ReportLayout.RoomByRoom`) has the pages a DIALux evo
 - **Energy** is installed power × the hours the user types. No control, daylight or EN 15193 calculation.
 - A luminaire's picture is shown when a PNG or JPEG with the photometric file's name lies beside it.
 - **3D views** (`ReportOptions.IncludeScenes`, on by default): two pictures per room, the look and the illuminance in colours. See *3D view* below.
-- Not there: light scenes and control groups, task areas with surrounding and background areas, daylight.
+- **Light scenes** (`ReportOptions.IncludeLightScenes`, on by default): the levels, results and a plan of each scene, where an area has scenes.
+- Not there: background areas of task areas, daylight.
 
 ### 3D view
 

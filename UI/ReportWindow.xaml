@@ -577,6 +577,13 @@
                                 </CheckBox>
                                 <CheckBox
                                     Margin="14,6,8,6"
+                                    IsChecked="{Binding Options.IncludeLightScenes}"
+                                    Style="{StaticResource Input.Check}"
+                                    ToolTip="{t:T 'Levels of the luminaire groups, results and a plan of each scene, where an area has scenes'}">
+                                    <TextBlock Text="{t:T 'Light scenes'}" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <CheckBox
+                                    Margin="14,6,8,6"
                                     IsChecked="{Binding Options.IncludeValueCharts}"
                                     Style="{StaticResource Input.Check}">
                                     <TextBlock Text="{t:T 'Value charts (numbers on the grid, per room)'}" TextWrapping="Wrap" />

@@ -285,7 +285,7 @@ namespace LightCalcs.Report
             // A room of a drawn boundary is called after the boundary: name the area as well
             string where = Join(" · ", storey.Length > 0 ? storey : a.Area.AreaName, name);
             bool planes = o.IncludeFalseColours || o.IncludeValueCharts;
-            if (!o.IncludeRoomSummary && !o.IncludeRoomLayoutPlan && !o.IncludeCalculationObjects && !planes && scene == null) return;
+            if (!o.IncludeRoomSummary && !o.IncludeRoomLayoutPlan && !o.IncludeCalculationObjects && !planes && scene == null && !HasLightScenes(a, o)) return;
 
             List<int> own = SourcesIn(a, r);
             ResultQuantity main = output.Quantities[0];
@@ -368,6 +368,17 @@ namespace LightCalcs.Report
                 f.Tags.Add(new FigureTag { Position = at, Text = glare.Length > 0 ? plane + " · " + glare : plane });
                 b.Add(new FigureBlock { Figure = f, Caption = t.ObjectsCaption, MaxHeightFraction = 0.42f });
                 AddObjects(b, a, index, room, plane, glare, t);
+            }
+
+            if (HasLightScenes(a, o) && room != null)
+            {
+                Section(t.LightScenes);
+                AddLightScenes(b, a, r, lit =>
+                {
+                    PlanFigure f = PlanFigureBuilder.ForRoom(input, lit, r, ResultQuantity.Illuminance, RoomRange(lit, r, ResultQuantity.Illuminance), false, o.ShowIsolines, o.Language);
+                    Prepare(f, report, input, own, room);
+                    return f;
+                }, t);
             }
 
             if (!planes) return;

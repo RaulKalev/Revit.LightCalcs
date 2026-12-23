@@ -567,7 +567,9 @@ namespace LightCalcs.Tests
             }
             Assert.Equal(new[]
             {
-                "DirectIlluminanceEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Ugr"
+                "DirectIlluminanceEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Illuminance", "RoomLightingEngine.cs: ResultQuantity.Ugr",
+                // Adds up what the engine calculated for each luminaire group, and nothing without it (LightSceneTests compares it with a calculation)
+                "SceneMixer.cs: ResultQuantity.Illuminance", "SceneMixer.cs: ResultQuantity.Ugr"
             }, writers.OrderBy(w => w, StringComparer.Ordinal));
         }
 
