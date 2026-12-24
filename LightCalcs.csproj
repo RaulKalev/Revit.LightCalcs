@@ -15,10 +15,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Assets\LightCalcs.tiff" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Compile Remove="LightCalcs.Tests\**" />
     <EmbeddedResource Remove="LightCalcs.Tests\**" />
     <None Remove="LightCalcs.Tests\**" />
@@ -83,7 +79,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\LightCalcs.tiff" />
+    <Resource Include="Assets\Icon-Dark.tiff" />
+    <Resource Include="Assets\Icon-Light.tiff" />
   </ItemGroup>
 
   <!-- Inject native libSkiaSharp.dll into ReferenceCopyLocalPaths so Costura.Fody can find and embed it as an unmanaged resource -->
