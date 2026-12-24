@@ -54,6 +54,20 @@ namespace LightCalcs.Revit
         }
 
         /// <summary>
+        /// The zones each area should have, by area: the pieces of the marked <paramref name="families"/> in its rooms, and the zones the
+        /// user made (<see cref="SafetyEquipment.Follow"/>). <paramref name="before"/>: the families with the names they had.
+        /// </summary>
+        public Dictionary<AnalysisArea, SafetyFollowResult> SafetyZones(IEnumerable<AnalysisArea> areas, IReadOnlyCollection<SafetyFamily> families, IEnumerable<SafetyFamily> before = null)
+        {
+            List<SafetyDevice> devices = new RevitDataCollector(_doc).SafetyDevices(families.Select(f => f.TypeKey), out List<string> notLoaded);
+            var floorBetween = new RevitRoomReader(_doc).FloorBetween();
+            var results = areas.ToDictionary(a => a, a => SafetyEquipment.Follow(a.Zones, a.BoundaryRooms, a.WallGroups.Where(g => !JobInputBuilder.IsOpening(g.WallType)).SelectMany(g => g.Segments),
+                families, devices, floorBetween, notLoaded, before));
+            FileLogger.Log($"Safety equipment: {families.Count} type(s), {devices.Count} placed; " + string.Join("; ", results.Select(r => $"'{r.Key.Name}' {r.Value.Count} (+{r.Value.Added}, -{r.Value.Removed}, moved {r.Value.Moved})")));
+            return results;
+        }
+
+        /// <summary>
         /// The luminaires of a category in each of these rooms, by room key, found as <see cref="LuminairesOfRooms"/> finds an
         /// area's, those of every link included. A room without a usable outline is left out. One between two rooms (on their
         /// shared edge) can be in both.

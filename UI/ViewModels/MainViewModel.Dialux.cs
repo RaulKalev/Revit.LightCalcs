@@ -166,7 +166,7 @@ namespace LightCalcs.UI.ViewModels
         });
 
         /// <summary>Runs something in Revit's API context on a project's model. The task fails with words for the user.</summary>
-        private Task<T> AskRevit<T>(LightCalcsProject project, Func<Document, T> ask)
+        private Task<T> AskRevit<T>(LightCalcsProject project, Func<Document, T> ask, string otherProject = "Another project is active in Revit now. Go back to the one the area was sent from.")
         {
             var answer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             _dispatcher.Enqueue(app =>
@@ -174,12 +174,12 @@ namespace LightCalcs.UI.ViewModels
                 try
                 {
                     Document doc = app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("No model is open in Revit.");
-                    if (_project != project || !doc.Equals(_projectDocument)) throw new InvalidOperationException("Another project is active in Revit now. Go back to the one the area was sent from.");
+                    if (_project != project || !doc.Equals(_projectDocument)) throw new InvalidOperationException(otherProject);
                     answer.SetResult(ask(doc));
                 }
                 catch (Exception e)
                 {
-                    FileLogger.Log($"DIALux: {e}");
+                    FileLogger.Log($"Asking Revit failed: {e}");
                     answer.SetException(e);
                 }
             });

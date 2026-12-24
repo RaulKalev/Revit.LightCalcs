@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using LightCalcs.Domain;
@@ -197,6 +198,52 @@ namespace LightCalcs.Harness
                 ctx.Assert("an open area needs no second luminaire", En1838.Assess(run.Output).Single(z => z.Zone.ZoneId == "open").SecondLuminaire == null, "");
                 Ratio("long", 4.0601 / 0.6184);    // along the centre line
                 Ratio("open", 4.0601 / 0.5085);    // over the whole evaluated part
+            };
+            return s;
+        }
+
+        /// <summary>
+        /// The corridor with an extinguisher and call points as families placed in the model: their points are made by <see cref="SafetyEquipment"/>,
+        /// on the middle of each front, whichever way the family is drawn. One hangs round the corner in the dark leg's end, one is a storey up.
+        /// </summary>
+        public static Scenario EquipmentFromFamilies()
+        {
+            const double factor = 0.99;
+            const string call = "EN_ATS-Käsiteadusti_v01 : Sise", extinguisher = "Tulekustuti : 6 kg";
+            SafetyDevice Box(string key, string type, double x0, double y0, double x1, double y1, double z, Vec2 front) => new SafetyDevice
+            {
+                Key = key, TypeKey = type, Centre = new Vec3((x0 + x1) / 2, (y0 + y1) / 2, z), Front = front,
+                Outline = { new Vec2(x0, y0), new Vec2(x1, y0), new Vec2(x1, y1), new Vec2(x0, y1) }
+            };
+            Scenario s = Corridor();
+            s.Spec.Name = "direct_safety_equipment";
+            s.Spec.Description = "The L-shaped corridor with an extinguisher and call points read from the model's families, judged by EN 1838, 4.2, with a maintenance factor of 0.99.";
+            s.Spec.MaintenanceFactor = factor;
+            s.Spec.Zones.AddRange(SafetyEquipment.Follow(new CalculationZone[0], new[] { new RoomPolygon { Name = "Corridor", Vertices = s.Spec.Boundary.ToList() } }, null,
+                new[] { new SafetyFamily { TypeKey = call, Name = "Call point" }, new SafetyFamily { TypeKey = extinguisher, Name = "Extinguisher" } },
+                new[]
+                {
+                    Box("1", extinguisher, 23.9, 9.85, 24.1, 10, 1.5, new Vec2(0, 1)),          // drawn facing the wall
+                    Box("link|2", call, 22.95, 9.95, 23.05, 10, 1.4, new Vec2(1, 0)),           // drawn sideways, in a link
+                    Box("link|3", call, 18, 13.45, 18.05, 13.55, 1.4, new Vec2(1, 0)),
+                    Box("link|4", call, 22.95, 9.95, 23.05, 10, 4.9, new Vec2(0, -1))           // the storey above
+                }).Zones);
+            s.Checks = (run, ctx) =>
+            {
+                List<ZoneAssessment> zones = En1838.Assess(run.Output);
+                ctx.Assert("the three pieces of this storey are judged", zones.Select(z => z.Zone.Name).OrderBy(n => n).SequenceEqual(new[] { "Call point 1", "Call point 2", "Extinguisher 1" }),
+                    string.Join(", ", zones.Select(z => z.Zone.Name)));
+                // By hand: E = 31.831 x h x (distance to the front's plane) / d^4 from the luminaire above (24, 9) or (19, 12) at 2.8 m
+                void At(string name, double h, double off, double along, RoomOutcome outcome)
+                {
+                    ZoneAssessment a = zones.Single(z => z.Zone.Name == name);
+                    double d2 = h * h + off * off + along * along, lux = 31.831 * h * off / (d2 * d2) * factor;
+                    ctx.Assert($"'{name}': {lux:0.000} lx on its front (±0.5 %)", Math.Abs(a.Zone.Summary.Min / lux - 1) <= 0.005, $"{a.Zone.Summary.Min:0.0000} lx");
+                    ctx.Assert($"'{name}': the verdict is {outcome}", a.Outcome == outcome, $"{a.Outcome} ({a.Reason})");
+                }
+                At("Extinguisher 1", 1.3, 0.85, 0, RoomOutcome.Pass);
+                At("Call point 1", 1.4, 0.95, 1, RoomOutcome.Fail);
+                At("Call point 2", 1.4, 0.95, 1.5, RoomOutcome.Fail);
             };
             return s;
         }

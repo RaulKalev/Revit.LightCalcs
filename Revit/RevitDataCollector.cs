@@ -81,6 +81,75 @@ namespace LightCalcs.Revit
             return links;
         }
 
+        // Never safety equipment, and there are thousands of them
+        private static readonly HashSet<int> NotEquipment = new HashSet<int>(new[]
+        {
+            BuiltInCategory.OST_Doors, BuiltInCategory.OST_Windows, BuiltInCategory.OST_CurtainWallPanels, BuiltInCategory.OST_CurtainWallMullions,
+            BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_Columns, BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructuralFoundation,
+            BuiltInCategory.OST_LightingFixtures, BuiltInCategory.OST_DuctFitting, BuiltInCategory.OST_DuctAccessory, BuiltInCategory.OST_DuctTerminal, BuiltInCategory.OST_PipeFitting,
+            BuiltInCategory.OST_PipeAccessory, BuiltInCategory.OST_CableTrayFitting, BuiltInCategory.OST_ConduitFitting, BuiltInCategory.OST_Planting
+        }.Select(c => (int)c));
+
+        /// <summary>The family instances that stand in the model by themselves and may be equipment; drawn-only ones (detail items) are left out.</summary>
+        private static IEnumerable<FamilyInstance> EquipmentIn(Document doc)
+        {
+            using (var collector = new FilteredElementCollector(doc))
+                return collector.OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
+                    .Where(f => f.Location is LocationPoint && !f.ViewSpecific && f.Category?.CategoryType == CategoryType.Model && !NotEquipment.Contains(RevitCompat.GetIdValue(f.Category.Id))
+                        && f.SuperComponent == null && f.DesignOption?.IsPrimary != false && f.DemolishedPhaseId == ElementId.InvalidElementId)
+                    .ToList();
+        }
+
+        private static string TypeKeyOf(FamilyInstance fi) => $"{fi.Symbol?.Family?.Name ?? "Unknown"} : {fi.Symbol?.Name ?? "Unknown"}";
+
+        /// <summary>The family types placed in the open model and its loaded links that could be safety equipment, by name.</summary>
+        public List<PlacedType> PlacedTypes(out List<string> unloadedLinks)
+        {
+            var types = new Dictionary<string, PlacedType>();
+            List<ModelSource> sources = ModelSource.All(_doc);
+            unloadedLinks = sources.Where(s => !s.IsLoaded).Select(s => s.Name).Distinct().ToList();
+            foreach (ModelSource source in sources.Where(s => s.IsLoaded))
+                foreach (FamilyInstance fi in EquipmentIn(source.Doc))
+                {
+                    string key = TypeKeyOf(fi);
+                    if (!types.TryGetValue(key, out PlacedType type)) types[key] = type = new PlacedType { TypeKey = key, Category = fi.Category.Name };
+                    type.Count++;
+                    if (!type.Models.Contains(source.Name)) type.Models.Add(source.Name);
+                }
+            return types.Values.OrderBy(t => t.TypeKey, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        /// <summary>The placed pieces of these types, of the open model and its loaded links. <paramref name="notLoaded"/>: the links that could not be read.</summary>
+        public List<SafetyDevice> SafetyDevices(IEnumerable<string> typeKeys, out List<string> notLoaded)
+        {
+            var wanted = new HashSet<string>(typeKeys);
+            var devices = new List<SafetyDevice>();
+            List<ModelSource> sources = ModelSource.All(_doc);
+            notLoaded = sources.Where(s => !s.IsLoaded).Select(s => s.LinkUniqueId).ToList();
+            if (wanted.Count == 0) return devices;
+            var options = new Options { DetailLevel = ViewDetailLevel.Fine };
+            foreach (ModelSource source in sources.Where(s => s.IsLoaded))
+                foreach (FamilyInstance fi in EquipmentIn(source.Doc).Where(f => wanted.Contains(TypeKeyOf(f))))
+                {
+                    var corners = new List<Vec3>();
+                    foreach (Element e in WithParts(fi))
+                        EachVertex(source.Doc, e.get_Geometry(options), source.ToHost, v => corners.Add(UnitConversion.XyzToVec3(v)));
+                    Vec3 at = UnitConversion.XyzToVec3(source.ToHost.OfPoint(((LocationPoint)fi.Location).Point));
+                    double Middle(Func<Vec3, double> of) => (corners.Min(of) + corners.Max(of)) / 2;
+                    // A family placed on a wall's face looks away from it with its own upward axis
+                    XYZ up = fi.GetTransform().BasisZ, front = Math.Abs(up.Z) < 0.5 ? up : fi.FacingOrientation;
+                    Vec3 facing = UnitConversion.DirectionToVec3(source.ToHost.OfVector(front));
+                    devices.Add(new SafetyDevice
+                    {
+                        Key = LuminaireKeys.Of(source.LinkUniqueId, RevitCompat.GetIdValue(fi.Id)), TypeKey = TypeKeyOf(fi),
+                        Centre = corners.Count == 0 ? at : new Vec3(Middle(v => v.X), Middle(v => v.Y), Middle(v => v.Z)),
+                        Outline = JobInputBuilder.ConvexHull(corners.Select(v => new Vec2(v.X, v.Y)).ToList()),
+                        Front = new Vec2(facing.X, facing.Y)
+                    });
+                }
+            return devices;
+        }
+
         private static List<FamilyInstance> LuminairesIn(Document doc, BuiltInCategory category)
         {
             using (var collector = new FilteredElementCollector(doc))
