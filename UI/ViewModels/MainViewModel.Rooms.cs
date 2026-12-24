@@ -198,12 +198,13 @@ namespace LightCalcs.UI.ViewModels
                 if (replaces) _wallsDetected = false;
                 MarkLayoutFromCurrentProject();
                 FollowRoomLuminaires(doc, before);
+                string equipment = FollowSafetyEquipment(doc);
                 SaveSettingsCore();
                 RefreshPreflight();
 
                 string text = rooms.Count == 0 ? "No rooms used."
                     : $"{(rooms.Count == 1 ? rooms[0].Title : rooms.Count + " rooms")}: {DetectedRooms.Sum(r => r.Area):F1} m², {WallLineGroups.Count} wall type(s), {RoomLuminairesText()}." +
-                      (lost > 0 ? $" {lost} room(s) could not be read." : "");
+                      (lost > 0 ? $" {lost} room(s) could not be read." : "") + equipment;
                 if (replaces) OfferUndo(text + " They replace the boundary and walls from before.", "Undo", undo);
                 else StatusMessage = text;
             });
@@ -306,12 +307,13 @@ namespace LightCalcs.UI.ViewModels
         }
 
         /// <summary>
-        /// An action that puts the current boundary, walls and open areas back, and the luminaires when the change that follows
+        /// An action that puts the current boundary, walls, open areas and equipment of the model back, and the luminaires when the change that follows
         /// also touches them.
         /// </summary>
         private Action RestoreLayout(string message, bool withLuminaires)
         {
             var outlines = Zones.Select(z => (Zone: z, z.GetZone().Outline)).ToList();
+            var equipment = Zones.Select(z => z.GetZone()).Where(z => z.IsFromModel).Select(z => z.Clone()).ToList();
             Action luminaires = withLuminaires ? RestoreLuminaires() : null;
             var walls = WallLineGroups.ToList();
             var rooms = DetectedRooms.ToList();
@@ -330,6 +332,7 @@ namespace LightCalcs.UI.ViewModels
                 _layoutProjectName = name;
                 foreach (var (zone, outline) in outlines)
                     if (!ReferenceEquals(zone.GetZone().Outline, outline)) zone.SetOutline(outline);
+                if (equipment.Count > 0 || Zones.Any(z => z.GetZone().IsFromModel)) ShowModelZones(equipment);
                 luminaires?.Invoke();
                 SaveSettingsCore();
                 RefreshPreflight();

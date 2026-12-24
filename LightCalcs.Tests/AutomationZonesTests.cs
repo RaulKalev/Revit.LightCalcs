@@ -43,6 +43,15 @@ namespace LightCalcs.Tests
 
         const string RouteZone = "{'kind':'EscapeRoute','points':[{'x':1,'y':2},{'x':7,'y':2}],'widthM':2}";
 
+        [Fact]
+        public void Equipment_tells_whether_it_is_from_the_model()
+        {
+            AnalysisArea area = Area();
+            area.Zones.Add(new CalculationZone { Name = "Call point 1", Kind = ZoneKind.Equipment, HeightM = 1.4, ModelKey = "link|7", CentreLine = { new Vec2(2, 0.05), new Vec2(2, 1) } });
+            area.Zones.Add(new CalculationZone { Name = "Clicked", Kind = ZoneKind.Equipment, HeightM = 1.4, CentreLine = { new Vec2(3, 0.05), new Vec2(3, 1) } });
+            Assert.Equal(new[] { true, false }, AutomationZones.Row(area)["zones"].Select(z => (bool)z["fromModel"]));
+        }
+
         [Theory]
         [InlineData("'zones':{}", "must be a list")]
         [InlineData("'zones':[5]", "Zone 1: give")]

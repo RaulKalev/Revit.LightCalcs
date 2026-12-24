@@ -33,6 +33,11 @@ namespace LightCalcs.Tests
         [InlineData("Not saved in Revit yet: 2 type(s). Another light file or turn in Revit: 'EL : V1D, Klassiruum; EL : V2'", "Revitis veel salvestamata tüüpe: 2. Revitis on teine valgusfail või pööre: 'EL : V1D, Klassiruum; EL : V2'")]
         [InlineData("Light file saved in Revit on 1 type(s). Shared parameters added to the project: 8.", "Valgusfail salvestati Revitis. Tüüpe: 1. Projekti lisatud jagatud parameetreid: 8.")]
         [InlineData("No light file was saved on a type. 'EL : V1D, Süvistatav' is borrowed by another user.", "Ühtegi valgusfaili tüübile ei salvestatud. 'EL : V1D, Süvistatav' on teise kasutaja käes.")]
+        [InlineData("'Käsiteadusti 1' removed. It comes back at the next refresh from the model, unless its family is unticked under Equipment from model.", "'Käsiteadusti 1' on eemaldatud. Järgmisel mudelist värskendamisel tuleb see tagasi, kui selle family jääb märgituks aknas „Vahendid mudelist“.")]
+        [InlineData("24 piece(s) of equipment in 3 area(s). Run the calculation to see the light on their fronts. 2 have no height in the model: enter it in the table.", "Vahendeid: 24, alasid: 3. Esiküljele langeva valguse nägemiseks käivita arvutus. Mudelis puudub kõrgus 2 vahendil: sisesta see tabelis.")]
+        [InlineData("Refreshed from the model: 2 wall type(s), 8 segment(s). Wall types kept. 4 piece(s) of safety equipment.", "Mudelist värskendatud: 2 seinatüüpi, 8 lõiku. Seinatüübid jäid alles. Turvavahendeid: 4.")]
+        [InlineData("T4 Koridor: 27.6 m², 1 wall type(s), 2 luminaire(s). 4 piece(s) of safety equipment.", null)]
+        [InlineData("Boundary selected: 28 m², 1 line style(s), 6 segments. 3 piece(s) of safety equipment.", null)]
         public void TranslatesWholeTextsPatternsAndParts(string text, string expected)
         {
             if (expected == null) Assert.NotEqual(text, UiText.T(text));

@@ -87,6 +87,24 @@ namespace LightCalcs.Domain
         /// </summary>
         public string RoomKey { get; set; } = "";
 
+        /// <summary>
+        /// The placed family equipment was read from, as <see cref="LuminaireKeys"/> (link and element id): the zone follows it
+        /// (<see cref="SafetyEquipment"/>). Empty for zones the user made.
+        /// </summary>
+        [System.ComponentModel.DefaultValue(""), Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public string ModelKey { get; set; } = "";
+
+        /// <summary>Its "Family : Type"; empty for zones the user made.</summary>
+        [System.ComponentModel.DefaultValue(""), Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public string ModelType { get; set; } = "";
+
+        /// <summary>Whether <see cref="HeightM"/> was read from the family. False when it draws no body: then the user types it.</summary>
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool HeightFromModel { get; set; }
+
+        [Newtonsoft.Json.JsonIgnore]
+        public bool IsFromModel => !string.IsNullOrEmpty(ModelKey);
+
         /// <summary>A copy that shares no lists with this zone.</summary>
         public CalculationZone Clone()
         {
@@ -103,6 +121,8 @@ namespace LightCalcs.Domain
             if (Name == null) Name = "";
             if (Source == null) Source = "";
             if (RoomKey == null) RoomKey = "";
+            if (ModelKey == null) ModelKey = "";
+            if (ModelType == null) ModelType = "";
             if (Outline == null) Outline = new List<Vec2>();
             if (CentreLine == null) CentreLine = new List<Vec2>();
             if (double.IsNaN(WidthM) || double.IsInfinity(WidthM) || WidthM < 0) WidthM = 0;

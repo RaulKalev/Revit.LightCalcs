@@ -110,7 +110,9 @@ namespace LightCalcs.Domain
         private bool IsSetUp(LightingState shown, LightingState next, bool ownTypes)
         {
             bool own = shown.Mode == CalculationMode.Normal ? (Normal ?? new NormalLighting()).IsChanged
-                : shown.Mode == CalculationMode.Exterior ? (Exterior ?? new ExteriorLighting()).IsChanged : Zones?.Count > 0;
+                : shown.Mode == CalculationMode.Exterior ? (Exterior ?? new ExteriorLighting()).IsChanged
+                // Safety equipment comes into every area by itself, so it does not say that emergency lighting was set up here
+                : Zones?.Any(z => !z.IsFromModel) == true;
             return own || ownTypes || shown.DiffersFrom(next);
         }
 
@@ -310,6 +312,9 @@ namespace LightCalcs.Domain
             Photos = Photos.Concat(replaced.Photos).GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).OrderBy(p => p.MadeUtc).ToList();
         }
 
+        /// <summary>The family types the user marked as safety equipment: every area has their pieces in its rooms (<see cref="SafetyEquipment"/>).</summary>
+        public List<SafetyFamily> SafetyFamilies { get; set; } = new List<SafetyFamily>();
+
         public AnalysisArea ActiveArea =>
             Areas.FirstOrDefault(a => a.Id == ActiveAreaId) ?? Areas.FirstOrDefault();
 
@@ -408,6 +413,8 @@ namespace LightCalcs.Domain
             if (ReportOptions == null) ReportOptions = new ReportOptions();
             ProjectInfo.Images = (ProjectInfo.Images ?? new List<ReportImage>()).Where(i => i != null && !string.IsNullOrWhiteSpace(i.Path)).ToList();
             DialuxExports = (DialuxExports ?? new List<Dialux.DialuxExport>()).Where(e => e?.Rooms != null && e.Luminaires != null && e.Types?.Count > 0 && e.Rooms.Count > 0).ToList();
+            SafetyFamilies = (SafetyFamilies ?? new List<SafetyFamily>()).Where(f => !string.IsNullOrEmpty(f?.TypeKey)).GroupBy(f => f.TypeKey).Select(g => g.First()).ToList();
+            foreach (SafetyFamily f in SafetyFamilies) if (string.IsNullOrWhiteSpace(f.Name)) f.Name = SafetyEquipment.NameFor(f.TypeKey);
             Photos = (Photos ?? new List<PhotoRecord>()).Where(p => !string.IsNullOrWhiteSpace(p?.Path)).ToList();
             if (!(ReportOptions.AnnualOperatingHours > 0 && ReportOptions.AnnualOperatingHours <= ReportOptions.HoursPerYear)) ReportOptions.AnnualOperatingHours = null;
             // Files written before lists were replaced on load hold each default many times over; quantities are stored

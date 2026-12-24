@@ -214,7 +214,11 @@ namespace LightCalcs.Automation
                     zone["judgedWidthM"] = z.WidthM > 0 ? Round(2 * ZoneGeometry.EvaluatedHalfWidth(z.WidthM), 3) : (double?)null;
                 }
                 else if (!line) zone["areaM2"] = Round(new RoomPolygon { Vertices = z.Outline }.Area, 1);
-                if (z.Kind == ZoneKind.Equipment) zone["heightM"] = z.HeightM > 0 ? z.HeightM : (double?)null;
+                if (z.Kind == ZoneKind.Equipment)
+                {
+                    zone["heightM"] = z.HeightM > 0 ? z.HeightM : (double?)null;
+                    zone["fromModel"] = z.IsFromModel;
+                }
                 if (z.Kind == ZoneKind.HighRiskTaskArea)
                 {
                     zone["heightM"] = z.TaskHeightM;

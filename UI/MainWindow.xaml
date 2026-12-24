@@ -1355,11 +1355,17 @@
                                 ToolTip="{t:T 'Click exits, stairs, turns and crossings in a Revit floor plan. Each needs a luminaire within 2 m and 1 lx on the floor (EN 1838, 4.2)'}"
                                 Content="{t:T 'Pick exits and turns'}" />
                             <Button
-                                Margin="0,0,0,4"
+                                Margin="0,0,8,4"
                                 Click="AddEquipment_Click"
                                 Style="{StaticResource Button.Secondary}"
                                 ToolTip="{t:T 'Click first aid, fire-fighting equipment or a call point in a Revit floor plan, then a point in front of it. It needs 5 lx on its vertical surface (EN 1838, 4.2)'}"
                                 Content="{t:T 'Pick equipment'}" />
+                            <Button
+                                Margin="0,0,0,4"
+                                Click="SafetyEquipment_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Choose which families of the model are call points, extinguishers or first aid. Every piece in the area is then judged by itself: 5 lx on its front (EN 1838, 4.2)'}"
+                                Content="{t:T 'Equipment from model…'}" />
                         </WrapPanel>
                     </DockPanel>
                     <Border
@@ -1405,8 +1411,13 @@
                                         MinWidth="98"
                                         Binding="{Binding ZoneName, UpdateSourceTrigger=LostFocus}"
                                         EditingElementStyle="{StaticResource Grid.EditBox}"
-                                        ElementStyle="{StaticResource Grid.EditableText}"
-                                        Header="{t:T 'Name'}" />
+                                        Header="{t:T 'Name'}">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style BasedOn="{StaticResource Grid.EditableText}" TargetType="{x:Type TextBlock}">
+                                                <Setter Property="ToolTip" Value="{Binding ZoneName}" />
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                     <DataGridTextColumn
                                         Width="54"
                                         Binding="{Binding RouteWidth, Converter={StaticResource NumberField}, UpdateSourceTrigger=LostFocus}"
@@ -1422,7 +1433,7 @@
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height above the floor in metres, of equipment or of the working surface of a high-risk area. The others have none.'}" />
+                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height above the floor in metres, of equipment or of the working surface of a high-risk area. The others have none. The height of equipment read from the model cannot be changed here.'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn

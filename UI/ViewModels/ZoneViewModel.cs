@@ -44,11 +44,11 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         public double? ZoneHeight
         {
-            get => IsHighRisk ? _zone.TaskHeightM : IsEquipment && _zone.HeightM > 0 ? _zone.HeightM : (double?)null;
+            get => IsHighRisk ? _zone.TaskHeightM : IsEquipment && _zone.HeightM > 0 ? (_zone.HeightFromModel ? Math.Round(_zone.HeightM, 2) : _zone.HeightM) : (double?)null;
             set
             {
                 if (IsHighRisk && value >= 0 && value <= 10) _zone.TaskHeightM = value;
-                if (IsEquipment && value > 0 && value <= 10) _zone.HeightM = value.Value;
+                if (IsEquipment && !_zone.HeightFromModel && value > 0 && value <= 10) _zone.HeightM = value.Value;
                 Changed(nameof(ZoneHeight));
             }
         }
