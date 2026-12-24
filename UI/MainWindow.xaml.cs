@@ -51,7 +51,7 @@ namespace LightCalcs.UI
             Top = Math.Max(SystemParameters.VirtualScreenTop, Math.Min(SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - Height, prefs.WindowTop));
             PageColumn.Width = new GridLength(Math.Max(PageColumn.MinWidth, prefs.PanelWidth));
 
-            _vm = new MainViewModel(uiApp);
+            _vm = new MainViewModel(uiApp) { CommitEdits = CommitNumberField };
             DataContext = _vm;
 
             UpdateDocumentTitle();

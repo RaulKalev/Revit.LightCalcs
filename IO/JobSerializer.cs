@@ -128,6 +128,15 @@ namespace LightCalcs.IO
         public static bool Exists(string jobId) =>
             !string.IsNullOrEmpty(jobId) && File.Exists(GetInputPath(jobId)) && File.Exists(GetOutputPath(jobId));
 
+        /// <summary>Deletes the job's files. One that cannot be deleted (in use) stays.</summary>
+        public static void Delete(string jobId)
+        {
+            if (string.IsNullOrEmpty(jobId)) return;
+            foreach (string path in new[] { GetInputPath(jobId), GetOutputPath(jobId) })
+                try { File.Delete(path); }
+                catch (Exception ex) { FileLogger.Log($"Job file {path} not deleted: {ex.Message}"); }
+        }
+
         /// <summary>
         /// The job's input and output (an area's <c>LastJobId</c>), or nulls when either file is missing or unreadable,
         /// or the output is one the plugin does not accept (<see cref="RejectReason"/>: no completed results, synthetic or

@@ -65,6 +65,7 @@ namespace LightCalcs.UI.ViewModels
             PreloadIfcFile();
             ValidateStoredValues();
             RefreshPreflight();
+            StartAutomatic();
         }
 
         // Settings saved while a field was out of range come back flagged, so Run stays blocked until fixed.
@@ -109,6 +110,7 @@ namespace LightCalcs.UI.ViewModels
             _closed = true;
             _layoutCancel?.Cancel();
             _saveTimer.Stop();
+            StopAutomatic();
         }
 
         /// <summary>Runs <paramref name="reopen"/> in Revit's API context, after what waits there already.</summary>
@@ -196,8 +198,8 @@ namespace LightCalcs.UI.ViewModels
             }
         }
 
-        /// <summary>Areas can be switched, added and deleted while nothing is being calculated.</summary>
-        public bool CanEditAreas => !_isRunning && _runQueue == null && !_isFindingLayout;
+        /// <summary>Areas can be switched, added and deleted while nothing is being calculated, or only a run that started by itself (it gives way).</summary>
+        public bool CanEditAreas => !IsUserRun && _runQueue == null && !_isFindingLayout;
 
         public bool CanDeleteArea => CanEditAreas && Areas.Count > 1;
 
@@ -208,7 +210,7 @@ namespace LightCalcs.UI.ViewModels
         public bool IsEngineAvailable => _jobRunner.Engine.IsAvailable;
 
         /// <summary>Run all areas: nothing running, an engine that can run and no wrong entry.</summary>
-        public bool CanRunAll => CanEditAreas && IsEngineAvailable && !HasErrors;
+        public bool CanRunAll => !_isRunning && CanEditAreas && IsEngineAvailable && !HasErrors;
 
         private const string InvalidEntryReason = "Some values are not valid. Correct the marked fields on the Grid or Zones page first.";
 
@@ -284,9 +286,10 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         public void CheckActiveDocument()
         {
-            if (_project == null || _isRunning || _runQueue != null) return;
+            if (_project == null || IsUserRun || _runQueue != null) return;
             CurrentProject(out string key, out string name);
-            if (string.IsNullOrEmpty(key) || string.Equals(key, _project.ProjectKey, StringComparison.OrdinalIgnoreCase)) return;
+            if (string.IsNullOrEmpty(key)) return;
+            if (string.Equals(key, _project.ProjectKey, StringComparison.OrdinalIgnoreCase)) { ResumeAutomatic(); return; }
 
             FlushPendingSave();
             SaveSettingsCore();
@@ -340,6 +343,7 @@ namespace LightCalcs.UI.ViewModels
             OnPropertyChanged(nameof(ActiveAreaStatus));
             TellShown();
             RefreshZones();
+            RunAutomaticallySoon();
         }
 
         /// <summary>One line about the active area's results, for the Run and Results pages.</summary>
@@ -472,6 +476,8 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>Shows <paramref name="area"/> on the pages (a copy: editing never touches the stored area directly).</summary>
         private void ApplyArea(AnalysisArea area)
         {
+            SupersedeRun();                  // of the area shown before
+            _lostLuminaires.Clear();
             AnalysisArea a = area.DeepCopy();
             bool wasLoading = _loading;
             _loading = true;
@@ -537,6 +543,7 @@ namespace LightCalcs.UI.ViewModels
                 ValidateStoredValues();
                 PreloadIfcFile();
                 RefreshPreflight();
+                FollowModelSoon();
             }
             OnPropertyChanged(nameof(ActiveAreaName));
             OnPropertyChanged(nameof(ActiveAreaNotes));
@@ -682,6 +689,7 @@ namespace LightCalcs.UI.ViewModels
         {
             if (_project == null) return;
             SaveSettingsCore();
+            _automaticJobs.Clear();          // the copy names the results of now
             string json = ProjectStore.Serialize(_project);
             int count = _project.Areas.Count;
             StatusMessage = "Storing the areas in the model...";
@@ -737,6 +745,7 @@ namespace LightCalcs.UI.ViewModels
             stored.Normalise();
 
             SaveSettingsCore();
+            _automaticJobs.Clear();          // Undo brings back the results of now
             string before = ProjectStore.Serialize(_project);
             // The copy belongs to this document now (whatever path it was stored from)
             stored.ProjectKey = _project.ProjectKey;
@@ -1804,6 +1813,7 @@ namespace LightCalcs.UI.ViewModels
 
             RememberMappings();
             _pickedLuminaireIds.Clear();
+            _lostLuminaires.Clear();
             LuminaireGroups.Clear();
             // A ticked link would bring its luminaires back with the next Refresh
             ShowLuminaireLinks(LuminaireLinks.Select(l => { LuminaireLink c = l.Link.Clone(); c.IsUsed = false; return c; }).ToList());
@@ -2160,7 +2170,8 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>
         /// Start the calculation job of the active area with the runner's engine.
         /// </summary>
-        public void StartJob(CalculationQuality quality = CalculationQuality.Full)
+        /// <param name="automatic">Started by a change and not by the user: it gives way to the next change.</param>
+        public void StartJob(CalculationQuality quality = CalculationQuality.Full, bool automatic = false)
         {
             if (IsRunning) return;
 
@@ -2174,7 +2185,10 @@ namespace LightCalcs.UI.ViewModels
                 return;
             }
 
-            StatusMessage = "Building compute input...";
+            _runningFingerprint = null;      // not known until the area is saved
+            _runIsAutomatic = automatic;
+            _runIsSuperseded = false;
+            SayOfRun("Building compute input...");
             IsRunning = true;
             Progress = 0;
 
@@ -2196,8 +2210,10 @@ namespace LightCalcs.UI.ViewModels
                 // The fingerprint of the area's inputs tells later whether these results still match them
                 _runningAreaId = runArea?.Id;
                 _runningFingerprint = runArea != null ? AreaFingerprint.Compute(runArea) : "";
+                _runningMode = _mode;
+                if (runArea != null) _automaticRuns.Started(runArea.Id, runArea.Mode, _runningFingerprint);
 
-                StatusMessage = $"Job started: {input.Sources.Count} luminaires, {input.Receivers.Count} calculation points...";
+                SayOfRun($"Job started: {input.Sources.Count} luminaires, {input.Receivers.Count} calculation points...");
 
                 // Run on background thread — capture dispatcher so progress
                 // updates marshal correctly even when SynchronizationContext is
@@ -2208,17 +2224,17 @@ namespace LightCalcs.UI.ViewModels
                 {
                     if (dispatcher.CheckAccess())
                     {
-                        if (!IsRunning) return;   // reported before the end, delivered after it
+                        if (!IsRunning || _runIsSuperseded) return;   // reported before the end, delivered after it
                         Progress = p;
-                        StatusMessage = $"Computing... {p * 100:F0}%";
+                        SayOfRun($"Computing... {p * 100:F0}%");
                     }
                     else
                     {
                         dispatcher.BeginInvoke(new Action(() =>
                         {
-                            if (!IsRunning) return;
+                            if (!IsRunning || _runIsSuperseded) return;
                             Progress = p;
-                            StatusMessage = $"Computing... {p * 100:F0}%";
+                            SayOfRun($"Computing... {p * 100:F0}%");
                         }));
                     }
                 });
@@ -2239,6 +2255,7 @@ namespace LightCalcs.UI.ViewModels
         public void CancelJob()
         {
             if (_runQueue != null) _runQueue.Clear();
+            _runIsSuperseded = false;        // the user's word is the last
             _jobRunner.Cancel();
             StatusMessage = "Cancelling...";
         }
@@ -2255,6 +2272,7 @@ namespace LightCalcs.UI.ViewModels
             }
 
             IsRunning = false;
+            if (_runIsSuperseded) { AfterSupersededRun(output.JobId); return; }
 
             // A canceled or failed run (or one the engine could not do) keeps the results already shown
             if (output.Status == CalculationStatus.Canceled)
@@ -2262,6 +2280,7 @@ namespace LightCalcs.UI.ViewModels
                 StatusMessage = LastOutput != null ? "Job canceled. The previous results are still shown." : "Job canceled.";
                 LastRunSummary = $"Canceled after {output.ComputeTimeSeconds:F1}s";
                 FinishRunAll(true);
+                KeepStopped();
                 return;
             }
             if (output.Status != CalculationStatus.Completed || output.Error != null)
@@ -2286,6 +2305,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 area.RecordRun(area.Mode, output, _runningFingerprint);
                 ProjectStore.Save(_project);
+                if (_runIsAutomatic) ForgetReplacedJobs(area, output.JobId);
             }
             if (area == null || area.Id == _project.ActiveArea.Id)
             {
@@ -2293,8 +2313,8 @@ namespace LightCalcs.UI.ViewModels
                 LastRunSummary = RunSummary(output);
             }
             RefreshAreaItems();
-            StatusMessage = $"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{RunName(area)}'" : "")}: {DateTime.Now:HH:mm:ss}" +
-                            WarningsText(output);
+            SayOfRun($"Results ready{(area != null && _project.Areas.Count > 1 ? $" for '{RunName(area)}'" : "")}: {DateTime.Now:HH:mm:ss}" +
+                            WarningsText(output));
 
             if (_runQueue != null)
             {

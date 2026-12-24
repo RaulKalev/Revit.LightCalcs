@@ -1049,6 +1049,19 @@
                         Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Style="{StaticResource SettingRow}">
+                                <CheckBox
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{t:T 'Update automatically'}"
+                                    DockPanel.Dock="Right"
+                                    IsChecked="{Binding FollowsLuminaires}"
+                                    Style="{StaticResource Input.Check}" />
+                                <StackPanel Style="{StaticResource SettingText}">
+                                    <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Update automatically'}" />
+                                    <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'Luminaires you move, change or delete in Revit follow here by themselves. With ticked rooms, so do new luminaires and the rooms’ outlines'}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Rectangle Style="{StaticResource Hairline}" />
+                            <DockPanel Style="{StaticResource SettingRow}">
                                 <ComboBox
                                     x:Name="CategoryCombo"
                                     Width="220"
@@ -2896,6 +2909,17 @@
                                         Style="{StaticResource Progress.Bar}"
                                         Value="{Binding Progress, Mode=OneWay}" />
                                 </DockPanel>
+
+                                <CheckBox
+                                    Margin="0,16,0,0"
+                                    AutomationProperties.Name="{t:T 'Calculate automatically'}"
+                                    IsChecked="{Binding CalculatesAutomatically}"
+                                    Style="{StaticResource Input.Check}">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Type.RowLabel}" Text="{t:T 'Calculate automatically'}" />
+                                        <TextBlock Style="{StaticResource Type.RowHint}" Text="{t:T 'The shown area is calculated again after a change that affects its results, such as a luminaire, a light file or the grid. For changes made in Revit, tick Update automatically on the Luminaires page too. A drawing in the Revit view stays as it was'}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </CheckBox>
                             </StackPanel>
                         </Border>
 

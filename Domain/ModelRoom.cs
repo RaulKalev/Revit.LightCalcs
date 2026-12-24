@@ -183,6 +183,30 @@ namespace LightCalcs.Domain
             return groups;
         }
 
+        /// <summary>Points of a room this close to where they were count as not moved (metres).</summary>
+        private const double SamePlaceM = 1e-4;
+
+        /// <summary>
+        /// Whether <paramref name="read"/> are the rooms the area has: names, outlines and floors, and with <paramref name="walls"/>
+        /// (null = the area's walls are not from its rooms) also what stands on their edges.
+        /// </summary>
+        public static bool AreSame(IEnumerable<RoomPolygon> area, IEnumerable<WallLineGroup> walls, IReadOnlyCollection<ModelRoom> read)
+        {
+            bool Near(double a, double b) => Math.Abs(a - b) < SamePlaceM;
+            bool Points(List<Vec2> a, List<Vec2> b) => a.Count == b.Count && a.Zip(b, (p, q) => Near(p.X, q.X) && Near(p.Y, q.Y)).All(same => same);
+            bool Room(RoomPolygon a, RoomPolygon b) =>
+                b != null && a.Name == b.Name && Near(a.FloorElevationM, b.FloorElevationM) && Near(a.LevelElevationM ?? a.FloorElevationM, b.LevelElevationM ?? b.FloorElevationM) &&
+                Points(a.Vertices, b.Vertices) && a.Holes.Count == b.Holes.Count && a.Holes.Zip(b.Holes, Points).All(same => same);
+
+            var rooms = area.ToList();
+            if (rooms.Count != read.Count || !rooms.All(r => Room(r, read.FirstOrDefault(m => m.Key == r.ModelRoomKey)?.ToPolygon()))) return false;
+            if (walls == null) return true;
+            var now = WallGroups(read).ToDictionary(g => g.LineStyleName);
+            var had = walls.ToList();
+            return had.Count == now.Count && had.All(w => now.TryGetValue(w.LineStyleName ?? "", out WallLineGroup g) && w.IsObstacle == g.IsObstacle && w.Segments.Count == g.Segments.Count &&
+                w.Segments.Zip(g.Segments, (a, b) => Points(new List<Vec2> { a.Start, a.End }, new List<Vec2> { b.Start, b.End })).All(same => same));
+        }
+
         private static bool IsOn(Vec2 p, ModelRoomEdge e)
         {
             Vec2 d = e.B - e.A;
