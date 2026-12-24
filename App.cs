@@ -34,8 +34,11 @@ namespace LightCalcs
 
             ribbonPanel = application.CreateOrSelectPanel(tabName, "Tools");
 
+            // The white icon on Revit's dark ribbon, the black one on the light ribbon. When the user changes the theme while
+            // Revit runs, ricaun swaps "Light" and "Dark" everywhere in the file name, so the name must not hold "LightCalcs".
+            string icon = UIThemeManager.CurrentTheme == UITheme.Dark ? "Icon-Dark.tiff" : "Icon-Light.tiff";
             var button = ribbonPanel.CreatePushButton<LightCalcsCommand>()
-                .SetLargeImage("pack://application:,,,/LightCalcs;component/Assets/LightCalcs.tiff")
+                .SetLargeImage("pack://application:,,,/LightCalcs;component/Assets/" + icon)
                 .SetText("Light\r\nCalcs")
                 .SetToolTip("Lighting calculations for Revit models.")
                 .SetLongDescription("LightCalcs runs calculations on rooms using the placed devices and linked architectural geometry.");

@@ -212,7 +212,7 @@ Not there:
 ## Known gaps and follow-ups from the migration
 
 - **A Revit session is needed** to verify: loading in Revit 2024 and 2026 with `deploy/LightCalcs.addin`, the ribbon button, the window, element picking, areas stored in the model, luminaire rotation storage, filled-region drawing, and running next to SoundCalcs. See [migration.md](migration.md).
-- **Ribbon icon**: `Assets/LightCalcs.tiff` is the old SoundCalcs icon renamed; it needs lighting-themed art.
+- **Ribbon icon**: done; `Assets/Icon-Light.tiff` and `Assets/Icon-Dark.tiff` are picked by Revit's theme (`App.cs`).
 - **Estonian harness run**: fixed (the notice has its own header line and the plan legends use the report language) and now part of `scripts/selftest.sh` (`harness-output-et/`).
 - **64-bit element ids**: `RevitCompat.GetIdValue` casts element ids to `int` on Revit 2026 (where `ElementId.Value` is a `long`), and `LuminaireInstance.ElementId` / `ComputeSource.ElementId` are `int`. Large ids would be truncated; move these to `long` (append-only JSON: old files hold ints, which still load).
 - **Filled-region types accumulate**: every render with a new value range creates new `LightCalcs_…` filled-region types (their names carry the range) and unused ones are never purged. Add a purge of plugin types no longer used by any region (in `Visualization/FilledRegionRenderer.cs`, inside the render or clear transaction).
