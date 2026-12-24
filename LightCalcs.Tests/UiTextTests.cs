@@ -31,6 +31,16 @@ namespace LightCalcs.Tests
         [InlineData("Trepp 1: 10 astet. Treads found: 10, landings: 1. Check them in the plan.", "Trepp 1: 10 astet. Leitud astmeid: 10, podeste: 1. Kontrolli neid plaanil.")]
         [InlineData("Illuminance heatmap rendered: 285 points on 'Level 1(1)'. 1 zone drawn on 'Level 1(1)' (1 fail).", "Valgustustihedus: värvikaart joonistati vaatesse 'Level 1(1)', punkte 285. Vaatesse 'Level 1(1)' joonistati 1 tsoon (1 ei vasta).")]
         [InlineData("3 zones drawn on 'Level 1' (2 pass, 1 fail).", "Vaatesse 'Level 1' joonistati 3 tsooni (2 vastab, 1 ei vasta).")]
+        [InlineData("The fewest luminaires come first. 3 layouts were calculated. These cannot be placed yet. This family is placed on a ceiling, and there is none 2.7 m above the floor. The ceiling is at 3 m: enter that as the mounting height.",
+            "Väikseima valgustite arvuga on eespool. Arvutati 3 paigutust. Neid ei saa veel paigutada. See perekond paigaldatakse lakke, kuid 2.7 m kõrgusel põrandast lage pole. Lagi on kõrgusel 3 m: sisesta see paigalduskõrguseks.")]
+        [InlineData("The fewest luminaires come first. 3 layouts were calculated. These cannot be placed yet. This family goes into a ceiling of the open model, and here the ceiling is in a linked model. Use a face-based or level-based family.",
+            "Väikseima valgustite arvuga on eespool. Arvutati 3 paigutust. Neid ei saa veel paigutada. See perekond paigaldatakse avatud mudeli lakke, kuid siin on lagi lingitud mudelis. Kasuta pinna- või korrusepõhist perekonda.")]
+        [InlineData("4 luminaires placed and 1 removed. Run the calculation to get the area's results. To take it back, press Undo in Revit and then Refresh on the Luminaires page.",
+            "4 valgustit paigutatud ja 1 eemaldatud. Ala tulemuste saamiseks käivita arvutus. Tagasivõtmiseks vajuta Revitis Undo ja siis lehel Valgustid Värskenda.")]
+        [InlineData("5 luminaires placed. 1 of them did not come into the area's list: check them in Revit. Run the calculation to get the area's results.",
+            "5 valgustit paigutatud. Neist 1 ei jõudnud ala loendisse: kontrolli neid Revitis. Ala tulemuste saamiseks käivita arvutus.")]
+        [InlineData("2.67 m apart along the longest wall, 2 m across; 4 places outside the room left out", "vahe piki pikimat seina 2.67 m, risti 2 m; ruumist väljapoole jäi 4 kohta")]
+        [InlineData("2.67 m apart along the longest wall, 2 m across", "vahe piki pikimat seina 2.67 m, risti 2 m")]
         [InlineData("Something nobody translated", "Something nobody translated")]
         [InlineData("", "")]
         [InlineData("12.5 lx", "12.5 lx")]

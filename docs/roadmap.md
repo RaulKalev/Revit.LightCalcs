@@ -155,7 +155,8 @@ The Layout page finds the fewest luminaires of one type, in even rows along the 
 - UGR is shown and judged but does not steer the search: adding luminaires does not lower it.
 - One type, one height and one grid per room; no mix of types and no search for the type.
 - Emergency lighting is not searched: its luminaires follow routes, exits and equipment, not a grid.
-- `Revit/LuminairePlacer.cs` places level-based, work-plane-based (on the ceiling, also a linked one) and ceiling-hosted families. Others are refused with the reason, and the layout is still calculated.
+- `Revit/LuminairePlacer.cs` places level-based, work-plane-based (on the ceiling, also a linked one) and ceiling-hosted families. Others are refused with the reason, and the layout is still calculated. The face of a ceiling without a thickness (Revit's "Basic Ceiling") looks up also from below, so a face-based luminaire on it is flipped to hang down. Tried in Revit 2026 on ceilings with and without a thickness and, for face-based families, on a linked one: recessed, surface-mounted (also turned) and pendant luminaires give the values shown before placing.
+- A type that no area has yet gets the light turn that lays its light along the family's body, when the search tries it in the model. The turn of a type in use is not changed; the page says when the two do not match.
 
 ## Light scenes and dimming (done, not tried in Revit yet)
 

@@ -338,6 +338,9 @@ namespace LightCalcs.Domain
             return changed;
         }
 
+        /// <summary>Whether an area has luminaires of the type.</summary>
+        public bool HasLuminairesOf(string typeKey) => Areas.Any(a => a.LuminaireGroups.Any(g => g.TypeKey == typeKey && g.Count > 0));
+
         /// <summary>
         /// The settings new luminaires start from, one per type: those of the project's areas (the active one first, then the
         /// newest), else what the user's <paramref name="library"/> knows about this project (<see cref="LuminaireTypeMapping.InProject"/>).
