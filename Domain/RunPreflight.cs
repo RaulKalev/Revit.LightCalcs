@@ -456,6 +456,7 @@ namespace LightCalcs.Domain
         {
             var zones = input.Zones ?? new List<CalculationZone>();
             if (zones.Count == 0) return;
+            bool judged = zones.Any(z => z.Kind != ZoneKind.General);
             int before = items.Count;
 
             string Names(IEnumerable<CalculationZone> z) => string.Join(", ", z.Select(x => $"'{x.Name}'"));
@@ -482,13 +483,14 @@ namespace LightCalcs.Domain
             var empty = sets.Where(x => x.Set.Points.Count == 0).Select(x => x.Zone).ToList();
             if (empty.Count > 0)
                 items.Add(Warning($"{empty.Count} zone{Plural(empty.Count)} without calculation points",
-                    empty.All(z => z.Kind == ZoneKind.HighRiskTaskArea) ? $"{Names(empty)}: the outline encloses nothing. Check it." : $"{Names(empty)}: nothing is left inside the {ZoneGeometry.BorderM:0.0} m border. Check the outline.", "Zones"));
+                    empty.All(z => z.Kind == ZoneKind.HighRiskTaskArea || z.Kind == ZoneKind.General) ? $"{Names(empty)}: the outline encloses nothing. Check it." : $"{Names(empty)}: nothing is left inside the {ZoneGeometry.BorderM:0.0} m border. Check the outline.", "Zones"));
             var outside = sets.Where(x => x.Set.OutsideCount > 0).Select(x => x.Zone).ToList();
             if (hasBoundary && outside.Count > 0)
                 items.Add(Warning($"{outside.Count} zone{Plural(outside.Count)} partly outside the boundary",
                     $"{Names(outside)}: walls and luminaires outside the boundary may be missing there.", "Zones"));
 
-            if (input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
+            if (!judged) WithoutFactor(input, items);
+            else if (input.MaintenanceFactor == null && !input.InvalidMaintenanceFactor)
                 items.Add(Warning("No maintenance factor",
                     "The illuminance is calculated, but the zones are not judged by EN 1838 without it.", "Zones"));
             if (items.Count == before && input.MaintenanceFactor != null && !input.InvalidMaintenanceFactor)

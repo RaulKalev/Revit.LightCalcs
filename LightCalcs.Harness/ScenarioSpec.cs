@@ -34,6 +34,9 @@ namespace LightCalcs.Harness
         /// <summary>Height above the level (ElevationFromLevelM). Ceiling-mounted elements also set the ceiling height.</summary>
         public double HeightM { get; set; } = 3.0;
 
+        /// <summary>Its level above the scene's, metres; 0 = the same level.</summary>
+        public double LevelM { get; set; }
+
         /// <summary>Horizontal aim for wall-mounted elements (per-instance drag line).</summary>
         public double FacingX { get; set; } = 1.0;
         public double FacingY { get; set; }
@@ -122,10 +125,10 @@ namespace LightCalcs.Harness
         {
             ElementId = 1000 + i,
             TypeKey = s.Mapping.TypeKey,
-            Position = new Vec3(s.X, s.Y, LevelElevationM + s.HeightM),
+            Position = new Vec3(s.X, s.Y, LevelElevationM + s.LevelM + s.HeightM),
             FacingDirection = new Vec3(s.FacingX, s.FacingY, 0),
-            LevelName = "Level 1",
-            LevelElevationM = LevelElevationM,
+            LevelName = s.LevelM > 0 ? "Level 2" : "Level 1",
+            LevelElevationM = LevelElevationM + s.LevelM,
             ElevationFromLevelM = s.HeightM
         }).ToList();
 

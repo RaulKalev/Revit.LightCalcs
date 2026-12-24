@@ -191,7 +191,7 @@ namespace LightCalcs.Compute
 
             void Need(double? value, double? required) { if (required > 0 && value != null) option.Shares.Add(value.Value / required.Value); }
             List<TaskAreaAssessment> tasks = En12464.TaskAreas(output, input.Normal, room.RoomIndex, true, text);
-            if (tasks.Count == 0) Need(room[ResultQuantity.Illuminance]?.Mean, input.Normal.RequiredAverageLx);
+            if (!tasks.Any(t => t.Area.IsTask)) Need(room[ResultQuantity.Illuminance]?.Mean, input.Normal.RequiredAverageLx);
             foreach (TaskAreaAssessment t in tasks)
             {
                 Need(t.Result.Task?.AverageLx, t.RequiredLx);

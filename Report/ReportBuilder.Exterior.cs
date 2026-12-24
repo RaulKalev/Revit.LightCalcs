@@ -47,10 +47,7 @@ namespace LightCalcs.Report
             foreach (RoomNotAssessedReason r in a.Assessments.Select(x => x.Reason).Where(x => x != RoomNotAssessedReason.None).Distinct())
                 b.Add(new ParagraphBlock { Style = r == RoomNotAssessedReason.NoRequirements ? ParagraphStyle.Note : ParagraphStyle.Warning, Text = t.OutdoorNotAssessedText(r) });
             AddOutdoorNotes(b, a, t);
-            if (a.TaskAreas.Count == 0) return;
-            b.Heading(2, t.TaskAreasHeading, false);
-            b.Add(TaskAreaTable(a, a.TaskAreas, t, a.Rooms.Count > 1));
-            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.OutdoorTaskAreasNote });
+            AddTaskAreas(b, a, a.TaskAreas, t, a.Rooms.Count > 1, 2);
         }
 
         /// <summary>What the area is used for, the colour rendering that goes with it, and what was not checked.</summary>

@@ -25,7 +25,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 12;
+        public static readonly int ApiVersion = 13;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:

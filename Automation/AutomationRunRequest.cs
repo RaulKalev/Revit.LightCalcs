@@ -195,7 +195,7 @@ namespace LightCalcs.Automation
             n.RequiredCylindricalLx = RequiredCylindricalLx ?? n.RequiredCylindricalLx;
             n.RequiredWallLx = RequiredWallLx ?? n.RequiredWallLx;
             n.RequiredCeilingLx = RequiredCeilingLx ?? n.RequiredCeilingLx;
-            if (TaskAreas != null) n.TaskAreas = TaskAreas.Select(t => t.Clone()).ToList();
+            if (TaskAreas != null) n.TaskAreas = AutomationTaskAreas.Replace(n.TaskAreas, TaskAreas);
             if (UtilisationProfile.Length > 0) n.UtilisationProfile = UtilisationProfile;
             if (!n.HasRequirements && !WithoutVerdict)
                 Need("requiredAverageLx, requiredUniformity, highestUgr", "What the rooms have to reach (at least one), from EN 12464-1 or the brief. Or 'profile': the room type, see 'listProfiles'.");

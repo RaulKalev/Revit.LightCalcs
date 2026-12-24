@@ -61,12 +61,18 @@ namespace LightCalcs.Report
     /// on the floor over the evaluated part (<see cref="ZoneGeometry"/>), and the max : min ratio, which is taken along the
     /// centre line of a route (5.1.2) and over the evaluated part of an open area (5.2.2). Every part of a route needs light
     /// from two luminaires (5.1.8), and no luminaire that lights a zone may be brighter near the horizontal than table 3
-    /// allows at its height (5.1.3, 5.2.3; routes are taken as level, because the plugin does not know stairs). Limits and clauses were checked
+    /// allows at its height (5.1.3, 5.2.3; drawn routes are taken as level). Limits and clauses were checked
     /// against the text of EVS-EN 1838:2025 on 2026-12-22 (docs/roadmap.md, 7). They are applied only to zones the user marked as one of these.
     /// <para>
     /// Clause 4.2: equipment needs 5 lx on its vertical surface. Places (exits, stairs, turns, crossings) have to be lit, without
     /// a number in the standard. By the project owner's decision (2026-12-22) one passes when a luminaire within 2 m in plan,
     /// which is what "near" means there, lights it, and the floor has at least the 1 lx of an escape route.
+    /// </para>
+    /// <para>
+    /// A stair is judged as an escape route on its treads and landings: 1 lx (5.1.1), max : min halfway across (5.1.2), two luminaires (5.1.8), and
+    /// table 3 for the intensity in every direction, because it is not level (5.1.3). Its points are on the front edges as well, where annex B has
+    /// a stair measured; since only direct light is counted, 1 lx everywhere also means direct light on each flight (4.2). A calculation surface has no rule: its values are
+    /// shown without a verdict. Checked against the same text on 2026-12-24.
     /// </para>
     /// <para>
     /// A high-risk task area (5.3) is judged on its whole working surface: the lowest illuminance against 10 % of what the task needs
@@ -106,7 +112,7 @@ namespace LightCalcs.Report
         public static ZoneAssessment Assess(ZoneResult zone, double? maintenanceFactor)
         {
             var a = new ZoneAssessment { Zone = zone };
-            bool route = zone.Kind == ZoneKind.EscapeRoute, risk = zone.Kind == ZoneKind.HighRiskTaskArea;
+            bool route = ZoneResult.IsRoute(zone.Kind), risk = zone.Kind == ZoneKind.HighRiskTaskArea;
             if (!route && !risk && zone.Kind != ZoneKind.OpenArea && !ZoneResult.IsPoint(zone.Kind)) { a.Reason = ZoneNotAssessedReason.NoRule; return a; }
             if (zone.Summary == null || zone.Summary.Count == 0 || zone.MissingCount > 0) { a.Reason = ZoneNotAssessedReason.NoValues; return a; }
             if (maintenanceFactor == null) { a.Reason = ZoneNotAssessedReason.NoMaintenanceFactor; return a; }

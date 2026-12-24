@@ -122,7 +122,8 @@ namespace LightCalcs.Automation
 
         private static JObject TaskAreaRow(TaskAreaAssessment a) => new JObject
         {
-            ["name"] = a.Area.Name, ["heightM"] = a.Result.HeightM, ["points"] = a.Result.PointCount,
+            ["name"] = a.Area.Name, ["kind"] = a.Area.Kind.ToString(), ["heightM"] = a.Area.Kind == TaskAreaKind.Stairs ? (double?)null : a.Result.HeightM,
+            ["lowestLx"] = Shown(En12464.Lux(a.Result.Task.LowestLx)), ["pointsAboveTheCeiling"] = a.Result.LeftOutCount, ["points"] = a.Result.PointCount,
             ["averageLx"] = Average(a.Result.Task, a.RequiredLx), ["uniformity"] = Shown(En12464.Uniformity(a.Result.Task.Uniformity)),
             ["requiredAverageLx"] = a.RequiredLx, ["requiredUniformity"] = a.RequiredUniformity,
             ["surroundingAverageLx"] = Average(a.Result.Surrounding, a.SurroundingLx),
@@ -142,7 +143,7 @@ namespace LightCalcs.Automation
             Add("lowest illuminance", z.Minimum, En1838.Lux(z.Minimum?.Value ?? 0) + " lx", "≥ " + En12464.Number(z.Minimum?.Limit ?? 0) + " lx");
             Add("highest : lowest", z.MaxToMin, En1838.Ratio(z.MaxToMin?.Value ?? 0), "≤ " + CriteriaEvaluator.RatioText(z.MaxToMin?.Limit ?? 0));
             Add("lowest without the strongest luminaire", z.SecondLuminaire, En1838.Lux(z.SecondLuminaire?.Value ?? 0) + " lx", "≥ " + En12464.Number(z.SecondLuminaire?.Limit ?? 0) + " lx");
-            Add("intensity near the horizontal", z.Glare, En1838.Candela(z.Glare?.Value ?? 0) + " cd", "≤ " + En12464.Number(z.Glare?.Limit ?? 0) + " cd");
+            Add(z.Zone.Kind == ZoneKind.Stairs ? "intensity in any direction" : "intensity near the horizontal", z.Glare, En1838.Candela(z.Glare?.Value ?? 0) + " cd", "≤ " + En12464.Number(z.Glare?.Limit ?? 0) + " cd");
             Add("distance to the nearest luminaire", z.Nearest, En1838.Metres(z.Nearest?.Value ?? 0) + " m", "≤ " + En12464.Number(z.Nearest?.Limit ?? 0) + " m");
             var row = new JObject
             {
@@ -150,6 +151,7 @@ namespace LightCalcs.Automation
                 ["minimumLx"] = any ? Shown(En1838.Lux(s.Min)) : null, ["averageLx"] = any ? Round(s.Avg) : (double?)null, ["maximumLx"] = any ? Round(s.Max) : (double?)null,
                 ["verdict"] = z.Outcome.ToString()
             };
+            if (z.Zone.Kind == ZoneKind.General) row["heightM"] = z.Zone.HeightM;
             if (z.Zone.Kind == ZoneKind.HighRiskTaskArea)
             {
                 row["heightM"] = z.Zone.HeightM;

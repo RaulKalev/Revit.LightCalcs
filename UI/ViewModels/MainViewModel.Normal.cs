@@ -322,12 +322,12 @@ namespace LightCalcs.UI.ViewModels
             List<RoomAssessment> rooms = _roomStatistics.Select(r => outdoors ? En12464Part2.Assess(r, _lastOutput, _exterior, outdated, t) : En12464.Assess(r, _lastOutput, _normal, outdated, t)).ToList();
             // The height follows a change after the delayed save, so it is compared here as well
             List<TaskAreaAssessment> tasks = (outdoors ? En12464Part2.TaskAreas(_lastOutput, _exterior, null, !outdated, t) : En12464.TaskAreas(_lastOutput, _normal, null, !outdated, t))
-                .Where(a => a.Result.HeightM == (a.Area.HeightM ?? ReceiverHeight)).ToList();
+                .Where(a => a.Area.Kind == TaskAreaKind.Stairs || a.Result.HeightM == (a.Area.HeightM ?? ReceiverHeight)).ToList();
             foreach (TaskAreaViewModel row in TaskAreas)
                 row.Assessment = outdated ? null : tasks.FirstOrDefault(a => a.Area.Id == row.GetArea().Id);
-            RoomResultRow Row(string name, string detail, RoomOutcome outcome) => new RoomResultRow
+            RoomResultRow Row(string name, string detail, RoomOutcome outcome, string verdict = null) => new RoomResultRow
             {
-                RoomName = name, Detail = detail, Verdict = CriteriaEvaluator.OutcomeText(outcome, t),
+                RoomName = name, Detail = detail, Verdict = verdict ?? CriteriaEvaluator.OutcomeText(outcome, t),
                 IsPassed = outcome == RoomOutcome.Pass, IsFailed = outcome == RoomOutcome.Fail
             };
             if (ShownRoom != null) rooms = rooms.Where(a => a.Room.RoomIndex == AreaMenu.IndexOf(_lastOutput.Rooms, ShownRoom)).ToList();
@@ -335,7 +335,8 @@ namespace LightCalcs.UI.ViewModels
             {
                 List<TaskAreaAssessment> own = tasks.Where(x => x.Result.RoomIndex == a.Room.RoomIndex).ToList();
                 string room = outdoors && rooms.Count == 1 ? ActiveAreaName : PlanFigureBuilder.RoomDisplayName(a.Room.Name);
-                return new[] { Row(room, outdoors ? En12464Part2.Line(a.Room, _lastOutput, _exterior, own.Count > 0) : En12464.Line(a.Room, _normal, own.Count > 0), a.Outcome) }.Concat(own.Select(x => Row(room + ": " + x.Area.Name, En12464.Line(x), x.Outcome)));
+                bool byTask = own.Any(x => x.Area.IsTask);
+                return new[] { Row(room, outdoors ? En12464Part2.Line(a.Room, _lastOutput, _exterior, byTask) : En12464.Line(a.Room, _normal, byTask), a.Outcome) }.Concat(own.Select(x => Row(room + ": " + x.Area.Name, En12464.Line(x), x.Outcome, TaskAreaViewModel.IsValuesOnly(x) ? "" : null)));
             }).ToList();
             IEnumerable<string> notes = rooms.Select(a => a.Reason).Distinct().Select(r => outdoors ? t.OutdoorNotAssessedText(r) : t.RoomNotAssessedText(r));
             notes = notes.Concat(new[] { outdoors ? t.OutdoorNotChecked : t.GlareNote });

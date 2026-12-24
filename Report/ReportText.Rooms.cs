@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Collections.Generic;
+using System.Linq;
+using LightCalcs.Domain;
 
 namespace LightCalcs.Report
 {
@@ -13,10 +15,66 @@ namespace LightCalcs.Report
         public string CritWalls => L("Average on the walls", "Seinte keskmine");
         public string CritCeiling => L("Average on the ceiling", "Lae keskmine");
         public string TaskAreaNamed => L("Task area “{0}”", "Tööala „{0}”");
+        public string SurfaceNamed => L("Calculation surface “{0}”", "Arvutuspind „{0}”");
+        public string StairsNamed => L("Stairs “{0}”", "Trepp „{0}”");
+        public string PartNamed(TaskAreaKind kind) => kind == TaskAreaKind.Surface ? SurfaceNamed : kind == TaskAreaKind.Stairs ? StairsNamed : TaskAreaNamed;
         public string SurroundingNamed => L("Around “{0}” (0.5 m)", "„{0}” ümbrus (0,5 m)");
         public string SurfacesHeading => L("Faces, walls and ceiling", "Näod, seinad ja lagi");
         public string TaskAreasHeading => L("Task areas", "Tööalad");
         public string TaskAreaTitle => L("Task area", "Tööala");
+        public string Surface => L("Calculation surface", "Arvutuspind");
+        public string Stairs => L("Stairs", "Trepp");
+        public string TaskAreaKindName(TaskAreaKind kind) => kind == TaskAreaKind.Surface ? Surface : kind == TaskAreaKind.Stairs ? Stairs : TaskAreaTitle;
+        public string PartsHeading(bool surfaces, bool stairs) => surfaces && stairs ? L("Calculation surfaces and stairs", "Arvutuspinnad ja trepid")
+            : stairs ? L("Stairs", "Trepid") : L("Calculation surfaces", "Arvutuspinnad");
+        public string SurfaceHeight => L("Height", "Kõrgus");
+        public string LowestLx => L("Lowest lx", "Väikseim lx");
+        public string HighestLx => L("Highest lx", "Suurim lx");
+        public string Steps(int treads, int landings)
+        {
+            string steps = treads == 1 ? L("1 tread", "1 aste") : string.Format(L("{0} treads", "{0} astet"), treads);
+            string flat = landings == 1 ? L("1 landing", "1 podest") : string.Format(L("{0} landings", "{0} podesti"), landings);
+            return landings == 0 ? steps : treads == 0 ? flat : steps + ", " + flat;
+        }
+        public string SurfacesPartNote => L(
+            "Calculation surfaces show the light on one place, such as a desk. They are judged only by values entered for them, and the room is judged as without them.",
+            "Arvutuspind näitab valgust ühel kohal, näiteks laual. Seda hinnatakse ainult talle endale sisestatud väärtuste järgi ja ruumi hinnatakse nii, nagu teda poleks.");
+        public string StairsPartNote => L(
+            "Stairs are calculated on their treads and landings, at the height of each one, and judged by the room's values besides the room's floor. The stair keeps the direct light off its own treads; the reflected light and the floor under the stair are calculated as if there were no stair.",
+            "Trepp arvutatakse astmetel ja podestidel, igaüks oma kõrgusel, ja seda hinnatakse ruumi väärtuste järgi lisaks ruumi põrandale. Trepp varjab oma astmete eest otsevalgust; peegeldunud valgus ja trepialune põrand on arvutatud nii, nagu treppi poleks.");
+        public string StairsPartNoteOutdoors => L(
+            "Stairs are calculated on their treads and landings, at the height of each one, and judged by the area's values besides the ground. The ground under the stair is calculated as if there were no stair.",
+            "Trepp arvutatakse astmetel ja podestidel, igaüks oma kõrgusel, ja seda hinnatakse ala väärtuste järgi lisaks maapinnale. Trepialune maapind on arvutatud nii, nagu treppi poleks.");
+        public string StairsLeftOut => L(
+            "{0}: {1} points above the room's ceiling were not calculated, so the stairs were not assessed. Enter the ceiling height of the stairwell.",
+            "{0}: {1} punkti jäi ruumi laest kõrgemale ja arvutamata, seepärast treppi ei hinnatud. Sisesta trepikoja lae kõrgus.");
+        public string PartsCaption(IEnumerable<TaskAreaKind> kinds)
+        {
+            var all = kinds.Distinct().OrderBy(k => (int)k).ToList();
+            if (all.Count == 1 && all[0] == TaskAreaKind.Task) return TaskAreasCaption;
+            if (all.Count == 1) return all[0] == TaskAreaKind.Stairs
+                ? L("Treads and landings are outlined, with the average of the stairs; the square marks the lowest value.", "Astmed ja podestid on piiritletud ja juures on trepi keskmine; ruut näitab väikseima väärtuse kohta.")
+                : L("Calculation surfaces are outlined with their average; the square marks the lowest value.", "Arvutuspinnad on piiritletud ja nende juures on keskmine; ruut näitab väikseima väärtuse kohta.");
+            string list = !all.Contains(TaskAreaKind.Stairs) ? L("Task areas and calculation surfaces", "Tööalad ja arvutuspinnad")
+                : all.Count == 3 ? L("Task areas, calculation surfaces and stairs", "Tööalad, arvutuspinnad ja trepid")
+                : all[0] == TaskAreaKind.Task ? L("Task areas and stairs", "Tööalad ja trepid") : L("Calculation surfaces and stairs", "Arvutuspinnad ja trepid");
+            return list + L(" are outlined with their average; the square marks the lowest value.", " on piiritletud ja nende juures on keskmine; ruut näitab väikseima väärtuse kohta.");
+        }
+
+        // ---- The same in emergency lighting ----
+        public string ZonesTitle(bool stairs, bool risk) => !stairs ? risk ? ZonesHeadingHighRisk : ZonesHeading
+            : risk ? L("Escape routes, stairs, open areas and high-risk task areas (EN 1838)", "Evakuatsiooniteed, trepid, avatud alad ja ohtlikud tööpiirkonnad (EN 1838)")
+            : L("Escape routes, stairs and open areas (EN 1838)", "Evakuatsiooniteed, trepid ja avatud alad (EN 1838)");
+        public string StairsZoneNote => L(
+            "Stairs are judged as an escape route, on their treads and landings instead of the floor; the intensity limit holds in every direction (5.1.3). {0}.",
+            "Treppi hinnatakse evakuatsiooniteena, põranda asemel astmetel ja podestidel; valgustugevuse piir kehtib igas suunas (p 5.1.3). {0}.");
+        public string StairsZoneMethod => L(
+            "Stairs: the points are along the front edge and the middle of every tread and over the landings, at their own height, without the borders that a route of the same width has. The treads and risers block light; steps without risers are taken as closed. Luminaires of the level above count when they hang over the stair.",
+            "Trepid: punktid on iga astme esiserval ja keskel ning podestidel, nende endi kõrgusel, ilma äärteta, mis jäetakse välja ka sama laial teel. Astmed varjavad valgust; tõusuplaadita astmed loetakse kinnisteks. Ülemise korruse valgusti arvestatakse, kui see ripub trepi kohal.");
+        public string SurfacesZoneNote => L(
+            "Calculation surfaces show the direct light on one place, maintenance factor {0}. EN 1838 has no requirement for them, so there is no verdict.",
+            "Arvutuspind näitab otsevalgust ühel kohal, hooldetegur {0}. EN 1838 neile nõuet ei sea, seepärast hinnangut pole.");
+
         public string SurroundingTitle => L("Around it lx", "Ümbrus lx");
         public string WallsShort => L("Walls lx", "Seinad lx");
         public string CeilingShort => L("Ceiling lx", "Lagi lx");

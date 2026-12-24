@@ -36,7 +36,7 @@ namespace LightCalcs.UI.ViewModels
             Title = $"{option.Columns} × {option.Rows}: {option.Count} luminaire{(option.Count == 1 ? "" : "s")}";
             Spacing = $"{M(p.ColumnStepM)} m apart along the longest wall, {M(p.RowStepM)} m across" +
                       (p.LeftOut > 0 ? $". {p.LeftOut} place{(p.LeftOut == 1 ? "" : "s")} outside the room left out" : "");
-            Detail = En12464.Line(option.Room, option.Input.Normal, option.Output.TaskAreas.Count > 0);
+            Detail = En12464.Line(option.Room, option.Input.Normal, option.Input.Normal?.TaskAreas.Any(t => t.IsTask && option.Output.TaskAreas.Any(r => r.TaskAreaId == t.Id)) == true);
             List<string> missed = option.Assessment.Results.Where(r => !r.Passed).Select(r => $"{r.Name} {r.Value} ({r.Target})").ToList();
             if (missed.Count > 0) Detail += ". Not met: " + string.Join("; ", missed);
             RoomOutcome outcome = option.Assessment.Outcome;
@@ -350,7 +350,7 @@ namespace LightCalcs.UI.ViewModels
             Add("walls", "≥", n.RequiredWallLx, " lx");
             Add("ceiling", "≥", n.RequiredCeilingLx, " lx");
             string text = parts.Count == 0 ? "No required values are entered" : string.Join(", ", parts);
-            if (n.TaskAreas.Count > 0) text += ", in the task areas where a room has them";
+            if (n.TaskAreas.Any(t => t.IsTask)) text += ", in the task areas where a room has them";
             if (area.MaintenanceFactor is double f) text += $". Maintenance factor {NumberInput.Format(f)}";
             return text;
         }

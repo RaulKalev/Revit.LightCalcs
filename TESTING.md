@@ -57,6 +57,8 @@ Built-in scenarios (`--list`):
 | `direct_safety_equipment` | Real engine: an extinguisher and call points read from families in the same corridor; the illuminance in the middle of each front against hand calculations, the verdicts, and a piece of the storey above left out |
 | `direct_model_rooms` | Real engine: three rooms as read from Revit in one area (the corridor, a lobby with a column, a niche behind a room separation line): the corridor gives the values it has when drawn with lines, names are kept, no points between rooms or in the column, one shared grid, light passes the separation line |
 | `direct_glare` | Real engine: two enclosed corridors as escape routes, two luminaires each; the second fails only because one luminaire is over the glare limit. Lowest, highest and one-luminaire-out values against a separate script |
+| `direct_stairs` | Real engine: a stair with a landing (18 treads) judged on its treads and shading itself, and a calculation surface at 0.75 m. Values against `scripts/stairs_reference.py` |
+| `normal_stairs` | The same stair in normal lighting: judged beside the floor, with a surface without and one with required values |
 | `direct_asymmetric` | Real engine: one asymmetric luminaire; brightest to the east (C0), then north, south and west, within 0.5 % of the reference |
 | `normal_office` | Real engine, normal lighting: a 6 × 4 m room with two test luminaires; illuminance and UGR at four points against `scripts/room_reference.py`, and the verdict on the required values |
 | `normal_joined_rooms` | Real engine, normal lighting: two Revit rooms joined by a room separation line; light passes and is reflected between them as in the L-shaped room they form together |
@@ -112,6 +114,8 @@ The same area is also written room by room (`rooms.pdf`, `rooms_pNN.png`, with a
 `RoomLightingTests.cs` checks the normal lighting engine: an evenly lit room against 1 / (1 - reflectance), the light exchange between surfaces against its closed form, all of the luminaires' light taken up by the surfaces, no reflection giving exactly the direct light, emergency lighting ignoring the reflectances, UGR of a small luminaire, and four rooms against `scripts/room_reference.py` (illuminance, its reflected part and UGR). That script is a path tracer that shares no code with the plugin; it needs numpy and only has to run again when a scene changes.
 
 `NormalLightingTests.cs` covers what surrounds it: the comparison with the required values and when there is no verdict, rounding, the grid spacing advice, storing and the fingerprint, the checklist, colours and the report in both languages. `LC-TEST-C.ies` is computed test photometry (1000 cd × cos γ), not a real luminaire.
+
+`StairAndSurfaceTests.cs` covers treads read from faces, drawn outlines, a stair's points and shade, and the verdicts (or none) of stairs and calculation surfaces.
 
 `TaskAreaTests.cs` covers the room types, the points and outlines of task areas, their verdict and that of their surroundings, walls and ceiling, the report and the automation. `RoomLightingTests.cs` compares the calculated values with `scripts/room_reference.py areas` (a minute or two; `areas 200000` takes 10 s).
 

@@ -65,6 +65,8 @@ namespace LightCalcs.Harness
                 DirectScenarios.TwoLuminairesAndGlare(),
                 DirectScenarios.HighRiskTaskAreas(),
                 DirectScenarios.Asymmetric(),
+                StairScenarios.Emergency(),
+                StairScenarios.Normal(),
                 NormalScenarios.Office(),
                 NormalScenarios.JoinedRooms(),
                 NormalScenarios.TaskAreas(),

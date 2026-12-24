@@ -110,17 +110,21 @@ namespace LightCalcs.Compute
             List<ComputeWall> walls, double factor, CancellationToken token)
         {
             var list = new List<TaskAreaResult>();
+            List<StairShade> shades = RoomLightingEngine.Shades(exterior.TaskAreas);
             foreach (TaskArea area in exterior.TaskAreas)
             {
                 TaskAreaPoints points = TaskAreaGeometry.Points(area, exterior.TaskAreas, input.Rooms, ExteriorLighting.SurroundingM, ExteriorLighting.TaskSpacingM);
                 if (points.Task.Count == 0) continue;
-                double height = area.HeightM ?? input.Settings?.ReceiverHeightM ?? 0, z = input.Rooms[points.RoomIndex].FloorElevationM + height;
+                bool stairs = area.Kind == TaskAreaKind.Stairs;
+                double height = stairs ? 0 : area.HeightM ?? input.Settings?.ReceiverHeightM ?? 0, z = input.Rooms[points.RoomIndex].FloorElevationM + height;
                 Vec2[] plan = points.Task.Concat(points.Surrounding).ToArray();
                 var lux = new double[plan.Length];
                 Parallel.For(0, plan.Length, new ParallelOptions { CancellationToken = token }, i =>
                 {
                     double e = 0;
-                    foreach (DirectIlluminanceEngine.Emitter m in emitters) e += DirectIlluminanceEngine.Illuminance(m, new Vec3(plan[i].X, plan[i].Y, z), Vec3.UnitZ, walls);
+                    foreach (DirectIlluminanceEngine.Emitter m in emitters) e += stairs
+                        ? DirectIlluminanceEngine.Illuminance(m, new Vec3(plan[i].X, plan[i].Y, points.Elevations[i]), Vec3.UnitZ, walls, stairs: shades)
+                        : DirectIlluminanceEngine.Illuminance(m, new Vec3(plan[i].X, plan[i].Y, z), Vec3.UnitZ, walls);
                     lux[i] = e * factor;
                 });
                 double[] task = lux.Take(points.Task.Count).ToArray();

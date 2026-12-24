@@ -22,7 +22,10 @@ namespace LightCalcs.Compute
     /// and doors block too: their transmittance is not known, and blocking never gives too high a value. Openings don't.
     /// </description></item>
     /// <item><description>
-    /// <b>Levels.</b> There are no slabs in the job, so a luminaire on another level than the point's floor is left out.
+    /// <b>Levels.</b> There are no slabs in the job, so a luminaire on another level than the point's floor is left out, unless it hangs over the stair the point is on.
+    /// </description></item>
+    /// <item><description>
+    /// <b>Stairs</b> among the zones keep the light off everything under them (<see cref="StairShade"/>).
     /// </description></item>
     /// <item><description>
     /// <b>Flux.</b> The file's flux is used as it is. No maintenance factor and no emergency (battery) factor is applied.
@@ -87,6 +90,23 @@ namespace LightCalcs.Compute
             Vec3?[] normals = zoneOf.Select(z => z < 0 ? null : zones[z].Normal).ToArray();
             Vec3[] at = points.Select((p, i) => normals[i] is Vec3 n ? p.Position + n * BehindWall(p.Position, n, walls) : p.Position).ToArray();
             var lights = zones.Select(z => new int[emitters.Count]).ToList();
+            // Stairs keep the light off what is under them, and luminaires over a stair light it from the level it leads to
+            List<StairTread>[] stairs = zones.Select(z => input.Zones?.FirstOrDefault(x => x.Id == z.ZoneId && x.Kind == ZoneKind.Stairs)?.Treads).ToArray();
+            List<StairShade> shades = stairs.Any(s => s != null) ? StairShade.Of(stairs.Where(s => s != null).SelectMany(s => s)) : null;
+            bool[][] over = stairs.Select(s => s == null ? null : emitters.Select(m => m.LightsStairs(s)).ToArray()).ToArray();
+            // Nobody walks on the floor inside a stair: there the floor's points are on the step above them
+            int[] stairAt = Enumerable.Repeat(-1, points.Count).ToArray();
+            for (int i = 0; shades != null && i < points.Count; i++)
+            {
+                if (zoneOf[i] >= 0 && !IsOnFloor(input.Zones?.FirstOrDefault(x => x.Id == zones[zoneOf[i]].ZoneId))) continue;
+                double floor = FloorOf(input, points[i], i >= grid);
+                for (int s = 0; s < stairs.Length; s++)
+                    if (stairs[s] != null && StairGeometry.StepOver(stairs[s], new Vec2(at[i].X, at[i].Y), floor) is double z && z > at[i].Z)
+                    {
+                        at[i] = new Vec3(at[i].X, at[i].Y, z);
+                        stairAt[i] = s;
+                    }
+            }
             int[] leftOut = new int[emitters.Count], used = new int[emitters.Count];
             int done = 0, step = Math.Max(1, points.Count / 100);
             Parallel.For(0, points.Count, new ParallelOptions { CancellationToken = token }, i =>
@@ -95,9 +115,9 @@ namespace LightCalcs.Compute
                 double e = 0, strongest = 0, others = 0;
                 for (int k = 0; k < emitters.Count; k++)
                 {
-                    if (emitters[k].IsOnOtherLevel(room)) { Volatile.Write(ref leftOut[k], 1); continue; }
+                    if (emitters[k].IsOnOtherLevel(room) && !(zoneOf[i] >= 0 && over[zoneOf[i]]?[k] == true) && !(stairAt[i] >= 0 && over[stairAt[i]][k])) { Volatile.Write(ref leftOut[k], 1); continue; }
                     Volatile.Write(ref used[k], 1);
-                    double one = Illuminance(emitters[k], at[i], normals[i] ?? Vec3.UnitZ, walls);
+                    double one = Illuminance(emitters[k], at[i], normals[i] ?? Vec3.UnitZ, walls, PartToDistance, shades);
                     e += one;
                     others += Math.Min(one, strongest);                     // summed apart, so nothing is left of a single luminaire
                     strongest = Math.Max(strongest, one);
@@ -128,7 +148,7 @@ namespace LightCalcs.Compute
             }).ToList();
             output.ReceiverCount = output.Results.Count;
             int first = grid;
-            var glare = new Dictionary<Emitter, double>();
+            var glare = new Dictionary<(Emitter, bool), double>();
             for (int zone = 0; zone < zones.Count; zone++)
             {
                 ZonePointSet z = zones[zone];
@@ -144,11 +164,12 @@ namespace LightCalcs.Compute
                     if (lights[zone][k] == 0) continue;
                     token.ThrowIfCancellationRequested();
                     Emitter m = emitters[k];
-                    if (!glare.TryGetValue(m, out double cd)) glare[m] = cd = GlareIntensity(m);
+                    bool steps = stairs[zone] != null;
+                    if (!glare.TryGetValue((m, steps), out double cd)) glare[(m, steps)] = cd = steps ? GlareIntensity(m, 0, 180) : GlareIntensity(m);
                     result.Luminaires.Add(new ZoneLuminaire
                     {
                         ElementId = m.Source.ElementId, TypeName = TypeName(m.Source), Position = m.Centre, MaxIntensityCd = cd,
-                        HeightM = m.Centre.Z - z.Points.Max(p => FloorOf(input, p, true))
+                        HeightM = m.Centre.Z - (steps ? StairGeometry.ElevationUnder(stairs[zone], new Vec2(m.Centre.X, m.Centre.Y)) : z.Points.Max(p => FloorOf(input, p, true)))
                     });
                 }
                 output.ZoneResults.Add(result);
@@ -157,6 +178,8 @@ namespace LightCalcs.Compute
             progress?.Report(1.0);
             return output;
         }
+
+        static bool IsOnFloor(CalculationZone zone) => zone?.Kind == ZoneKind.EscapeRoute || zone?.Kind == ZoneKind.OpenArea;
 
         static double FloorOf(CalculationJobInput input, ReceiverPoint p, bool onFloor) =>
             RoomOf(input, p)?.FloorElevationM ?? p.Position.Z - (onFloor ? 0 : input.Settings?.ReceiverHeightM ?? 0);
@@ -196,6 +219,9 @@ namespace LightCalcs.Compute
             public Vec3 Place(int k) => Places == null ? Centre : Places[k];
 
             public bool IsOnOtherLevel(RoomPolygon room) => LevelElevationM is double z && !room.IsOfLevel(z);
+
+            /// <summary>Whether it lights a stair of another level (<see cref="StairGeometry.IsLitFrom"/>).</summary>
+            public bool LightsStairs(ICollection<StairTread> treads) => LevelElevationM is double z && StairGeometry.IsLitFrom(treads, Centre, z);
 
             public string Name => TypeName(Source);
 
@@ -360,16 +386,16 @@ namespace LightCalcs.Compute
         // ------------------------------------------------------------------ one luminaire, one point
 
         /// <summary>Illuminance at a point of a surface that faces <paramref name="normal"/> (unit vector), lx.</summary>
-        internal static double Illuminance(Emitter m, Vec3 point, Vec3 normal, List<ComputeWall> walls, double partToDistance = PartToDistance)
+        internal static double Illuminance(Emitter m, Vec3 point, Vec3 normal, List<ComputeWall> walls, double partToDistance = PartToDistance, List<StairShade> stairs = null)
         {
-            if (m.Places == null) return FromPlace(m, m.Centre, point, normal, walls, partToDistance);
+            if (m.Places == null) return FromPlace(m, m.Centre, point, normal, walls, partToDistance, stairs);
             double all = 0;
-            foreach (Vec3 place in m.Places) all += FromPlace(m, place, point, normal, walls, partToDistance);
+            foreach (Vec3 place in m.Places) all += FromPlace(m, place, point, normal, walls, partToDistance, stairs);
             return all / m.Places.Length;
         }
 
         /// <summary>The illuminance as if all of the luminaire's light came from the opening at <paramref name="place"/>.</summary>
-        static double FromPlace(Emitter m, Vec3 place, Vec3 point, Vec3 normal, List<ComputeWall> walls, double partToDistance)
+        static double FromPlace(Emitter m, Vec3 place, Vec3 point, Vec3 normal, List<ComputeWall> walls, double partToDistance, List<StairShade> stairs)
         {
             double distance = Vec3.Distance(place, point);
             int na = Parts(m.AlongC0, distance, partToDistance), nb = Parts(m.AlongC90, distance, partToDistance);
@@ -389,7 +415,7 @@ namespace LightCalcs.Compute
                     if (height <= 0) continue;                              // light from behind does not reach it
                     double d2 = ray.LengthSquared, d = Math.Sqrt(d2);
                     double cd = IntensityTowards(m, ray * (1 / d));
-                    if (cd <= 0 || IsBlocked(p + m.ShadowOffset, point, walls)) continue;
+                    if (cd <= 0 || IsBlocked(p + m.ShadowOffset, point, walls) || StairShade.IsBlocked(p + m.ShadowOffset, point, stairs)) continue;
                     sum += cd * height / (d2 * d);                          // cos θ = height / d
                 }
             }
@@ -397,13 +423,13 @@ namespace LightCalcs.Compute
         }
 
         /// <summary>
-        /// Highest intensity between 60° and 90° from the vertical, all directions in plan, cd (EN 1838, table 3). The angles
+        /// Highest intensity between two angles from the vertical, all directions in plan, cd (EN 1838, table 3: 60° to 90° on the level, every angle on a stair). The angles
         /// are those of the room, so a luminaire on a wall is turned first. Aimed straight down it is exact; otherwise the
         /// directions are tried every 0.5°.
         /// </summary>
-        static double GlareIntensity(Emitter m)
+        static double GlareIntensity(Emitter m, double from = 60, double to = 90)
         {
-            const double from = 60, to = 90, step = 0.5;
+            const double step = 0.5;
             if (m.Axis.Z < -1 + 1e-9) return m.Light.MaxIntensity(from, to) * m.Dimming;
             double max = 0;
             for (double t = from; t <= to; t += step)

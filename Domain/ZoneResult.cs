@@ -14,7 +14,7 @@ namespace LightCalcs.Domain
 
         /// <summary>
         /// Highest intensity between 60° and 90° from the vertical in any direction in plan, cd. Without the maintenance
-        /// factor: a new luminaire glares most.
+        /// factor: a new luminaire glares most. For a stair, the highest in any direction at all (EN 1838, 5.1.3).
         /// </summary>
         public double MaxIntensityCd { get; set; }
     }
@@ -53,7 +53,7 @@ namespace LightCalcs.Domain
         /// <summary>Width of an escape route, metres; 0 for areas.</summary>
         public double WidthM { get; set; }
 
-        /// <summary>Height of equipment or of a high-risk task area's working surface above the floor, metres; 0 for the others.</summary>
+        /// <summary>Height of equipment, a calculation surface or a high-risk task area's working surface above the floor, metres; 0 for the others.</summary>
         public double HeightM { get; set; }
 
         /// <summary>What the task of a high-risk area needs in normal lighting, lx; null when it was not entered, and for the others.</summary>
@@ -69,6 +69,12 @@ namespace LightCalcs.Domain
         /// <summary>Whether it is one point: a place or equipment.</summary>
         public static bool IsPoint(ZoneKind kind) => kind == ZoneKind.Place || kind == ZoneKind.Equipment;
 
+        /// <summary>Whether EN 1838 has a rule for it as an area: everything but the points and calculation surfaces.</summary>
+        public static bool IsJudgedArea(ZoneKind kind) => !IsPoint(kind) && kind != ZoneKind.General;
+
+        /// <summary>Whether it is judged as an escape route: a route or a stair on one.</summary>
+        public static bool IsRoute(ZoneKind kind) => kind == ZoneKind.EscapeRoute || kind == ZoneKind.Stairs;
+
         /// <summary>Lowest, average and highest value over the evaluated part.</summary>
         public FieldSummary Summary { get; set; } = new FieldSummary();
 
@@ -82,7 +88,7 @@ namespace LightCalcs.Domain
         /// its evaluated part, where the ratio is never smaller.
         /// </summary>
         public double MaxToMinRatio() =>
-            Kind != ZoneKind.EscapeRoute || double.IsNaN(CentreLineMin) || double.IsNaN(CentreLineMax) ? Summary.MaxToMinRatio()
+            !IsRoute(Kind) || double.IsNaN(CentreLineMin) || double.IsNaN(CentreLineMax) ? Summary.MaxToMinRatio()
                 : CentreLineMin > 0 ? CentreLineMax / CentreLineMin : double.PositiveInfinity;
 
         /// <summary>Where the lowest value is.</summary>
@@ -98,7 +104,7 @@ namespace LightCalcs.Domain
             Name = zone.Name;
             Kind = zone.Kind;
             WidthM = zone.Kind == ZoneKind.EscapeRoute ? zone.WidthM : 0;
-            HeightM = zone.Kind == ZoneKind.Equipment ? zone.HeightM : zone.Kind == ZoneKind.HighRiskTaskArea ? zone.TaskHeightM ?? 0 : 0;
+            HeightM = zone.Kind == ZoneKind.Equipment ? zone.HeightM : zone.Kind == ZoneKind.HighRiskTaskArea || zone.Kind == ZoneKind.General ? zone.TaskHeightM ?? 0 : 0;
             TaskLx = zone.Kind == ZoneKind.HighRiskTaskArea ? zone.TaskLx : null;
             OutsideCount = set.OutsideCount;
             Nearest = null;
@@ -122,7 +128,7 @@ namespace LightCalcs.Domain
             DarkWithoutStrongest = new List<Vec2>();
             if (ValuesWithoutStrongest == null) return;
             MinWithoutStrongest = FieldSummary.Of(ResultQuantity.Illuminance, ValuesWithoutStrongest).Min;
-            for (int i = 0; zone.Kind == ZoneKind.EscapeRoute && i < Values.Length; i++)
+            for (int i = 0; IsRoute(zone.Kind) && i < Values.Length; i++)
                 if (ValuesWithoutStrongest[i] < DarkLx) DarkWithoutStrongest.Add(new Vec2(set.Points[i].Position.X, set.Points[i].Position.Y));
         }
     }

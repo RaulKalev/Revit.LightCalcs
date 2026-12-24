@@ -959,6 +959,61 @@ namespace LightCalcs.Revit
             }
         }
 
+        /// <summary>
+        /// The level, upward faces of an element the user clicked, in the open model or a link: height in the model and outline in plan, metres.
+        /// A Revit stair gives those of all its runs and landings, whichever of them was clicked.
+        /// </summary>
+        public List<(double Z, List<Vec2> Outline)> UpwardFaces(Reference picked)
+        {
+            var faces = new List<(double, List<Vec2>)>();
+            Element element = _doc.GetElement(picked.ElementId);
+            Transform xform = Transform.Identity;
+            if (element is RevitLinkInstance link)
+            {
+                xform = link.GetTotalTransform();
+                element = link.GetLinkDocument()?.GetElement(picked.LinkedElementId);
+            }
+            if (element == null) return faces;
+            if (element is Autodesk.Revit.DB.Architecture.StairsRun run) element = run.GetStairs();
+            else if (element is Autodesk.Revit.DB.Architecture.StairsLanding landing) element = landing.GetStairs();
+            // In a plan the arrow of the way up and the railing are as easy to click as the stair they belong to
+            else if (element is Autodesk.Revit.DB.Architecture.StairsPath path) element = StairOf(path.StairsId.HostElementId) ?? element;
+            else if (element is Autodesk.Revit.DB.Architecture.Railing railing) element = StairOf(railing.HostId) ?? element;
+
+            Element StairOf(ElementId id) => element.Document.GetElement(id) as Autodesk.Revit.DB.Architecture.Stairs;
+
+            void Read(Element e)
+            {
+                try
+                {
+                    var geom = new IfcGeometry();
+                    using (var options = new Options { DetailLevel = ViewDetailLevel.Fine, ComputeReferences = false })
+                        if (e.get_Geometry(options) is GeometryElement ge) CollectIfcGeometry(ge, xform, geom);
+                    faces.AddRange(geom.SolidTops.SelectMany(t => t).Select(t => (t.Z, t.Loop)));
+                    foreach (var tris in geom.MeshTops)
+                        foreach (var level in tris.GroupBy(t => Math.Round(t.Z, 2)))
+                        {
+                            List<Vec2> loop = WallFootprint.OutlineFromTriangles(level.Select(t => (t.A, t.B, t.C)));
+                            if (loop.Count >= 3) faces.Add((level.Max(t => t.Z), loop));
+                        }
+                }
+                catch (Exception ex) { Debug.WriteLine($"[LightCalcs] Faces of element {RevitCompat.GetIdValue(e.Id)} could not be read: {ex.Message}"); }
+            }
+            if (element is Autodesk.Revit.DB.Architecture.Stairs stairs)
+                foreach (ElementId id in stairs.GetStairsRuns().Concat(stairs.GetStairsLandings()))
+                    if (stairs.Document.GetElement(id) is Element part) Read(part);
+            if (faces.Count == 0) Read(element);
+            return faces;
+        }
+
+        /// <summary>Height of the next storey's level in the open model, metres: the first at least 2 m above <paramref name="floorM"/>; null when there is none.</summary>
+        public double? NextLevelM(double floorM)
+        {
+            using (var collector = new FilteredElementCollector(_doc))
+                return collector.OfClass(typeof(Level)).Cast<Level>().Select(l => (double?)UnitConversion.FtToM(l.ProjectElevation))
+                    .Where(z => z >= floorM + 2).OrderBy(z => z).FirstOrDefault();
+        }
+
         private static void CollectIfcGeometry(GeometryElement ge, Transform xform, IfcGeometry geom)
         {
             foreach (GeometryObject obj in ge)

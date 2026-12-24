@@ -254,8 +254,8 @@ namespace LightCalcs.UI.ViewModels
                     Verdict = !current || reached == null ? "" : CriteriaEvaluator.OutcomeText(reached == true ? RoomOutcome.Pass : RoomOutcome.Fail, words)
                 };
                 string room = PlanFigureBuilder.RoomDisplayName(r.Name);
-                return new[] { Row(room, a.Line(r.Room, r.HighestUgr), r.TaskAreas.Count > 0 ? null : r.Reached) }
-                    .Concat(r.TaskAreas.Select(t => Row(room + ": " + t.Area.Name, a.Line(t.Result.Task), a.Reaches(t.Result.Task.AverageLx))));
+                return new[] { Row(room, a.Line(r.Room, r.HighestUgr), r.HasTask ? null : r.Reached) }
+                    .Concat(r.TaskAreas.Select(t => Row(room + ": " + t.Area.Name, a.Line(t.Result.Task), t.Area.IsTask ? a.Reaches(t.Result.Task.AverageLx) : null)));
             }).ToList();
 
             ScenesNeedRun = IsNormalLighting && HasLightGroups && HasLightScenes && (a == null || !current);
