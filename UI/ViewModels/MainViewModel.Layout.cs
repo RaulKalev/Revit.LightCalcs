@@ -34,8 +34,10 @@ namespace LightCalcs.UI.ViewModels
             string M(double v) => Math.Round(v, 2).ToString("0.##", CultureInfo.InvariantCulture);
             LayoutPlaces p = option.Places;
             Title = $"{option.Columns} × {option.Rows}: {option.Count} luminaire{(option.Count == 1 ? "" : "s")}";
-            Spacing = $"{M(p.ColumnStepM)} m apart along the longest wall, {M(p.RowStepM)} m across" +
-                      (p.LeftOut > 0 ? $". {p.LeftOut} place{(p.LeftOut == 1 ? "" : "s")} outside the room left out" : "");
+            string along = M(p.ColumnStepM), across = M(p.RowStepM);
+            Spacing = p.LeftOut > 0
+                ? $"{along} m apart along the longest wall, {across} m across; {p.LeftOut} place{(p.LeftOut == 1 ? "" : "s")} outside the room left out"
+                : $"{along} m apart along the longest wall, {across} m across";
             Detail = En12464.Line(option.Room, option.Input.Normal, option.Input.Normal?.TaskAreas.Any(t => t.IsTask && option.Output.TaskAreas.Any(r => r.TaskAreaId == t.Id)) == true);
             List<string> missed = option.Assessment.Results.Where(r => !r.Passed).Select(r => $"{r.Name} {r.Value} ({r.Target})").ToList();
             if (missed.Count > 0) Detail += ". Not met: " + string.Join("; ", missed);
@@ -70,7 +72,7 @@ namespace LightCalcs.UI.ViewModels
         {
             public LayoutSearch Search;
             public LuminairePlacement Placement;
-            public string TypeKey, ProjectKey, AreaId, PlacingProblem;
+            public string TypeKey, ProjectKey, AreaId, PlacingProblem, LightNote;
             public double? BodyBelowM;
         }
 
@@ -321,7 +323,7 @@ namespace LightCalcs.UI.ViewModels
             if (_layoutKey == null || _layoutKey == LayoutKeyOf(area)) return;
             bool had = Layouts.Count > 0 || _isFindingLayout;
             ClearLayouts();
-            if (had) LayoutNote = "Something changed since the layouts were calculated. Find the layout again.";
+            if (had) LayoutNote = StatusMessage = "Something changed since the layouts were calculated. Find the layout again.";
         }
 
         /// <summary>Drops the shown layouts and stops a search for them.</summary>
@@ -427,7 +429,11 @@ namespace LightCalcs.UI.ViewModels
                     ClearLayouts();
                     _layoutKey = key;
                 }
-                if (_layoutContext == null) _layoutContext = PrepareLayout(doc, app.ActiveUIDocument.ActiveView, area);
+                if (_layoutContext == null)
+                {
+                    _layoutContext = PrepareLayout(doc, app.ActiveUIDocument.ActiveView, area);
+                    _layoutKey = LayoutKeyOf(ShownArea());      // the light may have been turned
+                }
                 LayoutContext context = _layoutContext;
 
                 var cancel = _layoutCancel = new CancellationTokenSource();
@@ -488,11 +494,13 @@ namespace LightCalcs.UI.ViewModels
             // The family itself tells how low its light hangs and whether it can be placed here
             try
             {
-                context.BodyBelowM = new LuminairePlacer(doc, view).Try(new LuminairePlacement
+                LuminaireInstance tried = new LuminairePlacer(doc, view).Try(new LuminairePlacement
                 {
                     TypeId = type.TypeId, At = { WorkingPlane.Middle(room, new List<Vec2>()) }, ElevationM = context.Placement.ElevationM, FloorM = room.FloorElevationM, LevelM = level,
                     RotationDeg = context.Placement.RotationDeg
-                }).BodyBelowM;
+                });
+                context.BodyBelowM = tried.BodyBelowM;
+                context.LightNote = FitLight(tried, group.Mapping);
             }
             catch (Exception ex)
             {
@@ -507,6 +515,21 @@ namespace LightCalcs.UI.ViewModels
                 BodyBelowM = context.BodyBelowM, LevelName = collector.PlacingOn(level).LevelName
             }, _jobRunner.Engine);
             return context;
+        }
+
+        /// <summary>
+        /// Lays the light along the body of a type that is not in the project yet: its file was chosen before the family's shape was
+        /// known. The turn of a type in use is the user's; it is only told when the two do not match. Returns the note, or null.
+        /// </summary>
+        private string FitLight(LuminaireInstance tried, LuminaireTypeMapping mapping)
+        {
+            LightDirection fit = LightDirection.Of(new[] { tried }, mapping);
+            if (fit == null || fit.Fits(mapping.PhotometryTurnDeg)) return null;
+            if (LuminaireGroups.Any(g => g.TypeKey == _selectedLayoutType.TypeKey && g.GetGroup().Count > 0) || _project?.HasLuminairesOf(_selectedLayoutType.TypeKey) == true)
+                return $"The light lies across the luminaire: set the type's light turn to {fit.TurnDeg}° on the Luminaires page.";
+            mapping.PhotometryTurnDeg = fit.TurnDeg;
+            _selectedLayoutType.PhotometryTurnDeg = fit.TurnDeg;
+            return $"The type's light turn was set to {fit.TurnDeg}°, so that the light file's luminaire lies along the family.";
         }
 
         private void ShowFound(LayoutSearchResult found, bool own)
@@ -525,6 +548,7 @@ namespace LightCalcs.UI.ViewModels
             if (_layoutContext.PlacingProblem != null) notes.Add("These cannot be placed yet. " + _layoutContext.PlacingProblem);
             else if (JobInputBuilder.PendantDropM(new LuminaireInstance { BodyBelowM = _layoutContext.BodyBelowM }, MountingType.Ceiling) is double drop && drop > 0)
                 notes.Add($"The luminaire hangs {NumberInput.Format(Math.Round(drop, 2))} m below its insertion point; the light is calculated from there.");
+            if (_layoutContext.LightNote != null) notes.Add(_layoutContext.LightNote);
             if (!own || LayoutNote.Length == 0) LayoutNote = string.Join(" ", notes);
             SelectedLayout = own ? Layouts[0] : Layouts.FirstOrDefault();
             StatusMessage = found.Error ?? (Layouts.Count == 0 ? "No layout to show." : "The plan shows the chosen layout. Nothing is placed in Revit yet.");

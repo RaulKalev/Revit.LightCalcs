@@ -157,6 +157,7 @@ namespace LightCalcs.Revit
 
             // Where the family came to stand and which way it looks is read as the calculation reads it, and put right
             _doc.Regenerate();
+            foreach (FamilyInstance f in made.Where(f => kind == FamilyPlacementType.WorkPlaneBased && StandsOnTop(f))) f.IsWorkPlaneFlipped = !f.IsWorkPlaneFlipped;
             foreach (FamilyInstance f in made)
             {
                 var place = (f.Location as LocationPoint)?.Point ?? throw new PlacingRefusedException(NoPoint);
@@ -176,6 +177,13 @@ namespace LightCalcs.Revit
             return made;
         }
 
+        /// <summary>
+        /// Whether a luminaire put on a ceiling's face looks up from it. The face of a ceiling without a thickness ("Basic Ceiling") looks
+        /// up also when it is found from below. A family that stays vertical on any face hangs down as it is.
+        /// </summary>
+        private static bool StandsOnTop(FamilyInstance f) =>
+            f.CanFlipWorkPlane && f.GetTransform().BasisZ.Z > 0.5 && f.Symbol.Family.get_Parameter(BuiltInParameter.FAMILY_ALWAYS_VERTICAL)?.AsInteger() != 1;
+
         private static XYZ Point(Vec2 p, double zFt) => new XYZ(UnitConversion.MToFt(p.X), UnitConversion.MToFt(p.Y), zFt);
 
         private static bool IsCeilingHosted(Family family) => family.get_Parameter(BuiltInParameter.FAMILY_HOSTING_BEHAVIOR)?.AsInteger() == 3;
@@ -190,12 +198,17 @@ namespace LightCalcs.Revit
             }
         }
 
-        /// <summary>The nearest ceiling above a point, within a distance in metres; <paramref name="distanceFt"/> tells how far.</summary>
+        /// <summary>
+        /// The nearest ceiling above a point, within a distance in metres; <paramref name="distanceFt"/> tells how far. Where a linked model
+        /// has the same ceiling as the open one, the open model's: only that can hold a ceiling-hosted family.
+        /// </summary>
         private Reference Ceiling(ReferenceIntersector rays, XYZ from, double withinM, out double distanceFt)
         {
-            ReferenceWithContext hit = rays.Find(from, XYZ.BasisZ)
-                .Where(h => h.Proximity >= 0 && h.Proximity <= UnitConversion.MToFt(withinM)).OrderBy(h => h.Proximity)
-                .FirstOrDefault(h => CeilingLike.Any(c => (int)c == CategoryOf(h.GetReference())));
+            List<ReferenceWithContext> hits = rays.Find(from, XYZ.BasisZ)
+                .Where(h => h.Proximity >= 0 && h.Proximity <= UnitConversion.MToFt(withinM) && CeilingLike.Any(c => (int)c == CategoryOf(h.GetReference())))
+                .OrderBy(h => h.Proximity).ToList();
+            ReferenceWithContext hit = hits.FirstOrDefault(h => h.Proximity < hits[0].Proximity + UnitConversion.MToFt(0.001) && h.GetReference().LinkedElementId == ElementId.InvalidElementId)
+                                       ?? hits.FirstOrDefault();
             distanceFt = hit?.Proximity ?? 0;
             return hit?.GetReference();
         }

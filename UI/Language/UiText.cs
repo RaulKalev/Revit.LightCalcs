@@ -74,7 +74,7 @@ namespace LightCalcs.UI.Language
         {
             public string Translation, Start, End, Longest;
             public int Letters;
-            public bool OnlyInside;
+            public bool OnlyInside, ManySentences;
             public Regex Regex;
             /// <summary>The places the translation leaves out: only a plural's ending may stand there.</summary>
             public List<string> LeftOut;
@@ -112,7 +112,7 @@ namespace LightCalcs.UI.Language
             return new Pattern
             {
                 Translation = translation, Start = fixedParts.First(), End = fixedParts.Last(), Longest = fixedParts.OrderByDescending(p => p.Length).First(),
-                Letters = fixedParts.Sum(p => p.Length), OnlyInside = OnlyInside.Contains(key),
+                Letters = fixedParts.Sum(p => p.Length), OnlyInside = OnlyInside.Contains(key), ManySentences = key.Contains(". "),
                 Regex = new Regex("^" + regex + "$", RegexOptions.CultureInvariant | RegexOptions.Singleline),
                 LeftOut = Places(key).Except(Places(translation)).ToList(),
                 Names = new HashSet<string>(Regex.Matches(key, @"'\{(\d+)\}'").Cast<Match>().Select(m => m.Groups[1].Value))
@@ -134,9 +134,36 @@ namespace LightCalcs.UI.Language
         {
             if (EstonianTexts.All.TryGetValue(text, out string whole) || RoomNames.Value.TryGetValue(text, out whole)) return whole;
             if (text.IndexOf('\n') >= 0) return InParts(text, "\n", depth);
+            return ByPattern(text, depth, true) ?? InSentences(text, depth) ?? ByPattern(text, depth) ?? InParts(text, ". ", depth) ?? InParts(text, "; ", depth) ?? InParts(text, ", ", depth);
+        }
+
+        /// <summary>
+        /// A text of several sentences where each of them is known, alone or as a text of two or more. Looked for before the patterns of
+        /// one sentence, whose places would take in the sentences that follow. Null when a sentence is not known.
+        /// </summary>
+        private static string InSentences(string text, int depth)
+        {
+            string[] parts = text.Split(new[] { ". " }, StringSplitOptions.None);
+            if (parts.Length < 2 || depth >= DeepestPart) return null;
+            var rest = new string[parts.Length + 1];      // the translation from each sentence to the end
+            rest[parts.Length] = "";
+            for (int from = parts.Length - 1; from >= 0; from--)
+                for (int next = from + 1; next <= parts.Length && rest[from] == null; next++)
+                {
+                    if (rest[next] == null || from == 0 && next == parts.Length) continue;
+                    string some = string.Join(". ", parts.Skip(from).Take(next - from)) + (next < parts.Length ? "." : "");
+                    if (!EstonianTexts.All.TryGetValue(some, out string known)) known = ByPattern(some, depth + 1, sentence: true);
+                    if (known != null) rest[from] = known + (next < parts.Length ? " " + rest[next] : "");
+                }
+            return rest[0];
+        }
+
+        /// <param name="sentence">The text stands alone as a sentence, so patterns that belong inside another text do not count.</param>
+        private static string ByPattern(string text, int depth, bool manySentences = false, bool sentence = false)
+        {
             foreach (Pattern p in Patterns.Value)
             {
-                if (p.OnlyInside && depth == 0 || text.IndexOf(p.Longest, StringComparison.Ordinal) < 0 ||
+                if (manySentences && !p.ManySentences || p.OnlyInside && (depth == 0 || sentence) || text.IndexOf(p.Longest, StringComparison.Ordinal) < 0 ||
                     !text.StartsWith(p.Start, StringComparison.Ordinal) || !text.EndsWith(p.End, StringComparison.Ordinal)) continue;
                 Match m = p.Regex.Match(text);
                 if (!m.Success || !p.LeftOut.All(n => IsEnding(m.Groups["p" + n].Value))) continue;
@@ -147,7 +174,7 @@ namespace LightCalcs.UI.Language
                 });
                 return One(filled);
             }
-            return InParts(text, ". ", depth) ?? InParts(text, "; ", depth) ?? InParts(text, ", ", depth);
+            return null;
         }
 
         /// <summary>The text part by part; null when it has one part only or none of them is known.</summary>
