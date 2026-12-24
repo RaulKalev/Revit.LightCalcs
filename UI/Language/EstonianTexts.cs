@@ -545,7 +545,7 @@ namespace LightCalcs.UI.Language
             ["{0} surfaces added at the height of the tables' tops."] = "Lauaplaatide kõrgusele lisati {0} pinda.",
             ["{0} without a level top on this floor left out."] = "{0} jäeti välja, sest sellel korrusel pole neil rõhtsat pealispinda.",
             ["Click every flight and landing of one stair, also in a linked model. Press Esc when done."] = "Klõpsa ühe trepi kõigil marssidel ja podestidel, ka lingitud mudelis. Kui valmis, vajuta Esc.",
-            ["No treads were found on what you clicked. Click the stair itself, not its railing."] = "Klõpsatul ei leitud astmeid. Klõpsa trepil endal, mitte piirdel.",
+            ["No treads were found where you clicked. Click the stair itself."] = "Klõpsatud kohast ei leitud astmeid. Klõpsa trepil endal.",
             ["The stair has no treads on this floor."] = "Trepil pole sellel korrusel astmeid.",
             ["Treads found: {0}, landings: {1}. Check them in the plan."] = "Leitud astmeid: {0}, podeste: {1}. Kontrolli neid plaanil.",
             ["Treads found: {0}, landings: {1}."] = "Leitud astmeid: {0}, podeste: {1}.",

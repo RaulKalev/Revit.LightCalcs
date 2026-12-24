@@ -83,6 +83,30 @@ namespace LightCalcs.Tests
             Assert.Null(StairGeometry.Top(new List<(double, List<Vec2>)>()));
         }
 
+        [Fact]
+        public void Fullest_TakesTheFinishedStair_NotItsConcreteParts()
+        {
+            var finished = Flight(8);
+            var concrete = Flight(4).Select(f => (f.Z - 0.025, f.Outline)).ToList();
+            var landing = new List<(double, List<Vec2>)> { (1.4, Box(0, 3, 2, 5)) };
+            Assert.Same(finished, StairGeometry.Fullest(new[] { concrete, landing, finished }, 0, 3));
+            // As many treads: the higher ones are the finish
+            var same = Flight(8).Select(f => (f.Z - 0.025, f.Outline)).ToList();
+            Assert.Same(finished, StairGeometry.Fullest(new[] { same, finished }, 0, 3));
+            Assert.Null(StairGeometry.Fullest(new[] { landing }, 0, 3));
+            Assert.Null(StairGeometry.Fullest(new[] { finished }, 10, null));
+        }
+
+        [Fact]
+        public void TopAt_TakesTheTableUnderTheClick_NotTheChairOrTheCupboard()
+        {
+            List<(double, List<Vec2>)> Thing(double z, List<Vec2> outline) => new List<(double, List<Vec2>)> { (z, outline) };
+            var here = new[] { Thing(0.45, Box(0.4, 0.4, 0.8, 0.8)), Thing(0.72, Box(0, 0, 1.2, 0.6)), Thing(2.3, Box(0, 0, 3, 3)), Thing(0.74, Box(4, 0, 6, 2)) };
+            Assert.Equal(0.72, StairGeometry.TopAt(here, new Vec2(0.6, 0.5), 0)!.Value.Z);
+            Assert.Equal(0.72, StairGeometry.TopAt(here, new Vec2(0, -0.03), 0)!.Value.Z);      // the linked drawing is a little off
+            Assert.Null(StairGeometry.TopAt(here, new Vec2(3, 3), 0));
+        }
+
         // ---- drawing -------------------------------------------------------------------------------------------------
 
         [Fact]

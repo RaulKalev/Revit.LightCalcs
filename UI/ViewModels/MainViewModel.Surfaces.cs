@@ -64,9 +64,20 @@ namespace LightCalcs.UI.ViewModels
             if (picked == null) return;
             var reader = new RevitDataCollector(_uiApp.ActiveUIDocument.Document);
             var names = new List<string>();
+            var tops = new List<(double Z, List<Vec2> Outline)?>();
             foreach (Reference r in Distinct(picked))
             {
-                (double Z, List<Vec2> Outline)? top = StairGeometry.Top(reader.UpwardFaces(r));
+                var top = StairGeometry.Top(reader.UpwardFaces(r));
+                if (top != null) { tops.Add(top); continue; }
+                // A linked drawing was clicked, perhaps several times: the furniture itself is found under each click
+                foreach (Vec2 at in Clicks(picked, r))
+                    tops.Add(StairGeometry.TopAt(reader.UpwardFacesAt(at, floor, floor + StairGeometry.HeadroomM,
+                        BuiltInCategory.OST_Furniture, BuiltInCategory.OST_FurnitureSystems, BuiltInCategory.OST_Casework), at, floor));
+            }
+            // Two clicks on one table
+            tops = tops.GroupBy(t => t == null ? (object)new object() : (t.Value.Z, t.Value.Outline[0])).Select(g => g.First()).ToList();
+            foreach (var top in tops)
+            {
                 double height = top == null ? double.NaN : Math.Round(top.Value.Z - floor, 3);
                 if (!(height > -0.05 && height <= 10)) continue;
                 height = Math.Max(0, height);
@@ -77,7 +88,7 @@ namespace LightCalcs.UI.ViewModels
                     names.Add(SelectedZone.ZoneName);
                 }
             }
-            int without = Distinct(picked).Count - names.Count;
+            int without = tops.Count - names.Count;
             StatusMessage = names.Count == 0 ? "No level top on this floor was found on what you clicked. Draw the surface instead."
                 : (names.Count == 1 ? $"{names[0]} added at the height of the table's top." : $"{names.Count} surfaces added at the height of the tables' tops.") +
                   (without > 0 ? $" {without} without a level top on this floor left out." : "");
@@ -90,12 +101,17 @@ namespace LightCalcs.UI.ViewModels
             List<Reference> picked = PickInModel("Click every flight and landing of one stair, also in a linked model. Press Esc when done.", hideWindow, showWindow);
             if (picked == null) return;
             var reader = new RevitDataCollector(_uiApp.ActiveUIDocument.Document);
+            double? next = reader.NextLevelM(floor);
             List<StairTread> all = StairGeometry.Treads(Distinct(picked).SelectMany(reader.UpwardFaces).ToList());
-            List<StairTread> treads = StairGeometry.OnStorey(all, floor, reader.NextLevelM(floor));
+            if (all.All(t => t.IsLanding))
+                // A linked drawing or something else over the stair was clicked: the stair itself is found under each click
+                all = StairGeometry.Treads(Distinct(picked).SelectMany(r => Clicks(picked, r))
+                    .SelectMany(at => StairGeometry.Fullest(reader.UpwardFacesAt(at, floor, next ?? double.MaxValue, BuiltInCategory.OST_Stairs), floor, next) ?? new List<(double, List<Vec2>)>()).ToList());
+            List<StairTread> treads = StairGeometry.OnStorey(all, floor, next);
             FileLogger.Log($"Stairs: {all.Count} treads and landings, {treads.Count} of them on this floor at {floor:F2} m.");
             if (treads.All(t => t.IsLanding))
             {
-                StatusMessage = all.Count == 0 ? "No treads were found on what you clicked. Click the stair itself, not its railing." : "The stair has no treads on this floor.";
+                StatusMessage = all.Count == 0 ? "No treads were found where you clicked. Click the stair itself." : "The stair has no treads on this floor.";
                 return;
             }
             List<Vec2> around = StairGeometry.Around(treads);
@@ -138,6 +154,11 @@ namespace LightCalcs.UI.ViewModels
             StatusMessage = "Selection cancelled.";
             return null;
         }
+
+        /// <summary>Where in the plan the user clicked the element of <paramref name="on"/>, metres.</summary>
+        private static List<Vec2> Clicks(IEnumerable<Reference> picked, Reference on) =>
+            picked.Where(r => r.ElementId == on.ElementId && r.LinkedElementId == on.LinkedElementId && r.GlobalPoint != null)
+                .Select(r => UnitConversion.XyzToVec3(r.GlobalPoint)).Select(p => new Vec2(p.X, p.Y)).ToList();
 
         private static List<Reference> Distinct(IEnumerable<Reference> picked) =>
             picked.GroupBy(r => (RevitCompat.GetIdValue(r.ElementId), RevitCompat.GetIdValue(r.LinkedElementId))).Select(g => g.First()).ToList();
