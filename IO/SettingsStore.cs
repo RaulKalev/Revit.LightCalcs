@@ -19,6 +19,12 @@ namespace LightCalcs.IO
 
         /// <summary>The folder of the user's light files, shown in the luminaire library; empty = none linked.</summary>
         public string LuminaireLibraryFolder { get; set; } = "";
+
+        /// <summary>The luminaire list follows the model by itself.</summary>
+        public bool FollowLuminaires { get; set; }
+
+        /// <summary>The shown area is calculated again by itself after a change.</summary>
+        public bool CalculateAutomatically { get; set; }
     }
 
     /// <summary>

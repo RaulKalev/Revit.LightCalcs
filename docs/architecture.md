@@ -75,6 +75,7 @@ Every box that draws a value takes its unit, number format, colour range, legend
 - The Revit API is used only on Revit's API thread. WPF code does that through `RevitApiDispatcher` (an `IExternalEventHandler` that runs queued `Action<UIApplication>`); transactions are opened inside those actions.
 - Engines run on a thread-pool thread (`JobRunner.Start` uses `Task.Run`). They work only on `CalculationJobInput`, which is plain extracted data in project coordinates and metres. They must not touch the Revit API or WPF, and must keep no state between calls.
 - `JobRunner.JobCompleted` fires on the thread pool; `MainViewModel` marshals to the UI dispatcher.
+- `UI/ViewModels/MainViewModel.Automatic.cs` holds what happens without a button. `Revit/ModelWatcher.cs` listens to Revit's `DocumentChanged` and only says that something of interest changed; after a quiet moment the window reads the luminaires and rooms through `RevitApiDispatcher` and touches its lists only when `ModelSync.SameLuminaires` / `ModelRooms.AreSame` find a difference. An automatic calculation starts from `RefreshAreaItems` (every change ends in a save, which ends there) when the area's fingerprint no longer matches its results. It gives way: another change, area or lighting ends it, and `AutomaticRuns` keeps a stopped or failed one from starting again with the same inputs.
 - Report building and PDF painting do not touch Revit; they run on background threads from the report dialog.
 
 ## Persistence map

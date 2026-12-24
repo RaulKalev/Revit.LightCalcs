@@ -154,7 +154,7 @@ namespace LightCalcs.UI.ViewModels
         /// <summary>The page that fixes <see cref="LayoutBlockedReason"/>, or null when this one does.</summary>
         public string LayoutFixPage { get; private set; }
 
-        public bool CanFindLayout => LayoutBlockedReason == null && !_isFindingLayout && CanEditAreas;
+        public bool CanFindLayout => LayoutBlockedReason == null && !_isFindingLayout && !_isRunning && CanEditAreas;
 
         private bool _isFindingLayout;
         public bool IsFindingLayout
@@ -164,6 +164,7 @@ namespace LightCalcs.UI.ViewModels
             {
                 _isFindingLayout = value;
                 foreach (string p in new[] { nameof(IsFindingLayout), nameof(CanFindLayout), nameof(CanPlaceLayout), nameof(CanEditAreas), nameof(CanRun), nameof(CanRunAll), nameof(CanDeleteArea) }) OnPropertyChanged(p);
+                if (!value) RunAutomaticallySoon();      // what changed meanwhile
             }
         }
 
@@ -199,7 +200,7 @@ namespace LightCalcs.UI.ViewModels
             private set { _layoutNote = value ?? ""; OnPropertyChanged(nameof(LayoutNote)); }
         }
 
-        public bool CanPlaceLayout => _selectedLayout != null && !_isFindingLayout && CanEditAreas && _layoutContext != null && _layoutContext.PlacingProblem == null;
+        public bool CanPlaceLayout => _selectedLayout != null && !_isFindingLayout && !_isRunning && CanEditAreas && _layoutContext != null && _layoutContext.PlacingProblem == null;
 
         private ObservableCollection<LuminaireGroupViewModel> _previewGroups;
 

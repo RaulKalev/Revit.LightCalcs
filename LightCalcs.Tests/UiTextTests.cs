@@ -52,6 +52,10 @@ namespace LightCalcs.Tests
         [InlineData("Refreshed from the model: 2 wall type(s), 8 segment(s). Wall types kept. 4 piece(s) of safety equipment.", "Mudelist värskendatud: 2 seinatüüpi, 8 lõiku. Seinatüübid jäid alles. Turvavahendeid: 4.")]
         [InlineData("T4 Koridor: 27.6 m², 1 wall type(s), 2 luminaire(s). 4 piece(s) of safety equipment.", null)]
         [InlineData("Boundary selected: 28 m², 1 line style(s), 6 segments. 3 piece(s) of safety equipment.", null)]
+        [InlineData("Updated from the model: 2 moved, 1 new. Run the calculation again to update the results.",
+            "Mudelist värskendatud: 2 nihutatud, 1 uut. Tulemuste uuendamiseks käivita arvutus uuesti.")]
+        [InlineData("Updated from the model: rooms changed, 3 deleted (removed).", "Mudelist värskendatud: ruumid muutusid, 3 kustutatud (eemaldati).")]
+        [InlineData("2 room(s) could not be read and stay as they were.", "2 ruumi ei saanud lugeda ja need jäid endiseks.")]
         public void TranslatesWholeTextsPatternsAndParts(string text, string expected)
         {
             if (expected == null) Assert.NotEqual(text, UiText.T(text));

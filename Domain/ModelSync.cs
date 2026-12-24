@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 
 namespace LightCalcs.Domain
 {
@@ -156,6 +157,37 @@ namespace LightCalcs.Domain
                 return own?.WithFileOf(saved) ?? saved?.Clone() ?? new LuminaireTypeMapping { TypeKey = typeKey };
             });
             return result;
+        }
+
+        /// <summary>Largest difference of two numbers that count as the same in <see cref="SameLuminaires"/>.</summary>
+        private const double SameNumber = 1e-5;
+
+        /// <summary>
+        /// Whether two luminaire lists say the same: the same luminaires with the same places, directions, types and other data, and the
+        /// same light file for each type. The order does not matter.
+        /// </summary>
+        public static bool SameLuminaires(IEnumerable<LuminaireTypeGroup> a, IEnumerable<LuminaireTypeGroup> b)
+        {
+            var one = a.ToList();
+            var two = b.ToList();
+            Dictionary<string, string> Files(List<LuminaireTypeGroup> groups) =>
+                groups.GroupBy(g => g.TypeKey ?? "").ToDictionary(g => g.Key, g => g.First().Mapping?.PhotometricFilePath ?? "");
+            Dictionary<string, string> files = Files(one), others = Files(two);
+            if (files.Count != others.Count || files.Any(f => !others.TryGetValue(f.Key, out string file) || file != f.Value)) return false;
+
+            var left = one.SelectMany(g => g.Instances).ToDictionary(l => l.Key);
+            var right = two.SelectMany(g => g.Instances).ToList();
+            return left.Count == right.Count && right.All(r => left.TryGetValue(r.Key, out LuminaireInstance l) && Same(JToken.FromObject(l), JToken.FromObject(r)));
+        }
+
+        private static bool Same(JToken a, JToken b)
+        {
+            bool IsNumber(JToken t) => t.Type == JTokenType.Float || t.Type == JTokenType.Integer;
+            if (IsNumber(a) && IsNumber(b)) return a.Value<double>().Equals(b.Value<double>()) || Math.Abs(a.Value<double>() - b.Value<double>()) < SameNumber;
+            if (a is JObject x && b is JObject y)
+                return x.Properties().Select(p => p.Name).Union(y.Properties().Select(p => p.Name)).All(n => Same(x[n] ?? JValue.CreateNull(), y[n] ?? JValue.CreateNull()));
+            if (a is JArray m && b is JArray n2) return m.Count == n2.Count && m.Zip(n2, Same).All(same => same);
+            return JToken.DeepEquals(a, b);
         }
 
         /// <summary>Groups luminaires by "Family : Type", ordered by type key.</summary>
