@@ -858,6 +858,7 @@ namespace LightCalcs.UI.Language
             ["Group"] = "Grupp",
             ["Before you run"] = "Enne arvutamist",
             ["Checklist"] = "Kontrollnimekiri",
+            ["The plan of the area with its results"] = "Ala plaan koos tulemustega",
             ["Calculate this area on its grid"] = "Arvuta see ala selle arvutusvõrgus",
             ["Run calculation"] = "Käivita arvutus",
             ["Run all areas"] = "Arvuta kõik alad",

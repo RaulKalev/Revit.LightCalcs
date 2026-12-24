@@ -81,6 +81,8 @@ namespace LightCalcs.Tests
             Assert.Equal("Ctrl+1", ShortcutMap.Shown("Ctrl+1", s => "?"));
             Assert.Equal("Ctrl++", ShortcutMap.Shown("Ctrl++", s => "?"));
             Assert.Equal("", ShortcutMap.Shown("", s => "?"));
+            Assert.Equal("Calculate (F5)", ShortcutMap.WithKeys("Calculate", "F5", s => "?"));
+            Assert.Equal("Calculate", ShortcutMap.WithKeys("Calculate", "", s => "?"));
         }
     }
 }

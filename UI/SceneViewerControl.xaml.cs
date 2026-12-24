@@ -479,9 +479,6 @@ namespace LightCalcs.UI
 
         Vec3? PointAt(Point p) => SceneRenderer.PointAt(_scene, _camera, (int)Math.Max(1, SkCanvas.ActualWidth), (int)Math.Max(1, SkCanvas.ActualHeight), p.X, p.Y);
 
-        /// <summary>The keys that turn and zoom the view, as the user set them; the main window gives its own.</summary>
-        internal static ShortcutMap Shortcuts { get; set; } = new ShortcutMap();
-
         void Viewer_KeyDown(object sender, KeyEventArgs e)
         {
             if (_scene == null) return;
@@ -489,7 +486,7 @@ namespace LightCalcs.UI
             bool plain = Keyboard.Modifiers == ModifierKeys.None, second = plain && (DateTime.UtcNow - _keyZ).TotalSeconds < 2;
             _keyZ = plain && e.Key == Key.Z ? DateTime.UtcNow : DateTime.MinValue;
             if (plain && e.Key == Key.Z) { e.Handled = true; return; }
-            string action = second && (e.Key == Key.F || e.Key == Key.E || e.Key == Key.A) ? "SceneWhole" : Shortcuts.ActionOn(ShortcutKeys.Of(e), inScene: true);
+            string action = second && (e.Key == Key.F || e.Key == Key.E || e.Key == Key.A) ? "SceneWhole" : ShortcutTip.Map.ActionOn(ShortcutKeys.Of(e), inScene: true);
             const double step = 5;
             switch (action)
             {
