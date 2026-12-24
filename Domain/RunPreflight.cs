@@ -402,7 +402,8 @@ namespace LightCalcs.Domain
 
         static void LeftOutZones(PreflightInput input, List<PreflightItem> items)
         {
-            int zones = input.Zones?.Count ?? 0;
+            // Equipment read from the model is ticked for the whole project, so it says nothing about this area
+            int zones = input.Zones?.Count(z => !z.IsFromModel) ?? 0;
             if (zones > 0 && !input.HasOtherLighting)
                 items.Add(Warning($"{zones} zone{Plural(zones)} left out",
                     input.Mode == CalculationMode.Exterior ? "Escape routes and open areas are calculated only with emergency lighting. Choose Emergency on the Grid page to calculate them; the outdoor results stay."

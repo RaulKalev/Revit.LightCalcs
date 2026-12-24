@@ -104,7 +104,7 @@ namespace LightCalcs.UI.ViewModels
             if (HasTaskAreas)
             {
                 string name = AddPart(new TaskArea { Kind = TaskAreaKind.Stairs, Outline = around, Treads = treads }, "Stairs {0}");
-                StatusMessage = $"{name}: {found}";
+                StatusMessage = $"{name}: {SelectedTaskArea.SizeText}. {found}";
             }
             else AddZone(new CalculationZone { Kind = ZoneKind.Stairs, Outline = around, Treads = treads, Source = "Model" }, "Stairs", found);
         }
