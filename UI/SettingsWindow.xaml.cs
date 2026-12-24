@@ -32,9 +32,6 @@ namespace LightCalcs.UI
         private readonly bool _isReady;
         private Row _asking;                                     // the row that waits for its new keys
 
-        /// <summary>The keys of an action changed.</summary>
-        public event Action ShortcutsChanged;
-
         /// <param name="changeLanguage">Opens the main window in the language; returns why not, or null when it will.</param>
         public SettingsWindow(ThemeManager theme, ShortcutMap shortcuts, Func<UiLanguage, string> changeLanguage)
         {
@@ -208,7 +205,6 @@ namespace LightCalcs.UI
             if (problem != null) return;
             _theme.Preferences.Shortcuts = _shortcuts.Stored;
             _theme.Save();
-            ShortcutsChanged?.Invoke();
         }
 
         private void ResetAll_Click(object sender, RoutedEventArgs e)

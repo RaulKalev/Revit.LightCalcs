@@ -128,6 +128,10 @@ namespace LightCalcs.UI.Shortcuts
             return keys;
         }
 
+        /// <summary>A button's tooltip with its keys in brackets at the end, or alone when the action has none.</summary>
+        public static string WithKeys(string text, string keys, Func<string, string> translate) =>
+            string.IsNullOrEmpty(keys) ? text : text + " (" + Shown(keys, translate) + ")";
+
         /// <summary>The keys as shown to the user; <paramref name="translate"/> gives a key's name ("Left arrow") in the user's language.</summary>
         public static string Shown(string keys, Func<string, string> translate)
         {

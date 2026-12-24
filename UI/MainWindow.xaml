@@ -134,6 +134,8 @@
                 <!--  Footer: the user's settings (language, appearance, shortcuts, graphics card test)  -->
                 <Button
                     x:Name="SettingsButton"
+                    ui:ShortcutTip.Action="Settings"
+                    ui:ShortcutTip.Text="{t:T 'Language, appearance, keyboard shortcuts and the graphics card test'}"
                     Height="32"
                     Margin="8,0,8,12"
                     Padding="12,0"
@@ -158,7 +160,7 @@
 
                 <!--  Rooms and luminaires to DIALux and back  -->
                 <Button
-                    x:Name="DialuxButton"
+                    ToolTip="{t:T 'Take the rooms and luminaires to DIALux and bring changes back'}"
                     Height="32"
                     Margin="8,0,8,2"
                     Padding="12,0"
@@ -190,6 +192,7 @@
                     <TextBlock Style="{StaticResource SidebarGroup}" Text="{t:T 'Set up'}" />
                     <RadioButton
                         x:Name="NavModel"
+                        ui:ShortcutTip.Action="PageModel"
                         AutomationProperties.Name="{t:T 'Model'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -202,6 +205,7 @@
                     </RadioButton>
                     <RadioButton
                         x:Name="NavLuminaires"
+                        ui:ShortcutTip.Action="PageLuminaires"
                         AutomationProperties.Name="{t:T 'Luminaires'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -223,6 +227,7 @@
                     </RadioButton>
                     <RadioButton
                         x:Name="NavZones"
+                        ui:ShortcutTip.Action="PageZones"
                         AutomationProperties.Name="{t:T 'Zones'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -234,6 +239,7 @@
                     </RadioButton>
                     <RadioButton
                         x:Name="NavGrid"
+                        ui:ShortcutTip.Action="PageGrid"
                         AutomationProperties.Name="{t:T 'Grid'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -246,6 +252,7 @@
                     <TextBlock Style="{StaticResource SidebarGroup}" Text="{t:T 'Calculation'}" />
                     <RadioButton
                         x:Name="NavLayout"
+                        ui:ShortcutTip.Action="PageLayout"
                         AutomationProperties.Name="{t:T 'Layout'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -257,6 +264,7 @@
                     </RadioButton>
                     <RadioButton
                         x:Name="NavRun"
+                        ui:ShortcutTip.Action="PageRun"
                         AutomationProperties.Name="{t:T 'Run'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -292,6 +300,7 @@
                     </RadioButton>
                     <RadioButton
                         x:Name="NavResults"
+                        ui:ShortcutTip.Action="PageResults"
                         AutomationProperties.Name="{t:T 'Results'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -303,6 +312,7 @@
                     </RadioButton>
                     <RadioButton
                         x:Name="NavScenes"
+                        ui:ShortcutTip.Action="PageScenes"
                         AutomationProperties.Name="{t:T 'Scenes'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -314,6 +324,7 @@
                     </RadioButton>
                     <RadioButton
                         x:Name="NavEnergy"
+                        ui:ShortcutTip.Action="PageEnergy"
                         AutomationProperties.Name="{t:T 'Energy'}"
                         Checked="Nav_Checked"
                         GroupName="Nav"
@@ -2373,7 +2384,8 @@
                         <!--  Changes save as they are made; the next step is the run  -->
                         <DockPanel Margin="4,16,0,0">
                             <Button
-                                x:Name="ContinueToRunButton"
+                                ui:ShortcutTip.Action="PageRun"
+                                ui:ShortcutTip.Text="{t:T 'Check the setup and calculate'}"
                                 Click="GoToRun_Click"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource Button.Primary}">
@@ -2513,10 +2525,10 @@
                                     <Button
                                         Height="28"
                                         VerticalAlignment="Center"
-                                        Click="PreflightFix_Click"
+                                        ui:ShortcutTip.Action="PageGrid"
+                                        Click="GoToGrid_Click"
                                         DockPanel.Dock="Right"
-                                        Style="{StaticResource Button.Plain}"
-                                        Tag="{t:T 'Grid'}">
+                                        Style="{StaticResource Button.Plain}">
                                         <TextBlock Text="{t:T 'Change'}" />
                                     </Button>
                                     <StackPanel Style="{StaticResource SettingText}">
@@ -2562,6 +2574,7 @@
                                         Click="PreflightFix_Click"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource Button.Plain}"
+                                        ui:ShortcutTip.Action="{Binding LayoutFixPage, StringFormat='Page{0}'}"
                                         Tag="{Binding LayoutFixPage}"
                                         Visibility="{Binding LayoutFixPage, Converter={StaticResource NotEmptyToVis}}">
                                         <TextBlock Text="{Binding LayoutFixPage, Converter={StaticResource Tr}, ConverterParameter='Go to {0}'}" />
@@ -2780,6 +2793,7 @@
                                                 Click="PreflightFix_Click"
                                                 DockPanel.Dock="Right"
                                                 Style="{StaticResource Button.Plain}"
+                                                ui:ShortcutTip.Action="{Binding FixPage, StringFormat='Page{0}'}"
                                                 Tag="{Binding FixPage}"
                                                 Visibility="{Binding FixPage, Converter={StaticResource NotEmptyToVis}}">
                                                 <TextBlock Text="{Binding FixPage, Converter={StaticResource Tr}, ConverterParameter='Go to {0}'}" />
@@ -2826,7 +2840,8 @@
                                         Click="StartFull_Click"
                                         IsEnabled="{Binding CanRun}"
                                         Style="{StaticResource Button.Primary}"
-                                        ToolTip="{t:T 'Calculate this area on its grid'}">
+                                        ui:ShortcutTip.Action="Calculate"
+                                        ui:ShortcutTip.Text="{t:T 'Calculate this area on its grid'}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="PlayCircleOutline" Style="{StaticResource ButtonIconLabel}" />
                                             <TextBlock Text="{t:T 'Run calculation'}" />
@@ -2945,6 +2960,7 @@
                                 <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
                                     <Button
                                         Margin="0,0,8,0"
+                                        ui:ShortcutTip.Action="PageRun"
                                         Click="GoToRun_Click"
                                         Style="{StaticResource Button.Primary}"
                                         Content="{t:T 'Go to Run'}" />
@@ -3244,6 +3260,7 @@
                             <DockPanel Style="{StaticResource SettingRow}">
                                 <Button
                                     VerticalAlignment="Center"
+                                    ui:ShortcutTip.Action="PageGrid"
                                     Click="GoToGrid_Click"
                                     Content="{t:T 'Open the Grid page'}"
                                     DockPanel.Dock="Right"
@@ -3541,6 +3558,8 @@
                                         <Button
                                             Margin="12,0,0,0"
                                             VerticalAlignment="Center"
+                                            ui:ShortcutTip.Action="Calculate"
+                                            ui:ShortcutTip.Text="{t:T 'Calculate this area on its grid'}"
                                             Click="CalculateScenes_Click"
                                             Content="{t:T 'Calculate'}"
                                             DockPanel.Dock="Right"
@@ -3580,6 +3599,7 @@
                             <DockPanel Style="{StaticResource SettingRow}">
                                 <Button
                                     VerticalAlignment="Center"
+                                    ui:ShortcutTip.Action="PageGrid"
                                     Click="GoToGrid_Click"
                                     Content="{t:T 'Open the Grid page'}"
                                     DockPanel.Dock="Right"
@@ -3618,6 +3638,8 @@
                                         <Button
                                             Margin="12,0,0,0"
                                             VerticalAlignment="Center"
+                                            ui:ShortcutTip.Action="Calculate"
+                                            ui:ShortcutTip.Text="{t:T 'Calculate this area on its grid'}"
                                             Click="CalculateScenes_Click"
                                             Content="{t:T 'Calculate'}"
                                             DockPanel.Dock="Right"
@@ -4042,6 +4064,8 @@
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton
                                     x:Name="PlanTab"
+                                    ui:ShortcutTip.Action="SwitchView"
+                                    ui:ShortcutTip.Text="{t:T 'The plan of the area with its results'}"
                                     Checked="ViewTab_Checked"
                                     Content="{t:T 'Plan'}"
                                     GroupName="Viewer"
@@ -4052,8 +4076,9 @@
                                     Checked="ViewTab_Checked"
                                     Content="3D"
                                     GroupName="Viewer"
-                                    Style="{StaticResource Segment}"
-                                    ToolTip="{t:T 'The rooms in 3D with the calculated light on every surface'}" />
+                                    ui:ShortcutTip.Action="SwitchView"
+                                    ui:ShortcutTip.Text="{t:T 'The rooms in 3D with the calculated light on every surface'}"
+                                    Style="{StaticResource Segment}" />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -4105,7 +4130,8 @@
                         ToolTip="{Binding StatusMessage, Converter={StaticResource Tr}}" />
                     <!--  Forgiveness instead of confirmation: destructive actions happen at once and can be undone here  -->
                     <Button
-                        x:Name="UndoButton"
+                        ui:ShortcutTip.Action="Undo"
+                        ui:ShortcutTip.Text="{t:T 'Undo the last action'}"
                         Height="26"
                         Margin="10,0,0,0"
                         Padding="10,0"

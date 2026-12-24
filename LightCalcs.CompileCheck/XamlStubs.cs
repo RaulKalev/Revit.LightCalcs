@@ -44,7 +44,7 @@ namespace LightCalcs.UI
         internal ColumnDefinition SidebarColumn = null, PageColumn = null;
         internal TextBlock DocumentTitleText = null, PageTitleText = null, PageSubtitleText = null;
         internal PackIcon MaximizeIcon = null;
-        internal Button SettingsButton = null, DialuxButton = null, ContinueToRunButton = null, UndoButton = null, MaximizeButton = null;
+        internal Button MaximizeButton = null;
         internal RadioButton NavModel = null, NavLuminaires = null, NavZones = null, NavGrid = null, NavLayout = null, NavRun = null, NavResults = null, NavScenes = null, NavEnergy = null;
         internal ScrollViewer ModelPage = null, GridPage = null, LayoutPage = null, RunPage = null, ResultsPage = null, ScenesPage = null, EnergyPage = null;
         internal Border ViewerFrame = null, SidebarBorder = null, AreaBar = null;

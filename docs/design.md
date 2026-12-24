@@ -157,4 +157,5 @@ in English, and texts are translated only where they are shown, by `UI/Language/
 
 `UI/Shortcuts/ShortcutMap.cs` holds every action, its default keys and the rules for allowed keys. The settings window, the
 key handling and the tooltips all read it. To add an action, add it to the map and a case where the keys are handled; the ids
-are stored in `ui.json`, so never rename one. In the 3D view the mouse and ZF / ZE / ZA are fixed, as in Revit.
+are stored in `ui.json`, so never rename one. A button that does what a shortcut does takes `ui:ShortcutTip.Action` (and
+`ui:ShortcutTip.Text`) instead of `ToolTip`, which puts the current keys in brackets at the end. In the 3D view the mouse and ZF / ZE / ZA are fixed, as in Revit.

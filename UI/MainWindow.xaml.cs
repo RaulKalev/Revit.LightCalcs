@@ -38,12 +38,11 @@ namespace LightCalcs.UI
             _theme = new ThemeManager(this);
             var prefs = _theme.Preferences;
             _shortcuts = new ShortcutMap(prefs.Shortcuts);
-            SceneViewerControl.Shortcuts = _shortcuts;
+            ShortcutTip.Map = _shortcuts;
             UiText.Language = UiText.FromCode(prefs.Language);   // the XAML reads its texts as it loads
             InitializeComponent();
             _theme.ApplyTheme();
             _theme.ThemeChanged += (s, e) => OnAppearanceChanged();
-            ShowShortcuts();
 
             Width = Math.Max(MinWidth, prefs.WindowWidth);
             Height = Math.Max(MinHeight, prefs.WindowHeight);
@@ -143,7 +142,7 @@ namespace LightCalcs.UI
             _vm?.ShowEnergyPage(page == LightCalcsPage.Energy);
         }
 
-        private static string PageSubtitle(LightCalcsPage page)
+        internal static string PageSubtitle(LightCalcsPage page)
         {
             switch (page)
             {
@@ -285,9 +284,7 @@ namespace LightCalcs.UI
 
         internal void ShowSettings()
         {
-            var settings = new SettingsWindow(_theme, _shortcuts, ChangeLanguage) { Owner = this };
-            settings.ShortcutsChanged += ShowShortcuts;
-            settings.ShowDialog();
+            new SettingsWindow(_theme, _shortcuts, ChangeLanguage) { Owner = this }.ShowDialog();
         }
 
         private DialuxWindow _dialux;
@@ -317,21 +314,6 @@ namespace LightCalcs.UI
         }
 
         // ------------------------------------------------------------------ keyboard
-
-        /// <summary>The tooltips that name a key.</summary>
-        private void ShowShortcuts()
-        {
-            string Tip(string text, string action)
-            {
-                string keys = ShortcutMap.Shown(_shortcuts.KeysOf(action), UiText.T);
-                return UiText.T(text) + (keys.Length > 0 ? " (" + keys + ")" : "");
-            }
-            foreach (LightCalcsPage page in Enum.GetValues(typeof(LightCalcsPage))) NavButton(page).ToolTip = Tip(PageSubtitle(page), "Page" + page);
-            ContinueToRunButton.ToolTip = Tip("Check the setup and calculate", "PageRun");
-            UndoButton.ToolTip = Tip("Undo the last action", "Undo");
-            DialuxButton.ToolTip = UiText.T("Take the rooms and luminaires to DIALux and bring changes back");
-            SettingsButton.ToolTip = Tip("Language, appearance, keyboard shortcuts and the graphics card test", "Settings");
-        }
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
