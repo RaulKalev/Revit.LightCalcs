@@ -39,9 +39,16 @@ namespace LightCalcs.Report
         public double? SurroundingLx { get; set; }
         public double? SurroundingUniformity { get; set; }
 
-        /// <summary>One for the task area and one for its surroundings, as far as something is required.</summary>
+        /// <summary>What the background area needs, from <see cref="SurroundingLx"/>; null outdoors.</summary>
+        public double? BackgroundLx { get; set; }
+        public double? BackgroundUniformity { get; set; }
+
+        /// <summary>The background area needs something, but the result is from a version that did not calculate it.</summary>
+        public bool LacksBackground => (BackgroundLx != null || BackgroundUniformity != null) && Result.BackgroundPointCount == null;
+
+        /// <summary>One for the task area, one for its surroundings and one for the background area, as far as something is required.</summary>
         public List<CriterionResult> Results { get; } = new List<CriterionResult>();
-        public RoomOutcome Outcome => Results.Count == 0 ? RoomOutcome.NotAssessed : Results.All(r => r.Passed) ? RoomOutcome.Pass : RoomOutcome.Fail;
+        public RoomOutcome Outcome => Results.Any(r => !r.Passed) ? RoomOutcome.Fail : Results.Count == 0 || LacksBackground ? RoomOutcome.NotAssessed : RoomOutcome.Pass;
     }
 
     /// <summary>
@@ -51,7 +58,7 @@ namespace LightCalcs.Report
     /// a row of <see cref="RoomProfiles"/>.
     /// <para>
     /// In a room with task areas Em and U0 are judged there, as the standard means them, and not over the whole room. The 0.5 m around a task
-    /// area may have less light, by the standard's steps. The background area farther out is not judged. A stair is judged on its treads besides the
+    /// area may have less light, by the standard's steps, and the floor up to 3 m farther out a third of that. A stair is judged on its treads besides the
     /// room's floor, by the same values; a calculation surface only by values of its own.
     /// </para>
     /// <para>
@@ -67,16 +74,25 @@ namespace LightCalcs.Report
         /// <summary>Lowest uniformity of a task area's surroundings, and of the cylindrical illuminance, the walls and the ceiling.</summary>
         public const double SurroundingUniformity = 0.4, SurfaceUniformity = 0.1;
 
+        /// <summary>Lowest uniformity of the background area (EN 12464-1, 5.3.6).</summary>
+        public const double BackgroundUniformity = 0.1;
+
+        /// <summary>
+        /// Average illuminance the background area needs, lx: a third of what the immediate surroundings need (EN 12464-1, 5.3.5; its annex C
+        /// divides the required value, not the calculated one). To one decimal, so that what is shown is what is judged.
+        /// </summary>
+        public static double BackgroundLx(double surroundingLx) => Math.Round(surroundingLx / 3, 1);
+
         /// <summary>Average illuminance the immediate surroundings of a task area need, lx; between the standard's steps the lower one counts.</summary>
         public static double SurroundingLx(double taskLx) => taskLx >= 750 ? 500 : taskLx >= 500 ? 300 : taskLx >= 300 ? 200 : taskLx >= 200 ? 150 : Math.Min(taskLx, 150);
 
         /// <summary>The task areas of a room (of all rooms when <paramref name="room"/> is null) that the results hold, judged when <paramref name="canJudge"/>.</summary>
         public static List<TaskAreaAssessment> TaskAreas(CalculationJobOutput output, NormalLighting required, int? room, bool canJudge, ReportText t) =>
-            TaskAreas(output, required?.TaskAreas, required?.RequiredAverageLx, required?.RequiredUniformity, lx => SurroundingLx(lx), SurroundingUniformity, t.SurroundingNamed, room, canJudge, t);
+            TaskAreas(output, required?.TaskAreas, required?.RequiredAverageLx, required?.RequiredUniformity, lx => SurroundingLx(lx), SurroundingUniformity, t.SurroundingNamed, room, canJudge, t, true);
 
         /// <summary>The same with what is required of the room and of the surroundings, which differ outdoors (<see cref="En12464Part2"/>).</summary>
         internal static List<TaskAreaAssessment> TaskAreas(CalculationJobOutput output, List<TaskArea> areas, double? averageLx, double? uniformity,
-            Func<double, double?> surroundingLx, double surroundingUniformity, string surroundingName, int? room, bool canJudge, ReportText t)
+            Func<double, double?> surroundingLx, double surroundingUniformity, string surroundingName, int? room, bool canJudge, ReportText t, bool background = false)
         {
             var list = new List<TaskAreaAssessment>();
             foreach (TaskArea area in areas ?? new List<TaskArea>())
@@ -90,11 +106,14 @@ namespace LightCalcs.Report
                 };
                 if (area.IsTask && a.RequiredLx is double lx) a.SurroundingLx = surroundingLx(lx);
                 if (area.IsTask && a.RequiredUniformity != null) a.SurroundingUniformity = surroundingUniformity;
+                if (background && a.SurroundingLx is double around) a.BackgroundLx = BackgroundLx(around);
+                if (background && a.SurroundingUniformity != null) a.BackgroundUniformity = BackgroundUniformity;
                 list.Add(a);
                 // A stair with steps that were not calculated could be darker than it looks
                 if (!canJudge || r.LeftOutCount > 0 || (a.RequiredLx != null && output.MaintenanceFactor == null)) continue;
                 Judge(a.Results, string.Format(Inv, t.PartNamed(area.Kind), area.Name), r.Task, a.RequiredLx, a.RequiredUniformity);
                 Judge(a.Results, string.Format(Inv, surroundingName, area.Name), r.Surrounding, a.SurroundingLx, a.SurroundingUniformity);
+                Judge(a.Results, string.Format(Inv, t.BackgroundNamed, area.Name), r.Background, a.BackgroundLx, a.BackgroundUniformity);
             }
             return list;
         }
@@ -140,7 +159,7 @@ namespace LightCalcs.Report
             if (required.RequiredWallLx != null) Judge(a.Results, t.CritWalls, room.Light?.Walls, required.RequiredWallLx, SurfaceUniformity);
             if (required.RequiredCeilingLx != null) Judge(a.Results, t.CritCeiling, room.Light?.Ceiling, required.RequiredCeilingLx, SurfaceUniformity);
             foreach (TaskAreaAssessment task in tasks) a.Results.AddRange(task.Results);
-            bool older = required.HasSurfaceRequirements && room.Light == null;
+            bool older = (required.HasSurfaceRequirements && room.Light == null) || tasks.Any(x => x.LacksBackground);
             bool part = tasks.Any(x => x.Result.LeftOutCount > 0 && (x.RequiredLx != null || x.RequiredUniformity != null));
             a.Outcome = a.Results.Any(r => !r.Passed) ? RoomOutcome.Fail : noGlare || older || part || a.Results.Count == 0 ? RoomOutcome.NotAssessed : RoomOutcome.Pass;
             if (older) a.Reason = RoomNotAssessedReason.OlderResult;
@@ -179,7 +198,7 @@ namespace LightCalcs.Report
             return line;
         }
 
-        /// <summary>A task area in one line for the window: "512.3 lx (≥ 500), uniformity 0.71 (≥ 0.6); around it 420.1 lx (≥ 300), uniformity 0.55 (≥ 0.4)".</summary>
+        /// <summary>A task area in one line for the window: "512.3 lx (≥ 500), uniformity 0.71 (≥ 0.6); around it 420.1 lx (≥ 300), uniformity 0.55 (≥ 0.4); background 180.2 lx (≥ 100), uniformity 0.31 (≥ 0.1)".</summary>
         public static string Line(TaskAreaAssessment a)
         {
             string Limit(double? v) => v is double x ? $" (≥ {Number(x)})" : "";
@@ -187,7 +206,8 @@ namespace LightCalcs.Report
             return Of(a.Result.Task, a.RequiredLx, a.RequiredUniformity) +
                    (a.Area.IsTask ? "" : $", lowest {Lux(a.Result.Task.LowestLx)} lx") +
                    (a.Result.LeftOutCount == 0 ? "" : ". Part of the stair is above the room's ceiling: enter the ceiling height of the stairwell") +
-                   (a.Result.Surrounding == null ? "" : "; around it " + Of(a.Result.Surrounding, a.SurroundingLx, a.SurroundingUniformity));
+                   (a.Result.Surrounding == null ? "" : "; around it " + Of(a.Result.Surrounding, a.SurroundingLx, a.SurroundingUniformity)) +
+                   (a.Result.Background == null ? "" : "; background " + Of(a.Result.Background, a.BackgroundLx, a.BackgroundUniformity));
         }
 
         /// <summary>An average with one decimal; one just below what is required is cut off, so 499.97 does not read as 500.0.</summary>

@@ -209,6 +209,15 @@ namespace LightCalcs.Tests
             Assert.Equal((0, 0.75), (r.RoomIndex, r.HeightM));
             Assert.InRange(r.Task.AverageLx / (0.8 * 230.84), 0.99, 1.01);
             Assert.InRange(r.Surrounding.AverageLx / (0.8 * 227.10), 0.99, 1.01);
+            Assert.InRange(r.Background.AverageLx / (0.8 * 141.84), 0.99, 1.01);
+
+            // The background area is on the floor, whatever the height of the desk
+            List<Vec2> floor = TaskAreaGeometry.FloorPoints(input.Rooms[0]);
+            List<Vec2> back = TaskAreaGeometry.Background(input.Normal.TaskAreas[0], input.Normal.TaskAreas, floor).Select(i => floor[i]).ToList();
+            CalculationJobInput onFloor = Job(input.Rooms[0], input.Walls, input.Sources, 0, back.Select(p => (p.X, p.Y)).ToArray());
+            onFloor.MaintenanceFactor = 0.8;
+            Assert.Equal(back.Count, r.BackgroundPointCount);
+            Assert.Equal(Run(onFloor).ValuesOf(ResultQuantity.Illuminance).Average(), r.Background.AverageLx, 6);
 
             // The same points as an ordinary grid get the same values
             List<Vec2> at = TaskAreaGeometry.Points(input.Normal.TaskAreas[0], input.Normal.TaskAreas, input.Rooms).Task;

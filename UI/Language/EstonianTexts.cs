@@ -512,7 +512,7 @@ namespace LightCalcs.UI.Language
             ["Remove the selected task area (you can undo this)"] = "Eemalda valitud tööala (seda saab tagasi võtta)",
             ["Pick the detail lines around desks or other places of work in the Revit view, several at once if you like (this window hides while you pick)"] = "Vali Reviti vaates detailjooned laudade või muude töökohtade ümber, soovi korral mitu korraga (valimise ajaks see aken peitub)",
             ["Pick task areas"] = "Vali tööalad",
-            ["In a room with task areas the average and the uniformity are judged on them and on the 0.5 m around them, not over the whole room. Escape routes and open areas belong to emergency lighting (Grid page)."] = "Tööaladega ruumis hinnatakse keskmist ja ühtlust neil ja 0,5 m nende ümber, mitte kogu ruumis. Evakuatsiooniteed ja avatud alad kuuluvad hädavalgustuse juurde (leht Arvutusvõrk).",
+            ["In a room with task areas the average and the uniformity are judged on them, on the 0.5 m around them and on the background area (the floor up to 3 m farther out), not over the whole room. Escape routes and open areas belong to emergency lighting (Grid page)."] = "Tööaladega ruumis hinnatakse keskmist ja ühtlust neil, 0,5 m nende ümber ja taustaalal (põrand kuni 3 m sellest edasi), mitte kogu ruumis. Evakuatsiooniteed ja avatud alad kuuluvad hädavalgustuse juurde (leht Arvutusvõrk).",
             ["Task area"] = "Tööala",
             ["Task areas"] = "Tööalad",
             // Calculation surfaces and stairs
@@ -776,6 +776,7 @@ namespace LightCalcs.UI.Language
             ["{0}, at the points up to {1}"] = "{0}, punktides kuni {1}",
             ["{0} lx{1}, uniformity {2}"] = "{0} lx{1}, ühtlus {2}",
             ["{0}; around it {1}"] = "{0}; selle ümber {1}",
+            ["{0}; background {1}"] = "{0}; taustaala {1}",
             ["{0}, cylindrical {1} lx{2}"] = "{0}, silindriline {1} lx{2}",
             ["{0}, walls {1} lx{2}"] = "{0}, seinad {1} lx{2}",
             ["{0}, ceiling {1} lx{2}"] = "{0}, lagi {1} lx{2}",

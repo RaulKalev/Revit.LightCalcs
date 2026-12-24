@@ -1577,7 +1577,7 @@
                         Visibility="{Binding IsNormalLighting, Converter={StaticResource BoolToVis}}">
                         <TextBlock
                             Style="{StaticResource Type.Secondary}"
-                            Text="{t:T 'In a room with task areas the average and the uniformity are judged on them and on the 0.5 m around them, not over the whole room. Escape routes and open areas belong to emergency lighting (Grid page).'}"
+                            Text="{t:T 'In a room with task areas the average and the uniformity are judged on them, on the 0.5 m around them and on the background area (the floor up to 3 m farther out), not over the whole room. Escape routes and open areas belong to emergency lighting (Grid page).'}"
                             TextWrapping="Wrap" />
                     </Border>
                     <Border

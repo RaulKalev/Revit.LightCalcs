@@ -128,7 +128,10 @@ namespace LightCalcs.Automation
             ["requiredAverageLx"] = a.RequiredLx, ["requiredUniformity"] = a.RequiredUniformity,
             ["surroundingAverageLx"] = Average(a.Result.Surrounding, a.SurroundingLx),
             ["surroundingUniformity"] = a.Result.Surrounding == null ? null : Shown(En12464.Uniformity(a.Result.Surrounding.Uniformity)),
-            ["requiredSurroundingLx"] = a.SurroundingLx, ["requiredSurroundingUniformity"] = a.SurroundingUniformity, ["verdict"] = a.Outcome.ToString()
+            ["requiredSurroundingLx"] = a.SurroundingLx, ["requiredSurroundingUniformity"] = a.SurroundingUniformity,
+            ["backgroundAverageLx"] = Average(a.Result.Background, a.BackgroundLx),
+            ["backgroundUniformity"] = a.Result.Background == null ? null : Shown(En12464.Uniformity(a.Result.Background.Uniformity)),
+            ["requiredBackgroundLx"] = a.BackgroundLx, ["requiredBackgroundUniformity"] = a.BackgroundUniformity, ["verdict"] = a.Outcome.ToString()
         };
 
         private static JObject Zone(ZoneAssessment z, ReportText t)

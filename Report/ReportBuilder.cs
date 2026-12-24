@@ -561,7 +561,7 @@ namespace LightCalcs.Report
             return t.Steps(all.Count(x => !x.IsLanding), all.Count(x => x.IsLanding));
         }
 
-        /// <summary>One row per task area: its average and uniformity, those around it, what is required and the verdict.</summary>
+        /// <summary>A row for each task area, one for what is around it and, indoors, one for the background area: the average and the uniformity, what is required and the verdict.</summary>
         static TableBlock TaskAreaTable(AreaAnalysis a, IEnumerable<TaskAreaAssessment> areas, ReportText t, bool rooms)
         {
             var table = new TableBlock
@@ -569,26 +569,31 @@ namespace LightCalcs.Report
                 TextScale = 0.86f,
                 Columns =
                 {
-                    new TableColumn(t.TaskAreaTitle, 2.2f), new TableColumn("Em lx", 0.9f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right),
-                    new TableColumn("U0", 0.7f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn(t.SurroundingTitle, 1.1f, CellAlign.Right),
-                    new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn("U0", 0.7f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn(t.Result, 1.1f)
+                    new TableColumn(t.TaskAreaTitle, 3.6f), new TableColumn("Em lx", 0.9f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right),
+                    new TableColumn("U0", 0.7f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn(t.Result, 1.1f)
                 }
             };
             string Limit(double? v) => v is double x ? "≥ " + En12464.Number(x) : "–";
             foreach (TaskAreaAssessment x in areas)
             {
-                LightLevel own = x.Result.Task, around = x.Result.Surrounding;
-                string room = rooms ? PlanFigureBuilder.RoomDisplayName(a.Rooms.First(r => r.RoomIndex == x.Result.RoomIndex).Name) + ": " : "";
-                TableRow row = table.AddRow(room + x.Area.Name, En12464.Lux(own.AverageLx, x.RequiredLx), Limit(x.RequiredLx), En12464.Uniformity(own.Uniformity), Limit(x.RequiredUniformity),
-                    around == null ? "–" : En12464.Lux(around.AverageLx, x.SurroundingLx), Limit(x.SurroundingLx), around == null ? "–" : En12464.Uniformity(around.Uniformity), Limit(x.SurroundingUniformity),
-                    CriteriaEvaluator.OutcomeText(x.Outcome, t));
                 bool judged = x.Results.Count > 0;
-                CellStatus Low(double? value, double? limit) => judged && value < limit - 1e-9 ? CellStatus.Fail : CellStatus.None;
-                row.Status = new[]
+                void Row(string name, LightLevel level, double? lx, double? uniformity, bool bold = false)
                 {
-                    CellStatus.None, Low(own.AverageLx, x.RequiredLx), CellStatus.None, Low(own.Uniformity, x.RequiredUniformity), CellStatus.None,
-                    Low(around?.AverageLx, x.SurroundingLx), CellStatus.None, Low(around?.Uniformity, x.SurroundingUniformity), CellStatus.None, CriteriaEvaluator.OutcomeStatus(x.Outcome)
-                };
+                    bool Low(double? value, double? limit) => judged && limit != null && !(value >= limit - 1e-9);
+                    bool dark = level != null && Low(level.AverageLx, lx), uneven = level != null && Low(level.Uniformity, uniformity);
+                    RoomOutcome outcome = !judged || level == null || (lx == null && uniformity == null) ? RoomOutcome.NotAssessed : dark || uneven ? RoomOutcome.Fail : RoomOutcome.Pass;
+                    TableRow row = table.AddRow(name, level == null ? "–" : En12464.Lux(level.AverageLx, lx), Limit(lx), level == null ? "–" : En12464.Uniformity(level.Uniformity), Limit(uniformity),
+                        CriteriaEvaluator.OutcomeText(outcome, t));
+                    row.Bold = bold;
+                    row.Status = new[]
+                    {
+                        CellStatus.None, dark ? CellStatus.Fail : CellStatus.None, CellStatus.None, uneven ? CellStatus.Fail : CellStatus.None, CellStatus.None, CriteriaEvaluator.OutcomeStatus(outcome)
+                    };
+                }
+                string room = rooms ? PlanFigureBuilder.RoomDisplayName(a.Rooms.First(r => r.RoomIndex == x.Result.RoomIndex).Name) + ": " : "";
+                Row(room + x.Area.Name, x.Result.Task, x.RequiredLx, x.RequiredUniformity, true);
+                if (x.Result.Surrounding != null) Row(room + string.Format(Inv, a.IsExterior ? t.SurroundingNamedOutdoors : t.SurroundingNamed, x.Area.Name), x.Result.Surrounding, x.SurroundingLx, x.SurroundingUniformity);
+                if (x.Result.Background != null || x.LacksBackground) Row(room + string.Format(Inv, t.BackgroundNamed, x.Area.Name), x.Result.Background, x.BackgroundLx, x.BackgroundUniformity);
             }
             return table;
         }

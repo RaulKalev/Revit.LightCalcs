@@ -80,14 +80,15 @@ namespace LightCalcs.Compute
             for (int a = 0; a < (full.TaskAreas?.Count ?? 0); a++)
             {
                 TaskAreaResult t = full.TaskAreas[a];
-                int points = t.PointCount + t.SurroundingPointCount;
+                int points = t.PointCount + t.SurroundingPointCount + (t.BackgroundPointCount ?? 0);
                 if (t.Points?.Count != points || groups.Any(g => g.TaskAreas == null || g.TaskAreas.Count <= a || g.TaskAreas[a].Lux?.Length != points)) continue;
                 double[] v = Enumerable.Range(0, points).Select(i => groups.Select((g, k) => levels[k] * g.TaskAreas[a].Lux[i]).Sum()).ToArray();
                 double[] task = v.Take(t.PointCount).ToArray();
                 mixed.TaskAreas.Add(new TaskAreaResult
                 {
                     TaskAreaId = t.TaskAreaId, RoomIndex = t.RoomIndex, HeightM = t.HeightM, PointCount = t.PointCount, SurroundingPointCount = t.SurroundingPointCount, LeftOutCount = t.LeftOutCount,
-                    Task = LightLevel.Of(task), Surrounding = LightLevel.Of(v.Skip(t.PointCount).ToArray()), LowestAt = t.Points[Array.IndexOf(task, task.Min())]
+                    Task = LightLevel.Of(task), Surrounding = LightLevel.Of(v.Skip(t.PointCount).Take(t.SurroundingPointCount).ToArray()),
+                    BackgroundPointCount = t.BackgroundPointCount, Background = LightLevel.Of(v.Skip(t.PointCount + t.SurroundingPointCount).ToArray()), LowestAt = t.Points[Array.IndexOf(task, task.Min())]
                 });
             }
             mixed.ComputeSummaries();

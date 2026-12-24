@@ -143,9 +143,34 @@ namespace LightCalcs.Tests
             Assert.Single(Titles(Desk("1", 5, 1, 6.5, 2)));
         }
 
+        [Fact]
+        public void Background_IsTheFloorUpToThreeMetresPastTheSurroundings_WithoutOtherTaskAreas()
+        {
+            var hall = new RoomPolygon { Name = "Hall", Vertices = Box(0, 0, 20, 12) };
+            TaskArea a = Desk("1", 8, 5, 9.6, 5.8), b = Desk("2", 11, 5, 12.6, 5.8), table = Desk("3", 6, 5, 7, 6);
+            table.Kind = TaskAreaKind.Surface;                  // takes nothing away
+            List<Vec2> floor = TaskAreaGeometry.FloorPoints(hall);
+            double cell = 240.0 / floor.Count;
+            List<Vec2> Of(params TaskArea[] all) => TaskAreaGeometry.Background(a, all, floor).Select(i => floor[i]).ToList();
+            double Far(TaskArea t, Vec2 p) => TaskAreaGeometry.Distance(t.Outline, p);
+
+            List<Vec2> alone = Of(a, table);
+            Assert.All(alone, p => Assert.InRange(Far(a, p), 0.5, 3.5));
+            // Two strips with round corners: 2 (1.6 + 0.8) w + pi w² for 3.5 and for 0.5 m
+            Assert.InRange(alone.Count * cell, 52.10 * 0.97, 52.10 * 1.03);
+            List<Vec2> both = Of(a, b, table);
+            Assert.True(both.Count < alone.Count);
+            Assert.All(both, p => Assert.True(Far(b, p) > 0.5 && !(p.X > 11 && p.X < 12.6 && p.Y > 5 && p.Y < 5.8)));
+
+            // The room's walls end it, and a closet has none
+            TaskArea desk = Desk("4", 0.5, 0.5, 2.1, 1.3);
+            Assert.Empty(TaskAreaGeometry.Background(desk, new[] { desk }, TaskAreaGeometry.FloorPoints(new RoomPolygon { Vertices = Box(0, 0, 2.6, 1.8) })));
+            Assert.Empty(TaskAreaGeometry.Background(table, new[] { a, table }, floor));
+        }
+
         // ---- the verdict ----------------------------------------------------------------------------------------------------
 
-        static CalculationJobOutput Output(LightLevel desk, LightLevel around, double? factor = 0.8, RoomLight light = null)
+        static CalculationJobOutput Output(LightLevel desk, LightLevel around, double? factor = 0.8, RoomLight light = null, LightLevel background = null, int? backgroundPoints = 0)
         {
             var o = new CalculationJobOutput
             {
@@ -153,7 +178,7 @@ namespace LightCalcs.Tests
                 Results = new double[] { 100, 300, 500 }.Select((e, i) => new ReceiverResult { ReceiverIndex = i, RoomIndex = 0, Position = new Vec3(1 + i, 2, 0.8), Values = new[] { e, 16 } }).ToList()
             };
             if (light != null) o.RoomLights.Add(light);
-            if (desk != null) o.TaskAreas.Add(new TaskAreaResult { TaskAreaId = "d", RoomIndex = 0, HeightM = 0.75, PointCount = 28, SurroundingPointCount = 60, Task = desk, Surrounding = around, LowestAt = new Vec2(2.1, 1.1) });
+            if (desk != null) o.TaskAreas.Add(new TaskAreaResult { TaskAreaId = "d", RoomIndex = 0, HeightM = 0.75, PointCount = 28, SurroundingPointCount = 60, Task = desk, Surrounding = around, BackgroundPointCount = backgroundPoints, Background = background, LowestAt = new Vec2(2.1, 1.1) });
             return o;
         }
 
@@ -191,6 +216,36 @@ namespace LightCalcs.Tests
             Assert.Equal(new[] { taskPasses, aroundPasses }, a.Results.Select(r => r.Passed));
             Assert.Equal(taskPasses && aroundPasses ? RoomOutcome.Pass : RoomOutcome.Fail, a.Outcome);
             Assert.All(a.Results, r => Assert.Contains("Desk 1", r.Name));
+        }
+
+        [Theory]
+        [InlineData(500, 100)]
+        [InlineData(300, 66.7)]
+        [InlineData(100, 33.3)]
+        public void Background_NeedsAThirdOfWhatTheSurroundingsNeed(double task, double background) => Assert.Equal(background, En12464.BackgroundLx(En12464.SurroundingLx(task)));
+
+        [Theory]
+        [InlineData(100, 10, true)]
+        [InlineData(99.9, 50, false)]
+        [InlineData(100, 9.9, false)]
+        public void Background_IsJudged(double average, double lowest, bool passes)
+        {
+            CalculationJobOutput o = Output(Level(500, 300), Level(300, 120), background: Level(average, lowest), backgroundPoints: 90);
+            RoomAssessment a = Assess(o, Required());
+            Assert.Equal(new[] { true, true, passes }, a.Results.Select(r => r.Passed));
+            Assert.Equal("≥ 100 lx, U0 ≥ 0.1", a.Results[2].Target);
+            Assert.Equal(passes ? RoomOutcome.Pass : RoomOutcome.Fail, a.Outcome);
+            Assert.Contains($"; background {En12464.Lux(average, 100)} lx (≥ 100), uniformity", En12464.Line(En12464.TaskAreas(o, Required(), null, true, En).Single()));
+        }
+
+        [Fact]
+        public void Background_OfAnOlderResult_GivesNoPass_ButAFailStays()
+        {
+            RoomAssessment a = Assess(Output(Level(500, 300), Level(300, 120), backgroundPoints: null), Required());
+            Assert.Equal((RoomOutcome.NotAssessed, RoomNotAssessedReason.OlderResult), (a.Outcome, a.Reason));
+            Assert.Equal(RoomOutcome.Fail, Assess(Output(Level(400, 300), Level(300, 120), backgroundPoints: null), Required()).Outcome);
+            // A room that ends before the background area begins has none to judge
+            Assert.Equal(RoomOutcome.Pass, Assess(Output(Level(500, 300), Level(300, 120)), Required()).Outcome);
         }
 
         [Fact]
@@ -237,7 +292,7 @@ namespace LightCalcs.Tests
         [InlineData(ReportLanguage.Estonian, ReportLayout.ByArea)]
         public void Report_ShowsTaskAreasSurfacesAndTheRoomType(ReportLanguage language, ReportLayout layout)
         {
-            CalculationJobOutput o = Output(Level(512.3, 400), Level(420, 200), 0.8, new RoomLight { Cylindrical = Level(151.2, 80), Walls = Level(162.4, 60), Ceiling = Level(71.7, 30) });
+            CalculationJobOutput o = Output(Level(512.3, 400), Level(420, 200), 0.8, new RoomLight { Cylindrical = Level(151.2, 80), Walls = Level(162.4, 60), Ceiling = Level(71.7, 30) }, Level(187.6, 60), 90);
             NormalLighting n = Required();
             RoomProfiles.ByKey("34.2").ApplyTo(n);
             var request = new ReportRequest
@@ -254,7 +309,7 @@ namespace LightCalcs.Tests
             };
             ReportBuildResult r = ReportBuilder.Build(request);
             string text = string.Join("\n", r.Document.Blocks.Select(b => b is ParagraphBlock p ? p.Text : b is TableBlock t ? string.Join("\n", t.Rows.Select(x => string.Join(" | ", x.Cells))) : ""));
-            foreach (string value in new[] { "Desk 1", "512.3", "420.0", "151.2", "162.4", "71.7", RoomProfiles.ByKey("34.2").Text(language == ReportLanguage.Estonian) }) Assert.Contains(value, text);
+            foreach (string value in new[] { "Desk 1", "512.3", "420.0", "187.6", "151.2", "162.4", "71.7", RoomProfiles.ByKey("34.2").Text(language == ReportLanguage.Estonian) }) Assert.Contains(value, text);
             Assert.Contains(r.Document.Blocks.OfType<FigureBlock>(), f => f.Figure.Zones.Any(z => z.Name == "Desk 1"));
             Assert.Contains("162.4", ReportBuilder.SummaryCsv(r.Areas, new ReportText(language), CultureInfo.InvariantCulture));
         }
@@ -299,12 +354,13 @@ namespace LightCalcs.Tests
         [Fact]
         public void Automation_GivesTheResultsOfTaskAreasAndSurfaces()
         {
-            CalculationJobOutput o = Output(Level(512.3, 400), Level(280, 200), 0.8, new RoomLight { Cylindrical = Level(151.2, 80), Walls = Level(162.4, 60) });
+            CalculationJobOutput o = Output(Level(512.3, 400), Level(280, 200), 0.8, new RoomLight { Cylindrical = Level(151.2, 80), Walls = Level(162.4, 60) }, Level(187.6, 60), 90);
             var area = new AnalysisArea { Mode = CalculationMode.Normal, Normal = Required() };
             var input = new CalculationJobInput { Mode = CalculationMode.Normal, Normal = area.Normal, Rooms = o.Rooms, MaintenanceFactor = 0.8, Settings = new AnalysisSettings() };
             JToken room = AutomationResults.Row(input, o, area, true)["rooms"]!.Single();
             JToken desk = room["taskAreas"]!.Single();
             Assert.Equal((512.3, 280, 300, "Fail"), ((double)desk["averageLx"], (double)desk["surroundingAverageLx"], (double)desk["requiredSurroundingLx"], (string)desk["verdict"]));
+            Assert.Equal((187.6, 0.31, 100, 0.1), ((double)desk["backgroundAverageLx"], (double)desk["backgroundUniformity"], (double)desk["requiredBackgroundLx"], (double)desk["requiredBackgroundUniformity"]));
             Assert.Equal((151.2, 162.4), ((double)room["cylindricalLx"], (double)room["wallLx"]));
             Assert.Equal(JTokenType.Null, room["ceilingLx"]!.Type);
             Assert.Equal("Fail", (string)room["verdict"]);

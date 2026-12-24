@@ -212,6 +212,8 @@ namespace LightCalcs.Compute
         {
             var list = new List<TaskAreaResult>();
             List<StairShade> shades = Shades(normal.TaskAreas);
+            Dictionary<string, (int Room, List<int> Points)> behind = Backgrounds(input, normal, out Dictionary<int, List<Vec2>> floors);
+            Dictionary<(int Room, int Point), double[]> floorLight = FloorLight(input, surfaces, emitters, walls, factor, token, behind, floors, groups.Count, groupOf);
             foreach (TaskArea area in normal.TaskAreas ?? new List<TaskArea>())
             {
                 TaskAreaPoints points = TaskAreaGeometry.Points(area, normal.TaskAreas, input.Rooms);
@@ -224,7 +226,9 @@ namespace LightCalcs.Compute
                 bool[] over = emitters.Select(m => stairs && m.LightsStairs(area.Treads)).ToArray();
                 Vec2[] plan = points.Task.Concat(points.Surrounding).ToArray();
                 var lux = new double[plan.Length];
-                foreach (GroupLight g in groups) g.TaskAreas.Add(new GroupTaskLight { Lux = new float[plan.Length] });
+                List<int> back = !area.IsTask ? null : behind.TryGetValue(area.Id, out var found) && found.Room == points.RoomIndex ? found.Points : new List<int>();
+                List<double[]> backLight = (back ?? new List<int>()).Select(i => floorLight[(points.RoomIndex, i)]).ToList();
+                foreach (GroupLight g in groups) g.TaskAreas.Add(new GroupTaskLight { Lux = new float[plan.Length + backLight.Count] });
                 int index = list.Count;
                 Parallel.For(0, plan.Length, new ParallelOptions { CancellationToken = token }, i =>
                 {
@@ -241,15 +245,58 @@ namespace LightCalcs.Compute
                     lux[i] = e * factor;
                     for (int g = 0; g < groups.Count; g++) groups[g].TaskAreas[index].Lux[i] = (float)(of[g][0] * factor);
                 });
+                for (int g = 0; g < groups.Count; g++)
+                    for (int i = 0; i < backLight.Count; i++) groups[g].TaskAreas[index].Lux[plan.Length + i] = (float)backLight[i][1 + g];
                 double[] task = lux.Take(points.Task.Count).ToArray();
                 list.Add(new TaskAreaResult
                 {
                     TaskAreaId = area.Id, RoomIndex = points.RoomIndex, HeightM = height, PointCount = task.Length, SurroundingPointCount = points.Surrounding.Count, LeftOutCount = leftOut,
                     Task = LightLevel.Of(task), Surrounding = LightLevel.Of(lux.Skip(task.Length).ToArray()), LowestAt = plan[Array.IndexOf(task, task.Min())],
-                    Points = groups.Count > 0 ? plan.ToList() : null
+                    BackgroundPointCount = back?.Count, Background = LightLevel.Of(backLight.Select(e => e[0]).ToList()),
+                    Points = groups.Count > 0 ? plan.Concat((back ?? new List<int>()).Select(i => floors[points.RoomIndex][i])).ToList() : null
                 });
             }
             return list;
+        }
+
+        /// <summary>The background area of each task area as points of its room's floor, and those points; the background areas of one room overlap and share them.</summary>
+        static Dictionary<string, (int Room, List<int> Points)> Backgrounds(CalculationJobInput input, NormalLighting normal, out Dictionary<int, List<Vec2>> floors)
+        {
+            floors = new Dictionary<int, List<Vec2>>();
+            var of = new Dictionary<string, (int Room, List<int> Points)>();
+            foreach (TaskArea area in (normal.TaskAreas ?? new List<TaskArea>()).Where(a => a.IsTask))
+            {
+                int room = TaskAreaGeometry.Points(area, normal.TaskAreas, input.Rooms).RoomIndex;
+                if (room < 0) continue;
+                if (!floors.TryGetValue(room, out List<Vec2> floor)) floors[room] = floor = TaskAreaGeometry.FloorPoints(input.Rooms[room]);
+                of[area.Id] = (room, TaskAreaGeometry.Background(area, normal.TaskAreas, floor));
+            }
+            return of;
+        }
+
+        /// <summary>The light on the floor at every point some background area uses: all of it, then that of each luminaire group.</summary>
+        static Dictionary<(int Room, int Point), double[]> FloorLight(CalculationJobInput input, RoomRadiosity surfaces, List<DirectIlluminanceEngine.Emitter> emitters,
+            List<ComputeWall> walls, double factor, CancellationToken token, Dictionary<string, (int Room, List<int> Points)> behind, Dictionary<int, List<Vec2>> floors, int groups, int[] groupOf)
+        {
+            List<(int Room, int Point)> used = behind.Values.SelectMany(b => b.Points.Select(i => (b.Room, i))).Distinct().ToList();
+            var light = new double[used.Count][];
+            Parallel.For(0, used.Count, new ParallelOptions { CancellationToken = token }, k =>
+            {
+                RoomPolygon room = input.Rooms[used[k].Room];
+                Vec2 p = floors[used[k].Room][used[k].Point];
+                var at = new Vec3(p.X, p.Y, room.FloorElevationM);
+                double[][] of = Numbers(groups, 1);
+                double e = surfaces.GatherOf(used[k].Room, at, of, new[] { Vec3.UnitZ })[0];
+                for (int m = 0; m < emitters.Count; m++)
+                {
+                    if (emitters[m].IsOnOtherLevel(room)) continue;
+                    double one = DirectIlluminanceEngine.Illuminance(emitters[m], at, Vec3.UnitZ, walls);
+                    e += one;
+                    if (of != null) of[groupOf[m]][0] += one;
+                }
+                light[k] = new[] { e * factor }.Concat((of ?? new double[0][]).Select(g => g[0] * factor)).ToArray();
+            });
+            return Enumerable.Range(0, used.Count).ToDictionary(k => used[k], k => light[k]);
         }
 
         /// <summary>What the stairs among the task areas keep in the shade; null without stairs. It counts on the stairs themselves only, not on the floor under them.</summary>
