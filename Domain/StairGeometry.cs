@@ -55,6 +55,9 @@ namespace LightCalcs.Domain
         /// <summary>Under a step lower than this above the floor nobody walks, metres (LightCalcs' own choice).</summary>
         public const double HeadroomM = 2.0;
 
+        /// <summary>How far a click in the plan may be from what it means, metres: a linked drawing and the model are not drawn alike.</summary>
+        public const double ClickM = 0.05;
+
         const double SmallestM2 = 0.02, NarrowestM = 0.1, JoinM = 0.06;
 
         // ------------------------------------------------------------------ reading
@@ -110,6 +113,19 @@ namespace LightCalcs.Domain
         /// <summary>The treads of one storey: from its floor up to the next one.</summary>
         public static List<StairTread> OnStorey(IEnumerable<StairTread> treads, double floorM, double? nextFloorM) =>
             treads.Where(t => t.ElevationM > floorM - 0.05 && !(t.ElevationM > nextFloorM + 0.05)).ToList();
+
+        /// <summary>
+        /// Of several stairs in one place, each given by its faces, the one with the most treads on the storey, and of equals the highest:
+        /// the architect's model has the finished stair, the structural one its concrete, often in parts. Null when none has a tread there.
+        /// </summary>
+        public static List<(double Z, List<Vec2> Outline)> Fullest(IEnumerable<List<(double Z, List<Vec2> Outline)>> stairs, double floorM, double? nextFloorM) =>
+            stairs.Select(faces => (Faces: faces, Steps: OnStorey(Treads(faces), floorM, nextFloorM).Where(t => !t.IsLanding).ToList())).Where(s => s.Steps.Count > 0)
+                .OrderByDescending(s => s.Steps.Count).ThenByDescending(s => s.Steps.Average(t => t.ElevationM)).Select(s => s.Faces).FirstOrDefault();
+
+        /// <summary>Of the furniture in one place, each given by its faces, the largest top there that is not higher than <see cref="HeadroomM"/>; null when there is none.</summary>
+        public static (double Z, List<Vec2> Outline)? TopAt(IEnumerable<List<(double Z, List<Vec2> Outline)>> furniture, Vec2 at, double floorM) =>
+            furniture.Select(Top).Where(t => t != null && t.Value.Z > floorM && t.Value.Z <= floorM + HeadroomM && (Contains(t.Value.Outline, at) || TaskAreaGeometry.Distance(t.Value.Outline, at) <= ClickM))
+                .OrderByDescending(t => Area(t.Value.Outline)).FirstOrDefault();
 
         /// <summary>The outline around the whole stair in plan.</summary>
         public static List<Vec2> Around(IEnumerable<StairTread> treads) => JobInputBuilder.ConvexHull(treads.SelectMany(t => t.Outline).ToList());

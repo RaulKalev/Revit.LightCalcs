@@ -961,7 +961,7 @@ namespace LightCalcs.Revit
 
         /// <summary>
         /// The level, upward faces of an element the user clicked, in the open model or a link: height in the model and outline in plan, metres.
-        /// A Revit stair gives those of all its runs and landings, whichever of them was clicked.
+        /// A Revit stair gives those of all its runs and landings, whichever of them was clicked. A linked drawing gives none.
         /// </summary>
         public List<(double Z, List<Vec2> Outline)> UpwardFaces(Reference picked)
         {
@@ -981,7 +981,38 @@ namespace LightCalcs.Revit
             else if (element is Autodesk.Revit.DB.Architecture.Railing railing) element = StairOf(railing.HostId) ?? element;
 
             Element StairOf(ElementId id) => element.Document.GetElement(id) as Autodesk.Revit.DB.Architecture.Stairs;
+            // A linked drawing holds a whole floor in one element, and what is drawn in one view has no height
+            if (element is ImportInstance || element.ViewSpecific) return faces;
+            return UpwardFaces(element, xform);
+        }
 
+        /// <summary>
+        /// The upward faces of every element of these categories that stands at a place of the plan, element by element, in the open model
+        /// and its loaded links. In many plans the user sees and clicks a linked drawing, while the element itself is hidden in the view.
+        /// </summary>
+        public List<List<(double Z, List<Vec2> Outline)>> UpwardFacesAt(Vec2 at, double fromM, double toM, params BuiltInCategory[] categories)
+        {
+            var found = new List<List<(double, List<Vec2>)>>();
+            foreach (ModelSource source in ModelSource.All(_doc).Where(s => s.IsLoaded))
+                using (var collector = new FilteredElementCollector(source.Doc))
+                using (var wanted = new ElementMulticategoryFilter(categories))
+                    foreach (Element e in collector.WherePasses(wanted).WhereElementIsNotElementType())
+                    {
+                        if (!(e.get_BoundingBox(null) is BoundingBoxXYZ box)) continue;
+                        List<Vec3> corners = (from x in new[] { box.Min.X, box.Max.X } from y in new[] { box.Min.Y, box.Max.Y } from z in new[] { box.Min.Z, box.Max.Z }
+                                              select UnitConversion.XyzToVec3(source.ToHost.OfPoint(box.Transform.OfPoint(new XYZ(x, y, z))))).ToList();
+                        const double near = StairGeometry.ClickM;
+                        if (corners.Min(c => c.X) > at.X + near || corners.Max(c => c.X) < at.X - near || corners.Min(c => c.Y) > at.Y + near || corners.Max(c => c.Y) < at.Y - near
+                            || corners.Min(c => c.Z) > toM || corners.Max(c => c.Z) < fromM) continue;
+                        List<(double, List<Vec2>)> faces = UpwardFaces(e, source.ToHost);
+                        if (faces.Count > 0) found.Add(faces);
+                    }
+            return found;
+        }
+
+        private static List<(double Z, List<Vec2> Outline)> UpwardFaces(Element element, Transform xform)
+        {
+            var faces = new List<(double, List<Vec2>)>();
             void Read(Element e)
             {
                 try
