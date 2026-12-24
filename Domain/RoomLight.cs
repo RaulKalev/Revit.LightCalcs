@@ -34,7 +34,7 @@ namespace LightCalcs.Domain
         public LightLevel Ceiling { get; set; }
     }
 
-    /// <summary>The illuminance on one <see cref="TaskArea"/> and on the 0.5 m around it.</summary>
+    /// <summary>The illuminance on one <see cref="TaskArea"/> and on the 0.5 m around it, and on the floor farther out.</summary>
     public class TaskAreaResult
     {
         public string TaskAreaId { get; set; } = "";
@@ -50,7 +50,15 @@ namespace LightCalcs.Domain
         /// <summary>Null when nothing of the room is left around it, and for calculation surfaces and stairs.</summary>
         public LightLevel Surrounding { get; set; }
 
-        /// <summary>The places of the points of the task area, then of those around it; only in a job with luminaire groups.</summary>
+        /// <summary>Points of the background area on the floor (<see cref="TaskAreaGeometry.Background"/>); null when it was not calculated: outdoors, and in results of older versions.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int? BackgroundPointCount { get; set; }
+
+        /// <summary>Null when the room ends before the background area begins, and where it was not calculated.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public LightLevel Background { get; set; }
+
+        /// <summary>The places of the points of the task area, then of those around it, then of the background area; only in a job with luminaire groups.</summary>
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public List<Vec2> Points { get; set; }
 

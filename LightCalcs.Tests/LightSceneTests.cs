@@ -97,6 +97,8 @@ namespace LightCalcs.Tests
             Assert.Equal(direct.TaskAreas[0].Task.AverageLx, mixed.TaskAreas[0].Task.AverageLx, 2);
             Assert.Equal(direct.TaskAreas[0].Task.LowestLx, mixed.TaskAreas[0].Task.LowestLx, 2);
             Assert.Equal(direct.TaskAreas[0].Surrounding.AverageLx, mixed.TaskAreas[0].Surrounding.AverageLx, 2);
+            Assert.Equal(direct.TaskAreas[0].Background.AverageLx, mixed.TaskAreas[0].Background.AverageLx, 2);
+            Assert.Equal(direct.TaskAreas[0].Background.LowestLx, mixed.TaskAreas[0].Background.LowestLx, 2);
         }
 
         [Fact]

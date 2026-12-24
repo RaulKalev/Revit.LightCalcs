@@ -136,7 +136,7 @@ namespace LightCalcs.Harness
                 Spec = new ScenarioSpec
                 {
                     Name = "normal_task_areas",
-                    Description = "The plugin's own calculation: the room of normal_office judged on two desks and the 0.5 m around them, on the cylindrical illuminance, the walls and " +
+                    Description = "The plugin's own calculation: the room of normal_office judged on two desks, the 0.5 m around them and the background area, on the cylindrical illuminance, the walls and " +
                                   "the ceiling. The second desk stands in a corner and needs more light than it gets. The required values are made up for the test.",
                     RealEngine = true,
                     Mode = CalculationMode.Normal,
@@ -161,10 +161,11 @@ namespace LightCalcs.Harness
                     TaskAreaResult desk = run.Output.TaskAreas.First();
                     Near("average on desk 1", desk.Task.AverageLx, 230.84);
                     Near("average on the 0.5 m around it", desk.Surrounding.AverageLx, 227.10);
+                    Near("average on its background area", desk.Background.AverageLx, 141.84);
                     RoomAssessment a = Assess(run).Single();
-                    ctx.Assert("the room fails on desk 2 and its surroundings only", a.Outcome == RoomOutcome.Fail && a.Results.Count(r => !r.Passed) == 2 && a.Results.All(r => r.Passed != r.Name.Contains("Desk 2")),
+                    ctx.Assert("the room fails on desk 2 and its 0.5 m only, not on its background area", a.Outcome == RoomOutcome.Fail && a.Results.Count(r => !r.Passed) == 2 && a.Results.All(r => r.Passed != (r.Name.Contains("Desk 2") && !r.Name.StartsWith("Background"))),
                         string.Join(" | ", a.Results.Select(r => r.Name + ": " + r.Value + (r.Passed ? "" : " (fails)"))));
-                    ctx.Assert("the average and the uniformity are judged on the desks, not over the room", a.Results.Count == 8, a.Results.Count.ToString());
+                    ctx.Assert("the average and the uniformity are judged on the desks, not over the room", a.Results.Count == 10, a.Results.Count.ToString());
                 }
             };
         }

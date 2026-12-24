@@ -216,12 +216,12 @@ namespace LightCalcs.UI.ViewModels
             int n = 1;
             foreach (List<Vec2> outline in outlines)
             {
-                while (TaskAreas.Any(t => string.Equals(t.TaskName, "Task area " + n, StringComparison.OrdinalIgnoreCase))) n++;
+                while (TaskAreas.Any(t => string.Equals(t.TaskName, UiText.T("Task area {0}", n), StringComparison.OrdinalIgnoreCase))) n++;
                 TaskAreas.Add(new TaskAreaViewModel(new TaskArea { Name = UiText.T("Task area {0}", n), Outline = outline }));
             }
             SelectedTaskArea = TaskAreas.Last();
             StoreTaskAreas();
-            StatusMessage = (outlines.Count == 1 ? $"{SelectedTaskArea.TaskName}: {SelectedTaskArea.SizeText}." : $"{outlines.Count} task areas added.") +
+            StatusMessage = (outlines.Count == 1 ? $"{SelectedTaskArea.TaskName}: {SelectedTaskArea.SizeText}." : UiText.T("{0} task areas added.", outlines.Count)) +
                             (open > 0 ? $" {open} group{(open == 1 ? "" : "s")} of lines did not enclose an area and {(open == 1 ? "was" : "were")} left out." : " Empty cells take the room's values.");
         }
 

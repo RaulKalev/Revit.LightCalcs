@@ -27,7 +27,7 @@ namespace LightCalcs.Domain
         [JsonConverter(typeof(FloatArrayConverter))]
         public float[] Veil { get; set; }
 
-        /// <summary>One entry for each of the job's task area results, in their order: lx at the points of the task area, then at those around it.</summary>
+        /// <summary>One entry for each of the job's task area results, in their order: lx at the points of the task area, then at those around it, then at those of the background area.</summary>
         public List<GroupTaskLight> TaskAreas { get; set; } = new List<GroupTaskLight>();
 
         /// <summary>Viewing directions UGR is calculated for.</summary>

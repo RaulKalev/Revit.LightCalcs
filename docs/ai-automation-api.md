@@ -13,7 +13,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 13
+    public static readonly int ApiVersion;                          // 14
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -41,7 +41,8 @@ version 10 added the mode `Exterior` (outdoor lighting, EN 12464-2) for areas se
 `getResults`, `draw` (quantity `OutdoorGlare`) and `report` take it;
 version 11 takes several light parts in `path` of `setLightFile`, and turns the light of a long luminaire along its family when `turnDeg` is missing;
 version 12 reads the safety equipment of the families marked in the window again in `run` of an emergency area, and tells in `zones` with `fromModel` which equipment that is;
-version 13 added calculation surfaces (`kind` `Surface` in `taskAreas`, `General` in `zones`) and the results of stairs, which are picked in the window.
+version 13 added calculation surfaces (`kind` `Surface` in `taskAreas`, `General` in `zones`) and the results of stairs, which are picked in the window;
+version 14 added the background area of task areas (`backgroundAverageLx` and the fields beside it) in `getResults`.
 
 A type without a light file chosen in LightCalcs uses the one its shared parameters name in the model (`LightCalcs_Valgusfail`), when it is on this
 computer. `setLightFile` does not write these parameters; the window's *Save on types* does.
@@ -99,7 +100,7 @@ calculated by the window's code, and the area is saved, so the window shows it a
 | `requiredAverageLx`, `requiredUniformity`, `highestUgr`, `utilisationProfile` | Normal only. At least one value is required unless the area has one or `withoutVerdict` is set. |
 | `requiredCylindricalLx`, `requiredWallLx`, `requiredCeilingLx` | Normal only. Averages of the cylindrical illuminance at eye height, of all walls together and of the ceiling. |
 | `profile` | Normal only. A room type of `listProfiles`, such as `34.2`: its values are taken, and a value given beside it wins. The user chooses the room type; never pick it for them. |
-| `taskAreas` | Normal only. The area's task areas from now on, at most 200 of `{"name": "Desk 1", "points": [{"x": 1, "y": 2}, …], "heightM": 0.75, "requiredAverageLx": 500, "requiredUniformity": 0.6}`; `[]` takes them all away, missing keeps them. `points` go around it, in m, in the model's internal coordinates. What a task area does not say is as for the room. In a room with task areas the average and the uniformity are judged on them and the 0.5 m around them. With `"kind": "Surface"` it is a calculation surface instead: only the light on it, judged by nothing but the values given for it, and the room is judged as without it. Stairs picked in the window stay whatever is given. |
+| `taskAreas` | Normal only. The area's task areas from now on, at most 200 of `{"name": "Desk 1", "points": [{"x": 1, "y": 2}, …], "heightM": 0.75, "requiredAverageLx": 500, "requiredUniformity": 0.6}`; `[]` takes them all away, missing keeps them. `points` go around it, in m, in the model's internal coordinates. What a task area does not say is as for the room. In a room with task areas the average and the uniformity are judged on them, the 0.5 m around them and the background area. With `"kind": "Surface"` it is a calculation surface instead: only the light on it, judged by nothing but the values given for it, and the room is judged as without it. Stairs picked in the window stay whatever is given. |
 | `luminaireLinks` | The linked models whose luminaires in the rooms take part from now on. Missing: an area keeps its choice, a new one takes the open model's only, and `notes` tells what the links hold. The user chooses: the same luminaire is often in both models and would light twice. Refused for an area drawn from lines. |
 | `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. An area calculated for its other lighting for the first time starts with the types the first one leaves out, when it leaves some out; `types` and `notes` tell. |
 | `withoutVerdict` | The user agreed to values without a pass or fail. |
@@ -130,7 +131,7 @@ them. A job of an earlier session is found by its files when it completed.
   lighting also `ugr` (tabular method, the judged one), `ugrAtPointsUpTo`, `verdict` (`Pass`, `Fail`, `NotAssessed`), `reason`
   and `checks` (`name`, `required`, `value`, `passed`), with the area's `required` values beside them. Also `cylindricalLx`, `wallLx`, `ceilingLx`
   (averages; null in results of an older version) and, in a room that has some, `taskAreas` (`name`, `kind`: `Task`, `Surface` or `Stairs`, `heightM`: null for stairs, `points`, `averageLx`, `lowestLx`, `uniformity`,
-  `surroundingAverageLx`, `surroundingUniformity`, what is required of them, `pointsAboveTheCeiling` of a stair that were left out, `verdict`);
+  `surroundingAverageLx`, `surroundingUniformity`, `backgroundAverageLx`, `backgroundUniformity` (the floor up to 3 m farther out; null outdoors, where the room ends before it, and in results of an older version, which are then `NotAssessed` until calculated again), what is required of them, `pointsAboveTheCeiling` of a stair that were left out, `verdict`);
 - outdoor lighting (`Exterior`): the rooms have `rgUpTo` (glare rating, text), `verdict`, `reason`, `checks` and `taskAreas`; beside them stand `upwardSharePercent`,
   `required` (`averageLx`, `uniformity`, `highestRg`, `environmentalZone`) and `notChecked`, what LightCalcs does not judge. Tell the user that too.
 - `zones` (emergency lighting): `zone`, `kind`, `points`, the lx values, `verdict`, `reason` and `checks` with their `clause` of EN 1838. `General` is a calculation surface: values at its `heightM`, never a verdict. `Stairs` are judged as an escape route on their treads.

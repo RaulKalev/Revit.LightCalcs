@@ -63,7 +63,7 @@ Built-in scenarios (`--list`):
 | `normal_office` | Real engine, normal lighting: a 6 × 4 m room with two test luminaires; illuminance and UGR at four points against `scripts/room_reference.py`, and the verdict on the required values |
 | `normal_joined_rooms` | Real engine, normal lighting: two Revit rooms joined by a room separation line; light passes and is reflected between them as in the L-shaped room they form together |
 | `exterior_car_park` | Real engine, outdoor lighting: a car park with a building, posts and a luminaire on the facade; illuminance and RG at six points and the average against `scripts/exterior_reference.py`, the light upwards against its closed form, and the verdict |
-| `normal_task_areas` | Real engine, normal lighting: the room of `normal_office` judged on two desks and the 0.5 m around them, the cylindrical illuminance, the walls and the ceiling, against `scripts/room_reference.py areas` |
+| `normal_task_areas` | Real engine, normal lighting: the room of `normal_office` judged on two desks, the 0.5 m around them and the background area, the cylindrical illuminance, the walls and the ceiling, against `scripts/room_reference.py areas` |
 | `two_rooms` | A partition splits the boundary into 80 m² and 48 m² rooms; every grid point in its room; ceiling height from the ceiling element; 1.2 m and 0.7 m door gaps merge the rooms; rotated 30° the same rooms |
 | `aimed_elements` | Wall-mounted elements face along their aim and follow a rotation; ceiling elements always face down; only ceiling elements set the ceiling height |
 | `wall_types` | The neutral wall-type catalog; "Open (No Wall)" lines neither enclose nor bound the area; a low partition does not split a room, a full-height line of any other type does; a constant field widens the colour range |
@@ -117,7 +117,7 @@ The same area is also written room by room (`rooms.pdf`, `rooms_pNN.png`, with a
 
 `StairAndSurfaceTests.cs` covers treads read from faces, drawn outlines, a stair's points and shade, and the verdicts (or none) of stairs and calculation surfaces.
 
-`TaskAreaTests.cs` covers the room types, the points and outlines of task areas, their verdict and that of their surroundings, walls and ceiling, the report and the automation. `RoomLightingTests.cs` compares the calculated values with `scripts/room_reference.py areas` (a minute or two; `areas 200000` takes 10 s).
+`TaskAreaTests.cs` covers the room types, the points and outlines of task areas, their verdict and that of their surroundings and background areas, walls and ceiling, the report and the automation. `RoomLightingTests.cs` compares the calculated values with `scripts/room_reference.py areas` (a minute or two; `areas 200000` takes 10 s).
 
 `ExteriorLightingTests.cs` covers outdoor areas: RG and the light upwards against hand calculations, tilt and lamp posts, a tilted luminaire on a facade, buildings cut out, the two lightings of an area, the required values and verdict, the checklist (also in Estonian), the report and the automation.
 

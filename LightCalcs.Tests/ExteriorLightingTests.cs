@@ -247,6 +247,7 @@ namespace LightCalcs.Tests
             CalculationJobOutput o = Run(a, out CalculationJobInput input);
             TaskAreaResult task = Assert.Single(o.TaskAreas);
             Assert.True(task.SurroundingPointCount > 0 && task.Surrounding.AverageLx < task.Task.AverageLx);
+            Assert.Null(task.BackgroundPointCount);             // EN 12464-1 only
             RoomAssessment judged = En12464Part2.Assess(RoomStatisticsCalculator.Compute(input, o).Single(), o, a.Exterior, false, En);
             Assert.DoesNotContain(judged.Results, r => r.Name == En.CritEm);
             Assert.Equal(RoomOutcome.Pass, judged.Outcome);

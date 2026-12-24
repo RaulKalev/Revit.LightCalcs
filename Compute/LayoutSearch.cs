@@ -196,6 +196,7 @@ namespace LightCalcs.Compute
             {
                 Need(t.Result.Task?.AverageLx, t.RequiredLx);
                 Need(t.Result.Surrounding?.AverageLx, t.SurroundingLx);
+                Need(t.Result.Background?.AverageLx, t.BackgroundLx);
             }
             Need(room.Light?.Cylindrical?.AverageLx, input.Normal.RequiredCylindricalLx);
             Need(room.Light?.Walls?.AverageLx, input.Normal.RequiredWallLx);

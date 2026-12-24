@@ -2,7 +2,7 @@
 """Reference values for LightCalcs.Tests/RoomLightingTests.cs: path tracing, shares no code with the plugin.
 
 Needs numpy. Prints direct + reflected illuminance (lx) and UGR at points, with the standard error of the random paths.
-With "areas" as the first argument: the averages on the walls, the ceiling, a task area and the 0.5 m around it, and the
+With "areas" as the first argument: the averages on the walls, the ceiling, a task area, the 0.5 m around it and its background area (the floor up to 3 m farther out), and the
 cylindrical illuminance at a point.
 Luminaire: flat rectangle facing down, 1000 cd x cos(gamma). Surfaces: ceiling 0.7, walls 0.5, floor 0.2, diffuse.
 """
@@ -145,6 +145,11 @@ def places(what, scene, count, rng):
         a = rng.random(count) * 2 * np.pi
         return np.tile([*what, 1.2], (count, 1)), np.c_[np.cos(a), np.sin(a), np.zeros(count)]
     x1, y1, x2, y2 = DESK
+    if what == "background":        # rectangle only
+        q = rng.random((8 * count, 2)) * np.max(outline, 0)
+        far = np.hypot(np.maximum(0, np.maximum(x1 - q[:, 0], q[:, 0] - x2)), np.maximum(0, np.maximum(y1 - q[:, 1], q[:, 1] - y2)))
+        q = q[(far > 0.5) & (far <= 3.5)][:count]
+        return np.c_[q, np.full(count, 1e-6)], np.tile([0, 0, 1.0], (count, 1))
     grow = 0.5 if what == "around" else 0
     p = np.empty((0, 2))
     lo, hi = np.min(outline, 0), np.max(outline, 0)
@@ -170,7 +175,7 @@ def area_job(a):
 
 def areas(pool, paths, parts=16):
     for name in ("rectangle", "suspended", "lshape"):
-        for what in ["walls", "ceiling"] + [(x, y) for x, y in SCENES[name][5][1:3]] + (["task", "around"] if name == "rectangle" else []):
+        for what in ["walls", "ceiling"] + [(x, y) for x, y in SCENES[name][5][1:3]] + (["task", "around", "background"] if name == "rectangle" else []):
             r = np.array(pool.map(area_job, [(what, name, paths // parts, s) for s in range(parts)]))
             print(f"{name:10} {str(what):12} {r.mean():8.2f} +- {r.std() / np.sqrt(parts - 1):.2f}", flush=True)
 

@@ -264,7 +264,7 @@ namespace LightCalcs.Visualization
         }
 
         static double AreaOf(IList<Vec2> p) => Enumerable.Range(0, p.Count).Sum(i => Vec2.Cross(p[i], p[(i + 1) % p.Count])) / 2;
-        static Vec2[] Turned(Vec2[] p) => AreaOf(p) < 0 ? p.Reverse().ToArray() : p;
+        static Vec2[] Turned(Vec2[] p) => AreaOf(p) < 0 ? Enumerable.Reverse(p).ToArray() : p;
 
         /// <summary>In how many bare parts a cell is kept at most: a perforated sheet has thousands, and none of them lies on another.</summary>
         const int MostBare = 400;

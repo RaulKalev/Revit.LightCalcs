@@ -133,7 +133,7 @@ Choices to confirm: the starting reflectances 70 / 50 / 20 %; UGR is given for n
 
 Boards, bookshelves and loading ramps are left out, because their values are not horizontal ones over a room. The higher values for demanding work, and the lower wall value for small offices, are not offered: type them in.
 
-**Task areas** (`Domain/TaskArea.cs`, Zones page): an outline with points in the middle of cells of at most 0.25 m, at its own height, and the 0.5 m around it. In a room with task areas Em and U0 are judged there and not over the whole room. The surroundings need one step less light than the task (750 to 500, 500 to 300, 300 to 200, 200 to 150 lx, else the same) and a uniformity of 0.4; between two steps the lower one counts. The background area farther out (a third of the surroundings over 3 m) is **not judged**, and the report says so.
+**Task areas** (`Domain/TaskArea.cs`, Zones page): an outline with points in the middle of cells of at most 0.25 m, at its own height, and the 0.5 m around it. In a room with task areas Em and U0 are judged there and not over the whole room. The surroundings need one step less light than the task (750 to 500, 500 to 300, 300 to 200, 200 to 150 lx, else the same) and a uniformity of 0.4; between two steps the lower one counts. The **background area** (5.3.5) is the floor of the room from there up to 3 m farther out, without other task areas and their surroundings; it needs a third of what the surroundings need and a uniformity of 0.1 (5.3.6). Read in EVS-EN 12464-1:2021 on 2026-12-24. LightCalcs' own choices, where the standard leaves them open: the third is taken of the required value, as in the examples of annex C; the points are at most 0.43 m apart (the grid formula for an area 3 m wide); the strip along the walls that may be left out is calculated too, which is stricter; the 3 m are the least the standard allows. All background areas of a room share one grid on its floor, so many desks cost little. A result of an older version has no background area, and a room with task areas gets no pass until it is calculated again.
 
 **Calculation surfaces and stairs** (`TaskAreaKind.Surface`, `Stairs`, same page): only a task area takes over the judging of the room. A surface, such as one table at its own height, has no surroundings, takes no values from the room and is judged only by values the user types for it. Stairs are calculated on their treads and landings and judged by the room's values, while the floor is judged as before. The stair keeps direct light off its own treads; reflected light and the floor under it are calculated as if there were no stair. Treads above the room's ceiling are left out, said in the report, and then there is no verdict on the stair. A run of an outdoor area has the same two, with direct light only.
 
@@ -141,7 +141,6 @@ Boards, bookshelves and loading ramps are left out, because their values are not
 
 Still to do, in this order:
 
-- The background area around the surroundings.
 - Try in Revit: rooms read from Revit Rooms and several rooms in one normal lighting area, and saving the PDF.
 - Compare with DIALux in a normal office: large luminaires, higher light levels (the comparison below used one small emergency luminaire).
 - Reflectance per wall type, ceiling heights read from Revit.

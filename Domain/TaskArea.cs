@@ -95,6 +95,9 @@ namespace LightCalcs.Domain
         /// <summary>Width of the immediate surroundings (EN 12464-1: at least 0.5 m).</summary>
         public const double SurroundingM = 0.5;
 
+        /// <summary>Width of the background area, on the floor from the outer edge of the immediate surroundings (EN 12464-1, 5.3.5: at least 3 m).</summary>
+        public const double BackgroundM = 3;
+
         /// <summary>Largest distance between points; a small area gets closer ones by the standard's grid formula.</summary>
         public const double SpacingM = 0.25;
 
@@ -132,6 +135,35 @@ namespace LightCalcs.Domain
                 else if (p.Task) set.OutsideCount++;
             }
             return set;
+        }
+
+        /// <summary>
+        /// The middles of equal cells over a room's floor, along its longest side, for the background areas of all its task areas. The
+        /// cells are as fine as the standard's grid formula asks for an area as wide as <see cref="BackgroundM"/>.
+        /// </summary>
+        public static List<Vec2> FloorPoints(RoomPolygon room)
+        {
+            List<Vec2> outline = room.Vertices;
+            Vec2 u = LongestSide(outline), v = new Vec2(-u.Y, u.X);
+            double u0 = outline.Min(p => Vec2.Dot(p, u)), v0 = outline.Min(p => Vec2.Dot(p, v));
+            double lu = outline.Max(p => Vec2.Dot(p, u)) - u0, lv = outline.Max(p => Vec2.Dot(p, v)) - v0;
+            double spacing = NormalLighting.LargestGridSpacingM(BackgroundM, BackgroundM);
+            int Cells(double length) => Math.Max(2, (int)Math.Ceiling(length / spacing - 1e-6));
+            return (from a in Middles(lu, Cells(lu), spacing, 0) from b in Middles(lv, Cells(lv), spacing, 0) select u * (u0 + a) + v * (v0 + b)).Where(room.ContainsPoint).ToList();
+        }
+
+        /// <summary>
+        /// Which of a room's <see cref="FloorPoints"/> are the background area of a task area: past its immediate surroundings, at most
+        /// <see cref="BackgroundM"/> from them. What belongs to another task area or its immediate surroundings needs more light and is judged there.
+        /// </summary>
+        public static List<int> Background(TaskArea area, IEnumerable<TaskArea> all, List<Vec2> floor)
+        {
+            if (area?.IsTask != true || !(AreaM2(area) > 1e-4)) return new List<int>();
+            bool Near(List<Vec2> outline, RoomPolygon inside, Vec2 p) => Distance(outline, p) <= SurroundingM + 1e-9 || inside.ContainsPoint(p);
+            var tasks = (all ?? new List<TaskArea>()).Where(o => o != null && o.IsTask && o.Id != area.Id && AreaM2(o) > 1e-4).Concat(new[] { area })
+                .Select(o => (o.Outline, Inside: new RoomPolygon { Vertices = o.Outline })).ToList();
+            return Enumerable.Range(0, floor.Count)
+                .Where(i => Distance(area.Outline, floor[i]) <= SurroundingM + BackgroundM + 1e-9 && !tasks.Any(o => Near(o.Outline, o.Inside, floor[i]))).ToList();
         }
 
         static TaskAreaPoints StairPoints(TaskArea stairs, IList<RoomPolygon> rooms)
