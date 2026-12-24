@@ -571,6 +571,14 @@ namespace LightCalcs.UI
 
         private void AddEquipment_Click(object sender, RoutedEventArgs e) => _vm.AddEquipment(() => Hide(), () => { Show(); Activate(); });
 
+        private void DrawSurface_Click(object sender, RoutedEventArgs e) => _vm.DrawSurface(() => Hide(), () => { Show(); Activate(); });
+
+        private void DrawTaskArea_Click(object sender, RoutedEventArgs e) => _vm.DrawTaskArea(() => Hide(), () => { Show(); Activate(); });
+
+        private void PickTables_Click(object sender, RoutedEventArgs e) => _vm.PickTables(() => Hide(), () => { Show(); Activate(); });
+
+        private void PickStairs_Click(object sender, RoutedEventArgs e) => _vm.PickStairs(() => Hide(), () => { Show(); Activate(); });
+
         private void DeleteZone_Click(object sender, RoutedEventArgs e) => _vm.DeleteSelectedZone();
 
         private void AddTaskAreas_Click(object sender, RoutedEventArgs e) => _vm.AddTaskAreas(() => Hide(), () => { Show(); Activate(); });

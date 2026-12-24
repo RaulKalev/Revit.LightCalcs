@@ -421,7 +421,7 @@ namespace LightCalcs.Report
                     string caption = q == ResultQuantity.Ugr ? string.Format(Inv, t.PlanCaptionGlare, t.ModeName(q), eyes)
                         : q == ResultQuantity.OutdoorGlare ? string.Format(Inv, t.PlanCaptionOutdoorGlare, t.ModeName(q), eyes) : string.Format(Inv, t.PlanCaption, t.ModeName(q), height);
                     if (f.Isolines.Count > 0) caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", f.Isolines.Select(l => l.Label)));
-                    if (f.Zones.Count > 0) caption += " " + t.TaskAreasCaption;
+                    if (f.Zones.Count > 0) caption += " " + t.PartsCaption(a.TaskAreas.Where(x => x.Result.RoomIndex == r.RoomIndex).Select(x => x.Area.Kind));
                     b.Add(new FigureBlock { Figure = f, Caption = caption, MaxHeightFraction = most });
                 }
                 if (Numbered(q))
@@ -617,10 +617,7 @@ namespace LightCalcs.Report
             if (a.IsExterior) AddOutdoorNotes(b, a, t);
             if (ra.Reason != RoomNotAssessedReason.None)
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = a.IsExterior ? t.OutdoorNotAssessedText(ra.Reason) : t.RoomNotAssessedText(ra.Reason) });
-            if (!a.HasTaskAreas(r)) return;
-            b.Heading(4, t.TaskAreasHeading, false);
-            b.Add(TaskAreaTable(a, a.TaskAreas.Where(x => x.Result.RoomIndex == r.RoomIndex), t, false));
-            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = a.IsExterior ? t.OutdoorTaskAreasNote : t.TaskAreasNote });
+            AddTaskAreas(b, a, a.TaskAreas.Where(x => x.Result.RoomIndex == r.RoomIndex).ToList(), t, false, 4);
         }
 
         // ------------------------------------------------------------------ layout plan

@@ -39,7 +39,8 @@ version 8 added `luminaireLinks` in `listRooms`, `listLuminaires`, `run` and `tr
 version 9 added the zone kind `HighRiskTaskArea` with `heightM` and `taskLx`;
 version 10 added the mode `Exterior` (outdoor lighting, EN 12464-2) for areas set up in the window: `run` with `area` calculates one again, and
 `getResults`, `draw` (quantity `OutdoorGlare`) and `report` take it;
-version 11 takes several light parts in `path` of `setLightFile`, and turns the light of a long luminaire along its family when `turnDeg` is missing.
+version 11 takes several light parts in `path` of `setLightFile`, and turns the light of a long luminaire along its family when `turnDeg` is missing;
+version 12 added calculation surfaces (`kind` `Surface` in `taskAreas`, `General` in `zones`) and the results of stairs, which are picked in the window.
 
 A type without a light file chosen in LightCalcs uses the one its shared parameters name in the model (`LightCalcs_Valgusfail`), when it is on this
 computer. `setLightFile` does not write these parameters; the window's *Save on types* does.
@@ -97,7 +98,7 @@ calculated by the window's code, and the area is saved, so the window shows it a
 | `requiredAverageLx`, `requiredUniformity`, `highestUgr`, `utilisationProfile` | Normal only. At least one value is required unless the area has one or `withoutVerdict` is set. |
 | `requiredCylindricalLx`, `requiredWallLx`, `requiredCeilingLx` | Normal only. Averages of the cylindrical illuminance at eye height, of all walls together and of the ceiling. |
 | `profile` | Normal only. A room type of `listProfiles`, such as `34.2`: its values are taken, and a value given beside it wins. The user chooses the room type; never pick it for them. |
-| `taskAreas` | Normal only. The area's task areas from now on, at most 200 of `{"name": "Desk 1", "points": [{"x": 1, "y": 2}, …], "heightM": 0.75, "requiredAverageLx": 500, "requiredUniformity": 0.6}`; `[]` takes them all away, missing keeps them. `points` go around it, in m, in the model's internal coordinates. What a task area does not say is as for the room. In a room with task areas the average and the uniformity are judged on them and the 0.5 m around them. |
+| `taskAreas` | Normal only. The area's task areas from now on, at most 200 of `{"name": "Desk 1", "points": [{"x": 1, "y": 2}, …], "heightM": 0.75, "requiredAverageLx": 500, "requiredUniformity": 0.6}`; `[]` takes them all away, missing keeps them. `points` go around it, in m, in the model's internal coordinates. What a task area does not say is as for the room. In a room with task areas the average and the uniformity are judged on them and the 0.5 m around them. With `"kind": "Surface"` it is a calculation surface instead: only the light on it, judged by nothing but the values given for it, and the room is judged as without it. Stairs picked in the window stay whatever is given. |
 | `luminaireLinks` | The linked models whose luminaires in the rooms take part from now on. Missing: an area keeps its choice, a new one takes the open model's only, and `notes` tells what the links hold. The user chooses: the same luminaire is often in both models and would light twice. Refused for an area drawn from lines. |
 | `leaveOutTypes` | Luminaire types that take no part. Missing: an area keeps its choice, a new one uses every type. An area calculated for its other lighting for the first time starts with the types the first one leaves out, when it leaves some out; `types` and `notes` tell. |
 | `withoutVerdict` | The user agreed to values without a pass or fail. |
@@ -127,11 +128,11 @@ them. A job of an earlier session is found by its files when it completed.
 - `rooms`: `room`, `key`, `areaM2`, `luminaires`, `points`, `averageLx`, `minimumLx`, `maximumLx`, `uniformity`; for normal
   lighting also `ugr` (tabular method, the judged one), `ugrAtPointsUpTo`, `verdict` (`Pass`, `Fail`, `NotAssessed`), `reason`
   and `checks` (`name`, `required`, `value`, `passed`), with the area's `required` values beside them. Also `cylindricalLx`, `wallLx`, `ceilingLx`
-  (averages; null in results of an older version) and, in a room that has some, `taskAreas` (`name`, `heightM`, `points`, `averageLx`, `uniformity`,
-  `surroundingAverageLx`, `surroundingUniformity`, what is required of them, `verdict`);
+  (averages; null in results of an older version) and, in a room that has some, `taskAreas` (`name`, `kind`: `Task`, `Surface` or `Stairs`, `heightM`: null for stairs, `points`, `averageLx`, `lowestLx`, `uniformity`,
+  `surroundingAverageLx`, `surroundingUniformity`, what is required of them, `pointsAboveTheCeiling` of a stair that were left out, `verdict`);
 - outdoor lighting (`Exterior`): the rooms have `rgUpTo` (glare rating, text), `verdict`, `reason`, `checks` and `taskAreas`; beside them stand `upwardSharePercent`,
   `required` (`averageLx`, `uniformity`, `highestRg`, `environmentalZone`) and `notChecked`, what LightCalcs does not judge. Tell the user that too.
-- `zones` (emergency lighting): `zone`, `kind`, `points`, the lx values, `verdict`, `reason` and `checks` with their `clause` of EN 1838.
+- `zones` (emergency lighting): `zone`, `kind`, `points`, the lx values, `verdict`, `reason` and `checks` with their `clause` of EN 1838. `General` is a calculation surface: values at its `heightM`, never a verdict. `Stairs` are judged as an escape route on their treads.
 
 Values are rounded as in the window and the report: a lowest value and a uniformity are cut off, so none reads as reaching a
 limit it misses. Outdated results are not judged. `Current` compares with the area's stored inputs, not with the model:
@@ -175,12 +176,12 @@ rooms with their zones in one step, give `zones` to `run`.
 | Zone field | |
 |---|---|
 | `name` | A zone of this name in the area is changed and keeps what is not given; another name adds a zone. Missing: the room's name, else "Escape route 1" and so on. |
-| `kind` | `EscapeRoute`, `OpenArea` or `HighRiskTaskArea`. Required for a new zone. Places and equipment are added in the window; they can be read and removed here. |
+| `kind` | `EscapeRoute`, `OpenArea`, `HighRiskTaskArea` or `General`, a calculation surface that only shows its light. Required for a new zone. Stairs, places and equipment are added in the window; they can be read and removed here. |
 | `room` | An open area that covers one of the area's rooms (key, number, "number name" or name) and follows it. A room is one open area: a second one under another name is refused. |
 | `points` | Instead: `[{"x": 1.5, "y": 2}]`, along the middle of a route (2 or more) or around an open or high-risk area (3 or more). In m, in the model's internal coordinates, as `rooms` gives the outlines. |
 | `lineIds` | Instead: element ids of detail or model lines along the middle of a route, joined end to end, or closed around an open or high-risk area. The shape is copied, so the lines can go afterwards. |
 | `widthM` | The route's width, 0.1-100. Required for a route, never assumed: how much of it is judged depends on it. |
-| `heightM` | Height of a high-risk task area's working surface above the floor, 0-10. Required for one, never assumed. |
+| `heightM` | Height of a high-risk task area's working surface above the floor, 0-10. Required for one, never assumed. Also the height of a calculation surface (`General`), where missing means the floor. |
 | `taskLx` | The average illuminance the task of a high-risk area needs in normal lighting (EN 12464-1), 1-100000. Required for one, never assumed: the limit of EN 1838 is 10 % of it, at least 15 lx. |
 
 Refused, with nothing saved: an open window or a running job, a shape that is wholly outside the area's rooms or too small for a calculation

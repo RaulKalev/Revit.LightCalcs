@@ -123,6 +123,7 @@ namespace LightCalcs.UI.ViewModels
                 bool same = a != null && current && !_errors.ContainsKey(nameof(MaintenanceFactorText)) && _lastOutput.MaintenanceFactor == _maintenanceFactor && a.Zone.Kind == zone.Kind &&
                             (zone.Kind != ZoneKind.EscapeRoute || a.Zone.WidthM == zone.WidthM) &&
                             (zone.Kind != ZoneKind.Equipment || a.Zone.HeightM == zone.HeightM) &&
+                            (zone.Kind != ZoneKind.General || a.Zone.HeightM == (zone.TaskHeightM ?? 0)) &&
                             (zone.Kind != ZoneKind.HighRiskTaskArea || a.Zone.HeightM == zone.TaskHeightM && a.Zone.TaskLx == zone.TaskLx);
                 z.Assessment = same ? a : null;
             }

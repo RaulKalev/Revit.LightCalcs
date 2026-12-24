@@ -21,7 +21,7 @@ namespace LightCalcs.Compute
     /// <item><description>
     /// <b>Per room</b> (<see cref="RoomLight"/>): cylindrical illuminance at the same places and height as UGR, and the average
     /// and lowest illuminance of the patches of the walls and the ceiling. <b>Task areas</b> (<see cref="TaskArea"/>) and the 0.5 m around them
-    /// get points of their own.
+    /// get points of their own; a stair among them is calculated on its treads, with its own shade on the direct light but not on the reflected.
     /// </description></item>
     /// <item><description>
     /// <b>Not modelled:</b> furniture, daylight, glossy surfaces, light through glazing and doors, and the shadow and
@@ -120,7 +120,9 @@ namespace LightCalcs.Compute
                 if (n % step == 0) progress?.Report(0.7 + 0.25 * n / input.Receivers.Count);
             });
             output.RoomLights = RoomLights(input, surfaces, emitters, walls, normal, factor, token);
-            output.TaskAreas = TaskAreas(input, surfaces, emitters, walls, normal, factor, token, groups, groupOf);
+            output.TaskAreas = TaskAreas(input, surfaces, emitters, walls, normal, heights, factor, token, groups, groupOf);
+            foreach (TaskAreaResult stairs in output.TaskAreas.Where(t => t.LeftOutCount > 0))
+                output.Warnings.Add($"part of {normal.TaskAreas.First(a => a.Id == stairs.TaskAreaId).Name} is above the room's ceiling and was not calculated; enter the ceiling height of the stairwell");
             output.GroupLights = groups;
             output.Quantities = glare ? new List<ResultQuantity> { ResultQuantity.Illuminance, ResultQuantity.Ugr } : new List<ResultQuantity> { ResultQuantity.Illuminance };
             progress?.Report(1);
@@ -206,28 +208,33 @@ namespace LightCalcs.Compute
         }
 
         static List<TaskAreaResult> TaskAreas(CalculationJobInput input, RoomRadiosity surfaces, List<DirectIlluminanceEngine.Emitter> emitters, List<ComputeWall> walls,
-            NormalLighting normal, double factor, CancellationToken token, List<GroupLight> groups, int[] groupOf)
+            NormalLighting normal, double[] ceilings, double factor, CancellationToken token, List<GroupLight> groups, int[] groupOf)
         {
             var list = new List<TaskAreaResult>();
+            List<StairShade> shades = Shades(normal.TaskAreas);
             foreach (TaskArea area in normal.TaskAreas ?? new List<TaskArea>())
             {
                 TaskAreaPoints points = TaskAreaGeometry.Points(area, normal.TaskAreas, input.Rooms);
                 if (points.Task.Count == 0) continue;
                 RoomPolygon room = input.Rooms[points.RoomIndex];
-                double height = area.HeightM ?? input.Settings?.ReceiverHeightM ?? 0;
+                int leftOut = points.KeepBelow(room.FloorElevationM + ceilings[points.RoomIndex]);
+                if (points.Task.Count == 0) continue;
+                bool stairs = area.Kind == TaskAreaKind.Stairs;
+                double height = stairs ? 0 : area.HeightM ?? input.Settings?.ReceiverHeightM ?? 0;
+                bool[] over = emitters.Select(m => stairs && m.LightsStairs(area.Treads)).ToArray();
                 Vec2[] plan = points.Task.Concat(points.Surrounding).ToArray();
                 var lux = new double[plan.Length];
                 foreach (GroupLight g in groups) g.TaskAreas.Add(new GroupTaskLight { Lux = new float[plan.Length] });
                 int index = list.Count;
                 Parallel.For(0, plan.Length, new ParallelOptions { CancellationToken = token }, i =>
                 {
-                    var at = new Vec3(plan[i].X, plan[i].Y, room.FloorElevationM + height);
+                    var at = new Vec3(plan[i].X, plan[i].Y, points.Elevations?[i] ?? room.FloorElevationM + height);
                     double[][] of = Numbers(groups.Count, 1);
                     double e = surfaces.GatherOf(points.RoomIndex, at, of, new[] { Vec3.UnitZ })[0];
                     for (int m = 0; m < emitters.Count; m++)
                     {
-                        if (emitters[m].IsOnOtherLevel(room)) continue;
-                        double one = DirectIlluminanceEngine.Illuminance(emitters[m], at, Vec3.UnitZ, walls);
+                        if (emitters[m].IsOnOtherLevel(room) && !over[m]) continue;
+                        double one = stairs ? DirectIlluminanceEngine.Illuminance(emitters[m], at, Vec3.UnitZ, walls, stairs: shades) : DirectIlluminanceEngine.Illuminance(emitters[m], at, Vec3.UnitZ, walls);
                         e += one;
                         if (of != null) of[groupOf[m]][0] += one;
                     }
@@ -237,12 +244,19 @@ namespace LightCalcs.Compute
                 double[] task = lux.Take(points.Task.Count).ToArray();
                 list.Add(new TaskAreaResult
                 {
-                    TaskAreaId = area.Id, RoomIndex = points.RoomIndex, HeightM = height, PointCount = task.Length, SurroundingPointCount = points.Surrounding.Count,
+                    TaskAreaId = area.Id, RoomIndex = points.RoomIndex, HeightM = height, PointCount = task.Length, SurroundingPointCount = points.Surrounding.Count, LeftOutCount = leftOut,
                     Task = LightLevel.Of(task), Surrounding = LightLevel.Of(lux.Skip(task.Length).ToArray()), LowestAt = plan[Array.IndexOf(task, task.Min())],
                     Points = groups.Count > 0 ? plan.ToList() : null
                 });
             }
             return list;
+        }
+
+        /// <summary>What the stairs among the task areas keep in the shade; null without stairs. It counts on the stairs themselves only, not on the floor under them.</summary>
+        internal static List<StairShade> Shades(List<TaskArea> areas)
+        {
+            List<StairTread> treads = (areas ?? new List<TaskArea>()).Where(a => a.Kind == TaskAreaKind.Stairs && a.Treads != null).SelectMany(a => a.Treads).ToList();
+            return treads.Count == 0 ? null : StairShade.Of(treads);
         }
 
         /// <summary>The light on every patch: direct, and with <paramref name="reflected"/> all that the surfaces reflect.</summary>

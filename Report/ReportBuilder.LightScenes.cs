@@ -67,8 +67,8 @@ namespace LightCalcs.Report
                 if (only == null) table.Rows.Add(new TableRow(s.Scene.Name) { IsGroup = true });
                 foreach (SceneRoom r in s.Rooms.Where(r => only == null || r.RoomIndex == only.RoomIndex))
                 {
-                    Row(s, only == null ? PlanFigureBuilder.RoomDisplayName(r.Name) : s.Scene.Name, r.Room, r.HighestUgr is double u ? En12464.Glare(u) : "–", r.TaskAreas.Count == 0);
-                    foreach (var task in r.TaskAreas) Row(s, "    " + task.Area.Name, task.Result.Task, "", true);
+                    Row(s, only == null ? PlanFigureBuilder.RoomDisplayName(r.Name) : s.Scene.Name, r.Room, r.HighestUgr is double u ? En12464.Glare(u) : "–", !r.HasTask);
+                    foreach (var task in r.TaskAreas) Row(s, "    " + task.Area.Name, task.Result.Task, "", task.Area.IsTask);
                 }
             }
             b.Add(table);

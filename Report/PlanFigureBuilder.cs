@@ -102,10 +102,11 @@ namespace LightCalcs.Report
                 byId.TryGetValue(z.Id, out ZoneAssessment a);
                 var f = new FigureZone { Name = z.Name, Outcome = a?.Outcome ?? RoomOutcome.NotAssessed };
                 bool point = ZoneResult.IsPoint(z.Kind);
-                List<Vec2> part = point ? new List<Vec2>() : z.Kind == ZoneKind.EscapeRoute
+                List<Vec2> part = point || z.Kind == ZoneKind.Stairs ? new List<Vec2>() : z.Kind == ZoneKind.EscapeRoute
                     ? ZoneGeometry.Strip(z.CentreLine, ZoneGeometry.EvaluatedHalfWidth(z.WidthM))
-                    : z.Kind == ZoneKind.HighRiskTaskArea ? new List<Vec2>(z.Outline) : ZoneGeometry.CoreOutline(z.Outline);
-                if (part.Count >= 3) f.Evaluated.Add(part);
+                    : z.Kind == ZoneKind.HighRiskTaskArea || z.Kind == ZoneKind.General ? new List<Vec2>(z.Outline) : ZoneGeometry.CoreOutline(z.Outline);
+                if (z.Kind == ZoneKind.Stairs) f.Evaluated.AddRange(z.Treads.Select(t => new List<Vec2>(t.Outline)));
+                else if (part.Count >= 3) f.Evaluated.Add(part);
                 if (z.Kind == ZoneKind.EscapeRoute) f.CentreLine = new List<Vec2>(z.CentreLine);
                 // Equipment gets a short line towards where it faces
                 if (point && z.CentreLine.Count > 0) f.CentreLine.Add(z.CentreLine[0]);
@@ -115,7 +116,7 @@ namespace LightCalcs.Report
                 if (a?.Zone.Summary?.Count > 0)
                 {
                     f.MinAt = new Vec2(a.Zone.MinAt.X, a.Zone.MinAt.Y);
-                    f.MinText = En1838.Lux(a.Zone.Summary.Min) + " lx";
+                    f.MinText = z.Kind == ZoneKind.General ? "Ē " + En1838.Lux(a.Zone.Summary.Avg) + " lx" : En1838.Lux(a.Zone.Summary.Min) + " lx";
                 }
                 if (a?.SecondLuminaire?.Passed == false) f.Dark = a.Zone.DarkWithoutStrongest;
                 if (a != null) f.Glaring = a.Glaring.Select(l => new Vec2(l.Position.X, l.Position.Y)).ToList();
@@ -131,13 +132,16 @@ namespace LightCalcs.Report
             return (areas ?? new List<TaskArea>()).Where(x => x.Outline.Count >= 3).Select(x =>
             {
                 TaskAreaAssessment a = known.FirstOrDefault(k => k.Area.Id == x.Id);
-                var f = new FigureZone { Name = x.Name, Outcome = a?.Outcome ?? RoomOutcome.NotAssessed, Evaluated = { new List<Vec2>(x.Outline) } };
+                var f = new FigureZone { Name = x.Name, Outcome = a?.Outcome ?? RoomOutcome.NotAssessed, Evaluated = Rings(x) };
                 if (a == null) return f;
                 f.MinAt = a.Result.LowestAt;
                 f.MinText = "Ē " + En12464.Lux(a.Result.Task.AverageLx, a.RequiredLx) + " lx";
                 return f;
             }).ToList();
         }
+
+        static List<List<Vec2>> Rings(TaskArea area) => area.Kind == TaskAreaKind.Stairs && area.Treads != null
+            ? area.Treads.Select(t => new List<Vec2>(t.Outline)).ToList() : new List<List<Vec2>> { new List<Vec2>(area.Outline) };
 
         /// <summary>Adds the job's zones to an area figure.</summary>
         public static void AddZones(PlanFigure f, CalculationJobInput input, List<ZoneAssessment> assessed) =>

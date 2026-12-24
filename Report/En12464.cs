@@ -51,7 +51,8 @@ namespace LightCalcs.Report
     /// a row of <see cref="RoomProfiles"/>.
     /// <para>
     /// In a room with task areas Em and U0 are judged there, as the standard means them, and not over the whole room. The 0.5 m around a task
-    /// area may have less light, by the standard's steps. The background area farther out is not judged.
+    /// area may have less light, by the standard's steps. The background area farther out is not judged. A stair is judged on its treads besides the
+    /// room's floor, by the same values; a calculation surface only by values of its own.
     /// </para>
     /// <para>
     /// Em is a maintained value, so it is not judged without a maintenance factor. UGR is judged by the tabular method, which the
@@ -84,13 +85,15 @@ namespace LightCalcs.Report
                 if (r?.Task == null || (room != null && r.RoomIndex != room)) continue;
                 var a = new TaskAreaAssessment
                 {
-                    Area = area, Result = r, RequiredLx = area.RequiredAverageLx ?? averageLx, RequiredUniformity = area.RequiredUniformity ?? uniformity
+                    Area = area, Result = r, RequiredLx = area.RequiredAverageLx ?? (area.Kind == TaskAreaKind.Surface ? null : averageLx),
+                    RequiredUniformity = area.RequiredUniformity ?? (area.Kind == TaskAreaKind.Surface ? null : uniformity)
                 };
-                if (a.RequiredLx is double lx) a.SurroundingLx = surroundingLx(lx);
-                if (a.RequiredUniformity != null) a.SurroundingUniformity = surroundingUniformity;
+                if (area.IsTask && a.RequiredLx is double lx) a.SurroundingLx = surroundingLx(lx);
+                if (area.IsTask && a.RequiredUniformity != null) a.SurroundingUniformity = surroundingUniformity;
                 list.Add(a);
-                if (!canJudge || (a.RequiredLx != null && output.MaintenanceFactor == null)) continue;
-                Judge(a.Results, string.Format(Inv, t.TaskAreaNamed, area.Name), r.Task, a.RequiredLx, a.RequiredUniformity);
+                // A stair with steps that were not calculated could be darker than it looks
+                if (!canJudge || r.LeftOutCount > 0 || (a.RequiredLx != null && output.MaintenanceFactor == null)) continue;
+                Judge(a.Results, string.Format(Inv, t.PartNamed(area.Kind), area.Name), r.Task, a.RequiredLx, a.RequiredUniformity);
                 Judge(a.Results, string.Format(Inv, surroundingName, area.Name), r.Surrounding, a.SurroundingLx, a.SurroundingUniformity);
             }
             return list;
@@ -125,9 +128,10 @@ namespace LightCalcs.Report
             if (required.NeedsFactor && output.MaintenanceFactor == null) return Not(RoomNotAssessedReason.NoMaintenanceFactor);
 
             List<TaskAreaAssessment> tasks = TaskAreas(output, required, room.RoomIndex, true, t);
-            if (tasks.Count == 0 && required.RequiredAverageLx is double lx)
+            bool byTask = tasks.Any(x => x.Area.IsTask);
+            if (!byTask && required.RequiredAverageLx is double lx)
                 a.Results.Add(new CriterionResult { Name = t.CritEm, Target = "≥ " + Number(lx) + " lx", Value = Lux(e.Mean, lx) + " lx", Passed = e.Mean >= lx - 1e-9 });
-            if (tasks.Count == 0 && required.RequiredUniformity is double u)
+            if (!byTask && required.RequiredUniformity is double u)
                 a.Results.Add(new CriterionResult { Name = t.CritU0, Target = "≥ " + Number(u), Value = Uniformity(e.UniformityMinToMean()), Passed = e.UniformityMinToMean() >= u - 1e-9 });
             bool noGlare = required.HighestUgr != null && room.TabularUgr == null;
             if (required.HighestUgr is double limit && room.TabularUgr is double ugr)
@@ -137,9 +141,11 @@ namespace LightCalcs.Report
             if (required.RequiredCeilingLx != null) Judge(a.Results, t.CritCeiling, room.Light?.Ceiling, required.RequiredCeilingLx, SurfaceUniformity);
             foreach (TaskAreaAssessment task in tasks) a.Results.AddRange(task.Results);
             bool older = required.HasSurfaceRequirements && room.Light == null;
-            a.Outcome = a.Results.Any(r => !r.Passed) ? RoomOutcome.Fail : noGlare || older || a.Results.Count == 0 ? RoomOutcome.NotAssessed : RoomOutcome.Pass;
+            bool part = tasks.Any(x => x.Result.LeftOutCount > 0 && (x.RequiredLx != null || x.RequiredUniformity != null));
+            a.Outcome = a.Results.Any(r => !r.Passed) ? RoomOutcome.Fail : noGlare || older || part || a.Results.Count == 0 ? RoomOutcome.NotAssessed : RoomOutcome.Pass;
             if (older) a.Reason = RoomNotAssessedReason.OlderResult;
             else if (noGlare) a.Reason = RoomNotAssessedReason.NoGlare;
+            else if (part) a.Reason = RoomNotAssessedReason.NoValues;
             else if (a.Results.Count == 0) a.Reason = RoomNotAssessedReason.NoRequirements;       // only a desk in another room asks for something
             return a;
         }
@@ -179,6 +185,8 @@ namespace LightCalcs.Report
             string Limit(double? v) => v is double x ? $" (≥ {Number(x)})" : "";
             string Of(LightLevel l, double? lx, double? u) => $"{Lux(l.AverageLx, lx)} lx{Limit(lx)}, uniformity {Uniformity(l.Uniformity)}{Limit(u)}";
             return Of(a.Result.Task, a.RequiredLx, a.RequiredUniformity) +
+                   (a.Area.IsTask ? "" : $", lowest {Lux(a.Result.Task.LowestLx)} lx") +
+                   (a.Result.LeftOutCount == 0 ? "" : ". Part of the stair is above the room's ceiling: enter the ceiling height of the stairwell") +
                    (a.Result.Surrounding == null ? "" : "; around it " + Of(a.Result.Surrounding, a.SurroundingLx, a.SurroundingUniformity));
         }
 

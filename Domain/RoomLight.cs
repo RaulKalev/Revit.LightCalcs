@@ -44,7 +44,10 @@ namespace LightCalcs.Domain
         public int SurroundingPointCount { get; set; }
         public LightLevel Task { get; set; }
 
-        /// <summary>Null when nothing of the room is left around it.</summary>
+        /// <summary>Points of a stair that were not calculated, because they are above the room's ceiling.</summary>
+        public int LeftOutCount { get; set; }
+
+        /// <summary>Null when nothing of the room is left around it, and for calculation surfaces and stairs.</summary>
         public LightLevel Surrounding { get; set; }
 
         /// <summary>The places of the points of the task area, then of those around it; only in a job with luminaire groups.</summary>

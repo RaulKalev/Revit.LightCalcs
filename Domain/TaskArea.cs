@@ -4,6 +4,17 @@ using System.Linq;
 
 namespace LightCalcs.Domain
 {
+    /// <summary>What a <see cref="TaskArea"/> is. Persisted as an integer: append-only, never reorder.</summary>
+    public enum TaskAreaKind
+    {
+        /// <summary>Where the work is done: the room is judged here, and on the strip around it.</summary>
+        Task = 0,
+        /// <summary>A calculation surface, only to know the light on it: judged when it has required values of its own, and the room is judged as without it.</summary>
+        Surface = 1,
+        /// <summary>A stair (<see cref="TaskArea.Treads"/>), calculated on its treads and landings and judged beside the room's floor.</summary>
+        Stairs = 2
+    }
+
     /// <summary>
     /// A part of a room where the work is done, such as a desk (EN 12464-1): the average and the uniformity are judged there and
     /// on the strip around it instead of over the whole room. Belongs to normal lighting (<see cref="NormalLighting.TaskAreas"/>) or
@@ -14,14 +25,23 @@ namespace LightCalcs.Domain
     {
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string Name { get; set; } = "";
+        public TaskAreaKind Kind { get; set; }
+
+        /// <summary>Whether the room's average and uniformity are judged here instead of over the whole room.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public bool IsTask => Kind == TaskAreaKind.Task;
+
+        /// <summary>The treads and landings of a stair; null for the others.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public List<StairTread> Treads { get; set; }
 
         /// <summary>Closed outline (the last vertex joins the first), metres in project coordinates.</summary>
         public List<Vec2> Outline { get; set; } = new List<Vec2>();
 
-        /// <summary>Height above the floor, metres; null = the height of the area's calculation grid.</summary>
+        /// <summary>Height above the floor, metres; null = the height of the area's calculation grid. A stair has none.</summary>
         public double? HeightM { get; set; }
 
-        /// <summary>What this task needs; null = what is required of the area. They do not change the calculation.</summary>
+        /// <summary>What this task needs; null = what is required of the area, and for a surface nothing. They do not change the calculation.</summary>
         public double? RequiredAverageLx { get; set; }
         public double? RequiredUniformity { get; set; }
 
@@ -29,6 +49,7 @@ namespace LightCalcs.Domain
         {
             var c = (TaskArea)MemberwiseClone();
             c.Outline = new List<Vec2>(Outline ?? new List<Vec2>());
+            c.Treads = Treads?.Select(t => t.Clone()).ToList();
             return c;
         }
 
@@ -37,6 +58,8 @@ namespace LightCalcs.Domain
             if (string.IsNullOrEmpty(Id)) Id = Guid.NewGuid().ToString("N");
             Name = Name ?? "";
             Outline = Outline ?? new List<Vec2>();
+            if (Kind == TaskAreaKind.Stairs) { Treads = StairTread.Usable(Treads); HeightM = null; }
+            else Treads = null;
             if (!(HeightM >= 0 && HeightM <= 10)) HeightM = null;
             if (!(RequiredAverageLx > 0)) RequiredAverageLx = null;
             if (!(RequiredUniformity > 0 && RequiredUniformity <= 1)) RequiredUniformity = null;
@@ -53,6 +76,18 @@ namespace LightCalcs.Domain
 
         /// <summary>Points of the task area itself that are in no room, or in another one; they are not calculated.</summary>
         public int OutsideCount { get; set; }
+
+        /// <summary>The height in the model of each point of <see cref="Task"/> of a stair, metres; null for the others, whose points are at one height.</summary>
+        public List<double> Elevations { get; set; }
+
+        /// <summary>Takes away the points of a stair that are not under a ceiling at <paramref name="ceilingM"/>, and gives their number.</summary>
+        public int KeepBelow(double ceilingM)
+        {
+            int before = Task.Count;
+            for (int i = before - 1; Elevations != null && i >= 0; i--)
+                if (Elevations[i] > ceilingM - 0.05) { Task.RemoveAt(i); Elevations.RemoveAt(i); }
+            return before - Task.Count;
+        }
     }
 
     public static class TaskAreaGeometry
@@ -75,9 +110,11 @@ namespace LightCalcs.Domain
         public static TaskAreaPoints Points(TaskArea area, IEnumerable<TaskArea> all, IList<RoomPolygon> rooms, double stripM, double spacingM)
         {
             var set = new TaskAreaPoints();
+            if (area?.Kind == TaskAreaKind.Stairs) return StairPoints(area, rooms);
             if (!(AreaM2(area) > 1e-4)) return set;
+            if (!area.IsTask) stripM = 0;
             var self = new RoomPolygon { Vertices = area.Outline };
-            List<RoomPolygon> others = (all ?? new List<TaskArea>()).Where(o => o != null && o.Id != area.Id && AreaM2(o) > 1e-4)
+            List<RoomPolygon> others = (all ?? new List<TaskArea>()).Where(o => o != null && o.IsTask && o.Id != area.Id && AreaM2(o) > 1e-4)
                 .Select(o => new RoomPolygon { Vertices = o.Outline }).ToList();
             var inRoom = new List<(Vec2 At, int Room, bool Task)>();
             foreach (Vec2 p in Grid(area.Outline, stripM, spacingM))
@@ -93,6 +130,25 @@ namespace LightCalcs.Domain
             {
                 if (p.Room >= 0 && p.Room == set.RoomIndex) (p.Task ? set.Task : set.Surrounding).Add(p.At);
                 else if (p.Task) set.OutsideCount++;
+            }
+            return set;
+        }
+
+        static TaskAreaPoints StairPoints(TaskArea stairs, IList<RoomPolygon> rooms)
+        {
+            var set = new TaskAreaPoints { Elevations = new List<double>() };
+            int RoomOf(Vec3 p)
+            {
+                for (int r = 0; rooms != null && r < rooms.Count; r++) if (rooms[r].ContainsPoint(new Vec2(p.X, p.Y))) return r;
+                return -1;
+            }
+            var all = StairGeometry.AveragePoints(stairs.Treads ?? new List<StairTread>()).Select(p => (At: p, Room: RoomOf(p))).ToList();
+            set.RoomIndex = all.Where(p => p.Room >= 0).GroupBy(p => p.Room).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).DefaultIfEmpty(-1).First();
+            foreach (var p in all)
+            {
+                if (p.Room < 0 || p.Room != set.RoomIndex) { set.OutsideCount++; continue; }
+                set.Task.Add(new Vec2(p.At.X, p.At.Y));
+                set.Elevations.Add(p.At.Z);
             }
             return set;
         }
@@ -178,7 +234,7 @@ namespace LightCalcs.Domain
             return best;
         }
 
-        static double Distance(List<Vec2> ring, Vec2 p)
+        internal static double Distance(List<Vec2> ring, Vec2 p)
         {
             double best = double.MaxValue;
             for (int i = 0; i < ring.Count; i++)

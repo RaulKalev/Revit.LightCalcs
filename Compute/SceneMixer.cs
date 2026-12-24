@@ -86,7 +86,7 @@ namespace LightCalcs.Compute
                 double[] task = v.Take(t.PointCount).ToArray();
                 mixed.TaskAreas.Add(new TaskAreaResult
                 {
-                    TaskAreaId = t.TaskAreaId, RoomIndex = t.RoomIndex, HeightM = t.HeightM, PointCount = t.PointCount, SurroundingPointCount = t.SurroundingPointCount,
+                    TaskAreaId = t.TaskAreaId, RoomIndex = t.RoomIndex, HeightM = t.HeightM, PointCount = t.PointCount, SurroundingPointCount = t.SurroundingPointCount, LeftOutCount = t.LeftOutCount,
                     Task = LightLevel.Of(task), Surrounding = LightLevel.Of(v.Skip(t.PointCount).ToArray()), LowestAt = t.Points[Array.IndexOf(task, task.Min())]
                 });
             }

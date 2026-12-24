@@ -24,7 +24,10 @@ namespace LightCalcs.Report
         public List<(TaskArea Area, TaskAreaResult Result)> TaskAreas { get; } = new List<(TaskArea, TaskAreaResult)>();
 
         /// <summary>The average that counts for the scene's required value: the lowest of the task areas, else the room's.</summary>
-        public double JudgedLx => TaskAreas.Count > 0 ? TaskAreas.Min(t => t.Result.Task.AverageLx) : Room?.AverageLx ?? double.NaN;
+        public double JudgedLx => HasTask ? TaskAreas.Where(t => t.Area.IsTask).Min(t => t.Result.Task.AverageLx) : Room?.AverageLx ?? double.NaN;
+
+        /// <summary>Whether the room is judged on task areas; a calculation surface or a stair does not change where.</summary>
+        public bool HasTask => TaskAreas.Any(t => t.Area.IsTask);
 
         /// <summary>Whether <see cref="JudgedLx"/> reaches the scene's required value; null = not judged.</summary>
         public bool? Reached { get; set; }

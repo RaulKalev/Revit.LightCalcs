@@ -25,7 +25,7 @@ namespace LightCalcs.Domain
     /// evaluated without a quarter of its width along each side, a wider one without 0.5 m along each side; an open area
     /// without a 0.5 m border. The points reach the edges of the evaluated part, where the lowest values are. A high-risk task
     /// area is evaluated whole, at the height of the work, with points in the middle of equal cells as on the task areas of normal
-    /// lighting: a machine often stands against a wall, and a point on its edge would lie in the wall.
+    /// lighting, and so is a calculation surface: a machine often stands against a wall, and a point on its edge would lie in the wall.
     /// </summary>
     public static class ZoneGeometry
     {
@@ -52,6 +52,7 @@ namespace LightCalcs.Domain
             z != null && (z.Kind == ZoneKind.Place ? z.CentreLine?.Count > 0
                 : z.Kind == ZoneKind.Equipment ? z.HeightM > 0 && Clean(z.CentreLine, false).Count >= 2
                 : z.Kind == ZoneKind.EscapeRoute ? z.WidthM > 0 && Clean(z.CentreLine, false).Count >= 2
+                : z.Kind == ZoneKind.Stairs ? z.Treads?.Count > 0
                 : z.Kind == ZoneKind.HighRiskTaskArea && z.TaskHeightM == null ? false
                 : Clean(z.Outline, true).Count >= 3);
 
@@ -110,6 +111,17 @@ namespace LightCalcs.Domain
                 return set;
             }
 
+            if (zone.Kind == ZoneKind.Stairs)
+            {
+                foreach (Vec3 p in StairGeometry.RoutePoints(zone.Treads, set.CentreLine))
+                {
+                    int under = RoomAt(rooms, new Vec2(p.X, p.Y), out bool away);
+                    if (away) set.OutsideCount++;
+                    set.Points.Add(new ReceiverPoint(p, set.Points.Count) { RoomIndex = under });
+                }
+                return set;
+            }
+
             var plan = new List<Vec2>();
             var seen = new HashSet<(long, long)>();
             bool Add(Vec2 p)
@@ -132,7 +144,7 @@ namespace LightCalcs.Domain
                 double half = EvaluatedHalfWidth(zone.WidthM);
                 for (int i = 1; i < line.Count; i++) foreach (Vec2 p in Band(line, i, half)) Add(p);
             }
-            else if (zone.Kind == ZoneKind.HighRiskTaskArea)
+            else if (zone.Kind == ZoneKind.HighRiskTaskArea || zone.Kind == ZoneKind.General)
             {
                 foreach (Vec2 p in TaskAreaGeometry.Cells(Clean(zone.Outline, true))) Add(p);
             }
@@ -141,7 +153,7 @@ namespace LightCalcs.Domain
                 foreach (Vec2 p in Core(Clean(zone.Outline, true))) Add(p);
             }
 
-            double above = zone.Kind == ZoneKind.HighRiskTaskArea ? zone.TaskHeightM ?? 0 : 0;
+            double above = zone.Kind == ZoneKind.HighRiskTaskArea || zone.Kind == ZoneKind.General ? zone.TaskHeightM ?? 0 : 0;
             foreach (Vec2 p in plan)
             {
                 int room = RoomAt(rooms, p, out bool outside);

@@ -243,13 +243,13 @@ namespace LightCalcs.Report
                 "Evakuatsiooniteed hinnatakse kogu laiuses, välja arvatud ääred: kuni 2 m laiusel teel veerand laiusest kummalgi pool, laiemal 0,5 m kummalgi pool. Avatud alal jäetakse välja 0,5 m laiune äär. Postide alla jäävat põrandat ei arvestata.",
                 "Punktid on põrandal, kuni 0,25 m vahega, ka hinnatava osa servadel. Hinnatakse punktide väikseimat väärtust ning suurima ja väikseima suhet. Evakuatsiooniteel arvutatakse suhe mööda keskjoont, avatud alal kogu hinnatavas osas.",
                 "Kahe valgusti nõue (p 5.1.8): igas evakuatsioonitee punktis jäetakse välja valgusti, mis annab sinna kõige rohkem valgust. Punkt loetakse pimedaks, kui alles jääb alla 0,01 lx. Standard arvulist piiri ei anna, seetõttu on väikseim allesjääv väärtus tabelis eraldi näidatud.",
-                "Pimestusräigus (p 5.1.3 ja 5.2.3, tabel 3): iga valgusti kohta, mis tsooni valgustab, võrreldakse suurimat valgustugevust vertikaalist 60° kuni 90° nurga all kõigis suundades piiriga, mis sõltub valgusti kõrgusest põrandast. Hooldetegurit siin ei rakendata, sest uus valgusti pimestab kõige rohkem. Evakuatsioonitee loetakse horisontaalseks; treppidel kehtib piir kõigi nurkade kohta ja seda tuleb eraldi kontrollida."
+                "Pimestusräigus (p 5.1.3 ja 5.2.3, tabel 3): iga valgusti kohta, mis tsooni valgustab, võrreldakse suurimat valgustugevust vertikaalist 60° kuni 90° nurga all kõigis suundades piiriga, mis sõltub valgusti kõrgusest põrandast. Hooldetegurit siin ei rakendata, sest uus valgusti pimestab kõige rohkem. Joonistatud evakuatsioonitee loetakse horisontaalseks; mudelist valitud trepil kehtib piir kõigi nurkade kohta ja kõrgust arvestatakse astmest."
             } : new[]
             {
                 "Escape routes are evaluated over their width without the borders: a quarter of the width on each side of a route up to 2 m wide, 0.5 m on each side of a wider one. Open areas are evaluated without a 0.5 m border. Floor under columns is left out.",
                 "The points are on the floor, at most 0.25 m apart, and include the edges of the evaluated part. The lowest value and the ratio of the highest to the lowest are judged. The ratio is taken along the centre line of an escape route and over the whole evaluated part of an open area.",
                 "Two luminaires (clause 5.1.8): at every point of an escape route the luminaire that gives it the most light is left out. The point counts as dark when less than 0.01 lx is left. The standard gives no number for this, so the table shows the lowest value left.",
-                "Disability glare (clauses 5.1.3 and 5.2.3, table 3): for each luminaire that lights a zone, the highest intensity between 60° and 90° from the vertical in all directions is compared with the limit for its height above the floor. The maintenance factor is not applied here, because a new luminaire glares most. Escape routes are taken as level; on stairs the limit holds at every angle and has to be checked separately."
+                "Disability glare (clauses 5.1.3 and 5.2.3, table 3): for each luminaire that lights a zone, the highest intensity between 60° and 90° from the vertical in all directions is compared with the limit for its height above the floor. The maintenance factor is not applied here, because a new luminaire glares most. Drawn escape routes are taken as level; on stairs picked from the model the limit holds at every angle and the height is taken from the tread."
             };
 
             LightingMode = et ? "Arvutuse liik" : "Lighting";
@@ -339,6 +339,7 @@ namespace LightCalcs.Report
 
         public string ZoneKindName(ZoneKind kind) =>
             kind == ZoneKind.EscapeRoute ? EscapeRoute : kind == ZoneKind.OpenArea ? OpenArea : kind == ZoneKind.HighRiskTaskArea ? HighRiskArea
+            : kind == ZoneKind.Stairs ? Stairs : kind == ZoneKind.General ? Surface
             : kind == ZoneKind.Place ? PlaceKind : kind == ZoneKind.Equipment ? EquipmentKind : OtherZone;
 
         public string NotAssessedReason(ZoneNotAssessedReason reason) =>

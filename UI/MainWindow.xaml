@@ -1350,6 +1350,24 @@
                                 Content="{t:T 'Pick high-risk area'}" />
                             <Button
                                 Margin="0,0,8,4"
+                                Click="PickStairs_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Click the flights and landings of one stair, also in a linked model. It is calculated on its treads and judged as an escape route (EN 1838, 5.1)'}"
+                                Content="{t:T 'Pick stairs'}" />
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="DrawSurface_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Click the corners of a surface in a Revit floor plan: two for a rectangle, more for another shape, then Esc. Its light is shown at its own height, without judging the room by it'}"
+                                Content="{t:T 'Draw surface'}" />
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="PickTables_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Click a table or other furniture, also in a linked model. The surface comes at the height of its top'}"
+                                Content="{t:T 'Pick tables'}" />
+                            <Button
+                                Margin="0,0,8,4"
                                 Click="AddPlaces_Click"
                                 Style="{StaticResource Button.Secondary}"
                                 ToolTip="{t:T 'Click exits, stairs, turns and crossings in a Revit floor plan. Each needs a luminaire within 2 m and 1 lx on the floor (EN 1838, 4.2)'}"
@@ -1422,7 +1440,7 @@
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height above the floor in metres, of equipment or of the working surface of a high-risk area. The others have none.'}" />
+                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height above the floor in metres, of equipment, a calculation surface (empty = the floor) or the working surface of a high-risk area. The others have none.'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
@@ -1486,7 +1504,7 @@
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="{t:T 'Add what has to be judged by EN 1838. Draw a route’s centre line as detail lines in Revit first.'}"
+                                    Text="{t:T 'Add what has to be judged by EN 1838. Draw a route’s centre line as detail lines in Revit first. A calculation surface only shows the light on it.'}"
                                     TextAlignment="Center" />
                             </StackPanel>
                         </Grid>
@@ -1503,16 +1521,42 @@
                             Style="{StaticResource Button.Plain.Destructive}"
                             ToolTip="{t:T 'Remove the selected task area (you can undo this)'}"
                             Content="{t:T 'Remove'}" />
-                        <Button
-                            HorizontalAlignment="Left"
-                            Click="AddTaskAreas_Click"
-                            Style="{StaticResource Button.Primary}"
-                            ToolTip="{t:T 'Pick the detail lines around desks or other places of work in the Revit view, several at once if you like (this window hides while you pick)'}">
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource ButtonIconLabel}" />
-                                <TextBlock Text="{t:T 'Pick task areas'}" />
-                            </StackPanel>
-                        </Button>
+                        <WrapPanel>
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="AddTaskAreas_Click"
+                                Style="{StaticResource Button.Primary}"
+                                ToolTip="{t:T 'Pick the detail lines around desks or other places of work in the Revit view, several at once if you like (this window hides while you pick)'}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource ButtonIconLabel}" />
+                                    <TextBlock Text="{t:T 'Pick task areas'}" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="DrawTaskArea_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Click the corners of a task area in a Revit floor plan: two for a rectangle, more for another shape, then Esc'}"
+                                Content="{t:T 'Draw task area'}" />
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="DrawSurface_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Click the corners of a surface in a Revit floor plan: two for a rectangle, more for another shape, then Esc. Its light is shown at its own height, without judging the room by it'}"
+                                Content="{t:T 'Draw surface'}" />
+                            <Button
+                                Margin="0,0,8,4"
+                                Click="PickTables_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Click a table or other furniture, also in a linked model. The surface comes at the height of its top'}"
+                                Content="{t:T 'Pick tables'}" />
+                            <Button
+                                Margin="0,0,0,4"
+                                Click="PickStairs_Click"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="{t:T 'Click the flights and landings of one stair, also in a linked model. It is calculated on its treads and judged by the values on the Grid page, besides the floor'}"
+                                Content="{t:T 'Pick stairs'}" />
+                        </WrapPanel>
                     </DockPanel>
                     <Border
                         Grid.Row="1"
@@ -1561,7 +1605,7 @@
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height above the floor in metres. Empty = the height on the Grid page'}" />
+                                            <TextBlock Text="{t:T 'Height'}" ToolTip="{t:T 'Height above the floor in metres. Empty = the height on the Grid page. Stairs are calculated on each tread'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
@@ -1570,7 +1614,7 @@
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="{t:T 'Needs lx'}" ToolTip="{t:T 'Average illuminance it needs in lux. Empty = as required on the Grid page'}" />
+                                            <TextBlock Text="{t:T 'Needs lx'}" ToolTip="{t:T 'Average illuminance it needs in lux. Empty = as required on the Grid page; a calculation surface is then not judged'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn
@@ -1579,7 +1623,7 @@
                                         EditingElementStyle="{StaticResource Grid.EditBox.Number}"
                                         ElementStyle="{StaticResource Grid.EditableText}">
                                         <DataGridTextColumn.Header>
-                                            <TextBlock Text="{t:T 'Needs U0'}" ToolTip="{t:T 'Lowest value divided by the average it needs, 0 to 1. Empty = as required on the Grid page'}" />
+                                            <TextBlock Text="{t:T 'Needs U0'}" ToolTip="{t:T 'Lowest value divided by the average it needs, 0 to 1. Empty = as required on the Grid page; a calculation surface is then not judged'}" />
                                         </DataGridTextColumn.Header>
                                     </DataGridTextColumn>
                                     <DataGridTemplateColumn Width="100" Header="{t:T 'Result'}">
@@ -1608,6 +1652,12 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn
+                                        Width="80"
+                                        Binding="{Binding KindName, Mode=OneWay}"
+                                        ElementStyle="{StaticResource Grid.ReadOnlyText}"
+                                        Header="{t:T 'Type'}"
+                                        IsReadOnly="True" />
+                                    <DataGridTextColumn
                                         Width="76"
                                         Binding="{Binding SizeText, Mode=OneWay}"
                                         ElementStyle="{StaticResource Grid.ReadOnlyText}"
@@ -1628,7 +1678,7 @@
                                 <TextBlock
                                     Margin="0,4,0,0"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="{t:T 'Without them the whole room is judged. Draw detail lines around the desks in Revit, then pick them.'}"
+                                    Text="{t:T 'Without them the whole room is judged. Draw a task area, or pick detail lines around the desks. A calculation surface only shows the light on it.'}"
                                     TextAlignment="Center"
                                     TextWrapping="Wrap" />
                             </StackPanel>

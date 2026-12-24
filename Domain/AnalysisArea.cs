@@ -492,9 +492,15 @@ namespace LightCalcs.Domain
                 foreach (TaskArea t in areas ?? new List<TaskArea>())
                 {
                     sb.Append("T:"); S(t.Id);
+                    if (t.Kind != TaskAreaKind.Task) sb.Append(t.Kind.ToString());
                     if (t.HeightM is double at) { sb.Append('h'); N(at); }
+                    Steps(t.Treads);
                     foreach (Vec2 v in t.Outline) P(v);
                 }
+            }
+            void Steps(List<StairTread> treads)
+            {
+                foreach (StairTread t in treads ?? new List<StairTread>()) { sb.Append('s'); N(t.ElevationM); N(t.RiseM); P(t.Up); foreach (Vec2 v in t.Outline) P(v); }
             }
             if (a.MaintenanceFactor is double mf) { sb.Append("M:"); N(mf); }
             // Only emergency lighting calculates the zones
@@ -507,6 +513,7 @@ namespace LightCalcs.Domain
                 if (z.TaskLx is double lx) { sb.Append('l'); N(lx); }
                 sb.Append('o'); foreach (Vec2 v in z.Outline ?? new List<Vec2>()) P(v);
                 sb.Append('c'); foreach (Vec2 v in z.CentreLine ?? new List<Vec2>()) P(v);
+                Steps(z.Treads);
             }
 
             using (SHA256 sha = SHA256.Create())

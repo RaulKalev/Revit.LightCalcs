@@ -53,9 +53,10 @@ namespace LightCalcs.Report
             if (required.NeedsFactor && output.MaintenanceFactor == null) return Not(RoomNotAssessedReason.NoMaintenanceFactor);
 
             List<TaskAreaAssessment> tasks = TaskAreas(output, required, room.RoomIndex, true, t);
-            if (tasks.Count == 0 && required.RequiredAverageLx is double lx)
+            bool byTask = tasks.Any(x => x.Area.IsTask);
+            if (!byTask && required.RequiredAverageLx is double lx)
                 a.Results.Add(new CriterionResult { Name = t.CritEm, Target = "≥ " + En12464.Number(lx) + " lx", Value = En12464.Lux(e.Mean, lx) + " lx", Passed = e.Mean >= lx - 1e-9 });
-            if (tasks.Count == 0 && required.RequiredUniformity is double u)
+            if (!byTask && required.RequiredUniformity is double u)
                 a.Results.Add(new CriterionResult { Name = t.CritU0, Target = "≥ " + En12464.Number(u), Value = En12464.Uniformity(e.UniformityMinToMean()), Passed = e.UniformityMinToMean() >= u - 1e-9 });
             bool noGlare = required.HighestGlare != null && (g == null || g.Count < room.ReceiverCount);
             if (required.HighestGlare is double limit && !noGlare)

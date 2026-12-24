@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using LightCalcs.Domain;
 using LightCalcs.Report;
 using LightCalcs.UI.Language;
@@ -35,19 +36,23 @@ namespace LightCalcs.UI.ViewModels
 
         public bool IsHighRisk => _zone.Kind == ZoneKind.HighRiskTaskArea;
 
-        public string KindName => UiText.T(IsRoute ? "Route" : _zone.Kind == ZoneKind.OpenArea ? "Open area" : IsHighRisk ? "High risk"
+        /// <summary>A calculation surface: values only, no verdict.</summary>
+        public bool IsSurface => _zone.Kind == ZoneKind.General;
+        public bool IsStairs => _zone.Kind == ZoneKind.Stairs;
+
+        public string KindName => UiText.T(IsRoute ? "Route" : IsStairs ? "Stairs" : IsSurface ? "Surface" : _zone.Kind == ZoneKind.OpenArea ? "Open area" : IsHighRisk ? "High risk"
             : _zone.Kind == ZoneKind.Place ? "Place" : IsEquipment ? "Equipment" : "Other");
 
         /// <summary>
-        /// Height above the floor in metres of equipment or of a high-risk task area's working surface; null (an empty cell) for the
+        /// Height above the floor in metres of equipment, a calculation surface (empty = the floor) or a high-risk task area's working surface; null (an empty cell) for the
         /// others and until it is entered.
         /// </summary>
         public double? ZoneHeight
         {
-            get => IsHighRisk ? _zone.TaskHeightM : IsEquipment && _zone.HeightM > 0 ? _zone.HeightM : (double?)null;
+            get => IsHighRisk || IsSurface ? _zone.TaskHeightM : IsEquipment && _zone.HeightM > 0 ? _zone.HeightM : (double?)null;
             set
             {
-                if (IsHighRisk && value >= 0 && value <= 10) _zone.TaskHeightM = value;
+                if ((IsHighRisk || IsSurface) && value >= 0 && value <= 10 || IsSurface && value == null) _zone.TaskHeightM = value;
                 if (IsEquipment && value > 0 && value <= 10) _zone.HeightM = value.Value;
                 Changed(nameof(ZoneHeight));
             }
@@ -75,8 +80,15 @@ namespace LightCalcs.UI.ViewModels
             }
         }
 
+        /// <summary>"16 treads", or the landings of a stair without treads.</summary>
+        internal static string StepsText(List<StairTread> treads)
+        {
+            int steps = treads?.Count(t => !t.IsLanding) ?? 0;
+            return UiText.T(steps > 0 ? "{0} treads" : "{0} landings", steps > 0 ? steps : treads?.Count ?? 0);
+        }
+
         /// <summary>Length of a route, floor area of the areas.</summary>
-        public string SizeText => ZoneResult.IsPoint(_zone.Kind) ? "–" : IsRoute
+        public string SizeText => ZoneResult.IsPoint(_zone.Kind) ? "–" : IsStairs ? StepsText(_zone.Treads) : IsRoute
             ? ZoneGeometry.Length(_zone.CentreLine).ToString("0.0", CultureInfo.InvariantCulture) + " m"
             : new RoomPolygon { Vertices = _zone.Outline }.Area.ToString("0.0", CultureInfo.InvariantCulture) + " m²";
 
@@ -107,7 +119,10 @@ namespace LightCalcs.UI.ViewModels
 
         public bool IsPassed => _assessment?.Outcome == RoomOutcome.Pass;
         public bool IsFailed => _assessment?.Outcome == RoomOutcome.Fail;
-        public string Verdict => _assessment == null ? "No result" : IsPassed ? "Pass" : IsFailed ? "Fail" : "Not assessed";
+        public string Verdict => _assessment == null ? "No result" : HasValues ? "Ē " + En1838.Lux(_assessment.Zone.Summary.Avg) + " lx" : IsPassed ? "Pass" : IsFailed ? "Fail" : "Not assessed";
+
+        /// <summary>A calculation surface shows its average where the others show their verdict.</summary>
+        private bool HasValues => IsSurface && _assessment?.Zone.Summary?.Count > 0;
 
         /// <summary>The numbers behind the verdict with their limits and clauses, or why there is none.</summary>
         public string VerdictDetail
@@ -118,6 +133,8 @@ namespace LightCalcs.UI.ViewModels
                     return IsHighRisk && (_zone.TaskHeightM == null || _zone.TaskLx == null) ? "Enter the height of its working surface and what its task needs in lux, and run the calculation"
                         : IsEquipment && !(_zone.HeightM > 0) ? "Enter its height above the floor and run the calculation" : IsRoute && !(_zone.WidthM > 0) ? "Enter the route's width and run the calculation" : "Run the calculation to judge it";
                 FieldSummary s = _assessment.Zone.Summary;
+                if (HasValues)
+                    return $"Average {En1838.Lux(s.Avg)} lx, lowest {En1838.Lux(s.Min)} lx, highest {En1838.Lux(s.Max)} lx. EN 1838 has no requirement for a calculation surface";
                 bool point = ZoneResult.IsPoint(_zone.Kind);
                 string values = s == null || s.Count == 0 ? "" : point ? $"{En1838.Lux(s.Min)} lx {(IsEquipment ? "on its vertical surface" : "on the floor")}" : $"Lowest {En1838.Lux(s.Min)} lx, max : min {En1838.Ratio(_assessment.Zone.MaxToMinRatio())}";
                 switch (_assessment.Reason)
@@ -144,7 +161,8 @@ namespace LightCalcs.UI.ViewModels
                         : $"\nIf one luminaire fails, {dark} of {_assessment.Zone.Values.Length} points can go dark: two luminaires must light every part (cl. {two.Clause})";
                 }
                 if (_assessment.Glare is ZoneCheck g)
-                    glare = string.Format(CultureInfo.InvariantCulture, "\nHighest intensity 60-90° from the vertical {0} cd (at most {1:0} at {2:0.00} m, cl. {3})",
+                    glare = string.Format(CultureInfo.InvariantCulture, IsStairs ? "\nHighest intensity in any direction {0} cd (at most {1:0} at {2:0.00} m, cl. {3})"
+                            : "\nHighest intensity 60-90° from the vertical {0} cd (at most {1:0} at {2:0.00} m, cl. {3})",
                         En1838.Candela(g.Value), g.Limit, _assessment.GlareAt.HeightM, g.Clause)
                         + (_assessment.Glaring.Count > 0 ? $". Over the limit: {_assessment.Glaring.Count} luminaire{(_assessment.Glaring.Count == 1 ? "" : "s")}, ringed in the plan" : "");
                 return string.Format(CultureInfo.InvariantCulture,

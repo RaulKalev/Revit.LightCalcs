@@ -11,7 +11,7 @@ namespace LightCalcs.Automation
     public static class AutomationTaskAreas
     {
         public const int MaxAreas = 200, MaxPoints = 200;
-        private static readonly string[] Fields = { "name", "points", "heightM", "requiredAverageLx", "requiredUniformity" };
+        private static readonly string[] Fields = { "name", "kind", "points", "heightM", "requiredAverageLx", "requiredUniformity" };
 
         /// <summary>The areas asked for, in the ranges of the window; null when not given.</summary>
         public static List<TaskArea> ParseList(JToken json)
@@ -33,25 +33,38 @@ namespace LightCalcs.Automation
             const string each = "each point needs 'x' and 'y' in metres.";
             double Metres(JToken t) => t != null && (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) && Math.Abs(t.Value<double>()) < 1e6 ? t.Value<double>() : throw Wrong(each);
             if (!(o["points"] is JArray points) || points.Count < 3 || points.Count > MaxPoints) throw Wrong($"'points' must be a list of 3 to {MaxPoints} points around it.");
+            string kind = Text(o, "kind");
+            if (kind.Length > 0 && !string.Equals(kind, nameof(TaskAreaKind.Task), StringComparison.OrdinalIgnoreCase) && !string.Equals(kind, nameof(TaskAreaKind.Surface), StringComparison.OrdinalIgnoreCase))
+                throw Wrong($"unknown kind '{kind}'. Kinds: Task, Surface. Stairs are picked on the window's Zones page.");
             try
             {
                 var area = new TaskArea
                 {
-                    Name = Text(o, "name"), Outline = points.Select(p => p is JObject at ? new Vec2(Metres(at["x"]), Metres(at["y"])) : throw Wrong(each)).ToList(),
+                    Name = Text(o, "name"), Kind = string.Equals(kind, nameof(TaskAreaKind.Surface), StringComparison.OrdinalIgnoreCase) ? TaskAreaKind.Surface : TaskAreaKind.Task,
+                    Outline = points.Select(p => p is JObject at ? new Vec2(Metres(at["x"]), Metres(at["y"])) : throw Wrong(each)).ToList(),
                     HeightM = AutomationRunRequest.Number(o, "heightM", 0, 10),
                     RequiredAverageLx = AutomationRunRequest.Number(o, "requiredAverageLx", 1, 100000),
                     RequiredUniformity = AutomationRunRequest.Number(o, "requiredUniformity", 0.01, 1)
                 };
-                if (area.Name.Length == 0) area.Name = "Task area " + number;
+                if (area.Name.Length == 0) area.Name = (area.IsTask ? "Task area " : "Surface ") + number;
                 return TaskAreaGeometry.AreaM2(area) > 0.01 ? area : throw Wrong("its points enclose no area.");
             }
             catch (AutomationRefusedException ex) when (!ex.Message.StartsWith("Task area ", StringComparison.Ordinal)) { throw Wrong(ex.Message); }
         }
 
+        /// <summary>The areas of a request instead of the ones before. Stairs stay: they are picked in the window and a request cannot give them.</summary>
+        public static List<TaskArea> Replace(List<TaskArea> before, List<TaskArea> wanted)
+        {
+            var stairs = (before ?? new List<TaskArea>()).Where(t => t.Kind == TaskAreaKind.Stairs).ToList();
+            string twice = wanted.Select(t => t.Name).FirstOrDefault(n => stairs.Any(s => string.Equals(s.Name, n, StringComparison.OrdinalIgnoreCase)));
+            if (twice != null) throw new AutomationRefusedException($"'{twice}' is a stair of the area. Use another name.");
+            return wanted.Select(t => t.Clone()).Concat(stairs).ToList();
+        }
+
         /// <summary>The task areas under the names a request uses.</summary>
         public static JArray Rows(IEnumerable<TaskArea> areas) => new JArray(areas.Select(a => new JObject
         {
-            ["name"] = a.Name, ["points"] = new JArray(a.Outline.Select(p => new JObject { ["x"] = Round(p.X, 3), ["y"] = Round(p.Y, 3) })), ["areaM2"] = Round(TaskAreaGeometry.AreaM2(a), 2),
+            ["name"] = a.Name, ["kind"] = a.Kind.ToString(), ["treads"] = a.Treads?.Count(t => !t.IsLanding), ["landings"] = a.Treads?.Count(t => t.IsLanding), ["points"] = new JArray(a.Outline.Select(p => new JObject { ["x"] = Round(p.X, 3), ["y"] = Round(p.Y, 3) })), ["areaM2"] = Round(TaskAreaGeometry.AreaM2(a), 2),
             ["heightM"] = a.HeightM, ["requiredAverageLx"] = a.RequiredAverageLx, ["requiredUniformity"] = a.RequiredUniformity
         }));
 

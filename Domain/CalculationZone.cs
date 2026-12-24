@@ -8,7 +8,7 @@ namespace LightCalcs.Domain
     /// </summary>
     public enum ZoneKind
     {
-        /// <summary>A zone without a specific role.</summary>
+        /// <summary>A calculation surface the user drew (<see cref="CalculationZone.Outline"/>), at its own height: values only, no verdict.</summary>
         General = 0,
         /// <summary>An escape route: a centre line with a width (<see cref="CalculationZone.CentreLine"/>).</summary>
         EscapeRoute = 1,
@@ -19,7 +19,9 @@ namespace LightCalcs.Domain
         /// <summary>A place that has to be lit, such as an exit, stairs or a turn: one point on the floor.</summary>
         Place = 4,
         /// <summary>First-aid or fire-fighting equipment, a call point or the like: one point on a vertical surface.</summary>
-        Equipment = 5
+        Equipment = 5,
+        /// <summary>A stair on an escape route, on its treads and landings (<see cref="CalculationZone.Treads"/>).</summary>
+        Stairs = 6
     }
 
     /// <summary>
@@ -70,7 +72,10 @@ namespace LightCalcs.Domain
         /// <summary>Height of equipment above the floor, metres; 0 = not set.</summary>
         public double HeightM { get; set; }
 
-        /// <summary>Height of a high-risk task area's working surface above the floor, metres (0 = the floor); null = not entered.</summary>
+        /// <summary>
+        /// Height of a high-risk task area's working surface or of a calculation surface above the floor, metres (0 = the floor); null = not
+        /// entered, which is the floor for a calculation surface.
+        /// </summary>
         public double? TaskHeightM { get; set; }
 
         /// <summary>
@@ -78,6 +83,10 @@ namespace LightCalcs.Domain
         /// limit from it.
         /// </summary>
         public double? TaskLx { get; set; }
+
+        /// <summary>The treads and landings of a stair; null for the others.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public List<StairTread> Treads { get; set; }
 
         /// <summary>Where the geometry came from, for information only (e.g. "Traced", or a DWG link's name).</summary>
         public string Source { get; set; } = "";
@@ -93,6 +102,7 @@ namespace LightCalcs.Domain
             var c = (CalculationZone)MemberwiseClone();
             c.Outline = new List<Vec2>(Outline ?? new List<Vec2>());
             c.CentreLine = new List<Vec2>(CentreLine ?? new List<Vec2>());
+            c.Treads = Treads?.ConvertAll(t => t.Clone());
             return c;
         }
 
@@ -105,6 +115,7 @@ namespace LightCalcs.Domain
             if (RoomKey == null) RoomKey = "";
             if (Outline == null) Outline = new List<Vec2>();
             if (CentreLine == null) CentreLine = new List<Vec2>();
+            Treads = Kind == ZoneKind.Stairs ? StairTread.Usable(Treads) : null;
             if (double.IsNaN(WidthM) || double.IsInfinity(WidthM) || WidthM < 0) WidthM = 0;
             if (double.IsNaN(HeightM) || double.IsInfinity(HeightM) || HeightM < 0) HeightM = 0;
             if (!(TaskHeightM >= 0 && TaskHeightM <= 10)) TaskHeightM = null;

@@ -70,7 +70,9 @@ namespace LightCalcs.Report
 
         /// <summary>The verdicts on the task areas of normal lighting or of an outdoor area.</summary>
         public List<TaskAreaAssessment> TaskAreas { get; set; } = new List<TaskAreaAssessment>();
-        public bool HasTaskAreas(RoomStatistics r) => TaskAreas.Any(x => x.Result.RoomIndex == r.RoomIndex);
+
+        /// <summary>Whether the room's average and uniformity are judged on task areas; calculation surfaces and stairs leave them where they are.</summary>
+        public bool HasTaskAreas(RoomStatistics r) => TaskAreas.Any(x => x.Area.IsTask && x.Result.RoomIndex == r.RoomIndex);
 
         /// <summary>The yearly energy; null when the area has no energy settings (<see cref="NormalLighting.Energy"/>).</summary>
         public EnergyAssessment Energy { get; set; }
@@ -388,11 +390,12 @@ namespace LightCalcs.Report
                     : string.Format(Inv, t.PlanCaption, t.ModeName(mode), gridH);
                 if (fig.Isolines.Count > 0)
                     caption += string.Format(Inv, t.IsolinesCaption, string.Join(", ", fig.Isolines.Select(l => l.Label)));
-                if (fig.Zones.Count > 0) caption += " " + (fig.Zones.Any(z => z.Outcome != RoomOutcome.NotAssessed) ? t.ZonesCaption : t.ZonesCaptionPlain);
+                if (a.Zones.Any(z => z.Zone.Kind != ZoneKind.General) && fig.Zones.Count > 0) caption += " " + (fig.Zones.Any(z => z.Outcome != RoomOutcome.NotAssessed) ? t.ZonesCaption : t.ZonesCaptionPlain);
+                if (fig.Zones.Count > 0 && a.Zones.Any(z => z.Zone.Kind == ZoneKind.General)) caption += " " + t.PartsCaption(new[] { TaskAreaKind.Surface });
                 if (tasks)
                 {
                     fig.Zones.AddRange(PlanFigureBuilder.TaskAreas(a.TaskAreas.Select(x => x.Area), a.TaskAreas));
-                    caption += " " + t.TaskAreasCaption;
+                    caption += " " + t.PartsCaption(a.TaskAreas.Select(x => x.Area.Kind));
                 }
                 if (a.Zones.Any(z => ZoneResult.IsPoint(z.Zone.Kind))) caption += " " + t.PlacesCaption;
                 if (fig.Zones.Any(z => z.Dark.Count > 0)) caption += " " + t.ZonesCaptionDark;
@@ -473,10 +476,7 @@ namespace LightCalcs.Report
                 b.Add(new ParagraphBlock { Style = r == RoomNotAssessedReason.NoRequirements ? ParagraphStyle.Note : ParagraphStyle.Warning, Text = t.RoomNotAssessedText(r) });
             if (!string.IsNullOrWhiteSpace(n.UtilisationProfile)) b.Add(new ParagraphBlock { Style = ParagraphStyle.Note, Text = t.UtilisationProfile + ": " + RoomProfiles.Describe(n, t.Language == ReportLanguage.Estonian) });
             if (a.Rooms.Any(r => r.Light != null)) AddSurfaces(b, a, t);
-            if (a.TaskAreas.Count == 0) return;
-            b.Heading(2, t.TaskAreasHeading, false);
-            b.Add(TaskAreaTable(a, a.TaskAreas, t, a.Rooms.Count > 1));
-            b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = t.TaskAreasNote });
+            AddTaskAreas(b, a, a.TaskAreas, t, a.Rooms.Count > 1, 2);
         }
 
         /// <summary>Cylindrical illuminance and the averages of the walls and the ceiling of each room.</summary>
@@ -506,6 +506,59 @@ namespace LightCalcs.Report
             b.Heading(2, t.SurfacesHeading, false);
             b.Add(table);
             b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, t.SurfacesNote, a.Area.Input.Normal?.EyeHeightM ?? new NormalLighting().EyeHeightM) });
+        }
+
+        /// <summary>The task areas with what is around them, then the calculation surfaces and stairs, each under its heading when there are any.</summary>
+        static void AddTaskAreas(Blocks b, AreaAnalysis a, List<TaskAreaAssessment> areas, ReportText t, bool rooms, int level)
+        {
+            void Note(string text, ParagraphStyle style = ParagraphStyle.Caption) => b.Add(new ParagraphBlock { Style = style, Text = text });
+            if (areas.Any(x => x.Area.IsTask))
+            {
+                b.Heading(level, t.TaskAreasHeading, false);
+                b.Add(TaskAreaTable(a, areas.Where(x => x.Area.IsTask), t, rooms));
+                Note(a.IsExterior ? t.OutdoorTaskAreasNote : t.TaskAreasNote);
+            }
+            var parts = areas.Where(x => !x.Area.IsTask).ToList();
+            if (parts.Count == 0) return;
+            bool surfaces = parts.Any(x => x.Area.Kind == TaskAreaKind.Surface), stairs = parts.Any(x => x.Area.Kind == TaskAreaKind.Stairs);
+            b.Heading(level, t.PartsHeading(surfaces, stairs), false);
+            var table = new TableBlock
+            {
+                TextScale = 0.86f,
+                Columns =
+                {
+                    new TableColumn(!stairs ? t.Surface : !surfaces ? t.Stairs : t.Surface + " / " + t.Stairs.ToLowerInvariant(), 2.4f), new TableColumn(t.SurfaceHeight, 1.8f),
+                    new TableColumn("Em lx", 0.9f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn(t.LowestLx, 1f, CellAlign.Right),
+                    new TableColumn("U0", 0.7f, CellAlign.Right), new TableColumn(t.Target, 0.8f, CellAlign.Right), new TableColumn(t.Result, 1.1f)
+                }
+            };
+            string Limit(double? v) => v is double x ? "≥ " + En12464.Number(x) : "–";
+            foreach (TaskAreaAssessment x in parts)
+            {
+                LightLevel own = x.Result.Task;
+                string room = rooms ? PlanFigureBuilder.RoomDisplayName(a.Rooms.First(r => r.RoomIndex == x.Result.RoomIndex).Name) + ": " : "";
+                TableRow row = table.AddRow(room + x.Area.Name,
+                    x.Area.Kind == TaskAreaKind.Stairs ? StepsText(x.Area.Treads, t) : x.Result.HeightM.ToString("0.0#", Inv) + " m",
+                    En12464.Lux(own.AverageLx, x.RequiredLx), Limit(x.RequiredLx), En12464.Lux(own.LowestLx, null), En12464.Uniformity(own.Uniformity), Limit(x.RequiredUniformity),
+                    CriteriaEvaluator.OutcomeText(x.Outcome, t));
+                bool judged = x.Results.Count > 0;
+                CellStatus Low(double value, double? limit) => judged && value < limit - 1e-9 ? CellStatus.Fail : CellStatus.None;
+                row.Status = new[]
+                {
+                    CellStatus.None, CellStatus.None, Low(own.AverageLx, x.RequiredLx), CellStatus.None, CellStatus.None, Low(own.Uniformity, x.RequiredUniformity), CellStatus.None,
+                    CriteriaEvaluator.OutcomeStatus(x.Outcome)
+                };
+            }
+            b.Add(table);
+            if (surfaces) Note(t.SurfacesPartNote);
+            if (stairs) Note(a.IsExterior ? t.StairsPartNoteOutdoors : t.StairsPartNote);
+            foreach (TaskAreaAssessment x in parts.Where(x => x.Result.LeftOutCount > 0)) Note(string.Format(Inv, t.StairsLeftOut, x.Area.Name, x.Result.LeftOutCount), ParagraphStyle.Warning);
+        }
+
+        internal static string StepsText(IEnumerable<StairTread> treads, ReportText t)
+        {
+            var all = (treads ?? new List<StairTread>()).ToList();
+            return t.Steps(all.Count(x => !x.IsLanding), all.Count(x => x.IsLanding));
         }
 
         /// <summary>One row per task area: its average and uniformity, those around it, what is required and the verdict.</summary>
@@ -550,7 +603,10 @@ namespace LightCalcs.Report
             void Note(string text) => b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, text, factor) });
             ZoneTables(b, new List<AreaAnalysis> { a }, false, t, () =>
             {
-                if (a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind) && z.Zone.Kind != ZoneKind.HighRiskTaskArea)) Note(t.ZonesNote);
+                if (a.Zones.Any(z => ZoneResult.IsJudgedArea(z.Zone.Kind) && z.Zone.Kind != ZoneKind.HighRiskTaskArea)) Note(t.ZonesNote);
+                var stairs = (a.Area.Input.Zones ?? new List<CalculationZone>()).Where(z => z.Kind == ZoneKind.Stairs && a.Zones.Any(x => x.Zone.ZoneId == z.Id)).ToList();
+                if (stairs.Count > 0)
+                    b.Add(new ParagraphBlock { Style = ParagraphStyle.Caption, Text = string.Format(Inv, t.StairsZoneNote, string.Join("; ", stairs.Select(z => z.Name + ": " + StepsText(z.Treads, t)))) });
                 var risk = a.Zones.Where(z => z.Zone.Kind == ZoneKind.HighRiskTaskArea).ToList();
                 if (risk.Count == 0) return;
                 Note(t.HighRiskNote);
@@ -561,8 +617,8 @@ namespace LightCalcs.Report
                     Text = string.Join(" ", risk.Select(z => z.Zone.TaskLx is double lx
                         ? string.Format(Inv, t.HighRiskTask, z.Zone.Name, z.Zone.HeightM, lx) : string.Format(Inv, t.HighRiskNoTask, z.Zone.Name, z.Zone.HeightM)))
                 });
-            }, () => Note(t.PlacesNote));
-            foreach (ZoneNotAssessedReason r in a.Zones.Where(z => z.Outcome == RoomOutcome.NotAssessed).Select(z => z.Reason).Distinct())
+            }, () => Note(t.PlacesNote), () => Note(t.SurfacesZoneNote));
+            foreach (ZoneNotAssessedReason r in a.Zones.Where(z => z.Zone.Kind != ZoneKind.General && z.Outcome == RoomOutcome.NotAssessed).Select(z => z.Reason).Distinct())
                 b.Add(new ParagraphBlock { Style = ParagraphStyle.Warning, Text = t.NotAssessedReason(r) });
             var outside = a.Zones.Where(z => z.Zone.OutsideCount > 0).Select(z => z.Zone.Name).ToList();
             if (outside.Count > 0)
@@ -584,11 +640,12 @@ namespace LightCalcs.Report
         }
 
         /// <summary>The routes, open areas and high-risk task areas, then the places and equipment, each under its heading when there are any.</summary>
-        static void ZoneTables(Blocks b, List<AreaAnalysis> areas, bool groups, ReportText t, Action afterZones = null, Action afterPlaces = null)
+        static void ZoneTables(Blocks b, List<AreaAnalysis> areas, bool groups, ReportText t, Action afterZones = null, Action afterPlaces = null, Action afterSurfaces = null)
         {
-            if (areas.Any(a => a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind))))
+            bool Has(ZoneKind kind) => areas.Any(a => a.Zones.Any(z => z.Zone.Kind == kind));
+            if (areas.Any(a => a.Zones.Any(z => ZoneResult.IsJudgedArea(z.Zone.Kind))))
             {
-                b.Heading(2, areas.Any(a => a.Zones.Any(z => z.Zone.Kind == ZoneKind.HighRiskTaskArea)) ? t.ZonesHeadingHighRisk : t.ZonesHeading, false);
+                b.Heading(2, t.ZonesTitle(Has(ZoneKind.Stairs), Has(ZoneKind.HighRiskTaskArea)), false);
                 b.Add(ZoneTable(areas, groups, t));
                 afterZones?.Invoke();
             }
@@ -598,6 +655,36 @@ namespace LightCalcs.Report
                 b.Add(PlaceTable(areas, groups, t));
                 afterPlaces?.Invoke();
             }
+            if (Has(ZoneKind.General))
+            {
+                b.Heading(2, t.PartsHeading(true, false), false);
+                b.Add(SurfaceTable(areas, groups, t));
+                afterSurfaces?.Invoke();
+            }
+        }
+
+        /// <summary>One row per calculation surface of emergency lighting: values only.</summary>
+        static TableBlock SurfaceTable(IEnumerable<AreaAnalysis> areas, bool groups, ReportText t)
+        {
+            var table = new TableBlock
+            {
+                TextScale = 0.86f,
+                Columns =
+                {
+                    new TableColumn(t.Surface, 3f), new TableColumn(t.SurfaceHeight, 1f, CellAlign.Right), new TableColumn(t.LowestLx, 1f, CellAlign.Right),
+                    new TableColumn("Em lx", 1f, CellAlign.Right), new TableColumn(t.HighestLx, 1f, CellAlign.Right), new TableColumn("U0", 0.8f, CellAlign.Right)
+                }
+            };
+            foreach (AreaAnalysis a in areas)
+            {
+                var surfaces = a.Zones.Where(z => z.Zone.Kind == ZoneKind.General).ToList();
+                if (surfaces.Count == 0) continue;
+                if (groups) table.Rows.Add(new TableRow(new[] { a.Area.Label(t) }.Concat(Enumerable.Repeat("", 5)).ToArray()) { IsGroup = true });
+                foreach (ZoneResult z in surfaces.Select(z => z.Zone))
+                    table.AddRow(z.Name, z.HeightM.ToString("0.0#", Inv) + " m", En1838.Lux(z.Summary.Min), En1838.Lux(z.Summary.Avg), En1838.Lux(z.Summary.Max),
+                        En12464.Uniformity(z.Summary.UniformityMinToAvg()));
+            }
+            return table;
         }
 
         static CellStatus FailedCell(ZoneCheck c) => c == null || c.Passed ? CellStatus.None : CellStatus.Fail;
@@ -651,7 +738,7 @@ namespace LightCalcs.Report
             };
             foreach (AreaAnalysis a in areas)
             {
-                var zones = a.Zones.Where(z => !ZoneResult.IsPoint(z.Zone.Kind)).ToList();
+                var zones = a.Zones.Where(z => ZoneResult.IsJudgedArea(z.Zone.Kind)).ToList();
                 if (zones.Count == 0) continue;
                 if (groups) table.Rows.Add(new TableRow(new[] { a.Area.Label(t) }.Concat(Enumerable.Repeat("", 9)).ToArray()) { IsGroup = true });
                 foreach (ZoneAssessment z in zones)
@@ -964,8 +1051,9 @@ namespace LightCalcs.Report
                 if (outdoors.Any(a => !a.Area.Output.MaintenanceFactor.HasValue) && !areas.Any(a => !a.IsExterior && !a.Area.Output.MaintenanceFactor.HasValue))
                     b.Add(new ParagraphBlock { Text = t.MethodWithoutFactor });
             }
-            if (areas.Any(a => a.Zones.Any(z => !ZoneResult.IsPoint(z.Zone.Kind))))
+            if (areas.Any(a => a.Zones.Any(z => ZoneResult.IsJudgedArea(z.Zone.Kind))))
                 foreach (string text in t.ZoneMethodParagraphs) b.Add(new ParagraphBlock { Text = text });
+            if (areas.Any(a => a.Zones.Any(z => z.Zone.Kind == ZoneKind.Stairs))) b.Add(new ParagraphBlock { Text = t.StairsZoneMethod });
             if (areas.Any(a => a.Zones.Any(z => z.Zone.Kind == ZoneKind.HighRiskTaskArea))) b.Add(new ParagraphBlock { Text = t.HighRiskMethod });
             if (areas.Any(a => a.Zones.Any(z => ZoneResult.IsPoint(z.Zone.Kind)))) b.Add(new ParagraphBlock { Text = t.PlaceMethod });
         }
