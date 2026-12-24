@@ -100,7 +100,7 @@ namespace LightCalcs.UI.ViewModels
             }
             List<Vec2> around = StairGeometry.Around(treads);
             int steps = treads.Count(t => !t.IsLanding), landings = treads.Count - steps;
-            string found = $"{steps} treads and {landings} landings found. Check them in the plan.";
+            string found = $"Treads found: {steps}, landings: {landings}. Check them in the plan.";
             if (HasTaskAreas)
             {
                 string name = AddPart(new TaskArea { Kind = TaskAreaKind.Stairs, Outline = around, Treads = treads }, "Stairs {0}");

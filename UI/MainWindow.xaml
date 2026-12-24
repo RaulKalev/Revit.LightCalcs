@@ -3170,7 +3170,7 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <DockPanel Style="{StaticResource SettingRow}" MinHeight="40">
-                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastRunTime}" />
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Type.Figure}" Text="{Binding LastRunTime, Converter={StaticResource Tr}}" />
                                         <TextBlock VerticalAlignment="Center" Style="{StaticResource Type.RowLabel}" Text="{t:T 'Compute time'}" />
                                     </DockPanel>
                                 </StackPanel>

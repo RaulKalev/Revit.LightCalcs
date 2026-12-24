@@ -94,6 +94,19 @@ namespace LightCalcs.Compute
             List<StairTread>[] stairs = zones.Select(z => input.Zones?.FirstOrDefault(x => x.Id == z.ZoneId && x.Kind == ZoneKind.Stairs)?.Treads).ToArray();
             List<StairShade> shades = stairs.Any(s => s != null) ? StairShade.Of(stairs.Where(s => s != null).SelectMany(s => s)) : null;
             bool[][] over = stairs.Select(s => s == null ? null : emitters.Select(m => m.LightsStairs(s)).ToArray()).ToArray();
+            // Nobody walks on the floor inside a stair: there the floor's points are on the step above them
+            int[] stairAt = Enumerable.Repeat(-1, points.Count).ToArray();
+            for (int i = 0; shades != null && i < points.Count; i++)
+            {
+                if (zoneOf[i] >= 0 && !IsOnFloor(input.Zones?.FirstOrDefault(x => x.Id == zones[zoneOf[i]].ZoneId))) continue;
+                double floor = FloorOf(input, points[i], i >= grid);
+                for (int s = 0; s < stairs.Length; s++)
+                    if (stairs[s] != null && StairGeometry.StepOver(stairs[s], new Vec2(at[i].X, at[i].Y), floor) is double z && z > at[i].Z)
+                    {
+                        at[i] = new Vec3(at[i].X, at[i].Y, z);
+                        stairAt[i] = s;
+                    }
+            }
             int[] leftOut = new int[emitters.Count], used = new int[emitters.Count];
             int done = 0, step = Math.Max(1, points.Count / 100);
             Parallel.For(0, points.Count, new ParallelOptions { CancellationToken = token }, i =>
@@ -102,7 +115,7 @@ namespace LightCalcs.Compute
                 double e = 0, strongest = 0, others = 0;
                 for (int k = 0; k < emitters.Count; k++)
                 {
-                    if (emitters[k].IsOnOtherLevel(room) && !(zoneOf[i] >= 0 && over[zoneOf[i]]?[k] == true)) { Volatile.Write(ref leftOut[k], 1); continue; }
+                    if (emitters[k].IsOnOtherLevel(room) && !(zoneOf[i] >= 0 && over[zoneOf[i]]?[k] == true) && !(stairAt[i] >= 0 && over[stairAt[i]][k])) { Volatile.Write(ref leftOut[k], 1); continue; }
                     Volatile.Write(ref used[k], 1);
                     double one = Illuminance(emitters[k], at[i], normals[i] ?? Vec3.UnitZ, walls, PartToDistance, shades);
                     e += one;
@@ -165,6 +178,8 @@ namespace LightCalcs.Compute
             progress?.Report(1.0);
             return output;
         }
+
+        static bool IsOnFloor(CalculationZone zone) => zone?.Kind == ZoneKind.EscapeRoute || zone?.Kind == ZoneKind.OpenArea;
 
         static double FloorOf(CalculationJobInput input, ReceiverPoint p, bool onFloor) =>
             RoomOf(input, p)?.FloorElevationM ?? p.Position.Z - (onFloor ? 0 : input.Settings?.ReceiverHeightM ?? 0);

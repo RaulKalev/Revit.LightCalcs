@@ -976,6 +976,11 @@ namespace LightCalcs.Revit
             if (element == null) return faces;
             if (element is Autodesk.Revit.DB.Architecture.StairsRun run) element = run.GetStairs();
             else if (element is Autodesk.Revit.DB.Architecture.StairsLanding landing) element = landing.GetStairs();
+            // In a plan the arrow of the way up and the railing are as easy to click as the stair they belong to
+            else if (element is Autodesk.Revit.DB.Architecture.StairsPath path) element = StairOf(path.StairsId.HostElementId) ?? element;
+            else if (element is Autodesk.Revit.DB.Architecture.Railing railing) element = StairOf(railing.HostId) ?? element;
+
+            Element StairOf(ElementId id) => element.Document.GetElement(id) as Autodesk.Revit.DB.Architecture.Stairs;
 
             void Read(Element e)
             {

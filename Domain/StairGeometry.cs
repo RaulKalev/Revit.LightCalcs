@@ -52,6 +52,9 @@ namespace LightCalcs.Domain
         /// <summary>How far from the front edge of a tread its first points are, metres.</summary>
         public const double EdgeM = 0.01;
 
+        /// <summary>Under a step lower than this above the floor nobody walks, metres (LightCalcs' own choice).</summary>
+        public const double HeadroomM = 2.0;
+
         const double SmallestM2 = 0.02, NarrowestM = 0.1, JoinM = 0.06;
 
         // ------------------------------------------------------------------ reading
@@ -240,6 +243,13 @@ namespace LightCalcs.Domain
         /// <summary>The height of the tread nearest to a place in plan, metres in the model.</summary>
         public static double ElevationUnder(IEnumerable<StairTread> treads, Vec2 p) =>
             treads.OrderBy(t => Contains(t.Outline, p) ? 0 : TaskAreaGeometry.Distance(t.Outline, p)).ThenByDescending(t => t.ElevationM).First().ElevationM;
+
+        /// <summary>
+        /// The height of the step that stands on a place of the floor, metres in the model; null where there is none or where one can walk
+        /// under it.
+        /// </summary>
+        public static double? StepOver(IEnumerable<StairTread> treads, Vec2 p, double floorM) =>
+            treads.Where(t => t.ElevationM > floorM && t.ElevationM < floorM + HeadroomM && Contains(t.Outline, p)).Select(t => (double?)t.ElevationM).Max();
 
         internal static bool Contains(List<Vec2> ring, Vec2 p)
         {

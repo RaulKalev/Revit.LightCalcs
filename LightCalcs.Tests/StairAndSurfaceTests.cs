@@ -182,6 +182,22 @@ namespace LightCalcs.Tests
         }
 
         [Fact]
+        public void FloorInsideAStair_IsTheStepAboveIt_UnlessOneCanWalkUnderIt()
+        {
+            double Under(double light, List<StairTread> t)
+            {
+                var input = new CalculationJobInput
+                {
+                    Rooms = { Hall() }, Sources = { Light(0.6, 1.5, light) }, Settings = new AnalysisSettings(), Receivers = { new ReceiverPoint(new Vec3(0.6, 1.5, 0), 0) { RoomIndex = 0 } }
+                };
+                JobInputBuilder.ApplyAreaState(input, new AnalysisArea { Zones = { Stairs(t) }, MaintenanceFactor = 1 });
+                return Run(input).Results.Single().Values[0];
+            }
+            Assert.Equal(31.831 / (3.16 * 3.16), Under(3.5, StairGeometry.Treads(Flight(8))), 1);          // the step is 0.34 m up
+            Assert.Equal(0, Under(5.5, StairGeometry.Treads(Flight(8, from: 2))));                         // 2.34 m: the floor, in its shade
+        }
+
+        [Fact]
         public void Surface_HasValuesAtItsHeightAndNoVerdict_AndChangesNoOtherZone()
         {
             var open = new CalculationZone { Id = "o", Name = "Floor", Kind = ZoneKind.OpenArea, Outline = Box(0, 0, 8, 6) };
