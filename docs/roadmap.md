@@ -79,7 +79,7 @@ Also judged:
 - **Glare** (5.1.3, 5.2.3, table 3): every luminaire that lights at least one point of the zone, its highest intensity between 60° and 90° from the room's vertical in all directions, against the limit for its height above the floor. Not multiplied by the maintenance factor, because a new luminaire glares most. A high-risk task area allows twice as much (5.3.4).
 - **Two luminaires** (5.1.8, routes only): at each point the strongest luminaire is left out; the point is dark when less than 0.01 lx is left. The standard gives no number, so 0.01 lx (the smallest value shown) is LightCalcs' own choice and the lowest value left is always reported.
 
-- **Equipment** (4.2: first aid, fire fighting, call points, aids for disabled people, door releases): one point at its height on the vertical surface, in the direction it faces, at least 5 lx.
+- **Equipment** (4.2: first aid, fire fighting, call points, aids for disabled people, door releases): one point at its height on the vertical surface, in the direction it faces, at least 5 lx. Clicked in the plan, or read from the families the user marked (`Domain/SafetyEquipment.cs`): then the point is in the middle of the front.
 - **Stairs** (`Domain/StairGeometry.cs`, *Pick stairs*): treads and landings are read from the picked stair (host, linked or IFC) as faces that look up. They are judged as an escape route on the treads instead of the floor: points on each front edge and in the middle of each tread, over the middle half of the width, 1 lx, 40 : 1 on the centre line, two luminaires, and table 3 at every angle (5.1.3). The stair shades itself and the floor: every step counts as a closed box one riser high (`StairShade`). A luminaire of the next level counts only when it hangs over the stair. `scripts/stairs_reference.py` works out the same values separately.
 - **Calculation surfaces** (`ZoneKind.General`): a drawn or picked place, such as one table, at its own height. EN 1838 has no requirement for it, so it shows values and never a verdict.
 - **Places** (4.2: exits, stairs, level changes, turns, crossings): one point on the floor. The standard gives no number. Raul's decision (2026-12-22): both a luminaire that lights the place within 2 m in plan (what "near" means in 4.2) and at least 1 lx, as on a route.
@@ -103,7 +103,7 @@ Still to do:
 - The Revit view holds the drawing of one area at a time: drawing another area in the same view replaces it.
 - A colour scale for lux that is not linear (0.5 lx on a route next to much brighter spots).
 - Winders and curved stairs: a tread is read as it is in the model, but its two edges are taken along its longer side, so its points are a little off the walking line.
-- Places and equipment (4.2) read from the model's families instead of clicked, and corridors from lift doors to the nearest route.
+- Equipment in linked IFC files read from the model (families are), exits read from the model instead of clicked, and corridors from lift doors to the nearest route.
 - Internally lit safety signs as the second luminaire in areas up to 8 m² (5.1.8); such a route fails now and the report says why.
 - A route across an open area that is not marked out: at least 2 m wide, without 0.5 m at its start and end (5.2.1). LightCalcs evaluates its ends too, which is stricter.
 - A reminder that rooms over 60 m² need open-area lighting (5.2.1).

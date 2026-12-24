@@ -53,7 +53,7 @@ namespace LightCalcs.UI.ViewModels
             set
             {
                 if ((IsHighRisk || IsSurface) && value >= 0 && value <= 10 || IsSurface && value == null) _zone.TaskHeightM = value;
-                if (IsEquipment && value > 0 && value <= 10) _zone.HeightM = value.Value;
+                if (IsEquipment && !_zone.HeightFromModel && value > 0 && value <= 10) _zone.HeightM = value.Value;
                 Changed(nameof(ZoneHeight));
             }
         }

@@ -79,6 +79,12 @@ namespace LightCalcs.UI
     {
         public void InitializeComponent() { }
     }
+    public partial class SafetyWindow
+    {
+        internal TextBox SearchBox = null;
+        internal DataGrid TypeList = null;
+        public void InitializeComponent() { }
+    }
     public partial class LibraryWindow
     {
         internal SkiaSharp.Views.WPF.SKElement PolarCanvas = null;

@@ -1306,6 +1306,7 @@ namespace LightCalcs.UI.ViewModels
                 ? $"Outdoor area selected: {boundary.Area:F0} m². Its lines let light through; give a height to the ones that are a wall or a fence."
                 : $"Boundary selected: {boundary.Area:F0} m², {WallLineGroups.Count} line style(s), " +
                   $"{groups.Sum(g => g.SegmentCount)} segments.";
+            FollowSafetyEquipmentLater();
         }
 
         /// <summary>
@@ -1389,6 +1390,7 @@ namespace LightCalcs.UI.ViewModels
                 (_lastIfcReport != null ? $" ({_lastIfcReport})" : "") +
                 (boundaryFromWalls ? $"; boundary {DetectedRooms[0].Area:F0} m² from the walls" : "") +
                 ". Check the wall types in the table.";
+            FollowSafetyEquipmentLater();
         }
 
         /// <summary>The Wall elements of the host and the selected linked model, one group per wall type.</summary>
@@ -1421,8 +1423,8 @@ namespace LightCalcs.UI.ViewModels
         /// </summary>
         public void RefreshLayoutFromModel()
         {
-            // Room boundaries are computed by Revit: only in its API context
-            if (BoundaryFromRooms) InRevit("Refresh", _ => RefreshLayoutCore());
+            // Room boundaries, and what is in a room, are asked from Revit: only in its API context
+            if (BoundaryFromRooms || HasSafetyFamilies) InRevit("Refresh", _ => RefreshLayoutCore());
             else RefreshLayoutCore();
         }
 
@@ -1499,9 +1501,10 @@ namespace LightCalcs.UI.ViewModels
                 if (ApplyWallBoundary(groups)) parts.Add($"boundary {DetectedRooms[0].Area:F0} m² from the walls");
             }
 
+            string equipment = FollowSafetyEquipment(doc);
             SaveSettingsCore();
             RefreshPreflight();
-            OfferUndo("Refreshed from the model: " + string.Join("; ", parts) + ". Wall types kept.", "Undo", undo);
+            OfferUndo("Refreshed from the model: " + string.Join("; ", parts) + ". Wall types kept." + equipment, "Undo", undo);
         }
 
         /// <summary>

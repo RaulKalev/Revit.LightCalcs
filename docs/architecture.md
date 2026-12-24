@@ -24,7 +24,7 @@ How LightCalcs is put together today, and where each planned capability plugs in
 | `Dialux/` | the way to DIALux evo and back: `DialuxExport` (what was sent, kept with the project), `StfWriter`, `DialuxBoxes` (columns, furniture), `EvoProject` (reads a saved project, never writes one), `DialuxComparison` (what was changed there) | yes | yes |
 | `Report/Pdf/` | `SkiaReportPainter`, `PdfReportWriter` (SkiaSharp) | yes (needs Skia) | yes |
 | `IO/` | `ProjectStore`, `SettingsStore`, `JobSerializer`, `FileLogger` | yes | yes |
-| `UI/` | `MainWindow`, `MainViewModel`, `DialuxWindow`, `PlanViewerControl`, `SceneViewerControl` with `Direct3DView` (Direct3D 11), `ColourScaleBar` under both, `ReportWindow`, `LibraryWindow` (light files of a linked folder), themes, converters | no | no |
+| `UI/` | `MainWindow`, `MainViewModel`, `DialuxWindow`, `SafetyWindow` (which families are safety equipment), `PlanViewerControl`, `SceneViewerControl` with `Direct3DView` (Direct3D 11), `ColourScaleBar` under both, `ReportWindow`, `LibraryWindow` (light files of a linked folder), themes, converters | no | no |
 
 Side projects, not part of the plugin DLL (the main `LightCalcs.csproj` removes their folders):
 
@@ -83,6 +83,7 @@ Every box that draws a value takes its unit, number format, colour range, legend
 |---|---|---|
 | Areas of a project (boundary, walls, luminaires, grid settings, mode, zones, last result path and fingerprint) and report options | `%AppData%\RK Tools\LightCalcs\projects\<project>.json` | `IO/ProjectStore.cs`, `LightCalcsProject` in `Domain/AnalysisArea.cs` |
 | What was sent to DIALux: rooms, luminaires and where they were (the last five of each area) | in the project's file above, `LightCalcsProject.DialuxExports`; loading a copy from the model that has none keeps them | `Dialux/DialuxExport.cs` |
+| Family types marked as safety equipment, with their names | in the project's file above, `LightCalcsProject.SafetyFamilies`; their pieces are zones of the areas (`CalculationZone.ModelKey`) | `Domain/SafetyEquipment.cs`, read by `AreaModelReader.SafetyZones` |
 | Copy of the areas inside the Revit model | DataStorage element, schema `LightCalcsProjectAreas` (GUID in `Revit/ProjectModelStorage.cs`) | `Store in model` / `Load from model` buttons |
 | Luminaire rotation correction | per-element Extensible Storage, schema `LightCalcsLuminaireRotation` | `Revit/LuminaireRotationStorage.cs` |
 | Light file, turn and product data of a luminaire type | shared type parameters `LightCalcs_…` in the model (GUIDs in `Report/TypeParameters.cs`, never change) | `Revit/TypeParameterStorage.cs`, `Domain/TypeLightFile.cs` |

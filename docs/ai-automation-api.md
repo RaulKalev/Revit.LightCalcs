@@ -13,7 +13,7 @@ tested: `AutomationProtocol` (requests and answers), `AutomationRunRequest` (a r
 namespace LightCalcs.Automation;
 public static class LightCalcsAutomation
 {
-    public static readonly int ApiVersion;                          // 11
+    public static readonly int ApiVersion;                          // 13
     public static string Run(UIApplication app, string requestJson);
 }
 ```
@@ -40,7 +40,8 @@ version 9 added the zone kind `HighRiskTaskArea` with `heightM` and `taskLx`;
 version 10 added the mode `Exterior` (outdoor lighting, EN 12464-2) for areas set up in the window: `run` with `area` calculates one again, and
 `getResults`, `draw` (quantity `OutdoorGlare`) and `report` take it;
 version 11 takes several light parts in `path` of `setLightFile`, and turns the light of a long luminaire along its family when `turnDeg` is missing;
-version 12 added calculation surfaces (`kind` `Surface` in `taskAreas`, `General` in `zones`) and the results of stairs, which are picked in the window.
+version 12 reads the safety equipment of the families marked in the window again in `run` of an emergency area, and tells in `zones` with `fromModel` which equipment that is;
+version 13 added calculation surfaces (`kind` `Surface` in `taskAreas`, `General` in `zones`) and the results of stairs, which are picked in the window.
 
 A type without a light file chosen in LightCalcs uses the one its shared parameters name in the model (`LightCalcs_Valgusfail`), when it is on this
 computer. `setLightFile` does not write these parameters; the window's *Save on types* does.
@@ -187,7 +188,7 @@ rooms with their zones in one step, give `zones` to `run`.
 Refused, with nothing saved: an open window or a running job, a shape that is wholly outside the area's rooms or too small for a calculation
 point, and a width, height or `taskLx` that is not known (`missing`). Reading works with the window open.
 
-Returns `zones` (`name`, `kind`, `source`, `points`, `widthM`, `lengthM` and `judgedWidthM` or `areaM2`, `heightM`, `taskLx`, `calculationPoints`, `outsideTheRooms`: how many
+Returns `zones` (`name`, `kind`, `source`, `points`, `widthM`, `lengthM` and `judgedWidthM` or `areaM2`, `heightM`, `fromModel` (equipment: read from a family the user marked in the window), `taskLx`, `calculationPoints`, `outsideTheRooms`: how many
 of these lie outside), `rooms` with their `outline`, `added`, `changed`, `removed`, `emergencyResults`, `areasToCalculateAgain` and `notes`.
 
 ### `tryLayout`

@@ -25,7 +25,7 @@ namespace LightCalcs.Automation
     public static class LightCalcsAutomation
     {
         /// <summary>Raised when an operation or field is added; what an older version accepted keeps working.</summary>
-        public static readonly int ApiVersion = 12;
+        public static readonly int ApiVersion = 13;
 
         /// <summary>
         /// Carries out one request on the active document and returns the answer. Call on the Revit API thread. Never throws:
@@ -200,6 +200,12 @@ namespace LightCalcs.Automation
             List<RoomPolygon> before = area.BoundaryRooms.Where(r => r.IsModelRoom).ToList();
             if (rooms.Count > 0) AutomationAreas.TakeRooms(area, rooms);
             run.Zones?.ApplyTo(area, LinesOf(doc), missing);
+            if (area.Mode == CalculationMode.Emergency && project.SafetyFamilies.Count > 0)
+            {
+                SafetyFollowResult equipment = reader.SafetyZones(new[] { area }, project.SafetyFamilies)[area];
+                area.Zones = equipment.Zones;
+                if (equipment.NotLoaded > 0) notes.Add($"{equipment.NotLoaded} piece(s) of safety equipment are used as they were read last: their linked model is not loaded.");
+            }
             if (area.Mode == CalculationMode.Emergency && area.Zones.Count == 0)
                 notes.Add("The area has no escape route or open area, so nothing is judged by EN 1838. Give 'zones' to add them.");
             // An area drawn by hand has no rooms to follow: its luminaires are the ones picked

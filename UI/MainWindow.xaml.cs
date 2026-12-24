@@ -579,6 +579,21 @@ namespace LightCalcs.UI
 
         private void PickStairs_Click(object sender, RoutedEventArgs e) => _vm.PickStairs(() => Hide(), () => { Show(); Activate(); });
 
+        private SafetyWindow _safety;
+
+        /// <summary>Stays beside this window and not over it, because Revit works for it.</summary>
+        private void SafetyEquipment_Click(object sender, RoutedEventArgs e)
+        {
+            CommitNumberField();
+            if (_safety == null)
+            {
+                _safety = new SafetyWindow(_vm) { Owner = this };
+                _safety.Closed += (s, a) => _safety = null;
+                _safety.Show();
+            }
+            _safety.Activate();
+        }
+
         private void DeleteZone_Click(object sender, RoutedEventArgs e) => _vm.DeleteSelectedZone();
 
         private void AddTaskAreas_Click(object sender, RoutedEventArgs e) => _vm.AddTaskAreas(() => Hide(), () => { Show(); Activate(); });
